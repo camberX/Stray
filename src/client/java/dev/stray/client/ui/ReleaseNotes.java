@@ -18,6 +18,7 @@ public final class ReleaseNotes {
 		new Entry("1.6.13", new String[]{
 			"Space roof: every dungeon boss room has the night sky now, F1 to F6 as well as F7, each with its own height slider.",
 			"Space roof: rooms you enter right after joining or switching worlds no longer break at the edges; they finish once their chunks are loaded.",
+			"Space roof: no more sky sheets floating below the real ceiling in some F7 P3 sections.",
 			"Capes: a cape set in the cosmetics menu no longer disappears when you leave the Stray menu."
 		}),
 		new Entry("1.6.12", new String[]{

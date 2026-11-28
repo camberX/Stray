@@ -810,7 +810,8 @@ public final class SpaceRoof {
 
 	/**
 	 * A boss layer as the fill would place it now: from its saved cells, out through every
-	 * column the current rule lets through (barriers, thick bridges, ledges), within the same part
+	 * column the current rule lets through (barriers, thick bridges, ledges) that has a ceiling
+	 * (a block or barrier) right at the layer's height, within the same part
 	 * and at most {@code REGROW} blocks past the saved layer's edges (so it can't leak out of an
 	 * opening into the void round the boss). Layers placed under older rules get their gaps
 	 * filled without placing them again; the saved cells stay as they are.
@@ -848,8 +849,10 @@ public final class SpaceRoof {
 				}
 				long k = key(x, z);
 				// Not into chunks that aren't loaded yet (they'd read as air).
+				// Only under a ceiling: a block (or a barrier) right at the layer's height. A stray
+				// small layer must not spread through open air under the real ceiling.
 				if (cells.contains(k) || !level.hasChunk(x >> 4, z >> 4) || part != null && !part.equals(f7Part(x, y - 1, z))
-					|| wall(level, at, x, y, z, part)) {
+					|| level.getBlockState(at.set(x, y, z)).isAir() || wall(level, at, x, y, z, part)) {
 					continue;
 				}
 				cells.add(k);
