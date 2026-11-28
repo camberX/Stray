@@ -141,7 +141,7 @@ public class StrayScreen extends Screen {
 		VIEW("Aspect", 3),
 		MOTION("Motion blur", 3),
 		MONOCHROME("Monochrome", 10),
-		SPACE_ROOF("Space roof", 23),
+		SPACE_ROOF("Space roof", 29),
 		FOOTSTEP_RIPPLES("Footstep ripples", 1),
 		WAYPOINTS("Waypoints", 11),
 		SCHIZOPHRENIA("Schizophrenia", 11),
@@ -713,6 +713,12 @@ public class StrayScreen extends Screen {
 	private String stealDraft = "";
 	private String searchQuery = "";
 	private String capeUrlDraft = "";
+	/**
+	 * The cape field was edited since its last commit. Only then does a commit (closing the
+	 * menu, switching tabs) act: this menu's copy of the field can be stale, e.g. after a cape
+	 * was set in the cosmetics menu, and an unedited empty copy used to remove that cape.
+	 */
+	private boolean capeDraftEdited;
 	private boolean dragging;
 	private boolean moved;
 	private double dragOffX;
@@ -1687,9 +1693,10 @@ public class StrayScreen extends Screen {
 	}
 
 	private void commitCapeUrl() {
-		if (!ShopCape.allowed()) {
+		if (!capeDraftEdited || !ShopCape.allowed()) {
 			return;
 		}
+		capeDraftEdited = false;
 		String draft = capeUrlDraft.trim();
 		StrayConfig config = StrayConfig.get();
 		if (draft.isEmpty()) {
@@ -6080,7 +6087,10 @@ public class StrayScreen extends Screen {
 			commitHex();
 		}
 	}, 6, raw -> TextKeys.singleLine(raw).replace("#", "").replaceAll("[^0-9a-fA-F]", "").toUpperCase(Locale.ROOT));
-	private final TextKeys.Field capeField = new TextKeys.Field("cape", () -> capeUrlDraft, v -> capeUrlDraft = v, 2048, raw -> TextKeys.singleLine(raw).trim());
+	private final TextKeys.Field capeField = new TextKeys.Field("cape", () -> capeUrlDraft, v -> {
+		capeUrlDraft = v;
+		capeDraftEdited = true;
+	}, 2048, raw -> TextKeys.singleLine(raw).trim());
 	private final TextKeys.Field pestAlertField = new TextKeys.Field("pest-alert", () -> StrayConfig.get().pestCooldownAlert, v -> StrayConfig.get().pestCooldownAlert = v, 48);
 	private final TextKeys.Field pestAlertSubField = new TextKeys.Field("pest-alert-sub", () -> StrayConfig.get().pestCooldownAlertSub, v -> StrayConfig.get().pestCooldownAlertSub = v, 48);
 	private final TextKeys.Field swapAtField = new TextKeys.Field("swap-at", () -> StrayConfig.get().pestLoadoutAt, StrayScreen::setSwapAt, 5);

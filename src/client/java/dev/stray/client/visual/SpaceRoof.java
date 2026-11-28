@@ -89,7 +89,7 @@ public final class SpaceRoof {
 
 	/** A room's sky: its tiles, and which world columns have a layer at which heights (for stardust). */
 	private record Baked(String name, int version, float fade, int glowFlags, int floorFlags, int lift, Tile[] sheet, Tile[] tiles, Tile[] glow, Tile[] floor, Map<Long, int[]> plan,
-		double minX, double minZ, double maxX, double maxZ) {
+		double minX, double minZ, double maxX, double maxZ, int chunksLoaded) {
 		boolean empty() {
 			return tiles.length == 0 && sheet.length == 0;
 		}
@@ -452,7 +452,28 @@ public final class SpaceRoof {
 	}
 
 	/** Client tick: notes the room you're in, bakes one room at a time, forgets on world change. */
+	private static int ticks;
+
+	/** Loaded chunks over a place's area, with a margin for its walls and the gap filling. */
+	private static int chunksLoaded(ClientLevel level, double minX, double minZ, double maxX, double maxZ) {
+		int margin = REGROW + 8;
+		int x0 = ((int) Math.floor(minX) - margin) >> 4;
+		int z0 = ((int) Math.floor(minZ) - margin) >> 4;
+		int x1 = ((int) Math.floor(maxX) + margin) >> 4;
+		int z1 = ((int) Math.floor(maxZ) + margin) >> 4;
+		int loaded = 0;
+		for (int cx = x0; cx <= x1; cx++) {
+			for (int cz = z0; cz <= z1; cz++) {
+				if (level.hasChunk(cx, cz)) {
+					loaded++;
+				}
+			}
+		}
+		return loaded;
+	}
+
 	public static void tick(Minecraft client) {
+		ticks++;
 		if (client.level != lastLevel) {
 			lastLevel = client.level;
 			SEEN.clear();
@@ -509,7 +530,11 @@ public final class SpaceRoof {
 		for (DungeonRooms.Room seen : SEEN.values()) {
 			Baked old = BAKED.get(seen.name());
 			int lift = lift(seen.name());
-			if (old != null && old.version == version && old.fade == fade && old.glowFlags == glow && old.floorFlags == floor && old.lift == lift) {
+			// Built before all its chunks had loaded (just after joining or switching worlds): built
+			// again once more of them are in, so its edges aren't left as if they were air.
+			boolean moreChunks = old != null && old.chunksLoaded >= 0 && ticks % 20 == 0
+				&& chunksLoaded(client.level, old.minX, old.minZ, old.maxX, old.maxZ) > old.chunksLoaded;
+			if (old != null && old.version == version && old.fade == fade && old.glowFlags == glow && old.floorFlags == floor && old.lift == lift && !moreChunks) {
 				continue;
 			}
 			// Everything it reads from the saves is copied here, on the main thread.
@@ -524,7 +549,7 @@ public final class SpaceRoof {
 				} catch (RuntimeException e) {
 					bakeError = String.valueOf(e);
 					Stray.LOGGER.warn("Space roof: bake failed", e);
-					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0));
+					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1));
 				}
 				return;
 			}
@@ -548,6 +573,8 @@ public final class SpaceRoof {
 
 	/** The roof pieces with a height slider: name and label. */
 	public static final String[][] PIECES = {
+		{"@boss:f1", "F1 boss"}, {"@boss:f2", "F2 boss"}, {"@boss:f3", "F3 boss"}, {"@boss:f4", "F4 boss"},
+		{"@boss:f5", "F5 boss"}, {"@boss:f6", "F6 boss"},
 		{"@boss:f7:p1", "P1"}, {"@boss:f7:p2", "P2"}, {"@boss:f7:p3s1", "P3 section 1"}, {"@boss:f7:p3s2", "P3 section 2"},
 		{"@boss:f7:p3s3", "P3 section 3"}, {"@boss:f7:p3s4", "P3 section 4"}, {"@boss:f7:p3core", "P3 core"},
 		{"@boss:f7:p3", "P3 rest"}, {"@boss:f7:p4", "P4"}, {"@boss:f7:p5", "P5"}, {"@hub:dungeon", "Dungeon Hub"}
@@ -1058,7 +1085,7 @@ public final class SpaceRoof {
 	private static Baked bake(ClientLevel level, DungeonRooms.Room room, List<Sheet> sheets, List<int[]> carved, int version,
 		float fade, int glowFlags, int floor, int lift) {
 		if (sheets.isEmpty()) {
-			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0);
+			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1);
 		}
 		boolean glow = glowFlags != 0;
 		Map<Long, List<float[]>> tiles = new HashMap<>();
@@ -1215,7 +1242,8 @@ public final class SpaceRoof {
 		merge(faces, false, (key, a0, a1) -> addTile(tiles, sideways(faceQuad(key, a0, a1, fade), rings.get(key.top), reachF)));
 		int fadeBlocks = Math.round(fade);
 		merge(glowFaces, false, (key, a0, a1) -> addTile(glowTiles, glowQuad(key, a0, a1, fadeBlocks, rings.get(key.top), reachF)));
-		return new Baked(room.name(), version, fade, glowFlags, floor, lift, pack(sheetTiles, QUAD), pack(tiles, QUAD), pack(glowTiles, GLOW_QUAD), pack(floorTiles, GLOW_QUAD), allPlan, minX, minZ, maxX, maxZ);
+		return new Baked(room.name(), version, fade, glowFlags, floor, lift, pack(sheetTiles, QUAD), pack(tiles, QUAD), pack(glowTiles, GLOW_QUAD), pack(floorTiles, GLOW_QUAD), allPlan, minX, minZ, maxX, maxZ,
+			minX > maxX ? -1 : chunksLoaded(level, minX, minZ, maxX, maxZ));
 	}
 
 	private interface Strip {
@@ -1888,7 +1916,7 @@ public final class SpaceRoof {
 	}
 
 	/**
-	 * The layers that ship with Stray (the F7 boss, every phase and P3 section, and the Dungeon Hub), stored as
+	 * The layers that ship with Stray (every boss room, F7 per phase and P3 section, and the Dungeon Hub), stored as
 	 * rectangles: {"@boss:f7:p1": [{"y": 246, "rects": [[x0, z0, x1, z1], ...]}, ...]}. A part in
 	 * the local file (from the sky painter) replaces the shipped one, so they can still be edited.
 	 */
