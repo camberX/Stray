@@ -138,6 +138,127 @@ vec3 spaceColor(vec3 dir, vec3 tint, float t) {
     return color;
 }
 
+// ---------------------------------------------------------------- styles (Style dropdown)
+
+#ifdef STYLE_AURORA
+// Aurora: a dark night sky with slow flowing curtains of light in the sky's colour and a second
+// hue: thin bright bands with fine rays running up through them, a few stars.
+vec3 auroraColor(vec3 dir, vec3 tint, float t) {
+    vec3 d = normalize(dir);
+    vec3 second = normalize(vec3(tint.g * 0.5 + 0.2, tint.b * 0.4 + 0.75, tint.r * 0.3 + 0.55));
+    vec3 color = vec3(0.004, 0.008, 0.02) + tint * 0.02;
+    float up = clamp(d.y, 0.0, 1.0);
+    vec2 p = d.xz / (up + 0.3);
+    vec3 light = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        // A curtain: a wavy line across the sky, drifting.
+        float warp = valueNoise(vec3(p * 0.45 + fi * 4.7, t * 0.02)) * 2.2;
+        float line = p.y * 0.4 + sin(p.x * 0.55 + t * 0.05 + fi * 1.9) * 0.9 + warp + fi * 1.35;
+        float dist = abs(fract(line * 0.28) - 0.5);
+        float band = exp(-dist * dist * 260.0) + exp(-dist * dist * 40.0) * 0.25;
+        // Fine rays along the curtain.
+        float rays = 0.35 + 0.65 * pow(valueNoise(vec3(p.x * 9.0 + line * 3.0, t * 0.6, fi * 11.0)), 1.5);
+        float k = band * rays * (1.0 - 0.15 * fi);
+        light += mix(second, tint * 1.4, fi / 3.0) * k;
+        total += k;
+    }
+    color += light * 0.85 * smoothstep(0.02, 0.3, up);
+    color += (tint + second) * 0.5 * total * 0.08;
+    float stars = starLayer(d, 70.0, 0.11, 0.07, t) + starLayer(d, 150.0, 0.14, 0.1, t + 4.0) * 0.6;
+    color += vec3(1.0) * stars * (1.0 - clamp(total, 0.0, 1.0) * 0.8);
+#ifdef SHOOTING_STARS
+    color += vec3(1.0, 0.97, 0.92) * shootingStar(d, t) * 1.6;
+#endif
+    return color;
+}
+#endif
+
+#ifdef STYLE_SEA
+// Under the sea: looking up through deep water, caustic light nets moving across, soft light
+// shafts and a few rising bubbles, teal leaning to the sky's colour.
+vec3 seaColor(vec3 dir, vec3 tint, float t) {
+    vec3 d = normalize(dir);
+    float up = clamp(d.y, 0.0, 1.0);
+    vec3 deep = mix(vec3(0.0, 0.045, 0.07), tint * 0.2, 0.3);
+    vec3 shallow = mix(vec3(0.04, 0.27, 0.33), tint * 0.5 + vec3(0.0, 0.14, 0.16), 0.3);
+    vec3 color = mix(deep, shallow, pow(up, 1.5));
+    vec2 p = d.xz / (up + 0.18) * 1.8;
+    // Organic caustics: the pattern bent by slow noise so it isn't a grid.
+    vec2 w = vec2(valueNoise(vec3(p * 0.6, t * 0.08)), valueNoise(vec3(p * 0.6 + 5.2, t * 0.08))) * 2.4;
+    float c = 0.0;
+    for (int i = 0; i < 2; i++) {
+        float fi = float(i);
+        vec2 q = (p + w) * (1.6 + fi * 0.9) + vec2(t * 0.2 * (fi + 1.0), -t * 0.15 * (fi + 1.0));
+        c += pow(1.0 - abs(sin(q.x + sin(q.y * 1.3 + t * 0.35)) * sin(q.y + sin(q.x * 1.1 - t * 0.27))), 9.0);
+    }
+    color += (vec3(0.55, 0.95, 1.0) * 0.55 + tint * 0.2) * c * 0.22 * smoothstep(0.05, 0.6, up);
+    float shafts = pow(valueNoise(vec3(d.x * 6.0 + t * 0.04, d.z * 6.0, t * 0.02)), 3.0);
+    color += vec3(0.6, 0.95, 1.0) * shafts * 0.1 * (1.0 - up * 0.5);
+    // Bubbles: small rings drifting up.
+    vec3 b = d * 22.0 + vec3(0.0, -t * 0.6, 0.0);
+    vec3 cell = floor(b);
+    vec3 h = hash33(cell);
+    if (h.x < 0.03) {
+        float r = length(b - (cell + 0.3 + 0.4 * hash33(cell + 5.0)));
+        float size = 0.12 + 0.14 * h.y;
+        float ring = 1.0 - smoothstep(0.015, 0.045, abs(r - size));
+        float fill = (1.0 - smoothstep(0.0, size, r)) * 0.15;
+        color += vec3(0.75, 0.95, 1.0) * (ring * 0.45 + fill);
+    }
+    return color;
+}
+#endif
+
+#ifdef STYLE_STORM
+// Storm: heavy dark clouds rolling slowly, now and then lit up by a lightning flash.
+vec3 stormColor(vec3 dir, vec3 tint, float t) {
+    vec3 d = normalize(dir);
+    float up = clamp(d.y, 0.0, 1.0);
+    vec2 p = d.xz / (up + 0.25) * 2.0;
+    vec2 drift = vec2(t * 0.03, t * 0.012);
+    float n = fbm(vec3(p * 1.1 + drift, t * 0.012), 4);
+    float m = fbm(vec3(p * 2.6 - drift * 1.6, 4.0 + t * 0.02), 3);
+    float shape = n * 0.8 + m * 0.35;
+    float cloud = smoothstep(0.22, 0.62, shape);
+    float edge = smoothstep(0.45, 0.7, shape);
+    vec3 dark = vec3(0.05, 0.055, 0.07) + tint * 0.03;
+    vec3 lit = vec3(0.23, 0.24, 0.28) + tint * 0.1;
+    vec3 color = mix(dark, lit, cloud * cloud) + vec3(0.08, 0.085, 0.1) * edge;
+    // Lightning: a slot every few seconds, about every other one flashes (twice, quickly).
+    float slot = floor(t / 5.5);
+    float phase = t - slot * 5.5;
+    vec3 h = hash33(vec3(slot, 9.1, 2.7));
+    float flash = 0.0;
+    if (h.x < 0.55) {
+        float at = h.y * 4.0;
+        float s = phase - at;
+        if (s > 0.0) {
+            flash = exp(-s * 9.0) + 0.6 * exp(-max(s - 0.18, 0.0) * 12.0) * step(0.18, s);
+        }
+    }
+    vec2 where = vec2(h.z - 0.5, h.y - 0.5) * 3.0;
+    float near = exp(-dot(p - where, p - where) * 0.25);
+    color += (vec3(0.75, 0.8, 1.0) * 0.7 + tint * 0.2) * flash * (0.25 + cloud) * (0.35 + near);
+    return color;
+}
+#endif
+
+
+// The style's colour for this pixel; dir is the camera-relative position.
+vec3 skyColor(vec3 dir, vec3 tint, float t) {
+#if defined(STYLE_AURORA)
+    return auroraColor(dir, tint, t);
+#elif defined(STYLE_SEA)
+    return seaColor(dir, tint, t);
+#elif defined(STYLE_STORM)
+    return stormColor(dir, tint, t);
+#else
+    return spaceColor(dir, tint, t);
+#endif
+}
+
 void main() {
     // UV0: x = how far inside the sky (0 at its edge, 1 from the edge fade on), y = opacity.
     float opacity = texCoord0.y;
@@ -166,7 +287,7 @@ void main() {
 #endif
     // GameTime is the day fraction: in seconds, for drift and twinkle.
     float t = GameTime * 1200.0;
-    vec3 color = spaceColor(viewDir, vertexColor.rgb, t);
+    vec3 color = skyColor(viewDir, vertexColor.rgb, t);
     // A faint glow in the tint through the middle of the gradient.
     float rim = cover * (1.0 - cover) * 4.0;
     color += vertexColor.rgb * rim * 0.12;

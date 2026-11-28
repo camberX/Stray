@@ -141,7 +141,7 @@ public class StrayScreen extends Screen {
 		VIEW("Aspect", 3),
 		MOTION("Motion blur", 3),
 		MONOCHROME("Monochrome", 10),
-		SPACE_ROOF("Space roof", 29),
+		SPACE_ROOF("Space roof", 30),
 		FOOTSTEP_RIPPLES("Footstep ripples", 1),
 		WAYPOINTS("Waypoints", 11),
 		SCHIZOPHRENIA("Schizophrenia", 11),
@@ -3969,6 +3969,8 @@ public class StrayScreen extends Screen {
 				clickButton(graphics, font, ix, y, iw, mouseX, mouseY, count == 0 ? "No waypoints here" : "Clear " + count + (count == 1 ? " waypoint" : " waypoints") + " here", () -> monoMessage(dev.stray.client.render.BoxWaypoints.clear()));
 			}
 			case SPACE_ROOF -> {
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "space-roof-style", "Style", dev.stray.client.visual.SpaceRoof.STYLES,
+					Math.floorMod(config.spaceRoofStyle, dev.stray.client.visual.SpaceRoof.STYLES.length), i -> config.spaceRoofStyle = i);
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Colour", config.spaceRoofRgb, PickerTarget.SPACE_ROOF);
 				int wallFade = Math.round(config.spaceRoofFade);
 				y = slider(graphics, font, ix, y, iw, "Wall fade", wallFade == 0 ? "Off" : wallFade + (wallFade == 1 ? " block" : " blocks"), config.spaceRoofFade / 20f,

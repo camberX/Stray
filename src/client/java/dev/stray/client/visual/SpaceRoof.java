@@ -89,7 +89,7 @@ public final class SpaceRoof {
 
 	/** A room's sky: its tiles, and which world columns have a layer at which heights (for stardust). */
 	private record Baked(String name, int version, float fade, int glowFlags, int floorFlags, int lift, Tile[] sheet, Tile[] tiles, Tile[] glow, Tile[] floor, Map<Long, int[]> plan,
-		double minX, double minZ, double maxX, double maxZ, int chunksLoaded) {
+		double minX, double minZ, double maxX, double maxZ, int chunksLoaded, int[] tops) {
 		boolean empty() {
 			return tiles.length == 0 && sheet.length == 0;
 		}
@@ -137,10 +137,16 @@ public final class SpaceRoof {
 			List<SpaceRoofGpu.Mesh> sheet = new ArrayList<>();
 			List<SpaceRoofGpu.Mesh> glow = new ArrayList<>();
 			List<SpaceRoofGpu.Mesh> floor = new ArrayList<>();
+			// Only the parts around the sky right above you: the phases stacked above and below
+			// (behind floors and ceilings) cost frame time for nothing.
+			int above = skyAbove((int) Math.floor(camera.x), camera.y, (int) Math.floor(camera.z));
+			if (above != Integer.MIN_VALUE) {
+				lastSky = above;
+			}
 			for (RoomMeshes room : MESHES.values()) {
 				Baked baked = room.baked;
 				if (baked.empty() || camera.x < baked.minX - RANGE || camera.x > baked.maxX + RANGE
-					|| camera.z < baked.minZ - RANGE || camera.z > baked.maxZ + RANGE) {
+					|| camera.z < baked.minZ - RANGE || camera.z > baked.maxZ + RANGE || !nearSky(baked)) {
 					continue;
 				}
 				if (room.sky != null && !hidden(1)) {
@@ -188,7 +194,10 @@ public final class SpaceRoof {
 			if (layers.isEmpty() && lives.isEmpty()) {
 				return;
 			}
-			RenderType carrier = !layers.isEmpty() ? layers.get(0).type() : lives.get(0).type();
+			// The placeholder goes through Minecraft's solid pass (a carrier that doesn't blend): the
+			// see-through pass takes another path with Improved Transparency on, where nothing of
+			// Space roof would draw. Its own layers still draw with their own blending, in order.
+			RenderType carrier = carrierType();
 			context.submitNodeCollector().submitCustomGeometry(context.poseStack(), carrier,
 				(pose, consumer) -> SpaceRoofGpu.queueAll(carrier, layers, lives, camera, consumer));
 		});
@@ -338,6 +347,24 @@ public final class SpaceRoof {
 		}
 	}
 
+	/** The sky layer last seen right above the camera (MIN_VALUE: none yet, then every part is drawn). */
+	private static int lastSky = Integer.MIN_VALUE;
+	/** Which layers count as the sky you're under: this far below and above the one right above you. */
+	private static final int NEAR_BELOW = 15;
+	private static final int NEAR_ABOVE = 30;
+
+	private static boolean nearSky(Baked baked) {
+		if (lastSky == Integer.MIN_VALUE) {
+			return true;
+		}
+		for (int top : baked.tops) {
+			if (top >= lastSky - NEAR_BELOW && top <= lastSky + NEAR_ABOVE) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** A room's uploaded meshes, for one bake and one look (colour, opacity, effects). */
 	private static final class RoomMeshes {
 		Baked baked;
@@ -481,6 +508,13 @@ public final class SpaceRoof {
 	private static final int REBUILD_GAP = 60;
 	/** When each part was last built (tick). */
 	private static final Map<String, Integer> BUILT_AT = new HashMap<>();
+	/**
+	 * Rebuilds after a part's first build in a world (ticks): its chunks may still have been
+	 * arriving, so it's built again a few times until they surely have, whatever events came.
+	 */
+	private static final int[] SETTLE_REBUILDS = {40, 100, 200, 400};
+	/** Per part: the tick of its first build in this world, and how many of SETTLE_REBUILDS are done. */
+	private static final Map<String, int[]> FIRST_BUILT = new HashMap<>();
 
 	/**
 	 * A block changed (server update): the parts it lies in (with a margin for walls and the gap
@@ -524,8 +558,10 @@ public final class SpaceRoof {
 			lastLevel = client.level;
 			SEEN.clear();
 			BAKED.clear();
+			lastSky = Integer.MIN_VALUE;
 			CHANGED.clear();
 			BUILT_AT.clear();
+			FIRST_BUILT.clear();
 			closeMeshes();
 			SpaceDust.clear();
 			SpaceDebris.clear();
@@ -543,8 +579,10 @@ public final class SpaceRoof {
 		if (bosses.isEmpty()) {
 			SEEN.clear();
 			BAKED.clear();
+			lastSky = Integer.MIN_VALUE;
 			CHANGED.clear();
 			BUILT_AT.clear();
+			FIRST_BUILT.clear();
 			closeMeshes();
 		} else {
 			for (DungeonRooms.Room boss : bosses) {
@@ -588,14 +626,21 @@ public final class SpaceRoof {
 			Integer builtAt = BUILT_AT.get(seen.name());
 			boolean blocksChanged = changedAt != null && ticks - changedAt >= CHANGE_SETTLE
 				&& (builtAt == null || ticks - builtAt >= REBUILD_GAP);
+			int[] first = FIRST_BUILT.get(seen.name());
+			boolean settle = first != null && first[1] < SETTLE_REBUILDS.length && ticks - first[0] >= SETTLE_REBUILDS[first[1]];
 			if (old != null && old.version == version && old.fade == fade && old.glowFlags == glow && old.floorFlags == floor && old.lift == lift && !moreChunks
-				&& !blocksChanged) {
+				&& !blocksChanged && !settle) {
 				continue;
 			}
 			// Everything it reads from the saves is copied here, on the main thread.
 			// Changes from here on count for the next build.
 			CHANGED.remove(seen.name());
 			BUILT_AT.put(seen.name(), ticks);
+			if (first == null) {
+				FIRST_BUILT.put(seen.name(), new int[] {ticks, 0});
+			} else if (settle) {
+				first[1]++;
+			}
 			List<Sheet> sheets = SAVED.get(seen.name());
 			List<Sheet> sheetsCopy = sheets == null ? List.of() : List.copyOf(sheets);
 			List<int[]> carved = carves(seen);
@@ -607,7 +652,7 @@ public final class SpaceRoof {
 				} catch (RuntimeException e) {
 					bakeError = String.valueOf(e);
 					Stray.LOGGER.warn("Space roof: bake failed", e);
-					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1));
+					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0]));
 				}
 				return;
 			}
@@ -633,6 +678,15 @@ public final class SpaceRoof {
 	private static boolean mainThreadBake;
 	private static String bakeError;
 	private static ClientLevel bakingLevel;
+
+	/** The looks of the sky (Style dropdown); index = StrayConfig.spaceRoofStyle. */
+	public static final String[] STYLES = {"Space", "Aurora", "Under the sea", "Storm"};
+	static final int STYLE_SPACE = 0;
+	static final int STYLE_AURORA = 1;
+
+	static int style() {
+		return Math.floorMod(StrayConfig.get().spaceRoofStyle, STYLES.length);
+	}
 
 	/** The roof pieces with a height slider: name and label. */
 	public static final String[][] PIECES = {
@@ -1196,9 +1250,10 @@ public final class SpaceRoof {
 	private static Baked bake(ClientLevel level, DungeonRooms.Room room, List<Sheet> sheets, List<int[]> carved, int version,
 		float fade, int glowFlags, int floor, int lift) {
 		if (sheets.isEmpty()) {
-			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1);
+			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0]);
 		}
 		boolean glow = glowFlags != 0;
+		Set<Integer> tops = new java.util.TreeSet<>();
 		Map<Long, List<float[]>> tiles = new HashMap<>();
 		// The flat layers themselves (drawn with their own no-discard shader).
 		Map<Long, List<float[]>> sheetTiles = new HashMap<>();
@@ -1226,6 +1281,7 @@ public final class SpaceRoof {
 		for (Sheet sheet : sheets) {
 			// Moved by its height slider (whole blocks), shape unchanged.
 			int top = sheet.y + lift;
+			tops.add(top);
 			float y = top - INSET;
 			Set<Long> plan = new java.util.HashSet<>();
 			Set<Long> worldCells = new LinkedHashSet<>();
@@ -1354,7 +1410,7 @@ public final class SpaceRoof {
 		int fadeBlocks = Math.round(fade);
 		merge(glowFaces, false, (key, a0, a1) -> addTile(glowTiles, glowQuad(key, a0, a1, fadeBlocks, rings.get(key.top), reachF)));
 		return new Baked(room.name(), version, fade, glowFlags, floor, lift, pack(sheetTiles, QUAD), pack(tiles, QUAD), pack(glowTiles, GLOW_QUAD), pack(floorTiles, GLOW_QUAD), allPlan, minX, minZ, maxX, maxZ,
-			minX > maxX ? -1 : chunksLoaded(level, minX, minZ, maxX, maxZ));
+			minX > maxX ? -1 : chunksLoaded(level, minX, minZ, maxX, maxZ), tops.stream().mapToInt(Integer::intValue).toArray());
 	}
 
 	private interface Strip {
@@ -2123,11 +2179,20 @@ public final class SpaceRoof {
 	 * pixel would run the whole sky first.
 	 */
 	private static synchronized RenderType renderType(boolean shooting, boolean sheet) {
-		boolean cached = NebulaCache.ready();
-		int bits = (shooting ? 1 : 0) | (cached ? 2 : 0) | (sheet ? 4 : 0);
+		return renderType(shooting, sheet, style());
+	}
+
+	private static final String[] STYLE_DEFINES = {null, "STYLE_AURORA", "STYLE_SEA", "STYLE_STORM"};
+
+	private static synchronized RenderType renderType(boolean shooting, boolean sheet, int style) {
+		// The cached nebula is the Space style's; shooting stars only cross Space and Aurora.
+		boolean cached = style == STYLE_SPACE && NebulaCache.ready();
+		boolean stars = shooting && (style == STYLE_SPACE || style == STYLE_AURORA);
+		int bits = (stars ? 1 : 0) | (cached ? 2 : 0) | (sheet ? 4 : 0) | style << 3;
 		return SKY_TYPES.computeIfAbsent(bits, k -> {
-			String name = "space_roof" + (cached ? "_cached" : "") + (shooting ? "_shooting" : "") + (sheet ? "_sheet" : "");
-			RenderPipeline built = build("pipeline/" + name, shooting, cached, sheet);
+			String name = "space_roof" + (style == STYLE_SPACE ? "" : "_" + STYLE_DEFINES[style].toLowerCase(java.util.Locale.ROOT))
+				+ (cached ? "_cached" : "") + (stars ? "_shooting" : "") + (sheet ? "_sheet" : "");
+			RenderPipeline built = build("pipeline/" + name, stars, cached, sheet, style);
 			RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(built);
 			if (cached) {
 				setup.withTexture("Sampler0", NebulaCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
@@ -2163,6 +2228,29 @@ public final class SpaceRoof {
 			SpaceRoofGpu.own(floorType);
 		}
 		return floorType;
+	}
+
+	private static RenderType carrierType;
+
+	/** The non-blending placeholder type Space roof's one batch is queued with (never drawn itself). */
+	private static synchronized RenderType carrierType() {
+		if (carrierType == null) {
+			RenderPipeline carrier = RenderPipelinesInvoker.stray$register(RenderPipeline.builder()
+				.withLocation(Stray.id("pipeline/space_roof_carrier"))
+				.withVertexShader(SHADER)
+				.withFragmentShader(Stray.id("core/space_dust"))
+				.withBindGroupLayout(BindGroupLayouts.GLOBALS)
+				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
+				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+				.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+				.withPrimitiveTopology(PrimitiveTopology.QUADS)
+				.withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
+				.withCull(false)
+				.build());
+			carrierType = RenderTypeAccessor.stray$create("stray_space_roof_carrier", RenderSetup.builder(carrier).createRenderSetup());
+			SpaceRoofGpu.own(carrierType);
+		}
+		return carrierType;
 	}
 
 	private static RenderType glowTextured;
@@ -2209,7 +2297,7 @@ public final class SpaceRoof {
 		return made;
 	}
 
-	private static RenderPipeline build(String location, boolean shooting, boolean cachedNebula, boolean sheet) {
+	private static RenderPipeline build(String location, boolean shooting, boolean cachedNebula, boolean sheet, int style) {
 		RenderPipeline.Builder builder = RenderPipeline.builder()
 			.withLocation(Stray.id(location))
 			.withVertexShader(SHADER)
@@ -2239,6 +2327,10 @@ public final class SpaceRoof {
 		if (sheet) {
 			builder.withShaderDefine("SKY_SHEET");
 		}
+		if (style != STYLE_SPACE) {
+			builder.withShaderDefine(STYLE_DEFINES[style]);
+		}
+
 		return RenderPipelinesInvoker.stray$register(builder.build());
 	}
 }
