@@ -246,6 +246,49 @@ vec3 stormColor(vec3 dir, vec3 tint, float t) {
 #endif
 
 
+#ifdef STYLE_NORTHERN
+// Northern lights: big hanging curtains, green with a bright lower rim, turning pink and purple
+// higher up, fine vertical rays rippling through them, a soft green glow low down and stars
+// behind. Real aurora colours, only lightly tinted by the sky's colour.
+vec3 northernColor(vec3 dir, vec3 tint, float t) {
+    vec3 d = normalize(dir);
+    float up = clamp(d.y, 0.0, 1.0);
+    vec2 p = d.xz / (up + 0.25);
+    vec3 green = mix(vec3(0.12, 1.0, 0.42), tint, 0.15);
+    vec3 pink = mix(vec3(0.85, 0.22, 0.72), tint, 0.15);
+    vec3 color = vec3(0.003, 0.008, 0.02);
+    vec3 light = vec3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 q = p * (0.55 + fi * 0.12) + vec2(fi * 3.7, fi * 1.3);
+        // The curtain's folds: a slow, wavy lower edge drifting across the sky.
+        float fold = sin(q.x * 0.9 + t * 0.04 + fi * 2.1) * 0.8 + valueNoise(vec3(q.x * 0.6, fi * 7.0, t * 0.03)) * 1.6;
+        // How far up the curtain: 0 on its lower edge, growing as it rises.
+        float s = q.y - fold - (fi - 1.0) * 1.8;
+        float edge = smoothstep(-0.06, 0.0, s);
+        float body = edge * exp(-max(s, 0.0) * 1.6);
+        // Rays: fine streaks running up the curtain, flickering.
+        float x = q.x * 7.0 + fold * 2.0;
+        float rays = 0.3 + 0.7 * pow(valueNoise(vec3(x, t * 0.5 + fi * 5.0, fi)), 2.0);
+        rays *= 0.75 + 0.25 * sin(x * 3.1 + t * 1.3);
+        float rim = exp(-s * s * 60.0) * edge;
+        vec3 c = mix(green, pink, smoothstep(0.2, 1.4, s));
+        float k = (body * rays + rim * 0.6) * (1.0 - fi * 0.2);
+        light += c * k;
+        total += k;
+    }
+    color += light * 0.9 * smoothstep(0.02, 0.25, up);
+    color += green * 0.05 * (1.0 - up);
+    float stars = starLayer(d, 70.0, 0.11, 0.07, t) + starLayer(d, 150.0, 0.14, 0.1, t + 4.0) * 0.6;
+    color += vec3(1.0) * stars * (1.0 - clamp(total, 0.0, 1.0) * 0.8);
+#ifdef SHOOTING_STARS
+    color += vec3(1.0, 0.97, 0.92) * shootingStar(d, t) * 1.6;
+#endif
+    return color;
+}
+#endif
+
 // The style's colour for this pixel; dir is the camera-relative position.
 vec3 skyColor(vec3 dir, vec3 tint, float t) {
 #if defined(STYLE_AURORA)
@@ -254,6 +297,8 @@ vec3 skyColor(vec3 dir, vec3 tint, float t) {
     return seaColor(dir, tint, t);
 #elif defined(STYLE_STORM)
     return stormColor(dir, tint, t);
+#elif defined(STYLE_NORTHERN)
+    return northernColor(dir, tint, t);
 #else
     return spaceColor(dir, tint, t);
 #endif

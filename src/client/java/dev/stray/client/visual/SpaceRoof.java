@@ -680,9 +680,10 @@ public final class SpaceRoof {
 	private static ClientLevel bakingLevel;
 
 	/** The looks of the sky (Style dropdown); index = StrayConfig.spaceRoofStyle. */
-	public static final String[] STYLES = {"Space", "Aurora", "Under the sea", "Storm"};
+	public static final String[] STYLES = {"Space", "Aurora", "Under the sea", "Storm", "Northern lights"};
 	static final int STYLE_SPACE = 0;
 	static final int STYLE_AURORA = 1;
+	static final int STYLE_NORTHERN = 4;
 
 	static int style() {
 		return Math.floorMod(StrayConfig.get().spaceRoofStyle, STYLES.length);
@@ -2182,12 +2183,12 @@ public final class SpaceRoof {
 		return renderType(shooting, sheet, style());
 	}
 
-	private static final String[] STYLE_DEFINES = {null, "STYLE_AURORA", "STYLE_SEA", "STYLE_STORM"};
+	private static final String[] STYLE_DEFINES = {null, "STYLE_AURORA", "STYLE_SEA", "STYLE_STORM", "STYLE_NORTHERN"};
 
 	private static synchronized RenderType renderType(boolean shooting, boolean sheet, int style) {
-		// The cached nebula is the Space style's; shooting stars only cross Space and Aurora.
+		// The cached nebula is the Space style's; shooting stars cross Space, Aurora and Northern lights.
 		boolean cached = style == STYLE_SPACE && NebulaCache.ready();
-		boolean stars = shooting && (style == STYLE_SPACE || style == STYLE_AURORA);
+		boolean stars = shooting && (style == STYLE_SPACE || style == STYLE_AURORA || style == STYLE_NORTHERN);
 		int bits = (stars ? 1 : 0) | (cached ? 2 : 0) | (sheet ? 4 : 0) | style << 3;
 		return SKY_TYPES.computeIfAbsent(bits, k -> {
 			String name = "space_roof" + (style == STYLE_SPACE ? "" : "_" + STYLE_DEFINES[style].toLowerCase(java.util.Locale.ROOT))

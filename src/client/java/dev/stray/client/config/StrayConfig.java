@@ -89,7 +89,7 @@ public final class StrayConfig {
 	/** The floors under the sky: reflecting it, and a haze in the sky's colour. */
 	public boolean spaceRoofReflect = false;
 	public boolean spaceRoofMist = false;
-	/** Index into SpaceRoof.STYLES: 0 space, 1 aurora, 2 under the sea, 3 storm. */
+	/** Index into SpaceRoof.STYLES: 0 space, 1 aurora, 2 under the sea, 3 storm, 4 northern lights. */
 	public int spaceRoofStyle = 0;
 	/** Starlit floor: how strong the reflection is (1 = as made). */
 	public float spaceRoofReflectStrength = 1f;
