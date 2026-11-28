@@ -1051,7 +1051,10 @@ public final class StrayClient implements ClientModInitializer {
 			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.describe(Minecraft.getInstance())
 				+ " §8/stray debug dev roof edit, clear, boss <floor>"));
 			return Command.SINGLE_SUCCESS;
-		}).then(ClientCommands.literal("bench").executes(context -> {
+		}).then(ClientCommands.literal("regrow").executes(context -> {
+			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.toggleRegrow()));
+			return 1;
+		})).then(ClientCommands.literal("bench").executes(context -> {
 			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.bench()));
 			return 1;
 		})).then(ClientCommands.literal("stream").executes(context -> {

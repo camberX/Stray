@@ -44,6 +44,7 @@ public final class ClientPackets {
 				if (client.level != null) {
 					dev.stray.client.dungeon.m4.M4.onBlockUpdate(update.getPos(), client.level.getBlockState(update.getPos()), update.getBlockState());
 					titaniumBroken(client, update.getPos(), client.level.getBlockState(update.getPos()), update.getBlockState());
+					dev.stray.client.visual.SpaceRoof.onBlockChanged(update.getPos());
 				}
 			});
 		} else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSectionBlocksUpdatePacket section) {
@@ -53,6 +54,7 @@ public final class ClientPackets {
 						net.minecraft.core.BlockPos at = pos.immutable();
 						dev.stray.client.dungeon.m4.M4.onBlockUpdate(at, client.level.getBlockState(at), state);
 						titaniumBroken(client, at, client.level.getBlockState(at), state);
+						dev.stray.client.visual.SpaceRoof.onBlockChanged(at);
 					});
 				}
 			});

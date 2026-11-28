@@ -105,6 +105,25 @@ public final class SpaceRoof {
 
 	public static void init() {
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> benchFrame());
+		// A chunk (re)loaded inside a part: built again shortly, like a block change.
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
+			int x0 = chunk.getPos().getMinBlockX();
+			int z0 = chunk.getPos().getMinBlockZ();
+			Runnable mark = () -> {
+				for (int dx = 0; dx < 16; dx += 15) {
+					for (int dz = 0; dz < 16; dz += 15) {
+						onBlockChanged(new BlockPos(x0 + dx, 0, z0 + dz));
+					}
+				}
+			};
+			// The parts are only touched on the main thread.
+			Minecraft client = Minecraft.getInstance();
+			if (client.isSameThread()) {
+				mark.run();
+			} else {
+				client.execute(mark);
+			}
+		});
 		SpaceDust.init();
 		SpaceDebris.init();
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
@@ -454,6 +473,33 @@ public final class SpaceRoof {
 	/** Client tick: notes the room you're in, bakes one room at a time, forgets on world change. */
 	private static int ticks;
 
+	/** Parts with blocks changed since they were built, and the tick of the last change. */
+	private static final Map<String, Integer> CHANGED = new HashMap<>();
+	/** Ticks after the last change before a changed part is built again (a gate opening sends many). */
+	private static final int CHANGE_SETTLE = 20;
+	/** At most one rebuild per part this often (ticks), for blocks that keep changing. */
+	private static final int REBUILD_GAP = 60;
+	/** When each part was last built (tick). */
+	private static final Map<String, Integer> BUILT_AT = new HashMap<>();
+
+	/**
+	 * A block changed (server update): the parts it lies in (with a margin for walls and the gap
+	 * filling) are built again shortly, so their sky follows gates opening, blocks placed or
+	 * removed, instead of keeping faces where blocks used to be.
+	 */
+	public static void onBlockChanged(BlockPos pos) {
+		if (BAKED.isEmpty() || pos == null) {
+			return;
+		}
+		int margin = REGROW + 8;
+		for (Baked baked : BAKED.values()) {
+			if (!baked.empty() && pos.getX() >= baked.minX - margin && pos.getX() <= baked.maxX + margin
+				&& pos.getZ() >= baked.minZ - margin && pos.getZ() <= baked.maxZ + margin) {
+				CHANGED.put(baked.name, ticks);
+			}
+		}
+	}
+
 	/** Loaded chunks over a place's area, with a margin for its walls and the gap filling. */
 	private static int chunksLoaded(ClientLevel level, double minX, double minZ, double maxX, double maxZ) {
 		int margin = REGROW + 8;
@@ -478,6 +524,8 @@ public final class SpaceRoof {
 			lastLevel = client.level;
 			SEEN.clear();
 			BAKED.clear();
+			CHANGED.clear();
+			BUILT_AT.clear();
 			closeMeshes();
 			SpaceDust.clear();
 			SpaceDebris.clear();
@@ -495,6 +543,8 @@ public final class SpaceRoof {
 		if (bosses.isEmpty()) {
 			SEEN.clear();
 			BAKED.clear();
+			CHANGED.clear();
+			BUILT_AT.clear();
 			closeMeshes();
 		} else {
 			for (DungeonRooms.Room boss : bosses) {
@@ -534,10 +584,18 @@ public final class SpaceRoof {
 			// again once more of them are in, so its edges aren't left as if they were air.
 			boolean moreChunks = old != null && old.chunksLoaded >= 0 && ticks % 20 == 0
 				&& chunksLoaded(client.level, old.minX, old.minZ, old.maxX, old.maxZ) > old.chunksLoaded;
-			if (old != null && old.version == version && old.fade == fade && old.glowFlags == glow && old.floorFlags == floor && old.lift == lift && !moreChunks) {
+			Integer changedAt = CHANGED.get(seen.name());
+			Integer builtAt = BUILT_AT.get(seen.name());
+			boolean blocksChanged = changedAt != null && ticks - changedAt >= CHANGE_SETTLE
+				&& (builtAt == null || ticks - builtAt >= REBUILD_GAP);
+			if (old != null && old.version == version && old.fade == fade && old.glowFlags == glow && old.floorFlags == floor && old.lift == lift && !moreChunks
+				&& !blocksChanged) {
 				continue;
 			}
 			// Everything it reads from the saves is copied here, on the main thread.
+			// Changes from here on count for the next build.
+			CHANGED.remove(seen.name());
+			BUILT_AT.put(seen.name(), ticks);
 			List<Sheet> sheets = SAVED.get(seen.name());
 			List<Sheet> sheetsCopy = sheets == null ? List.of() : List.copyOf(sheets);
 			List<int[]> carved = carves(seen);
@@ -567,6 +625,11 @@ public final class SpaceRoof {
 	});
 	private static java.util.concurrent.Future<Baked> baking;
 	/** Set when baking off the main thread failed once: bake on the main thread instead. */
+	/**
+	 * Set when a background build failed once (then builds run on the main thread). A build in
+	 * the background can read a chunk that's still being loaded; every chunk load rebuilds the
+	 * parts it's in shortly after (CHANGED), which redoes such a build once the chunk is complete.
+	 */
 	private static boolean mainThreadBake;
 	private static String bakeError;
 	private static ClientLevel bakingLevel;
@@ -769,6 +832,7 @@ public final class SpaceRoof {
 		if (wall(level, at, startX, y, startZ, part)) {
 			return cells;
 		}
+		boolean atCeiling = !level.getBlockState(at.set(startX, y, startZ)).isAir();
 		ArrayDeque<long[]> queue = new ArrayDeque<>();
 		queue.add(new long[] {startX, startZ});
 		cells.add(key(startX, startZ));
@@ -782,7 +846,11 @@ public final class SpaceRoof {
 					continue;
 				}
 				long k = key(x, z);
+				// Only under a ceiling at this height (a block or barrier right at it), when aimed at
+				// one: a layer must not spread under a ceiling at another height, where its sky
+				// would cover that ceiling's own layer.
 				if (cells.contains(k) || part != null && !part.equals(f7Part(x, y - 1, z))
+					|| atCeiling && level.getBlockState(at.set(x, y, z)).isAir()
 					|| wall(level, at, x, y, z, part)) {
 					continue;
 				}
@@ -803,6 +871,15 @@ public final class SpaceRoof {
 			}
 		}
 		return grown;
+	}
+
+	/** {@code /stray debug dev roof regrow}: the layer growing on or off, to compare. */
+	private static volatile boolean regrowOn = false;
+
+	public static String toggleRegrow() {
+		regrowOn = !regrowOn;
+		version++;
+		return regrowOn ? "layer growing on (rebuilding)." : "layer growing off: layers exactly as placed (rebuilding).";
 	}
 
 	/** How far past a saved layer's edges {@link #regrow} may reach. */
@@ -921,6 +998,37 @@ public final class SpaceRoof {
 		}
 		out.sort((a, b) -> Integer.compare(Math.abs(a.y - y), Math.abs(b.y - y)));
 		return out;
+	}
+
+	/** A saved layer and the place (part) it belongs to. */
+	record Owned(DungeonRooms.Room room, Sheet sheet) {
+	}
+
+	/**
+	 * The layer over world column (x, z) nearest height {@code y}, in any place being shown (so
+	 * a layer of the neighbouring part can be removed too, not just the part aimed into).
+	 */
+	static Owned layerAt(int x, int z, int y) {
+		load();
+		Owned best = null;
+		int bestGap = Integer.MAX_VALUE;
+		for (DungeonRooms.Room room : SEEN.values()) {
+			List<Sheet> sheets = SAVED.get(room.name());
+			if (sheets == null) {
+				continue;
+			}
+			BlockPos local = room.toRoom(new BlockPos(x, 0, z));
+			long k = key(local.getX(), local.getZ());
+			int lift = lift(room.name());
+			for (Sheet sheet : sheets) {
+				int gap = Math.abs(sheet.y + lift - y);
+				if (gap < bestGap && sheet.cells.contains(k)) {
+					bestGap = gap;
+					best = new Owned(room, sheet);
+				}
+			}
+		}
+		return best;
 	}
 
 	// ------------------------------------------------------------------ carving
@@ -1127,7 +1235,7 @@ public final class SpaceRoof {
 					worldCells.add(key(world.getX(), world.getZ()));
 				}
 			}
-			if (isBoss(room)) {
+			if (isBoss(room) && regrowOn) {
 				worldCells = regrow(level, worldCells, top, partOf(room));
 			}
 			for (long k : worldCells) {

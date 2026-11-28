@@ -256,11 +256,13 @@ public final class SkyEditor {
 			push(new Step(room, SpaceRoof.add(room, y, preview), List.of()));
 		}
 		if (room != null && rightPress && hit != null) {
-			List<SpaceRoof.Sheet> under = SpaceRoof.sheetsAt(room, x, z, y);
-			if (!under.isEmpty()) {
-				SpaceRoof.Sheet nearest = under.get(0);
-				SpaceRoof.remove(room, nearest);
-				push(new Step(room, null, List.of(nearest)));
+			// The nearest layer under the crosshair, whichever part it belongs to.
+			SpaceRoof.Owned under = SpaceRoof.layerAt(x, z, y);
+			if (under != null) {
+				SpaceRoof.remove(under.room(), under.sheet());
+				push(new Step(under.room(), null, List.of(under.sheet())));
+				client.gui.hud.setOverlayMessage(Component.literal("§bSky painter §7· removed a layer at height §f" + under.sheet().y() + " §7from §f" + under.room().name()), false);
+				hudTicks = 40;
 			}
 		}
 		if (undoPress) {
