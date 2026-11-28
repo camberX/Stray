@@ -15,6 +15,11 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.13", new String[]{
+			"Space roof: every dungeon boss room has the night sky now, F1 to F6 as well as F7, each with its own height slider.",
+			"Space roof: rooms you enter right after joining or switching worlds no longer break at the edges; they finish once their chunks are loaded.",
+			"Capes: a cape set in the cosmetics menu no longer disappears when you leave the Stray menu."
+		}),
 		new Entry("1.6.12", new String[]{
 			"Space roof: the Dungeon Hub gets the night sky too.",
 			"Space roof: a height slider for every roof piece (each F7 phase and P3 section, and the Dungeon Hub) moves its sky up or down.",
