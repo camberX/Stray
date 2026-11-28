@@ -15,6 +15,12 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.14", new String[]{
+			"Space roof: a Style setting with three new looks: Aurora (flowing curtains of light), Under the sea (moving caustics, light shafts and bubbles) and Storm (rolling clouds and lightning).",
+			"Space roof: works with Improved Transparency (Transparency: shader) turned on.",
+			"Space roof: fills in completely after you enter a boss room, even when its chunks arrive late.",
+			"Space roof: only the sky of the phase you're in is drawn, so it costs less FPS."
+		}),
 		new Entry("1.6.13", new String[]{
 			"Space roof: every dungeon boss room has the night sky now, F1 to F6 as well as F7, each with its own height slider.",
 			"Space roof: the F7 sky is placed again for every phase and P3 section, right under each ceiling.",
