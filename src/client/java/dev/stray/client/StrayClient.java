@@ -220,6 +220,7 @@ public final class StrayClient implements ClientModInitializer {
 		dev.stray.client.dungeon.TerminalHighlight.init();
 		BlockMarks.init();
 		dev.stray.client.render.BoxWaypoints.init();
+		dev.stray.client.render.Routes.init();
 		dev.stray.client.visual.Schizophrenia.init();
 		dev.stray.client.visual.SpaceRoof.init();
 		dev.stray.client.visual.SpaceRipples.init();
@@ -374,6 +375,7 @@ public final class StrayClient implements ClientModInitializer {
 				.then(ClientCommands.literal("restyle").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::restyleNearest)))
 				.then(ClientCommands.literal("remove").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::removeNearest)))
 				.then(ClientCommands.literal("clear").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::clear))));
+			root.then(routeCommand());
 			root.then(ClientCommands.literal("debug").then(debugDev()));
 			root.then(ClientCommands.literal("edit").executes(context -> openItemEdit()));
 			root.then(ClientCommands.literal("casino").executes(context -> {
@@ -597,6 +599,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.TerminalHighlight.tick(client);
 			dev.stray.client.visual.OtherNames.tick(client);
 			dev.stray.client.dungeon.MaskTimers.tick(client);
+			dev.stray.client.render.Routes.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);
@@ -1294,6 +1297,53 @@ public final class StrayClient implements ClientModInitializer {
 	}
 
 	/** /stray waypoint ...: runs the action and says what happened (and when the feature is off). */
+	/** /stray route ...: ordered waypoints per island. */
+	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<FabricClientCommandSource> routeCommand() {
+		var route = ClientCommands.literal("route").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.status()));
+		route.then(ClientCommands.literal("list").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.list())));
+		route.then(ClientCommands.literal("create").then(ClientCommands.argument("name", StringArgumentType.greedyString())
+			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.create(StringArgumentType.getString(c, "name"))))));
+		route.then(ClientCommands.literal("select").then(ClientCommands.argument("name", StringArgumentType.greedyString())
+			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.select(StringArgumentType.getString(c, "name"))))));
+		route.then(ClientCommands.literal("delete").then(ClientCommands.argument("name", StringArgumentType.greedyString())
+			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.delete(StringArgumentType.getString(c, "name"))))));
+		route.then(ClientCommands.literal("add").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add("", false)))
+			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add(StringArgumentType.getString(c, "label"), false)))));
+		route.then(ClientCommands.literal("addlook").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add("", true)))
+			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add(StringArgumentType.getString(c, "label"), true)))));
+		route.then(ClientCommands.literal("insert").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.insert("", false)))
+			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.insert(StringArgumentType.getString(c, "label"), false)))));
+		route.then(ClientCommands.literal("remove").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.remove(0)))
+			.then(ClientCommands.argument("point", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.remove(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "point"))))));
+		route.then(ClientCommands.literal("move").then(ClientCommands.argument("from", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+			.then(ClientCommands.argument("to", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.move(
+					com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "from"), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "to")))))));
+		route.then(ClientCommands.literal("next").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(1))));
+		route.then(ClientCommands.literal("back").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(-1))));
+		route.then(ClientCommands.literal("skip").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(1)))
+			.then(ClientCommands.argument("points", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "points"))))));
+		route.then(ClientCommands.literal("goto").then(ClientCommands.argument("point", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
+			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.jump(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "point"))))));
+		route.then(ClientCommands.literal("reset").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.jump(1))));
+		route.then(ClientCommands.literal("clear").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.clearPoints())));
+		route.then(ClientCommands.literal("edit").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.toggleEditing())));
+		return route;
+	}
+
+	private static int routeSay(FabricClientCommandSource source, String said) {
+		if (!StrayConfig.get().routes) {
+			said += " §7(Routes is off: turn it on in World.)";
+		}
+		source.sendFeedback(Component.literal("\u00A7bStray \u00A77\u00BB \u00A7f" + said));
+		return Command.SINGLE_SUCCESS;
+	}
+
 	private static int waypointCommand(FabricClientCommandSource source, java.util.function.Supplier<String> action) {
 		String said = action.get();
 		if (!StrayConfig.get().waypoints) {

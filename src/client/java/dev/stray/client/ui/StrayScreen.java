@@ -144,6 +144,7 @@ public class StrayScreen extends Screen {
 		SPACE_ROOF("Space roof", 30),
 		FOOTSTEP_RIPPLES("Footstep ripples", 1),
 		WAYPOINTS("Waypoints", 11),
+		ROUTES("Routes", 8),
 		SCHIZOPHRENIA("Schizophrenia", 11),
 		HELD_ITEM("Held item", 7),
 		FILL("Shader", 8),
@@ -256,6 +257,7 @@ public class StrayScreen extends Screen {
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case WAYPOINTS -> 1;
+				case ROUTES -> 1;
 				case PEST_COOLDOWN -> 1 + (StrayConfig.get().pestLoadoutSwap ? 1 : 0);
 				default -> 0;
 			};
@@ -3949,6 +3951,20 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Shadow people", config.schizophreniaShadows, v -> config.schizophreniaShadows = v);
 				y = clickButton(graphics, font, ix, y, iw, mouseX, mouseY, "Have an episode now", dev.stray.client.visual.Schizophrenia::episodeNow);
 			}
+			case ROUTES -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line to next point", config.routesTracer, v -> config.routesTracer = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show the point after", config.routesShowNext, v -> config.routesShowNext = v);
+				if (!dev.stray.Edition.LEGIT) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.routesThroughWalls, v -> config.routesThroughWalls = v);
+				}
+				y = slider(graphics, font, ix, y, iw, "Reach radius", String.format(Locale.ROOT, "%.1f", config.routesRadius), (config.routesRadius - 0.5f) / 9.5f,
+					v -> config.routesRadius = Math.round((0.5f + v * 9.5f) * 2f) / 2f);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Colour", () -> dev.stray.client.render.Routes.COLOR_NAMES[Math.floorMod(config.routesColor, dev.stray.client.render.Routes.COLOR_NAMES.length)],
+					() -> config.routesColor = Math.floorMod(config.routesColor + 1, dev.stray.client.render.Routes.COLOR_NAMES.length));
+				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Next point", 30, OdinClicks.parseKey(config.routeNextKey));
+				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Previous point", 31, OdinClicks.parseKey(config.routePrevKey));
+				bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Add point here", 32, OdinClicks.parseKey(config.routeAddKey));
+			}
 			case WAYPOINTS -> {
 				y = slider(graphics, font, ix, y, iw, "Width", String.format(Locale.ROOT, "%.2f", config.waypointWidth), (config.waypointWidth - 0.25f) / 9.75f,
 					v -> config.waypointWidth = snapInt(25f + v * 975f, 25, 1000, 25) / 100f);
@@ -4878,6 +4894,9 @@ public class StrayScreen extends Screen {
 			case 13 -> config.loadoutSwapKey = name;
 			case 14 -> config.emptyVacuumKey = name;
 			case 15 -> config.pestPlotKey = name;
+			case 30 -> config.routeNextKey = name;
+			case 31 -> config.routePrevKey = name;
+			case 32 -> config.routeAddKey = name;
 			case 16 -> config.freecamKey = name;
 			case 17 -> config.editorKey = name;
 			case 20, 21, 22, 23, 24, 25, 26, 27, 28 -> config.setMenuSlotKey(bindListen - 20, name);

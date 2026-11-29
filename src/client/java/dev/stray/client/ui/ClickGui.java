@@ -383,6 +383,9 @@ public final class ClickGui {
 			case 13 -> config.loadoutSwapKey;
 			case 14 -> config.emptyVacuumKey;
 			case 15 -> config.pestPlotKey;
+			case 30 -> config.routeNextKey;
+			case 31 -> config.routePrevKey;
+			case 32 -> config.routeAddKey;
 			case 16 -> config.freecamKey;
 			case 17 -> config.editorKey;
 			default -> "";
@@ -528,6 +531,7 @@ public final class ClickGui {
 		java.util.Map.entry("Mining HUD", "Mining stats and ability cooldown."),
 		java.util.Map.entry("Titanium ESP", "Highlights titanium ore near you."),
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
+		java.util.Map.entry("Routes", "Ordered waypoints per island: follow them in order with a line to the next one. /stray route to make and edit them."),
 		java.util.Map.entry("Route miner", "Follows a saved mining route."),
 		java.util.Map.entry("Powder Mining", "Helps with powder mining chests."),
 		java.util.Map.entry("CH map", "A map of the Crystal Hollows."),
@@ -783,6 +787,7 @@ public final class ClickGui {
 		mods.add(mod("Fog", "World", StrayScreen.Feature.FOG, null, () -> config.fogEnabled, v -> config.fogEnabled = v, true, false));
 		mods.add(mod("Aspect", "World", StrayScreen.Feature.VIEW, null, () -> config.aspectEnabled, v -> config.aspectEnabled = v, true, false));
 		mods.add(mod("Waypoints", "World", StrayScreen.Feature.WAYPOINTS, null, () -> config.waypoints, v -> config.waypoints = v, true, false));
+		mods.add(mod("Routes", "World", StrayScreen.Feature.ROUTES, null, () -> config.routes, v -> config.routes = v, true, false));
 		mods.add(mod("Schizophrenia", "World", StrayScreen.Feature.SCHIZOPHRENIA, null, () -> config.schizophrenia, v -> config.schizophrenia = v, true, false));
 		mods.add(mod("Space roof", "World", StrayScreen.Feature.SPACE_ROOF, null, () -> config.spaceRoof, v -> config.spaceRoof = v, true, false));
 		mods.add(mod("Footstep ripples", "World", StrayScreen.Feature.FOOTSTEP_RIPPLES, null, () -> config.footstepRipples, v -> config.footstepRipples = v, true, false));

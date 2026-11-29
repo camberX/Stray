@@ -394,6 +394,18 @@ public final class StrayConfig {
 	public String loadoutSwapKey = "key.keyboard.unknown";
 	public String emptyVacuumKey = "key.keyboard.unknown";
 	public String pestPlotKey = "key.keyboard.unknown";
+	/** Routes: ordered waypoints per island (Waypointer-style). */
+	public boolean routes = false;
+	public boolean routesTracer = true;
+	public boolean routesThroughWalls = false;
+	public boolean routesShowNext = true;
+	/** Blocks from a point's centre at which it counts as reached. */
+	public float routesRadius = 3f;
+	/** Index into Routes.COLORS. */
+	public int routesColor = 0;
+	public String routeNextKey = "key.keyboard.unknown";
+	public String routePrevKey = "key.keyboard.unknown";
+	public String routeAddKey = "key.keyboard.unknown";
 	public int emptyVacuumDelay = 4;
 	public int loadoutSwapSlotA = 1;
 	public int loadoutSwapSlotB = 2;
