@@ -259,8 +259,15 @@ public class ProfileViewerScreen extends Screen {
 			GuiDraw.hairline(graphics, x, windowY + 7, fieldW, 18, 9f, 0x40FFFFFF);
 		}
 		GuiDraw.icon(graphics, font, MenuFont.SEARCH, x + 7, GuiDraw.middle(windowY + 7, 18) - 1, StageUi.FAINT);
-		String shown = query.isBlank() ? "Search player" : query + (queryFocused && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
-		GuiDraw.menu(graphics, font, clip(font, shown, fieldW - 30), x + 20, GuiDraw.middle(windowY + 7, 18), query.isBlank() ? StageUi.FAINT : StageUi.TEXT);
+		boolean selected = queryFocused && !query.isBlank() && TextKeys.isSelected(queryField.key());
+		String shown = query.isBlank() ? "Search player" : query + (queryFocused && !selected && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+		String clipped = clip(font, shown, fieldW - 30);
+		float textY = GuiDraw.middle(windowY + 7, 18);
+		if (selected) {
+			// Ctrl+A: the whole name is selected; the next key replaces or deletes it.
+			GuiDraw.rounded(graphics, x + 19, textY - 2, GuiDraw.menuWidth(font, clipped) + 2, 12, 2f, 0x804A90E2);
+		}
+		GuiDraw.menu(graphics, font, clipped, x + 20, textY, query.isBlank() ? StageUi.FAINT : StageUi.TEXT);
 		hits.add(new Hit(x, windowY + 7, fieldW, 18, () -> queryFocused = true));
 
 		float chipY = windowY + 32;
@@ -2663,6 +2670,15 @@ public class ProfileViewerScreen extends Screen {
 		if (queryFocused && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
 			queryFocused = false;
 			load();
+			return true;
+		}
+		if (queryFocused) {
+			// Typing a name: no key does anything else (E, the profile key and other binds
+			// don't close the viewer). Escape leaves the field instead of closing.
+			if (event.isEscape()) {
+				queryFocused = false;
+				TextKeys.clear();
+			}
 			return true;
 		}
 		if (event.isEscape() || (minecraft != null && minecraft.options.keyInventory.matches(event)) || StrayClient.profileKey(event)) {
