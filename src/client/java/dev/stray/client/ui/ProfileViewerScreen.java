@@ -72,7 +72,9 @@ public class ProfileViewerScreen extends Screen {
 		DUNGEONS("Dungeons", MenuFont.SWORD),
 		MINING("Mining", MenuFont.DIAMOND),
 		COLLECTIONS("Collections", MenuFont.CATEGORY),
-		PETS("Pets", MenuFont.CAT);
+		PETS("Pets", MenuFont.CAT),
+		GARDEN("Garden", MenuFont.AGRICULTURE),
+		FISHING("Fishing", MenuFont.PHISHING);
 
 		final String label;
 		final String icon;
@@ -365,6 +367,8 @@ public class ProfileViewerScreen extends Screen {
 			case MINING -> drawMining(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case COLLECTIONS -> drawCollections(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case PETS -> drawPets(graphics, font, mouseX, mouseY, x, y, w, h, profile);
+			case GARDEN -> drawGarden(graphics, font, mouseX, mouseY, x, y, w, h, profile);
+			case FISHING -> drawFishing(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 		}
 	}
 
@@ -712,6 +716,446 @@ public class ProfileViewerScreen extends Screen {
 			GuiDraw.menu(graphics, font, s, colS, GuiDraw.middle(fy, row - 1), "—".equals(s) ? StageUi.FAINT : StageUi.MUTED);
 			GuiDraw.menu(graphics, font, sp, colSPlus, GuiDraw.middle(fy, row - 1), "—".equals(sp) ? StageUi.FAINT : 0xFFE7B0FF);
 		}
+	}
+
+	// ---------------------------------------------------------------- Garden and Fishing
+	// Portions of this code are from the SkyBlockPv mod: the information shown follows its
+	// FarmingScreen and FishingScreen (licence in licenses/skyblockpv/).
+
+	private static final float LINE_H = 13f;
+	private final java.util.Map<String, ItemStack> iconCache = new java.util.HashMap<>();
+
+	private ItemStack icon(String query, ItemStack fallback) {
+		return iconCache.computeIfAbsent(query, q -> {
+			ItemStack stack = ItemIds.resolve(q).stack();
+			return stack == null || stack.isEmpty() ? fallback : stack;
+		});
+	}
+
+	/** One "Label: value" line; the tooltip shows on hover. */
+	private float statLine(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, String label, String value, String tip) {
+		if (GuiDraw.hovered(mouseX, mouseY, x, y, w, LINE_H)) {
+			GuiDraw.rounded(graphics, x - 2, y, w + 4, LINE_H, 3, 0x10FFFFFF);
+			if (tip != null && !tip.isBlank()) {
+				tooltip = tip;
+			}
+		}
+		GuiDraw.menu(graphics, font, label, x, y + 2, StageUi.MUTED);
+		GuiDraw.menu(graphics, font, value, x + w - GuiDraw.menuWidth(font, value), y + 2, StageUi.TEXT);
+		return y + LINE_H;
+	}
+
+	private static String outOf(int have, int max) {
+		return (have >= max ? "§a" : "§c") + have + "§7/" + max;
+	}
+
+	private void drawGarden(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
+		dev.stray.client.profile.GardenFishing.Info info = dev.stray.client.profile.GardenFishing.info(profile.id());
+		if (info == null) {
+			GuiDraw.menu(graphics, font, "No garden data for this profile.", x + 12, y + 14, StageUi.MUTED);
+			return;
+		}
+		dev.stray.client.profile.GardenFishing.Garden garden = dev.stray.client.profile.GardenFishing.garden(profile.id());
+		dev.stray.client.profile.GardenFishing.Jacob jacob = info.jacob();
+		float colA = x + 8;
+		float wA = (w - 32) * 0.28f;
+		float colB = colA + wA + 12;
+		float wB = (w - 32) * 0.44f;
+		float colC = colB + wB + 12;
+		float wC = x + w - 8 - colC;
+
+		// Information
+		float cy = y + 6;
+		sectionTitle(graphics, font, colA, cy, wA, new ItemStack(Items.OAK_SIGN), "Information");
+		cy += 20;
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Copper", "§c" + prettyNumber(info.copper()), null);
+		if (garden == null) {
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Garden Level", "§7...", "Loading the garden...");
+		} else if (garden.ok()) {
+			int level = dev.stray.client.profile.GardenFishing.gardenLevel(garden.xp());
+			long[] xp = dev.stray.client.profile.GardenFishing.GARDEN_XP;
+			String tip;
+			if (level > xp.length) {
+				tip = "Max level\nTotal xp: " + prettyNumber(garden.xp());
+			} else {
+				long from = level >= 2 ? xp[level - 2] : 0L;
+				long to = xp[level - 1];
+				tip = "To level " + (level + 1) + ": " + prettyNumber(garden.xp() - from) + "/" + prettyNumber(to - from)
+					+ "\nTo max: " + prettyNumber(garden.xp()) + "/" + prettyNumber(xp[xp.length - 1]);
+			}
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Garden Level", "§2" + level, tip);
+		} else {
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Garden Level", "§c?", "Couldn't load the garden.");
+		}
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Contests", "§e" + prettyNumber(jacob.contests()), "Jacob's contests participated in");
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Medals", "§6" + jacob.gold() + "§8/§7" + jacob.silver() + "§8/§c" + jacob.bronze(),
+			"Medal inventory\nGold " + jacob.gold() + "\nSilver " + jacob.silver() + "\nBronze " + jacob.bronze());
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Larva Consumed", "§a" + info.larva(), null);
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Farming Level Cap", outOf(jacob.levelCap(), 10), "Anita's farming level cap upgrade");
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Double Drops", outOf(jacob.doubleDrops(), 15), "Anita's extra crop drops upgrade");
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Personal Bests", jacob.personalBests() ? "§aUnlocked" : "§cLocked", null);
+
+		// Visitors
+		cy += 8;
+		sectionTitle(graphics, font, colA, cy, wA, new ItemStack(Items.VILLAGER_SPAWN_EGG), "Visitors");
+		cy += 20;
+		if (garden == null) {
+			GuiDraw.menu(graphics, font, "Loading...", colA, cy + 2, StageUi.MUTED);
+		} else if (garden.ok()) {
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Unique Served", "§a" + garden.uniqueServed(), null);
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Offers Accepted", "§a" + prettyNumber(garden.accepted()) + "§7/§a" + prettyNumber(garden.visits()),
+				"Offers accepted: " + prettyNumber(garden.accepted()) + "\nTimes visited: " + prettyNumber(garden.visits()));
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Plots", outOf(garden.plots(), 24), null);
+			StringBuilder queue = new StringBuilder("Visitor queue");
+			for (String visitor : garden.queue()) {
+				queue.append("\n").append(dev.stray.client.profile.GardenFishing.pretty(visitor));
+			}
+			statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Queue", "§e" + garden.queue().size(), garden.queue().isEmpty() ? "No visitors waiting" : queue.toString());
+		}
+
+		// Crops: milestone, crop upgrade, Jacob's contests
+		cy = y + 6;
+		sectionTitle(graphics, font, colB, cy, wB, new ItemStack(Items.WHEAT), "Crops");
+		cy += 20;
+		float c1 = colB + wB * 0.42f;
+		float c2 = colB + wB * 0.60f;
+		float c3 = colB + wB * 0.77f;
+		GuiDraw.menu(graphics, font, "Milestone", c1 - GuiDraw.menuWidth(font, "Milestone") * 0.5f, cy, StageUi.MUTED);
+		GuiDraw.menu(graphics, font, "Upgrade", c2 - GuiDraw.menuWidth(font, "Upgrade") * 0.5f, cy, StageUi.MUTED);
+		GuiDraw.menu(graphics, font, "Best", c3 - GuiDraw.menuWidth(font, "Best") * 0.5f, cy, StageUi.MUTED);
+		GuiDraw.menu(graphics, font, "Brackets", colB + wB - GuiDraw.menuWidth(font, "Brackets"), cy, StageUi.MUTED);
+		cy += 12;
+		java.util.Map<String, ProfileViewer.Crop> milestones = new java.util.HashMap<>();
+		for (ProfileViewer.Crop crop : profile.farming().crops()) {
+			milestones.put(crop.name(), crop);
+		}
+		String[] medalOrder = {"bronze", "silver", "gold", "platinum", "diamond"};
+		String[] medalColors = {"§c", "§7", "§6", "§3", "§b"};
+		float rowH = Math.min(18f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.CROPS.length);
+		for (String[] crop : dev.stray.client.profile.GardenFishing.CROPS) {
+			dev.stray.client.profile.GardenFishing.CropContests contests = jacob.crops().get(crop[0]);
+			ProfileViewer.Crop milestone = milestones.get(cropMilestoneName(crop[1]));
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, colB, cy, wB, rowH);
+			if (hover) {
+				GuiDraw.rounded(graphics, colB - 2, cy, wB + 4, rowH, 3, 0x10FFFFFF);
+			}
+			paintItem(graphics, font, icon("minecraft:" + crop[2], new ItemStack(Items.WHEAT)), colB, cy + (rowH - 14) * 0.5f, 14, false);
+			float ty = GuiDraw.middle(cy, rowH);
+			GuiDraw.menu(graphics, font, crop[1], colB + 18, ty, StageUi.TEXT);
+			String ms = milestone == null ? "§8-" : String.valueOf(milestone.level());
+			GuiDraw.menu(graphics, font, ms, c1 - GuiDraw.menuWidth(font, ms) * 0.5f, ty, StageUi.TEXT);
+			String up = garden == null || !garden.ok() ? "§8-" : outOf(garden.cropUpgrades().getOrDefault(crop[0], 0), 9);
+			GuiDraw.menu(graphics, font, up, c2 - GuiDraw.menuWidth(font, up) * 0.5f, ty, StageUi.TEXT);
+			String pb = contests == null || contests.personalBest() <= 0 ? "§8-" : "§e" + compact(contests.personalBest());
+			GuiDraw.menu(graphics, font, pb, c3 - GuiDraw.menuWidth(font, pb) * 0.5f, ty, StageUi.TEXT);
+			StringBuilder dots = new StringBuilder();
+			for (int i = 0; i < medalOrder.length; i++) {
+				boolean got = contests != null && contests.brackets().contains(medalOrder[i]);
+				dots.append(medalColors[i]).append(got ? "●" : "◌");
+			}
+			GuiDraw.menu(graphics, font, dots.toString(), colB + wB - GuiDraw.menuWidth(font, dots.toString()), ty, StageUi.TEXT);
+			if (hover) {
+				StringBuilder tip = new StringBuilder(crop[1]);
+				if (milestone != null) {
+					tip.append("\nMilestone: ").append(milestone.level()).append(" (").append(prettyNumber(milestone.amount())).append(" harvested)");
+				}
+				if (contests != null) {
+					tip.append("\nContests participated: ").append(contests.count());
+					if (contests.bestPosition() > 0) {
+						tip.append("\nHighest position: #").append(contests.bestPosition());
+					}
+					tip.append("\nPersonal best: ").append(jacob.personalBests() ? prettyNumber(contests.personalBest()) : "Not unlocked");
+					for (String medal : medalOrder) {
+						Integer n = contests.medals().get(medal);
+						if (n != null) {
+							tip.append("\n").append(dev.stray.client.profile.GardenFishing.pretty(medal)).append(" medals: ").append(n);
+						}
+					}
+				}
+				tooltip = tip.toString();
+			}
+			cy += rowH;
+		}
+
+		// Chips and composter
+		cy = y + 6;
+		sectionTitle(graphics, font, colC, cy, wC, new ItemStack(Items.REDSTONE), "Chips");
+		cy += 20;
+		for (String chip : dev.stray.client.profile.GardenFishing.CHIPS) {
+			int level = info.chips().getOrDefault(chip, 0);
+			String color = level == 0 ? "§c" : level <= 10 ? "§9" : level <= 15 ? "§5" : "§6";
+			cy = statLine(graphics, font, mouseX, mouseY, colC, cy, wC, dev.stray.client.profile.GardenFishing.pretty(chip), color + level, null);
+		}
+		cy += 8;
+		sectionTitle(graphics, font, colC, cy, wC, new ItemStack(Items.COMPOSTER), "Composter");
+		cy += 20;
+		if (garden == null) {
+			GuiDraw.menu(graphics, font, "Loading...", colC, cy + 2, StageUi.MUTED);
+		} else if (garden.ok()) {
+			for (String upgrade : dev.stray.client.profile.GardenFishing.COMPOSTER) {
+				cy = statLine(graphics, font, mouseX, mouseY, colC, cy, wC, dev.stray.client.profile.GardenFishing.pretty(upgrade),
+					outOf(garden.composter().getOrDefault(upgrade, 0), 25), null);
+			}
+		}
+	}
+
+	/** The garden tab's crop names to the milestone crop names the profile already has. */
+	private static String cropMilestoneName(String name) {
+		return switch (name) {
+			case "Cocoa Beans" -> "Cocoa";
+			case "Sugar Cane" -> "Cane";
+			case "Nether Wart" -> "Wart";
+			default -> name;
+		};
+	}
+
+	private void drawFishing(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
+		dev.stray.client.profile.GardenFishing.Info info = dev.stray.client.profile.GardenFishing.info(profile.id());
+		if (info == null) {
+			GuiDraw.menu(graphics, font, "No fishing data for this profile.", x + 12, y + 14, StageUi.MUTED);
+			return;
+		}
+		dev.stray.client.profile.GardenFishing.Fishing fishing = info.fishing();
+		float colA = x + 8;
+		float wA = (w - 32) * 0.25f;
+		float colB = colA + wA + 12;
+		float wB = (w - 32) * 0.47f;
+		float colC = colB + wB + 12;
+		float wC = x + w - 8 - colC;
+
+		// Information
+		float cy = y + 6;
+		sectionTitle(graphics, font, colA, cy, wA, new ItemStack(Items.OAK_SIGN), "Information");
+		cy += 20;
+		String last = "§cNever";
+		if (fishing.lastCatch() != null && fishing.lastCatch().contains("/")) {
+			String[] parts = fishing.lastCatch().split("/");
+			last = trophyName(parts[0]) + " " + tierLabel(parts[1]);
+		}
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Last Catch", last, null);
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Trophy Rank", fishing.trophyRank() == 0 ? "§cNone"
+			: dev.stray.client.profile.GardenFishing.TROPHY_RANKS[fishing.trophyRank()], null);
+		for (java.util.Map.Entry<String, Integer> perk : fishing.perks().entrySet()) {
+			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, dev.stray.client.profile.GardenFishing.pretty(perk.getKey()),
+				(perk.getValue() > 0 ? "§a" : "§c") + perk.getValue(), "Essence shop perk");
+		}
+		int dolphin = -1;
+		for (int i = 0; i < dev.stray.client.profile.GardenFishing.DOLPHIN_KILLS.length; i++) {
+			if (fishing.seaCreatures() >= dev.stray.client.profile.GardenFishing.DOLPHIN_KILLS[i]) {
+				dolphin = i;
+			}
+		}
+		StringBuilder dolphinTip = new StringBuilder("Sea creatures killed: " + prettyNumber(fishing.seaCreatures()));
+		for (int i = 0; i < dev.stray.client.profile.GardenFishing.DOLPHIN_KILLS.length; i++) {
+			boolean got = fishing.seaCreatures() >= dev.stray.client.profile.GardenFishing.DOLPHIN_KILLS[i];
+			dolphinTip.append("\n").append(got ? dev.stray.client.profile.GardenFishing.DOLPHIN_NAMES[i] : "§8§m"
+				+ dev.stray.client.profile.GardenFishing.DOLPHIN_NAMES[i].substring(2)).append(" Dolphin §7(")
+				.append(prettyNumber(dev.stray.client.profile.GardenFishing.DOLPHIN_KILLS[i])).append(")");
+		}
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Dolphin Pet", dolphin < 0 ? "§cNone"
+			: dev.stray.client.profile.GardenFishing.DOLPHIN_NAMES[dolphin], dolphinTip.toString());
+
+		// Stats
+		cy += 8;
+		sectionTitle(graphics, font, colA, cy, wA, new ItemStack(Items.FISHING_ROD), "Stats");
+		cy += 20;
+		int sharks = fishing.sharks();
+		String sharkColor = sharks >= 5000 ? "§a" : sharks >= 2500 ? "§e" : sharks >= 1 ? "§c" : "§4";
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Festival Sharks", sharkColor + prettyNumber(Math.min(5000, sharks)) + "§7/5,000",
+			"+1 SkyBlock XP per 50 sharks killed\nTotal sharks killed: " + prettyNumber(sharks));
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Sea Creatures", prettyNumber(fishing.seaCreatures()), null);
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Total Catches", prettyNumber(fishing.total()), null);
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Normal Catches", prettyNumber(fishing.normal()), null);
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Treasures Found", prettyNumber(fishing.treasure()), null);
+		StringBuilder byTier = new StringBuilder();
+		for (int t = 0; t < 4; t++) {
+			int n = 0;
+			for (String[] fish : dev.stray.client.profile.GardenFishing.TROPHY_FISH) {
+				n += fishing.caught(fish[0], t);
+			}
+			byTier.append(t == 0 ? "" : "\n").append("Total ").append(tierLabel(dev.stray.client.profile.GardenFishing.TIERS[t])).append("§r caught: ").append(n);
+		}
+		cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Trophy Fish", prettyNumber(fishing.trophyTotal()), byTier.toString());
+		int frogTiers = 0;
+		for (String[] frog : dev.stray.client.profile.GardenFishing.TROPHY_FROGS) {
+			for (int t = 0; t < 4; t++) {
+				frogTiers += fishing.frog(frog[0], t) ? 1 : 0;
+			}
+		}
+		statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Trophy Frogs", prettyNumber(fishing.frogTotal()),
+			"Completed trophy frog tiers: " + frogTiers + "/" + dev.stray.client.profile.GardenFishing.TROPHY_FROGS.length * 4);
+
+		// Trophy fish: caught per tier
+		cy = y + 6;
+		sectionTitle(graphics, font, colB, cy, wB, new ItemStack(Items.TROPICAL_FISH), "Trophy Fish");
+		cy += 20;
+		float tierW = wB * 0.12f;
+		float tiersX = colB + wB - tierW * 4;
+		for (int t = 0; t < 4; t++) {
+			// Initials, coloured by tier: the full names don't fit over the count columns.
+			String head = dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + dev.stray.client.profile.GardenFishing.TIERS[t].charAt(0);
+			GuiDraw.menu(graphics, font, head, tiersX + tierW * t + (tierW - GuiDraw.menuWidth(font, head)) * 0.5f, cy, StageUi.TEXT);
+		}
+		cy += 12;
+		float rowH = Math.min(16f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.TROPHY_FISH.length);
+		for (String[] fish : dev.stray.client.profile.GardenFishing.TROPHY_FISH) {
+			int best = -1;
+			for (int t = 0; t < 4; t++) {
+				if (fishing.caught(fish[0], t) > 0) {
+					best = t;
+				}
+			}
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, colB, cy, wB, rowH);
+			if (hover) {
+				GuiDraw.rounded(graphics, colB - 2, cy, wB + 4, rowH, 3, 0x10FFFFFF);
+				StringBuilder tip = new StringBuilder(fish[2] + fish[1] + "\n§7" + fish[3] + "\n");
+				tip.append("\nTotal: ").append(fishing.caught(fish[0], -1));
+				for (int t = 3; t >= 0; t--) {
+					tip.append("\n").append(tierLabel(dev.stray.client.profile.GardenFishing.TIERS[t])).append("§r: ").append(fishing.caught(fish[0], t));
+				}
+				tooltip = tip.toString();
+			}
+			ItemStack stack = best < 0 ? icon("minecraft:gray_dye", new ItemStack(Items.FLINT))
+				: icon("sb:" + fish[0] + "_" + dev.stray.client.profile.GardenFishing.TIERS[best], new ItemStack(Items.TROPICAL_FISH));
+			paintItem(graphics, font, stack, colB, cy + (rowH - 13) * 0.5f, 13, false);
+			float ty = GuiDraw.middle(cy, rowH);
+			GuiDraw.menu(graphics, font, fish[2] + fish[1], colB + 17, ty, StageUi.TEXT);
+			for (int t = 0; t < 4; t++) {
+				int n = fishing.caught(fish[0], t);
+				String text = n == 0 ? "§8-" : dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + compact(n);
+				GuiDraw.menu(graphics, font, text, tiersX + tierW * t + (tierW - GuiDraw.menuWidth(font, text)) * 0.5f, ty, StageUi.TEXT);
+			}
+			cy += rowH;
+		}
+
+		// Trophy frogs (lotus fishing): tiers completed
+		cy = y + 6;
+		sectionTitle(graphics, font, colC, cy, wC, new ItemStack(Items.LILY_PAD), "Trophy Frogs");
+		cy += 20;
+		float frogTierW = Math.min(16f, wC * 0.11f);
+		float frogX = colC + wC - frogTierW * 4;
+		float frogRow = 14f;
+		for (String[] frog : dev.stray.client.profile.GardenFishing.TROPHY_FROGS) {
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, colC, cy, wC, frogRow);
+			if (hover) {
+				GuiDraw.rounded(graphics, colC - 2, cy, wC + 4, frogRow, 3, 0x10FFFFFF);
+				StringBuilder tip = new StringBuilder(frog[2] + frog[1] + "\n§7" + frog[3] + "\n");
+				for (int t = 3; t >= 0; t--) {
+					tip.append("\n").append(tierLabel(dev.stray.client.profile.GardenFishing.TIERS[t])).append("§r: ")
+						.append(fishing.frog(frog[0], t) ? "§a✔" : "§c✖");
+				}
+				tip.append("\n\n§7Catch counts per tier aren't provided by Hypixel.");
+				tooltip = tip.toString();
+			}
+			GuiDraw.menu(graphics, font, frog[2] + frog[1], colC, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
+			for (int t = 0; t < 4; t++) {
+				String mark = fishing.frog(frog[0], t) ? dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + "✔" : "§8·";
+				GuiDraw.menu(graphics, font, mark, frogX + frogTierW * t + (frogTierW - GuiDraw.menuWidth(font, mark)) * 0.5f, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
+			}
+			cy += frogRow;
+		}
+
+		// Gear: trophy hunter armour and rods anywhere on the profile
+		cy += 8;
+		sectionTitle(graphics, font, colC, cy, wC, new ItemStack(Items.LEATHER_HELMET), "Gear");
+		cy += 20;
+		List<ProfileViewer.SlotItem> hunter = new ArrayList<>();
+		List<ProfileViewer.SlotItem> rods = new ArrayList<>();
+		collectFishingGear(profile, hunter, rods);
+		float gx = colC;
+		for (ProfileViewer.SlotItem item : hunter) {
+			gx = gearIcon(graphics, font, mouseX, mouseY, item, gx, cy);
+		}
+		if (!hunter.isEmpty()) {
+			gx += 6;
+		}
+		for (ProfileViewer.SlotItem item : rods) {
+			if (gx + 18 > colC + wC) {
+				break;
+			}
+			gx = gearIcon(graphics, font, mouseX, mouseY, item, gx, cy);
+		}
+		if (hunter.isEmpty() && rods.isEmpty()) {
+			GuiDraw.menu(graphics, font, "No fishing gear found", colC, cy + 4, StageUi.MUTED);
+		}
+	}
+
+	private float gearIcon(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, ProfileViewer.SlotItem item, float x, float y) {
+		ItemStack stack = stackOf(item);
+		paintItem(graphics, font, stack, x, y, 16, true);
+		if (GuiDraw.hovered(mouseX, mouseY, x, y, 16, 16)) {
+			hoverStack = stack;
+		}
+		return x + 18;
+	}
+
+	/** The best trophy hunter armour piece per slot and up to six distinct rods, from every bag. */
+	private static void collectFishingGear(ProfileViewer.Profile profile, List<ProfileViewer.SlotItem> hunter, List<ProfileViewer.SlotItem> rods) {
+		List<ProfileViewer.Bag> bags = new ArrayList<>();
+		bags.add(profile.armor());
+		bags.add(profile.inventory());
+		bags.addAll(profile.ender());
+		bags.addAll(profile.backpacks());
+		if (profile.extras() != null) {
+			bags.add(profile.extras().wardrobe());
+			bags.add(profile.extras().fishing());
+			bags.add(profile.extras().vault());
+		}
+		String[] pieces = {"HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS"};
+		String[] tiers = {"BRONZE", "SILVER", "GOLD", "DIAMOND"};
+		ProfileViewer.SlotItem[] best = new ProfileViewer.SlotItem[4];
+		int[] bestTier = {-1, -1, -1, -1};
+		java.util.Set<String> seenRods = new java.util.HashSet<>();
+		for (ProfileViewer.Bag bag : bags) {
+			if (bag == null || bag.slots() == null) {
+				continue;
+			}
+			for (ProfileViewer.SlotItem item : bag.slots()) {
+				if (item == null || item.empty() || item.id() == null) {
+					continue;
+				}
+				String id = item.id().toUpperCase(java.util.Locale.ROOT);
+				if (id.contains(":")) {
+					id = id.substring(id.indexOf(':') + 1);
+				}
+				for (int t = 0; t < 4; t++) {
+					for (int p = 0; p < 4; p++) {
+						if (id.equals(tiers[t] + "_HUNTER_" + pieces[p]) && t > bestTier[p]) {
+							bestTier[p] = t;
+							best[p] = item;
+						}
+					}
+				}
+				boolean rod = (id.endsWith("_ROD") && !id.contains("BLAZE")) || id.equals("ROD_OF_THE_SEA") || id.equals("SHREDDER");
+				if (rod && rods.size() < 6 && seenRods.add(id)) {
+					rods.add(item);
+				}
+			}
+		}
+		for (ProfileViewer.SlotItem item : best) {
+			if (item != null) {
+				hunter.add(item);
+			}
+		}
+	}
+
+	private static String trophyName(String id) {
+		for (String[] fish : dev.stray.client.profile.GardenFishing.TROPHY_FISH) {
+			if (fish[0].equalsIgnoreCase(id)) {
+				return fish[2] + fish[1];
+			}
+		}
+		return dev.stray.client.profile.GardenFishing.pretty(id);
+	}
+
+	private static String tierLabel(String tier) {
+		String key = tier.toUpperCase(java.util.Locale.ROOT);
+		for (int i = 0; i < 4; i++) {
+			if (dev.stray.client.profile.GardenFishing.TIERS[i].equals(key)) {
+				return dev.stray.client.profile.GardenFishing.TIER_COLORS[i] + dev.stray.client.profile.GardenFishing.pretty(key);
+			}
+		}
+		return dev.stray.client.profile.GardenFishing.pretty(key);
 	}
 
 	private void drawMining(

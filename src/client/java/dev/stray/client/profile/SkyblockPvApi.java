@@ -45,6 +45,18 @@ final class SkyblockPvApi {
 		return json;
 	}
 
+	/** The profile's garden (visitors, crop upgrades, composter, plots), as SkyBlockPv loads it. */
+	static JsonObject garden(Minecraft client, String profileId) {
+		if (profileId == null || profileId.isBlank() || !ensureAuth(client)) {
+			return null;
+		}
+		String id = profileId.replace("-", "");
+		if (id.length() == 32) {
+			id = id.substring(0, 8) + "-" + id.substring(8, 12) + "-" + id.substring(12, 16) + "-" + id.substring(16, 20) + "-" + id.substring(20);
+		}
+		return get("/garden/" + id, "garden", false);
+	}
+
 	private static boolean ensureAuth(Minecraft client) {
 		if (key != null && !key.isBlank() && !failed) {
 			return true;

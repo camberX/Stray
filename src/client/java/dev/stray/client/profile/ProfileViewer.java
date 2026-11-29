@@ -768,6 +768,7 @@ public final class ProfileViewer {
 		query = name;
 		status = Status.LOADING;
 		error = "";
+		GardenFishing.clear();
 		itemsLoading = true;
 		int gen = GEN.incrementAndGet();
 		Util.nonCriticalIoPool().execute(() -> fetch(name, client, gen));
@@ -1493,6 +1494,7 @@ public final class ProfileViewer {
 		List<Slayer> slayers = parseSlayers(member, soopyMember);
 		Mining mining = parseMining(member, soopyMember);
 		Farming farming = parseFarming(member, garden);
+		GardenFishing.parse(string(profile, "profile_id"), member);
 		List<Pet> pets = parsePets(member);
 		JsonObject inventory = Json.object(member, "inventory");
 		Bag inv = parseBag("Inventory", first(inventory, member, "inv_contents"), 9, 36);

@@ -1,0 +1,6 @@
+Portions of this code are from the SkyBlockPv mod.
+https://github.com/meowdding/skyblock-pv
+
+Used in dev/stray/client/profile/GardenFishing.java and the Garden and Fishing tabs of
+dev/stray/client/ui/ProfileViewerScreen.java (which fields are read and what is shown follow
+SkyBlockPv's FarmingScreen and FishingScreen).
