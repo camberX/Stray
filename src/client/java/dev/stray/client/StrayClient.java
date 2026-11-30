@@ -1333,7 +1333,16 @@ public final class StrayClient implements ClientModInitializer {
 		route.then(ClientCommands.literal("reset").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.jump(1))));
 		route.then(ClientCommands.literal("clear").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.clearPoints())));
 		route.then(ClientCommands.literal("edit").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.toggleEditing())));
+		// Import from the clipboard: SkyHanni/Coleweight, Skyblocker, Skytils V1 or x y z lines.
+		route.then(ClientCommands.literal("import").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.importText(clipboard(), "")))
+			.then(ClientCommands.argument("name", StringArgumentType.greedyString())
+				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.importText(clipboard(), StringArgumentType.getString(c, "name"))))));
 		return route;
+	}
+
+	private static String clipboard() {
+		Minecraft client = Minecraft.getInstance();
+		return client.keyboardHandler == null ? "" : client.keyboardHandler.getClipboard();
 	}
 
 	private static int routeSay(FabricClientCommandSource source, String said) {
