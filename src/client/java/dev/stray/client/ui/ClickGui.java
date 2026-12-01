@@ -554,6 +554,7 @@ public final class ClickGui {
 		java.util.Map.entry("Crop fever", "The Crop Fever timer."),
 		java.util.Map.entry("Pest ESP", "Highlights pests on the Garden."),
 		java.util.Map.entry("Pest cooldown", "When the next pest can spawn."),
+		java.util.Map.entry("Pest alert", "A title and a sound you pick when pests spawn."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Hide tree blocks", "Hides the floating blocks when you break a tree on Galatea or in Torrhus Canyon."),
@@ -773,6 +774,7 @@ public final class ClickGui {
 		mods.add(mod("Greenhouse growth", "Farming", StrayScreen.Feature.GREENHOUSE_GROWTH, null, () -> config.greenhouseGrowthHud, v -> config.greenhouseGrowthHud = v, true, false));
 		mods.add(mod("Crop fever", "Farming", null, null, () -> config.cropFeverHudEnabled, v -> config.cropFeverHudEnabled = v, true, false));
 		mods.add(mod("Pest ESP", "Farming", StrayScreen.Feature.PEST, null, () -> config.pestEspEnabled, v -> config.pestEspEnabled = v, true, false));
+		mods.add(mod("Pest alert", "Farming", StrayScreen.Feature.PEST_ALERT, null, () -> config.pestAlert, v -> config.pestAlert = v, true, false));
 		mods.add(mod("Pest cooldown", "Farming", StrayScreen.Feature.PEST_COOLDOWN, null, () -> config.pestCooldownHudEnabled, v -> config.pestCooldownHudEnabled = v, true, false));
 		mods.add(mod("Lasso", "Farming", null, null, () -> config.lassoDisplay, v -> config.lassoDisplay = v, true, false));
 		mods.add(mod("Auto DNA", "Farming", StrayScreen.Feature.AUTO_DNA, null, () -> config.autoDnaEnabled, v -> config.autoDnaEnabled = v, true, false));

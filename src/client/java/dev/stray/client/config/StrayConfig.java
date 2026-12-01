@@ -289,6 +289,16 @@ public final class StrayConfig {
 	public long greenhouseNextStageAt = 0L;
 	public boolean greenhouseStageNotified = true;
 	public boolean pestCooldownTitle = true;
+	/** Pest alert: a title and a sound when pests spawn. */
+	public boolean pestAlert = false;
+	public boolean pestAlertTitle = true;
+	public boolean pestAlertSound = true;
+	/** Index into PestAlert.SOUND_LABELS. */
+	public int pestAlertSoundIndex = 0;
+	public float pestAlertVolume = 1f;
+	public float pestAlertPitch = 1f;
+	/** How many times the sound plays (1 to 5). */
+	public int pestAlertRepeat = 1;
 	public boolean pestLoadoutSwap = false;
 	public int pestLoadoutLead = 3;
 	/** When the pest cooldown timer hits this, Auto loadout equips the spawn set. {@code 2:48}. */

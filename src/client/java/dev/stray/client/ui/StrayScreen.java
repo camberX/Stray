@@ -180,6 +180,7 @@ public class StrayScreen extends Screen {
 		SHOPPING("Shopping list", 1),
 		PEST("Pest ESP", 6),
 		PEST_COOLDOWN("Pest cooldown", 3),
+		PEST_ALERT("Pest alert", 7),
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
 		ALIGN_BOT("Align triggerbot", 2),
@@ -266,6 +267,9 @@ public class StrayScreen extends Screen {
 		private int fullRows() {
 			if (this == M4_ALL) {
 				return m4Rows();
+			}
+			if (this == PEST_ALERT && "pest-sound".equals(dropdownOpen)) {
+				return baseRows + dev.stray.client.farming.PestAlert.SOUND_LABELS.length;
 			}
 			if (this == PIP && "pip".equals(dropdownOpen)) {
 				return baseRows + PipCapture.windowsForMenu().size();
@@ -580,6 +584,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Bag delay", Tab.GARDEN, "Garden"),
 		new SearchEntry("Empty Vacuum Bag", Tab.GARDEN, "Garden"),
 		new SearchEntry("Pest cooldown", Tab.GARDEN, "Garden"),
+		new SearchEntry("Pest alert", Tab.GARDEN, "Garden"),
 		new SearchEntry("Crop fever", Tab.GARDEN, "Garden"),
 		new SearchEntry("Lasso", Tab.GARDEN, "Garden"),
 		new SearchEntry("Reel", Tab.GARDEN, "Garden"),
@@ -4235,6 +4240,22 @@ public class StrayScreen extends Screen {
 					y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Empty bag", 14, OdinClicks.parseKey(config.emptyVacuumKey));
 				}
 				bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pest plot", 15, OdinClicks.parseKey(config.pestPlotKey));
+			}
+			case PEST_ALERT -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.pestAlertTitle, v -> config.pestAlertTitle = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sound", config.pestAlertSound, v -> config.pestAlertSound = v);
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "pest-sound", "Which sound", dev.stray.client.farming.PestAlert.SOUND_LABELS,
+					Math.floorMod(config.pestAlertSoundIndex, dev.stray.client.farming.PestAlert.SOUND_LABELS.length), i -> {
+						config.pestAlertSoundIndex = i;
+						dev.stray.client.farming.PestAlert.play();
+					});
+				y = slider(graphics, font, ix, y, iw, "Volume", Math.round(config.pestAlertVolume * 100) + "%", config.pestAlertVolume,
+					v -> config.pestAlertVolume = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Pitch", String.format(Locale.ROOT, "%.2f", config.pestAlertPitch), (config.pestAlertPitch - 0.5f) / 1.5f,
+					v -> config.pestAlertPitch = Math.round((0.5f + v * 1.5f) * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Repeat", config.pestAlertRepeat + "x", (config.pestAlertRepeat - 1) / 4f,
+					v -> config.pestAlertRepeat = snapInt(1 + v * 4f, 1, 5, 1));
+				clickAction(graphics, font, ix, y, iw, "Test sound", dev.stray.client.farming.PestAlert::play);
 			}
 			case PEST_COOLDOWN -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Swap alert", config.pestCooldownTitle, v -> config.pestCooldownTitle = v);
