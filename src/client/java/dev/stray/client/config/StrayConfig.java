@@ -687,6 +687,12 @@ public final class StrayConfig {
 	public String autoClickerRightKey = "key.keyboard.unknown";
 	public java.util.List<String> autoClickerLeftWhitelist = new java.util.ArrayList<>();
 	public java.util.List<String> autoClickerRightWhitelist = new java.util.ArrayList<>();
+	public boolean experimentSolver = false;
+	public boolean experimentSuperpairs = true;
+	public boolean experimentPreventMisclicks = true;
+	public boolean experimentMaxClicksAlert = true;
+	public int experimentNextArgb = 0xE05FD35F;
+	public int experimentAfterArgb = 0xB0F0B030;
 	public boolean autoExperimentsEnabled = false;
 	public int autoExperimentsClickDelay = 200;
 	public int autoExperimentsDelayVariety = 50;

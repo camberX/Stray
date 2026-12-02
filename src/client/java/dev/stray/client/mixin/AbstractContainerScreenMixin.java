@@ -69,7 +69,8 @@ public class AbstractContainerScreenMixin {
 		cancellable = true
 	)
 	private void stray$blockDnaClose(Slot slot, int slotId, int button, ContainerInput type, CallbackInfo ci) {
-		if ((!dev.stray.Edition.LEGIT && AutoDna.shouldBlock(slotId)) || dev.stray.client.slayer.SlayerFx.blockClick((AbstractContainerScreen<?>) (Object) this, slot) || SackRecipe.click((AbstractContainerScreen<?>) (Object) this, slot, button, type)) {
+		if ((!dev.stray.Edition.LEGIT && AutoDna.shouldBlock(slotId)) || dev.stray.client.slayer.SlayerFx.blockClick((AbstractContainerScreen<?>) (Object) this, slot) || SackRecipe.click((AbstractContainerScreen<?>) (Object) this, slot, button, type)
+			|| dev.stray.client.menu.ExperimentSolver.onClick((AbstractContainerScreen<?>) (Object) this, slot)) {
 			ci.cancel();
 		}
 	}
@@ -130,6 +131,11 @@ public class AbstractContainerScreenMixin {
 		if (ChestFillers.hide(slot)) {
 			ci.cancel();
 		}
+	}
+
+	@Inject(method = "extractSlot", at = @At("TAIL"))
+	private void stray$experimentSolver(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+		dev.stray.client.menu.ExperimentSolver.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
 	}
 
 	@Inject(method = "extractSlotHighlightBack", at = @At("HEAD"), cancellable = true)

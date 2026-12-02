@@ -569,6 +569,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { LoadoutSwap.afterFarmKeys(client); }
 			if (!dev.stray.Edition.LEGIT) { AutoClicker.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { AutoExperiments.tick(client); }
+			dev.stray.client.menu.ExperimentSolver.tick(client);
 			if (!dev.stray.Edition.LEGIT) { AutoBookCombine.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { AutoDna.tick(client); }
 			if (itemAppearancesLoaded) {

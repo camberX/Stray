@@ -150,6 +150,7 @@ public class StrayScreen extends Screen {
 		FILL("Shader", 8),
 		AUTO_CLICKER("Auto clicker", 8),
 		AUTO_EXPERIMENTS("Auto experiments", 11),
+		EXPERIMENT_SOLVER("Experiment solver", 5),
 		AUTO_BOOKS("Book combine", 3),
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
@@ -4093,6 +4094,13 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Skip bottles", config.superpairsSkipBottles, v -> config.superpairsSkipBottles = v);
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Skip Guardian pet", config.superpairsSkipPets, v -> config.superpairsSkipPets = v);
 				}
+			}
+			case EXPERIMENT_SOLVER -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Superpairs memory", config.experimentSuperpairs, v -> config.experimentSuperpairs = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Prevent misclicks", config.experimentPreventMisclicks, v -> config.experimentPreventMisclicks = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Max clicks alert", config.experimentMaxClicksAlert, v -> config.experimentMaxClicksAlert = v);
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Next click", "experimentNextArgb");
+				argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Click after", "experimentAfterArgb");
 			}
 			case AUTO_BOOKS -> {
 				if (!dev.stray.Edition.LEGIT) {
