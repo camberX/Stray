@@ -873,14 +873,14 @@ public final class Win98Menu {
 	}
 
 	/**
-	 * How much smaller than the GUI scale the window is drawn: about 75% of it times the menu
-	 * scale setting, snapped so each GUI pixel still covers whole screen pixels and the bitmap
-	 * font stays sharp.
+	 * The window's size against the GUI scale: the menu scale setting (100% = the GUI scale, as
+	 * big as the game's own text), snapped so each GUI pixel covers whole screen pixels and the
+	 * pixel font stays sharp.
 	 */
 	static float viewScale() {
 		Minecraft client = Minecraft.getInstance();
 		double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		float target = 0.75f * StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
+		float target = StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
 		long px = Math.max(1, Math.round(gui * target));
 		return (float) Math.min(1.0, px / gui);
 	}

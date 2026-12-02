@@ -220,7 +220,7 @@ public final class MenuFont {
 	 * and Skeet; Minecraft keeps them as they are.
 	 */
 	public static Component look(Component value) {
-		if (value == null || Looks.minecraft()) {
+		if (value == null || Looks.minecraft() || Looks.win98()) {
 			return value;
 		}
 		net.minecraft.network.chat.FontDescription font = bodyLook().getFont();
@@ -233,21 +233,27 @@ public final class MenuFont {
 	}
 
 	public static Component shadow(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
+		// Windows 98 too: the game's pixel font, crisp at any GUI scale (smooth fonts smear when the
+		// menu is drawn smaller than the GUI scale).
+		if ((Looks.minecraft() || Looks.win98()) && !UidMenu.drawing()) {
 			return Component.literal(value == null ? "" : value);
 		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(bodyFamily()));
 	}
 
 	public static Component shadowSmall(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
+		// Windows 98 too: the game's pixel font, crisp at any GUI scale (smooth fonts smear when the
+		// menu is drawn smaller than the GUI scale).
+		if ((Looks.minecraft() || Looks.win98()) && !UidMenu.drawing()) {
 			return Component.literal(value == null ? "" : value);
 		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(smallFamily()));
 	}
 
 	public static Component shadowTitle(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
+		// Windows 98 too: the game's pixel font, crisp at any GUI scale (smooth fonts smear when the
+		// menu is drawn smaller than the GUI scale).
+		if ((Looks.minecraft() || Looks.win98()) && !UidMenu.drawing()) {
 			return Component.literal(value == null ? "" : value);
 		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(titleFamily()));
