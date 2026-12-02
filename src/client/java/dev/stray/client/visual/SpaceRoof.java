@@ -89,7 +89,7 @@ public final class SpaceRoof {
 
 	/** A room's sky: its tiles, and which world columns have a layer at which heights (for stardust). */
 	private record Baked(String name, int version, float fade, int glowFlags, int floorFlags, int lift, Tile[] sheet, Tile[] tiles, Tile[] glow, Tile[] floor, Map<Long, int[]> plan,
-		double minX, double minZ, double maxX, double maxZ, int chunksLoaded, int[] tops) {
+		double minX, double minZ, double maxX, double maxZ, int chunksLoaded, int[] tops, int lowY, int highY, long[] hashes) {
 		boolean empty() {
 			return tiles.length == 0 && sheet.length == 0;
 		}
@@ -112,7 +112,7 @@ public final class SpaceRoof {
 			Runnable mark = () -> {
 				for (int dx = 0; dx < 16; dx += 15) {
 					for (int dz = 0; dz < 16; dz += 15) {
-						onBlockChanged(new BlockPos(x0 + dx, 0, z0 + dz));
+						onColumnChanged(x0 + dx, z0 + dz);
 					}
 				}
 			};
@@ -405,10 +405,28 @@ public final class SpaceRoof {
 	/** Uploads what's new or changed, frees what's gone (render thread). */
 	private static void syncMeshes(StrayConfig config) {
 		MESHES.entrySet().removeIf(entry -> {
-			if (BAKED.get(entry.getKey()) != entry.getValue().baked) {
-				entry.getValue().close();
+			RoomMeshes room = entry.getValue();
+			Baked now = BAKED.get(entry.getKey());
+			if (now == room.baked) {
+				return false;
+			}
+			if (now == null) {
+				room.close();
 				return true;
 			}
+			// Rebuilt: only what came out different is uploaded again (most rebuilds after a
+			// block change come out the same, or change just the floor).
+			long[] was = room.baked.hashes;
+			if (was[0] != now.hashes[0]) {
+				room.skyStyle = Long.MIN_VALUE;
+			}
+			if (was[1] != now.hashes[1]) {
+				room.glowStyle = Long.MIN_VALUE;
+			}
+			if (was[2] != now.hashes[2]) {
+				room.floorStyle = Long.MIN_VALUE;
+			}
+			room.baked = now;
 			return false;
 		});
 		int rgb = config.spaceRoofRgb & 0xFFFFFF;
@@ -521,14 +539,27 @@ public final class SpaceRoof {
 	 * filling) are built again shortly, so their sky follows gates opening, blocks placed or
 	 * removed, instead of keeping faces where blocks used to be.
 	 */
+	/** A chunk (re)loaded: any height there can have changed. */
+	private static void onColumnChanged(int x, int z) {
+		int margin = REGROW + 8;
+		for (Baked baked : BAKED.values()) {
+			if (!baked.empty() && x >= baked.minX - margin && x <= baked.maxX + margin && z >= baked.minZ - margin && z <= baked.maxZ + margin) {
+				CHANGED.put(baked.name, ticks);
+			}
+		}
+	}
+
 	public static void onBlockChanged(BlockPos pos) {
 		if (BAKED.isEmpty() || pos == null) {
 			return;
 		}
 		int margin = REGROW + 8;
 		for (Baked baked : BAKED.values()) {
+			// Its height too: F7's phases are stacked over each other, and a change in one phase
+			// shouldn't rebuild the others.
 			if (!baked.empty() && pos.getX() >= baked.minX - margin && pos.getX() <= baked.maxX + margin
-				&& pos.getZ() >= baked.minZ - margin && pos.getZ() <= baked.maxZ + margin) {
+				&& pos.getZ() >= baked.minZ - margin && pos.getZ() <= baked.maxZ + margin
+				&& pos.getY() >= baked.lowY && pos.getY() <= baked.highY) {
 				CHANGED.put(baked.name, ticks);
 			}
 		}
@@ -652,7 +683,7 @@ public final class SpaceRoof {
 				} catch (RuntimeException e) {
 					bakeError = String.valueOf(e);
 					Stray.LOGGER.warn("Space roof: bake failed", e);
-					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0]));
+					BAKED.put(seen.name(), new Baked(seen.name(), v, fade, glow, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0], 0, -1, new long[3]));
 				}
 				return;
 			}
@@ -1251,7 +1282,7 @@ public final class SpaceRoof {
 	private static Baked bake(ClientLevel level, DungeonRooms.Room room, List<Sheet> sheets, List<int[]> carved, int version,
 		float fade, int glowFlags, int floor, int lift) {
 		if (sheets.isEmpty()) {
-			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0]);
+			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0], 0, -1, new long[3]);
 		}
 		boolean glow = glowFlags != 0;
 		Set<Integer> tops = new java.util.TreeSet<>();
@@ -1410,8 +1441,40 @@ public final class SpaceRoof {
 		merge(faces, false, (key, a0, a1) -> addTile(tiles, sideways(faceQuad(key, a0, a1, fade), rings.get(key.top), reachF)));
 		int fadeBlocks = Math.round(fade);
 		merge(glowFaces, false, (key, a0, a1) -> addTile(glowTiles, glowQuad(key, a0, a1, fadeBlocks, rings.get(key.top), reachF)));
-		return new Baked(room.name(), version, fade, glowFlags, floor, lift, pack(sheetTiles, QUAD), pack(tiles, QUAD), pack(glowTiles, GLOW_QUAD), pack(floorTiles, GLOW_QUAD), allPlan, minX, minZ, maxX, maxZ,
-			minX > maxX ? -1 : chunksLoaded(level, minX, minZ, maxX, maxZ), tops.stream().mapToInt(Integer::intValue).toArray());
+		Tile[] packedSheet = pack(sheetTiles, QUAD);
+		Tile[] packedSky = pack(tiles, QUAD);
+		Tile[] packedGlow = pack(glowTiles, GLOW_QUAD);
+		Tile[] packedFloor = pack(floorTiles, GLOW_QUAD);
+		return new Baked(room.name(), version, fade, glowFlags, floor, lift, packedSheet, packedSky, packedGlow, packedFloor, allPlan, minX, minZ, maxX, maxZ,
+			minX > maxX ? -1 : chunksLoaded(level, minX, minZ, maxX, maxZ), tops.stream().mapToInt(Integer::intValue).toArray(),
+			lowY(packedSky, packedSheet, packedGlow, packedFloor, tops), tops.isEmpty() ? -1 : ((java.util.TreeSet<Integer>) tops).last() + 3,
+			new long[] {hash(packedSky) * 31 + hash(packedSheet), hash(packedGlow), hash(packedFloor)});
+	}
+
+	/**
+	 * The lowest block a build reads: under the geometry (the floor scan goes 4 blocks into the
+	 * ground) and under each layer (the wall rule looks WALL_DEPTH blocks down).
+	 */
+	private static int lowY(Tile[] sky, Tile[] sheet, Tile[] glow, Tile[] floor, Set<Integer> tops) {
+		double low = tops.isEmpty() ? 0 : ((java.util.TreeSet<Integer>) tops).first() - WALL_DEPTH - 2;
+		for (Tile[] tiles : new Tile[][] {sky, sheet, glow, floor}) {
+			for (Tile tile : tiles) {
+				low = Math.min(low, tile.box.minY - 6);
+			}
+		}
+		return (int) Math.floor(low);
+	}
+
+	/** A tile set's geometry, to tell a rebuild that came out the same (nothing to upload). */
+	private static long hash(Tile[] tiles) {
+		long h = tiles.length;
+		for (Tile tile : tiles) {
+			h = h * 1_000_003L + tile.count;
+			for (float f : tile.quads) {
+				h = h * 31 + Float.floatToIntBits(f);
+			}
+		}
+		return h;
 	}
 
 	private interface Strip {
@@ -1597,6 +1660,10 @@ public final class SpaceRoof {
 				int surfaceKey = (int) Math.round(surface * 1000.0);
 				BlockState state = level.getBlockState(at.set(cx, yy, cz));
 				if (empty(state) || carved(carved, cx, yy, cz)) {
+					continue;
+				}
+				// Tops that reflect nothing (carpet, wool, dirt) would only cost pixels for nothing.
+				if (!all && reflectivity(state) == 0) {
 					continue;
 				}
 				List<AABB> boxes = shapeOf(level, state, at);
@@ -2193,10 +2260,14 @@ public final class SpaceRoof {
 		return SKY_TYPES.computeIfAbsent(bits, k -> {
 			String name = "space_roof" + (style == STYLE_SPACE ? "" : "_" + STYLE_DEFINES[style].toLowerCase(java.util.Locale.ROOT))
 				+ (cached ? "_cached" : "") + (stars ? "_shooting" : "") + (sheet ? "_sheet" : "");
-			RenderPipeline built = build("pipeline/" + name, stars, cached, sheet, style);
+			boolean noise = NoiseCache.ready();
+			RenderPipeline built = build("pipeline/" + name + (noise ? "_noise" : ""), stars, cached, sheet, style, noise);
 			RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(built);
 			if (cached) {
 				setup.withTexture("Sampler0", NebulaCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
+			}
+			if (noise) {
+				setup.withTexture("Sampler1", NoiseCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
 			}
 			RenderType made = RenderTypeAccessor.stray$create("stray_" + name, setup.createRenderSetup());
 			SpaceRoofGpu.own(made);
@@ -2210,8 +2281,9 @@ public final class SpaceRoof {
 	/** The floor effects: over the room's blocks, light added and shade, fog and reflection painted (premultiplied). */
 	private static synchronized RenderType floorType() {
 		if (floorType == null) {
-			RenderPipeline floorPipeline = RenderPipelinesInvoker.stray$register(RenderPipeline.builder()
-				.withLocation(Stray.id("pipeline/space_floor"))
+			boolean noise = NoiseCache.ready();
+			RenderPipeline.Builder floorBuilder = RenderPipeline.builder()
+				.withLocation(Stray.id(noise ? "pipeline/space_floor_noise" : "pipeline/space_floor"))
 				.withVertexShader(SHADER)
 				.withFragmentShader(Stray.id("core/space_floor"))
 				.withBindGroupLayout(BindGroupLayouts.GLOBALS)
@@ -2223,9 +2295,13 @@ public final class SpaceRoof {
 				.withPrimitiveTopology(PrimitiveTopology.QUADS)
 				.withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
 				.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
-				.withCull(false)
-				.build());
-			floorType = RenderTypeAccessor.stray$create("stray_space_floor", RenderSetup.builder(floorPipeline).createRenderSetup());
+				.withCull(false);
+			samplers(floorBuilder, false, noise);
+			RenderSetup.RenderSetupBuilder floorSetup = RenderSetup.builder(RenderPipelinesInvoker.stray$register(floorBuilder.build()));
+			if (noise) {
+				floorSetup.withTexture("Sampler1", NoiseCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
+			}
+			floorType = RenderTypeAccessor.stray$create("stray_space_floor", floorSetup.createRenderSetup());
 			SpaceRoofGpu.own(floorType);
 		}
 		return floorType;
@@ -2256,6 +2332,20 @@ public final class SpaceRoof {
 
 	private static RenderType glowTextured;
 
+	/** Sampler0 for a cached pattern, Sampler1 for the noise texture (NOISE_TEX). */
+	private static void samplers(RenderPipeline.Builder builder, boolean sampler0, boolean noise) {
+		if (noise) {
+			builder.withShaderDefine("NOISE_TEX");
+		}
+		if (sampler0 && noise) {
+			builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1);
+		} else if (sampler0) {
+			builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0);
+		} else if (noise) {
+			builder.withBindGroupLayout(BindGroupLayouts.SAMPLER1);
+		}
+	}
+
 	/**
 	 * The block effects: over the blocks, under the sky, light added and cracks painted
 	 * (premultiplied). Once the crack pattern texture is ready (CrackCache), the variant that
@@ -2280,13 +2370,17 @@ public final class SpaceRoof {
 			.withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
 			.withCull(false);
+		boolean noise = NoiseCache.ready();
 		if (textured) {
 			builder.withShaderDefine("CRACK_TEX");
-			builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 		}
+		samplers(builder, textured, noise);
 		RenderSetup.RenderSetupBuilder setup = RenderSetup.builder(RenderPipelinesInvoker.stray$register(builder.build()));
 		if (textured) {
 			setup.withTexture("Sampler0", CrackCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
+		}
+		if (noise) {
+			setup.withTexture("Sampler1", NoiseCache.TEXTURE, () -> com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getRepeat(com.mojang.renderpearl.api.textures.FilterMode.LINEAR));
 		}
 		RenderType made = RenderTypeAccessor.stray$create(textured ? "stray_space_glow_cracks" : "stray_space_glow", setup.createRenderSetup());
 		SpaceRoofGpu.own(made);
@@ -2298,7 +2392,7 @@ public final class SpaceRoof {
 		return made;
 	}
 
-	private static RenderPipeline build(String location, boolean shooting, boolean cachedNebula, boolean sheet, int style) {
+	private static RenderPipeline build(String location, boolean shooting, boolean cachedNebula, boolean sheet, int style, boolean noise) {
 		RenderPipeline.Builder builder = RenderPipeline.builder()
 			.withLocation(Stray.id(location))
 			.withVertexShader(SHADER)
@@ -2323,8 +2417,8 @@ public final class SpaceRoof {
 		}
 		if (cachedNebula) {
 			builder.withShaderDefine("CACHED_NEBULA");
-			builder.withBindGroupLayout(BindGroupLayouts.SAMPLER0);
 		}
+		samplers(builder, cachedNebula, noise);
 		if (sheet) {
 			builder.withShaderDefine("SKY_SHEET");
 		}

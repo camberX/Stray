@@ -136,7 +136,11 @@ public final class SpaceRoofGpu {
 		int oPos = format.getElement("Position").offset();
 		int oUv = format.getElement("UV0").offset();
 		int oColor = format.getElement("Color").offset();
-		ByteBuffer v = ByteBuffer.allocateDirect(quads * 4 * stride).order(ByteOrder.nativeOrder());
+		// Native memory freed right after the upload (direct buffers wait for the GC, and many of
+		// them can make Java stop everything for a full collection).
+		ByteBuffer v = org.lwjgl.system.MemoryUtil.memAlloc(quads * 4 * stride);
+		ByteBuffer idx = null;
+		try {
 		byte a = (byte) (argb >>> 24);
 		byte r = (byte) (argb >> 16);
 		byte g = (byte) (argb >> 8);
@@ -159,7 +163,7 @@ public final class SpaceRoofGpu {
 			}
 		}
 		int indexCount = quads * 6;
-		ByteBuffer idx = ByteBuffer.allocateDirect(indexCount * 4).order(ByteOrder.nativeOrder());
+		idx = org.lwjgl.system.MemoryUtil.memAlloc(indexCount * 4);
 		for (int quad = 0; quad < quads; quad++) {
 			int base = quad * 4;
 			idx.putInt(base).putInt(base + 1).putInt(base + 2).putInt(base + 2).putInt(base + 3).putInt(base);
@@ -169,6 +173,12 @@ public final class SpaceRoofGpu {
 		GpuBuffer vb = device.createBuffer(() -> "Stray space roof " + name, GpuBuffer.USAGE_VERTEX, v);
 		GpuBuffer ib = device.createBuffer(() -> "Stray space roof " + name + " indices", GpuBuffer.USAGE_INDEX, idx);
 		return new Mesh(vb, ib, indexCount, ox, 0.0, oz);
+		} finally {
+			org.lwjgl.system.MemoryUtil.memFree(v);
+			if (idx != null) {
+				org.lwjgl.system.MemoryUtil.memFree(idx);
+			}
+		}
 	}
 
 	/** Called (from a mixin) for every prepared render type; remembers ours. */

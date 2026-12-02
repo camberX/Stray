@@ -31,6 +31,20 @@ vec3 hash33(vec3 p) {
     return fract((p.xxy + p.yxx) * p.zyx);
 }
 
+#ifdef NOISE_TEX
+// Value noise from NoiseCache's texture: one filtered lookup gives this layer (red) and the next
+// (green), instead of hashing the 8 corners.
+uniform sampler2D Sampler1;
+
+float valueNoise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 uv = i.xy + vec2(37.0, 17.0) * i.z + f.xy;
+    vec2 rg = textureLod(Sampler1, (uv + 0.5) / 256.0, 0.0).rg;
+    return mix(rg.x, rg.y, f.z);
+}
+#else
 float valueNoise(vec3 p) {
     vec3 i = floor(p);
     vec3 f = fract(p);
@@ -45,6 +59,7 @@ float valueNoise(vec3 p) {
     float k = hash13(i + vec3(1.0, 1.0, 1.0));
     return mix(mix(mix(a, b, f.x), mix(c, d, f.x), f.y), mix(mix(e, g, f.x), mix(h, k, f.x), f.y), f.z);
 }
+#endif
 
 // Distances to the nearest and second nearest cell point: their difference is small on cell borders.
 vec2 cells(vec3 p) {
@@ -79,6 +94,10 @@ float starLayer(vec3 d, float scale, float size, float density, float t) {
     }
     vec3 at = c + 0.25 + 0.5 * hash33(c + 17.0);
     float dist = length(p - at);
+    // Outside the dot: nothing (and no twinkle to work out).
+    if (dist >= size) {
+        return 0.0;
+    }
     float twinkle = 0.65 + 0.35 * sin(t * (0.8 + 2.5 * h.y) + h.z * 6.2831);
     return (1.0 - smoothstep(0.0, size, dist)) * twinkle * (0.5 + 0.5 * h.z);
 }
@@ -169,8 +188,11 @@ void main() {
                 float crack = 1.0 - smoothstep(width * 0.6, width, edge);
                 float rim = (1.0 - smoothstep(width, width * 2.6 + 0.02, edge)) * band * wobble;
                 add += tint * rim * 0.6 * (1.0 - crack);
-                paint = space(viewDir, tint, t);
-                alpha = crack;
+                // Space only where the crack is open (most of the band is plain stone).
+                if (crack > 0.001) {
+                    paint = space(viewDir, tint, t);
+                    alpha = crack;
+                }
             }
         }
     }
