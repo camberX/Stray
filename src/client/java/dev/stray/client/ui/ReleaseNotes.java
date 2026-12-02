@@ -18,6 +18,9 @@ public final class ReleaseNotes {
 		new Entry("1.6.15", new String[]{
 			"Menus: every Stray menu is sized by your window height instead of the GUI scale, so it looks the same on 1080p, 1440p and 4K. A GUI scale option (50 % to 200 %) in the Look card makes them all bigger or smaller.",
 			"Windows 98: the menu is no longer tiny and cut off at 1080p.",
+			"Experiment solver (Menus): shows the next clicks in Chronomatron and Ultrasequencer, remembers Superpairs cards, can block wrong clicks and warns at the max clicks. It never clicks for you.",
+			"Space roof: costs less FPS (faster noise, and only parts that changed are uploaded again).",
+			"Auto hotbar: a trigger works again when another trigger has the same message (Bers Boss Enter).",
 			"Space roof: Northern lights style.",
 			"Profile viewer: Garden and Fishing tabs. The search field shows Ctrl+A, and keys no longer close the viewer while you type a name.",
 			"Routes: ordered waypoints per island with one active route, and /stray route import [name] from the clipboard (SkyHanni, Coleweight, Skyblocker, Skytils or x y z lines).",
