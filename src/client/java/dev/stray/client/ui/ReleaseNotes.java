@@ -15,6 +15,14 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.15", new String[]{
+			"Menus: every Stray menu is sized by your window height instead of the GUI scale, so it looks the same on 1080p, 1440p and 4K. A GUI scale option (50 % to 200 %) in the Look card makes them all bigger or smaller.",
+			"Windows 98: the menu is no longer tiny and cut off at 1080p.",
+			"Space roof: Northern lights style.",
+			"Profile viewer: Garden and Fishing tabs. The search field shows Ctrl+A, and keys no longer close the viewer while you type a name.",
+			"Routes: ordered waypoints per island with one active route, and /stray route import [name] from the clipboard (SkyHanni, Coleweight, Skyblocker, Skytils or x y z lines).",
+			"Pest alert: a title and a sound you pick when pests spawn (Farming > Pest alert)."
+		}),
 		new Entry("1.6.14", new String[]{
 			"Space roof: a Style setting with three new looks: Aurora (flowing curtains of light), Under the sea (moving caustics, light shafts and bubbles) and Storm (rolling clouds and lightning).",
 			"Space roof: works with Improved Transparency (Transparency: shader) turned on.",
