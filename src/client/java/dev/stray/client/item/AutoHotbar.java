@@ -216,11 +216,18 @@ public final class AutoHotbar {
 		if (player == null || !StrayConfig.get().autoHotbar && !debug) {
 			return;
 		}
+		// Several triggers can share a message (one per class): use the first one that's switched on,
+		// and only fall back to a switched-off one so debug can say why nothing happened.
 		String trigger = null;
 		for (Map.Entry<String, String> entry : setup().triggers.entrySet()) {
 			if (plain.equals(entry.getValue())) {
-				trigger = entry.getKey();
-				break;
+				if (!setup.disabled.contains(entry.getKey())) {
+					trigger = entry.getKey();
+					break;
+				}
+				if (trigger == null) {
+					trigger = entry.getKey();
+				}
 			}
 		}
 		if (trigger == null) {
