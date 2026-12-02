@@ -933,6 +933,8 @@ public final class StrayConfig {
 	public float boxEspOpacity = 0.90f;
 	public float boxEspFill = 0.12f;
 	public float boxEspWidth = 2f;
+	/** Size of every Stray menu on top of the window-height sizing: an index into MenuScale.LABELS, 100 % by default. */
+	public int guiScale = 2;
 	public float menuScale = 0.75f;
 	public boolean menuScaleV2;
 	public boolean menuStarfield = false;

@@ -113,6 +113,7 @@ public final class UidMenu {
 		int height = client == null || client.getWindow() == null ? 1080 : client.getWindow().getHeight();
 		int dpi = Mth.clamp(StrayConfig.get().uidDpi, 0, DPI_LABELS.length - 1);
 		double picked = dpi > 0 ? 1.0 + (dpi - 1) * 0.25 : Mth.clamp(Math.round(height / 1080.0 * 4.0) / 4.0, 1.0, 3.0);
+		picked *= MenuScale.option();
 		// Never taller than the window: on short screens the whole menu shrinks to fit.
 		return Math.min(picked, Math.max(0.5, (height - 16) / MIN_H));
 	}

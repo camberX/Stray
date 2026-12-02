@@ -35,7 +35,7 @@ import java.util.function.UnaryOperator;
  * inputs ({@link Input}) are edited here: caret, Ctrl+A / C / X / V, Tab to the next one,
  * Enter calls {@link #submit}, Esc closes.
  */
-public abstract class SubScreen extends Screen {
+public abstract class SubScreen extends Screen implements ScaledScreen {
 	/** Space inside the window, and between the window and the screen edge. */
 	protected static final float PAD = 14f;
 	/** A label-left / control-right row, a field, a button. */

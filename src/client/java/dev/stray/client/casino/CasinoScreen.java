@@ -27,7 +27,7 @@ import java.util.Map;
  * /st casino: slots, blackjack and roulette for play chips. Every result comes from the
  * server; this screen sends the bet or move and animates the answer.
  */
-public final class CasinoScreen extends Screen {
+public final class CasinoScreen extends Screen implements dev.stray.client.ui.ScaledScreen {
 	// ---- palette: the Shadow colors
 	// so the casino follows the Stray accent like the Hyprland menu does.
 	private int primary;
@@ -215,7 +215,7 @@ public final class CasinoScreen extends Screen {
 		mouseY = Math.round(mouseY / ui);
 
 		palette();
-		pixel = (float) Minecraft.getInstance().getWindow().getGuiScale() * ui;
+		pixel = (float) Minecraft.getInstance().getWindow().getGuiScale() * dev.stray.client.ui.MenuScale.wholeUnit() * ui;
 
 		// window: frosted like the click GUI, a top-to-bottom surface gradient, an accent
 		// glow fading down from the top-left and a gradient border.

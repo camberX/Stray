@@ -90,7 +90,7 @@ public final class SignatureMenu {
 		Minecraft client = Minecraft.getInstance();
 		float w = client == null || client.getWindow() == null ? 960f : client.getWindow().getGuiScaledWidth();
 		float h = client == null || client.getWindow() == null ? 540f : client.getWindow().getGuiScaledHeight();
-		float wanted = StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale) / 0.75f;
+		float wanted = MenuScale.unit();
 		return Math.min(wanted, Math.min(w / (W_MAX + MARGIN * 2f), h / (H_MAX + MARGIN * 2f)));
 	}
 

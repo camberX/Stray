@@ -155,16 +155,17 @@ public final class PanelMenu {
 		return unit;
 	}
 
-	/** Menu units per GUI unit: 1 when everything fits, smaller on narrow screens. */
+	/** GUI units per menu unit: Stray's menu size ({@link MenuScale}), smaller when the panels don't fit. */
 	static float unit() {
 		Minecraft client = Minecraft.getInstance();
 		float w = client == null || client.getWindow() == null ? 960f : client.getWindow().getGuiScaledWidth();
 		if (mc()) {
-			// The game's font blurs at any fractional scale: the panels wrap into columns instead.
-			return 1f;
+			// The game's font blurs at any fractional scale: whole screen pixels, and the panels
+			// wrap into columns when they don't fit.
+			return MenuScale.wholeUnit();
 		}
 		float need = MARGIN * 2f + PANELS.length * pw() + (PANELS.length - 1) * gap();
-		return Math.min(1f, w / need);
+		return Math.min(MenuScale.unit(), w / need);
 	}
 
 	static boolean faded(Object screen) {

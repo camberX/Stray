@@ -35,7 +35,7 @@ import java.util.Map;
  * on close. Options follow SkyOcean's customization
  * (https://github.com/meowdding/SkyOcean, MIT).
  */
-public final class CustomizeScreen extends Screen {
+public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static final int W = 390;
 	private static final int H = 272;
 	private static final int ROW = 22;

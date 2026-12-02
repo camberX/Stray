@@ -873,16 +873,16 @@ public final class Win98Menu {
 	}
 
 	/**
-	 * How much smaller than the GUI scale the window is drawn: about 75% of it times the menu
-	 * scale setting, snapped so each GUI pixel still covers whole screen pixels and the bitmap
-	 * font stays sharp.
+	 * Scale of the window against the GUI scale: Windows 98 is drawn at 75 % of Stray's menu size
+	 * (see {@link MenuScale}), snapped to whole screen pixels so the bitmap font stays sharp.
 	 */
 	static float viewScale() {
 		Minecraft client = Minecraft.getInstance();
-		double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		float target = 0.75f * StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
-		long px = Math.max(1, Math.round(gui * target));
-		return (float) Math.min(1.0, px / gui);
+		if (client.getWindow() == null) {
+			return 1f;
+		}
+		long px = Math.max(1, Math.round(MenuScale.pixels() * 0.75));
+		return (float) (px / Math.max(1.0, client.getWindow().getGuiScale()));
 	}
 
 	static void toggleDark() {

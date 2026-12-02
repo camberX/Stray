@@ -39,7 +39,7 @@ import java.util.concurrent.Executors;
  * sliders (tabs), and a live preview with seed, float and options. Selections, tabs, switches
  * and the preview ease into place; finish tiles fade in when the knife changes.
  */
-public final class Cs2KnifeScreen extends Screen {
+public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 	private static final int MAX_W = 548;
 	private static final int MAX_H = 332;
 	private static final int PAD = 12;

@@ -245,7 +245,7 @@ public class WardrobeScreen extends Screen {
 
 		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x30000000, appear));
 
-		float scale = (0.94f + 0.06f * appear) * StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
+		float scale = (0.94f + 0.06f * appear) * MenuScale.view(windowW, windowH, width, height);
 		float lift = (1f - appear) * 10f;
 		float cx = windowX + windowW * 0.5f;
 		float cy = windowY + windowH * 0.5f;
@@ -528,15 +528,16 @@ public class WardrobeScreen extends Screen {
 	}
 
 	private void layout() {
-		windowW = Math.min(MENU_W, Math.max(360, width - 16));
-		windowH = Math.min(MENU_H, Math.max(180, height - 16));
+		windowW = Math.min(MENU_W, Math.max(360, (width - 16) / (0.75f * MenuScale.unit())));
+		windowH = Math.min(MENU_H, Math.max(180, (height - 16) / (0.75f * MenuScale.unit())));
 		if (!placed) {
 			windowX = (width - windowW) * 0.5f;
 			windowY = (height - windowH) * 0.5f;
 			placed = true;
 		}
-		windowX = Mth.clamp(windowX, 4, Math.max(4, width - windowW - 4));
-		windowY = Mth.clamp(windowY, 4, Math.max(4, height - windowH - 4));
+		float view = MenuScale.view(windowW, windowH, width, height);
+		windowX = MenuScale.keepOnScreen(windowX, windowW, width, view);
+		windowY = MenuScale.keepOnScreen(windowY, windowH, height, view);
 	}
 
 	private void tickAnim() {

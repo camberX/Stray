@@ -212,6 +212,8 @@ public final class ClickGui {
 		y = UidMenu.drawing() || PanelMenu.drawing() || SignatureMenu.drawing()
 			? screen.clickDropdown(graphics, font, x, y, w, "theme", "Theme", Looks.LABELS, look, i -> Looks.set(Looks.ALL[i]))
 			: next(screen.clickCycle(graphics, font, x, y, w, "Theme", () -> Looks.LABELS[Looks.index()], () -> Looks.set(Looks.ALL[(Looks.index() + 1) % Looks.ALL.length])), y);
+		// Every Stray menu's size, on top of the window-height sizing (MenuScale).
+		y = screen.clickDropdown(graphics, font, x, y, w, "gui-scale", "GUI scale", MenuScale.LABELS, MenuScale.index(), MenuScale::set);
 		if (Looks.uid()) {
 			y = screen.clickDropdown(graphics, font, x, y, w, "uid-dpi", "DPI scale", UidMenu.DPI_LABELS, config.uidDpi, i -> {
 				StrayConfig.get().uidDpi = i;
@@ -335,7 +337,7 @@ public final class ClickGui {
 		}
 		if (mod.menuStyle) {
 			if (HUD_LOOK.equals(mod.name)) {
-				return stackH(Looks.uid() ? 8 : Looks.panels() ? 4 : Looks.signature() ? 4 : 3);
+				return stackH(Looks.uid() ? 9 : Looks.panels() ? 5 : Looks.signature() ? 5 : 4);
 			}
 			return stackH(1);
 		}

@@ -894,7 +894,7 @@ public class StrayScreen extends Screen {
 		int dim = Anim.fade(0x14000000, appear);
 		GuiDraw.fill(graphics, 0, 0, width, height, dim);
 
-		float scale = (0.92f + 0.08f * appear) * StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
+		float scale = (0.92f + 0.08f * appear) * MenuScale.view(windowW, windowH, width, height);
 		float lift = (1f - appear) * 12f;
 		float cx = windowX + windowW * 0.5f;
 		float cy = windowY + windowH * 0.5f;
@@ -2196,9 +2196,8 @@ public class StrayScreen extends Screen {
 		y = colorRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Custom", StrayConfig.get().themePaneRgb, PickerTarget.PANE);
 		GuiDraw.small(graphics, font, "Scale", settingsX + 8, y + 1, Theme.MUTED);
 		y += 12;
-		y = chipRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, new String[]{"100%", "90%", "75%", "50%"}, menuScaleChip(), index -> {
-			float[] values = {1.00f, 0.90f, 0.75f, 0.50f};
-			StrayConfig.get().menuScale = values[index];
+		y = chipRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, MenuScale.LABELS, MenuScale.index(), index -> {
+			MenuScale.set(index);
 		});
 		y = slider(graphics, font, settingsX + 8, y, PANEL_W - 16, "HUD", Math.round(StrayConfig.get().hudOpacity * 100) + "%", (StrayConfig.get().hudOpacity - 0.20f) / 0.80f, v -> {
 			StrayConfig.get().hudOpacity = StrayConfig.clamp(0.20f + v * 0.80f, 0.20f, 1f);
@@ -2256,20 +2255,6 @@ public class StrayScreen extends Screen {
 			}
 		}
 		return out;
-	}
-
-	private static int menuScaleChip() {
-		float scale = StrayConfig.normalizeMenuScale(StrayConfig.get().menuScale);
-		if (Math.abs(scale - 1.00f) < 0.01f) {
-			return 0;
-		}
-		if (Math.abs(scale - 0.90f) < 0.01f) {
-			return 1;
-		}
-		if (Math.abs(scale - 0.75f) < 0.01f) {
-			return 2;
-		}
-		return 3;
 	}
 
 	private float swatchRow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float startX, float startY, float maxW, Theme.Swatch[] swatches, boolean accent) {
@@ -2957,9 +2942,8 @@ public class StrayScreen extends Screen {
 		y = featureCard(graphics, font, right, scaleTop, col, cardHeight(1) + 18, "Scale");
 		GuiDraw.small(graphics, font, "Menu", rx, y + 1, ControlChrome.muted());
 		y += 12;
-		y = chipRow(graphics, font, rx, y, iw, mouseX, mouseY, new String[]{"100%", "90%", "75%", "50%"}, menuScaleChip(), index -> {
-			float[] values = {1.00f, 0.90f, 0.75f, 0.50f};
-			config.menuScale = values[index];
+		y = chipRow(graphics, font, rx, y, iw, mouseX, mouseY, MenuScale.LABELS, MenuScale.index(), index -> {
+			MenuScale.set(index);
 		});
 	}
 
@@ -4748,9 +4732,8 @@ public class StrayScreen extends Screen {
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pills", config.controlPillRgb, PickerTarget.PILL);
 				slider(graphics, font, ix, y, iw, "Frost", Math.round(config.controlFrost * 100) + "%", config.controlFrost, v -> config.controlFrost = StrayConfig.clamp(v, 0f, 1f));
 			}
-			case SCALE -> chipRow(graphics, font, ix, y, iw, mouseX, mouseY, new String[]{"100%", "90%", "75%", "50%"}, menuScaleChip(), index -> {
-				float[] values = {1.00f, 0.90f, 0.75f, 0.50f};
-				config.menuScale = values[index];
+			case SCALE -> chipRow(graphics, font, ix, y, iw, mouseX, mouseY, MenuScale.LABELS, MenuScale.index(), index -> {
+				MenuScale.set(index);
 			});
 			case NICK -> drawNickFields(graphics, font, mouseX, mouseY, ix, y, iw);
 			case COSMETICS -> {
