@@ -181,6 +181,12 @@ jobs:
                                      headers={"Content-Type": "application/json", "User-Agent": "stray-release"})
         urllib.request.urlopen(req).read()
         PY
+    - name: build the loaders
+      if: success() && github.event_name == 'workflow_dispatch' && inputs.release == true
+      run: |
+        # Stray Loader (loader/) goes on every player release too, next to the Stray jars.
+        ./gradlew -p loader build
+        ./gradlew -p loader build -Pedition=legit
     - name: publish the GitHub release
       if: success() && github.event_name == 'workflow_dispatch' && inputs.release == true
       env:
@@ -198,9 +204,9 @@ jobs:
         open("notes.md", "w", encoding="utf-8").write("\n".join("- " + l for l in lines) + "\n\nDownloads: https://stray.gay\n")
         PY
         if [ "$LEGIT_ONLY" = "true" ]; then
-          FILES=$(ls artifacts/stray-legit-*/*.jar)
+          FILES="$(ls artifacts/stray-legit-*/*.jar) $(ls loader/build/libs/stray-legit-loader-*.jar)"
         else
-          FILES=$(ls artifacts/stray-*/*.jar)
+          FILES="$(ls artifacts/stray-*/*.jar) $(ls loader/build/libs/stray-*loader-*.jar)"
         fi
         if gh release view "v$VERSION" >/dev/null 2>&1; then
           # Already there (a Legit-only release after the full one): replace the jars.
