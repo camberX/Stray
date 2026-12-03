@@ -722,6 +722,42 @@ public final class MiningTracker {
 		}
 	}
 
+	/**
+	 * Progress read from the Commissions menu: replaces what's shown for those commissions until
+	 * the tab list next changes (the tab list stays the source the rest of the time).
+	 */
+	public static void fromMenu(List<Commission> read) {
+		synchronized (LOCK) {
+			List<Commission> out = new ArrayList<>(commissions.size());
+			boolean changed = false;
+			for (Commission commission : commissions) {
+				Commission match = null;
+				for (Commission r : read) {
+					if (r.name().equalsIgnoreCase(commission.name())) {
+						match = r;
+					}
+				}
+				if (match != null && (match.done() != commission.done() || Math.abs(match.fraction() - commission.fraction()) > 0.001f)) {
+					Commission next = new Commission(commission.name(), commission.progress().contains("/") && !match.done()
+						? Math.round(match.fraction() * needed(commission.name())) + "/" + needed(commission.name()) : match.progress(), match.fraction(), match.done());
+					ahead.put(commission.name(), next);
+					out.add(next);
+					changed = true;
+				} else {
+					out.add(commission);
+				}
+			}
+			if (commissions.isEmpty()) {
+				out.addAll(read);
+				changed = !read.isEmpty();
+			}
+			if (changed) {
+				commissions = List.copyOf(out);
+				snapTick = Integer.MIN_VALUE;
+			}
+		}
+	}
+
 	/** "TITANIUM MINER Commission Complete!": that one is done, before the tab list says so. */
 	private static void markComplete(String name) {
 		synchronized (LOCK) {

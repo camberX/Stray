@@ -169,6 +169,7 @@ public class StrayScreen extends Screen {
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
 		MINING("Mining HUD", 2),
+		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
 		ROUTE("Route miner", 4),
@@ -258,6 +259,7 @@ public class StrayScreen extends Screen {
 				case FILL, MOB, STAR, CHEST, FAIRY, PATHS, NODE_ESP, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
+				case COMMISSIONS -> 3;
 				case WAYPOINTS -> 1;
 				case ROUTES -> 1;
 				case PEST_COOLDOWN -> 1 + (StrayConfig.get().pestLoadoutSwap ? 1 : 0);
@@ -4181,6 +4183,15 @@ public class StrayScreen extends Screen {
 			case RAWMATS -> {
 				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Materials", () -> config.rawmatsModeLabel(), config::cycleRawmatsMode);
 				cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Display", () -> config.rawmatsDisplayLabel(), config::cycleRawmatsDisplay);
+			}
+			case COMMISSIONS -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight completed", config.commissionsHighlight, v -> config.commissionsHighlight = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Update HUD from the menu", config.commissionsHud, v -> config.commissionsHud = v);
+				if (!dev.stray.Edition.LEGIT) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto claim", config.commissionsAutoClaim, v -> config.commissionsAutoClaim = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use Royal Pigeon", config.commissionsPigeon, v -> config.commissionsPigeon = v);
+					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close menu after", config.commissionsClose, v -> config.commissionsClose = v);
+				}
 			}
 			case MINING -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ability alert", config.miningAbilityAlert, v -> config.miningAbilityAlert = v);

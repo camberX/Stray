@@ -259,6 +259,15 @@ public final class StrayConfig {
 	public boolean miningAbilityAlert = false;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
 	public boolean miningHudNumbers = false;
+	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
+	public boolean commissions = false;
+	public boolean commissionsHighlight = true;
+	public boolean commissionsHud = true;
+	public boolean commissionsAutoClaim = false;
+	/** Auto claim: use a Royal Pigeon from the hotbar when a commission completes. */
+	public boolean commissionsPigeon = false;
+	/** Close the menu after claiming when the pigeon opened it. */
+	public boolean commissionsClose = true;
 	public boolean farmingYawPitch = false;
 	public float farmingYawPitchScale = 1.00f;
 	public boolean autoDnaEnabled = false;

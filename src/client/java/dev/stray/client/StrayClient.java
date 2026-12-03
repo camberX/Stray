@@ -253,6 +253,9 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.onMessage(message, overlay); }
 			PestCooldown.onMessage(message, overlay);
 			dev.stray.client.farming.PestAlert.onMessage(message, overlay);
+			if (!overlay) {
+				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
 				// Dungeon map: secrets found in the current room.
@@ -587,6 +590,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.MaskTimers.tick(client);
 			dev.stray.client.render.Routes.tick(client);
 			dev.stray.client.farming.PestAlert.tick();
+			dev.stray.client.mining.Commissions.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);

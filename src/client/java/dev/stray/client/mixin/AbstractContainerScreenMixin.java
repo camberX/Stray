@@ -136,6 +136,7 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "extractSlot", at = @At("TAIL"))
 	private void stray$experimentSolver(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
 		dev.stray.client.menu.ExperimentSolver.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
+		dev.stray.client.mining.Commissions.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
 	}
 
 	@Inject(method = "extractSlotHighlightBack", at = @At("HEAD"), cancellable = true)
