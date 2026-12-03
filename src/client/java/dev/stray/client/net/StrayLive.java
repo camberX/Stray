@@ -8,7 +8,6 @@ import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
-import dev.stray.update.UpdateMeta;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
@@ -611,7 +610,7 @@ public final class StrayLive implements WebSocket.Listener {
 	}
 
 	private static String wsUrl() {
-		String base = UpdateMeta.SHOP;
+		String base = "https://stray.gay";
 		if (base.startsWith("https://")) {
 			return "wss://" + base.substring("https://".length()) + PATH;
 		}

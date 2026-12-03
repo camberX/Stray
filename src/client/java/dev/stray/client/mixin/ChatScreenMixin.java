@@ -5,7 +5,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.stray.client.media.MediaChat;
 import dev.stray.client.render.MusicHudRenderer;
 import dev.stray.client.render.RawmatsHudRenderer;
-import dev.stray.client.update.UpdateToast;
 import dev.stray.client.ui.ChatChrome;
 import dev.stray.client.ui.CommandShortcuts;
 import dev.stray.client.ui.ProfileCommands;
@@ -33,7 +32,7 @@ public class ChatScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$musicClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-		if (UpdateToast.mouseClicked(event) || MusicHudRenderer.mouseClicked(event) || RawmatsHudRenderer.mouseClicked(event)) {
+		if (MusicHudRenderer.mouseClicked(event) || RawmatsHudRenderer.mouseClicked(event)) {
 			cir.setReturnValue(true);
 		}
 	}

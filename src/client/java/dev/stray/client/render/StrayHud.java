@@ -8,7 +8,6 @@ import dev.stray.client.mining.CrystalHollowsRenderer;
 import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.movement.CommandRings;
 import dev.stray.client.net.LobbyPings;
-import dev.stray.client.update.UpdateToast;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
@@ -146,6 +145,5 @@ public final class StrayHud {
 		HudChrome.element(null);
 		dev.stray.client.slayer.SlayerWorld.extract(graphics);
 		HudChrome.element(null);
-		UpdateToast.extract(graphics);
 	}
 }

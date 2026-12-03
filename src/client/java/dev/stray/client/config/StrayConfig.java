@@ -144,10 +144,6 @@ public final class StrayConfig {
 	/** uid? window size in menu units, 0 = the default 660 x 560. */
 	public int uidWidth = 0;
 	public int uidHeight = 0;
-	public boolean autoUpdate = false;
-	public boolean updateNotify = false;
-	public boolean updateAutoClose = false;
-	public String updateNotifiedVersion = "";
 	public boolean watermarkEnabled = false;
 	public boolean watermarkFps = false;
 	public boolean watermarkPing = false;
@@ -1321,9 +1317,6 @@ public final class StrayConfig {
 				}
 				if (loaded.changelogSeen == null) {
 					loaded.changelogSeen = "";
-				}
-				if (loaded.updateNotifiedVersion == null) {
-					loaded.updateNotifiedVersion = "";
 				}
 				loaded.nametagRange = clamp(loaded.nametagRange <= 0 ? 128 : loaded.nametagRange, 64, 256);
 				if (loaded.healthBarSide == null) {

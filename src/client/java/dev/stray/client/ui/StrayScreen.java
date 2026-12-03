@@ -480,14 +480,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("HUD stars", Tab.SETTINGS, "Theme"),
 		new SearchEntry("Accent outlines", Tab.SETTINGS, "Theme"),
 		new SearchEntry("GUI outlines", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Auto update", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Auto-update", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Auto close", Tab.SETTINGS, "Theme"),
-		new SearchEntry("/stray update", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Updater", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Update notify", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Update notification", Tab.SETTINGS, "Theme"),
-		new SearchEntry("New version", Tab.SETTINGS, "Theme"),
 		new SearchEntry("Markers", Tab.NODES, "Nodes"),
 		new SearchEntry("Keybinds", Tab.KEYS, "Keys"),
 		new SearchEntry("Chat peek", Tab.KEYS, "Keys"),
@@ -2210,19 +2202,7 @@ public class StrayScreen extends Screen {
 			StrayConfig.get().accentOutlines = v;
 			Theme.refresh();
 		});
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Animations", StrayConfig.get().uiAnimations, v -> StrayConfig.get().uiAnimations = v);
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Auto update", StrayConfig.get().autoUpdate, v -> {
-			StrayConfig.get().autoUpdate = v;
-			StrayConfig.get().save();
-		});
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Auto close", StrayConfig.get().updateAutoClose, v -> {
-			StrayConfig.get().updateAutoClose = v;
-			StrayConfig.get().save();
-		});
-		toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Update notify", StrayConfig.get().updateNotify, v -> {
-			StrayConfig.get().updateNotify = v;
-			StrayConfig.get().save();
-		});
+		toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Animations", StrayConfig.get().uiAnimations, v -> StrayConfig.get().uiAnimations = v);
 	}
 
 	private float settingsHeight() {
@@ -2900,7 +2880,7 @@ public class StrayScreen extends Screen {
 	) {
 		StrayConfig config = StrayConfig.get();
 		float y = sectionLabel(graphics, font, left, top, "Window");
-		y = featureCard(graphics, font, left, y, col, cardHeight(9), "Control");
+		y = featureCard(graphics, font, left, y, col, cardHeight(6), "Control");
 		y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Menu", () -> config.clickGui ? "Click GUI" : "Stray", () -> {
 			config.clickGui = true;
 			UnloadState.markDirty();
@@ -2909,19 +2889,7 @@ public class StrayScreen extends Screen {
 		y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pills", config.controlPillRgb, PickerTarget.PILL);
 		y = slider(graphics, font, ix, y, iw, "Frost", Math.round(config.controlFrost * 100) + "%", config.controlFrost, v -> config.controlFrost = StrayConfig.clamp(v, 0f, 1f));
 		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Menu stars", config.menuStarfield, v -> config.menuStarfield = v);
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animations", config.uiAnimations, v -> config.uiAnimations = v);
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto update", config.autoUpdate, v -> {
-			config.autoUpdate = v;
-			config.save();
-		});
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto close", config.updateAutoClose, v -> {
-			config.updateAutoClose = v;
-			config.save();
-		});
-		toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Update notify", config.updateNotify, v -> {
-			config.updateNotify = v;
-			config.save();
-		});
+		toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animations", config.uiAnimations, v -> config.uiAnimations = v);
 
 		float accentH = cardTop() + cardHead() + 14 + swatchBlockH(Theme.PRESETS.length, iw) + rowH() * 4 + cardPad();
 		float lookY = sectionLabel(graphics, font, right, top, "Look");

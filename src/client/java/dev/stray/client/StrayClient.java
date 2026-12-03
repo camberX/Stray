@@ -33,8 +33,6 @@ import dev.stray.client.farming.GardenHud;
 import dev.stray.client.farming.JacobContestTracker;
 import dev.stray.client.account.AccountStore;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.update.UpdateCommands;
-import dev.stray.update.AutoUpdate;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.net.LiveCommands;
@@ -107,7 +105,6 @@ import dev.stray.client.ui.WardrobeScreen;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UiFontPack;
 import dev.stray.client.ui.StrayScreen;
-import dev.stray.client.update.UpdateNotifier;
 import dev.stray.client.visual.CustomCape;
 import dev.stray.client.visual.EndSkyDecor;
 import dev.stray.client.visual.NickSteal;
@@ -197,16 +194,6 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) {
 			AccountStore.load();
 		}
-		// Off the main thread: a slow or down stray.gay must not hold the loading screen (up to 18 s,
-		// longer for a download). The result is announced on the client thread.
-		boolean autoUpdate = StrayConfig.get().autoUpdate;
-		boolean updateNotify = StrayConfig.get().updateNotify;
-		Thread updateCheck = new Thread(() -> {
-			String newer = AutoUpdate.clientLaunchCheck(autoUpdate, updateNotify);
-			Minecraft.getInstance().execute(() -> UpdateNotifier.announce(newer));
-		}, "stray-update-check");
-		updateCheck.setDaemon(true);
-		updateCheck.start();
 		Theme.refresh();
 		SkyblockItems.load();
 		SkyblockRecipes.load();
@@ -301,7 +288,6 @@ public final class StrayClient implements ClientModInitializer {
 		GreenhousePaste.init();
 		StoragePreview.init();
 		DisabledPotions.init();
-		UpdateNotifier.init();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			// /f1-/f7 and /m1-/m7: join that floor, the way NoammAddons' !f / !m party commands do.
@@ -467,7 +453,6 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(customizeCommand());
 			root.then(LiveCommands.irc());
 			root.then(LiveCommands.ping());
-			root.then(UpdateCommands.command());
 			root.then(stealCommand());
 			root.then(PartyFinderStats.command());
 			var brand = dispatcher.register(root);
@@ -496,7 +481,6 @@ public final class StrayClient implements ClientModInitializer {
 			vm.then(customizeCommand());
 			vm.then(LiveCommands.irc());
 			vm.then(LiveCommands.ping());
-			vm.then(UpdateCommands.command());
 			vm.then(stealCommand());
 			vm.then(PartyFinderStats.command());
 			dispatcher.register(vm);
@@ -674,7 +658,6 @@ public final class StrayClient implements ClientModInitializer {
 			ShopCape.tick();
 			StrayLive.tick(client);
 			UiFontPack.tick(client);
-			UpdateNotifier.tick();
 		});
 
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
@@ -776,9 +759,6 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { FarmKeys.restore(); }
 			PipCapture.stop();
 			StrayLive.disconnect();
-			if (StrayConfig.get().autoUpdate) {
-				AutoUpdate.updateNow();
-			}
 		});
 	}
 

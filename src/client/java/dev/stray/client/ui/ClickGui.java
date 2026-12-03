@@ -584,9 +584,6 @@ public final class ClickGui {
 		java.util.Map.entry("Movement rings", "Movement guide rings (unfinished)."),
 		java.util.Map.entry("Accent", "The accent colour Modern uses for headings, marks and scrollbars."),
 		java.util.Map.entry(HUD_LOOK, "The theme (Minecraft, Modern, Skeet), its own settings and the HUD editor."),
-		java.util.Map.entry("Auto update", "Updates Stray by itself."),
-		java.util.Map.entry("Auto close", "Closes the game after updating."),
-		java.util.Map.entry("Update notify", "Tells you when an update is out."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, client side."),
 		java.util.Map.entry("Hide other names", "Shows every other player under a made-up name, everywhere: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),
@@ -865,12 +862,6 @@ public final class ClickGui {
 
 		mods.add(hold("Accent", "Client", StrayScreen.Feature.ACCENT));
 		mods.add(new Mod(HUD_LOOK, "Client", null, null, () -> true, v -> { }, false, false, true, true));
-		mods.add(mod("Auto update", "Client", null, null, () -> config.autoUpdate, v -> config.autoUpdate = v, false, false));
-		mods.add(mod("Auto close", "Client", null, null, () -> config.updateAutoClose, v -> config.updateAutoClose = v, false, false));
-		mods.add(mod("Update notify", "Client", null, null, () -> config.updateNotify, v -> {
-			config.updateNotify = v;
-			config.save();
-		}, false, false));
 		return mods;
 	}
 

@@ -19,9 +19,6 @@
 	"icon": "assets/stray/icon.png",
 	"environment": "client",
 	"entrypoints": {
-		"preLaunch": [
-			"dev.stray.update.AutoUpdate"
-		],
 		"main": [
 			"dev.stray.Stray"
 		],
