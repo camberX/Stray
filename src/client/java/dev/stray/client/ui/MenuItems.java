@@ -33,6 +33,16 @@ final class MenuItems {
 			}
 			return out;
 		}
+		if (PINNED.equals(category)) {
+			for (String name : StrayConfig.get().pinnedFeatures) {
+				for (ClickGui.Mod mod : ClickGui.modules()) {
+					if (mod.name().equals(name)) {
+						out.add(modItem(mod, label(mod.column())));
+					}
+				}
+			}
+			return out;
+		}
 		if ("Mobs".equals(category)) {
 			StrayConfig config = StrayConfig.get();
 			for (MobCatalog.Entry entry : MobCatalog.filtered(ClickGui.mobQuery())) {
@@ -97,6 +107,21 @@ final class MenuItems {
 		Boolean on = mod.hold() ? null : mod.on().getAsBoolean();
 		Runnable left = mod.hold() ? null : () -> ClickGui.toggle(mod);
 		return new Item("mod:" + mod.name(), ClickGui.display(mod.name()), on, chip, left, settings || mod.hold() ? mod : null);
+	}
+
+	/** The Stray look's own category: the features you pinned. */
+	static final String PINNED = "Pinned";
+
+	static boolean pinned(String name) {
+		return name != null && StrayConfig.get().pinnedFeatures.contains(name);
+	}
+
+	static void togglePin(String name) {
+		java.util.List<String> pins = StrayConfig.get().pinnedFeatures;
+		if (!pins.remove(name)) {
+			pins.add(name);
+		}
+		UnloadState.markDirty();
 	}
 
 	static String label(String id) {

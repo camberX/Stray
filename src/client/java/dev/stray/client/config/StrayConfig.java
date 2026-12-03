@@ -650,6 +650,8 @@ public final class StrayConfig {
 	public int dungeonMapColorEntranceDoor = 0xFF007C00;
 	public boolean arrayListAccent = false;
 	public java.util.List<String> arrayListHidden = new java.util.ArrayList<>();
+	/** Features pinned to the top of the Stray look's click GUI, by name. */
+	public java.util.List<String> pinnedFeatures = new java.util.ArrayList<>();
 	public java.util.List<ClickColumnPos> clickColumns = new java.util.ArrayList<>();
 	public boolean loadoutsMenuEnabled = false;
 	public boolean noCursorReset = false;
@@ -1686,6 +1688,9 @@ public final class StrayConfig {
 				}
 				if (loaded.arrayListHidden == null) {
 					loaded.arrayListHidden = new java.util.ArrayList<>();
+				}
+				if (loaded.pinnedFeatures == null) {
+					loaded.pinnedFeatures = new java.util.ArrayList<>();
 				}
 				if (loaded.clickColumns == null) {
 					loaded.clickColumns = new java.util.ArrayList<>();
