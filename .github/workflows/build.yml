@@ -90,6 +90,24 @@ jobs:
         path: artifacts/stray-legit-26.2/*.jar
         archive: false
         if-no-files-found: error
+    - name: refresh the dev pre-release
+      # Every push build of multiversion replaces the jars on the "dev" pre-release, which the
+      # Stray Dev Loader downloads. A pre-release is never "latest", and the normal loader skips it.
+      if: success() && github.event_name == 'push' && github.ref == 'refs/heads/multiversion'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -euo pipefail
+        NOTES="Newest build of multiversion ($GITHUB_SHA), for the Stray Dev Loader. Not a player release."
+        if ! gh release view dev >/dev/null 2>&1; then
+          gh release create dev --prerelease --latest=false --target "$GITHUB_SHA" --title "Dev build" --notes "$NOTES"
+        fi
+        # Old jars go first: their names change with the version.
+        for asset in $(gh release view dev --json assets -q '.assets[].name'); do
+          gh release delete-asset dev "$asset" -y
+        done
+        gh release upload dev $(ls artifacts/*/*-dev-mc*.jar) --clobber
+        gh release edit dev --prerelease --latest=false --notes "$NOTES"
     - name: report build errors
       if: failure()
       run: |
@@ -175,7 +193,7 @@ jobs:
             "description": text[:4000],
             "color": 0xEEF1F5,
             "fields": [{"name": "Download", "value": "\n".join(rows)[:1024]}],
-            "footer": {"text": "Minecraft " + ", ".join(newest) + " · updates itself in game"},
+            "footer": {"text": "Minecraft " + ", ".join(newest)},
         }
         req = urllib.request.Request(os.environ["WEBHOOK"], data=json.dumps({"embeds": [embed]}).encode(),
                                      headers={"Content-Type": "application/json", "User-Agent": "stray-release"})
@@ -195,7 +213,7 @@ jobs:
         src = open("src/client/java/dev/stray/client/ui/ReleaseNotes.java", encoding="utf-8").read()
         m = re.search(r'new Entry\("([^"]+)", new String\[\]\{(.*?)\}\)', src, re.S)
         lines = [json.loads('"' + l + '"') for l in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))]
-        open("notes.md", "w", encoding="utf-8").write("\n".join("- " + l for l in lines) + "\n\nDownloads and in-game updates: https://stray.gay\n")
+        open("notes.md", "w", encoding="utf-8").write("\n".join("- " + l for l in lines) + "\n\nDownloads: https://stray.gay\n")
         PY
         if [ "$LEGIT_ONLY" = "true" ]; then
           FILES=$(ls artifacts/stray-legit-*/*.jar)

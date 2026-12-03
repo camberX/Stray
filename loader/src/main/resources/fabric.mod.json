@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Downloads the newest Stray release on launch and loads it. Based on Noamm's NoammAddons Loader.",
+  "authors": ["Stray"],
+  "contributors": ["Noamm (NoammAddons Loader)"],
+  "icon": "icon.png",
+  "contact": {
+    "homepage": "https://stray.gay",
+    "sources": "https://github.com/camberX/Stray"
+  },
+  "license": "BSD-3-Clause",
+  "environment": "client",
+  "languageAdapters": {
+    "${id}": "dev.stray.loader.StrayLoader"
+  },
+  "jars": [
+    {
+      "file": "META-INF/jars/stray-stub.jar"
+    }
+  ]
+}

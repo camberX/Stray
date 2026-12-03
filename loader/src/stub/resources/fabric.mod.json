@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "stray",
+  "version": "999.0.0",
+  "description": "Empty mod so mods that depend on Stray resolve; the loader swaps in the real Stray.",
+  "custom": {
+    "stray-loader:stub": true
+  }
+}
