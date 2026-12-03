@@ -24,30 +24,25 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * The downloaded Stray jar in config/stray/loader. On each launch it asks GitHub for the newest
- * release (the dev loader: the newest Actions build) and downloads its jar only when it changed;
- * if GitHub can't be reached the jar from last time is used.
+ * release and downloads its jar only when it changed; if GitHub can't be reached the jar from
+ * last time is used.
  */
 final class ReleaseCache {
 	private static final String RELEASES_URL = "https://api.github.com/repos/camberX/Stray/releases?per_page=20";
-	/** The dev pre-release: CI puts every push build of multiversion here. */
-	private static final String DEV_URL = "https://api.github.com/repos/camberX/Stray/releases/tags/dev";
 	private static final int DOWNLOAD_TIMEOUT = 90;
 
 	private final Path dir;
 	private final String minecraft;
 	private final boolean legit;
-	private final boolean dev;
 	private final Path jar;
 	private final Path info;
 
-	ReleaseCache(Path dir, String minecraft, boolean legit, boolean dev) {
+	ReleaseCache(Path dir, String minecraft, boolean legit) {
 		this.dir = dir;
 		this.minecraft = minecraft;
 		this.legit = legit;
-		this.dev = dev;
-		String kind = (legit ? "-legit" : "") + (dev ? "-dev" : "");
-		this.jar = dir.resolve("Stray" + (legit ? "-Legit" : "") + (dev ? "-Dev" : "") + "-" + minecraft + ".jar");
-		this.info = dir.resolve("loader" + kind + ".properties");
+		this.jar = dir.resolve((legit ? "Stray-Legit-" : "Stray-") + minecraft + ".jar");
+		this.info = dir.resolve(legit ? "loader-legit.properties" : "loader.properties");
 	}
 
 	private static HttpRequest request(String url, int timeoutSeconds, String accept) {
@@ -82,19 +77,7 @@ final class ReleaseCache {
 	}
 
 	private void update(HttpClient client) throws IOException, InterruptedException, NoSuchAlgorithmException {
-		Release release = null;
-		if (dev) {
-			// The newest Actions build; if there is none for this version yet, the newest release.
-			var response = client.send(request(DEV_URL, 10, "application/vnd.github+json"), HttpResponse.BodyHandlers.ofString());
-			if (response.statusCode() == 200) {
-				release = Release.dev(response.body(), minecraft, legit);
-			} else if (response.statusCode() != 404) {
-				throw new IOException("HTTP " + response.statusCode() + " from " + DEV_URL);
-			}
-		}
-		if (release == null) {
-			release = latestRelease(client);
-		}
+		var release = latestRelease(client);
 		if (release == null) {
 			throw new IOException("No Stray" + (legit ? " Legit" : "") + " release has a jar for Minecraft " + minecraft);
 		}

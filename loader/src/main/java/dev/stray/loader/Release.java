@@ -21,7 +21,7 @@ record Release(String tag, String name, String url, String digest) {
 	 */
 	@SuppressWarnings("unchecked")
 	static Release newest(String json, String minecraft, boolean legit) throws IOException {
-		var file = pattern(minecraft, legit, false);
+		var file = pattern(minecraft, legit);
 		var releases = (List<Object>) read(new JsonReader(new StringReader(json)));
 		if (releases == null) {
 			return null;
@@ -39,19 +39,9 @@ record Release(String tag, String name, String url, String digest) {
 		return null;
 	}
 
-	/**
-	 * The dev build's jar for this Minecraft version and edition from the "dev" pre-release (one
-	 * release object, which CI refills on every push to multiversion). Null if it has none.
-	 */
-	@SuppressWarnings("unchecked")
-	static Release dev(String json, String minecraft, boolean legit) throws IOException {
-		var release = (Map<String, Object>) read(new JsonReader(new StringReader(json)));
-		return release == null ? null : jar(release, pattern(minecraft, legit, true));
-	}
-
-	/** stray-mc26.3-1.6.15.jar, stray-legit-mc..., stray-dev-mc..., stray-legit-dev-mc... */
-	private static Pattern pattern(String minecraft, boolean legit, boolean dev) {
-		String prefix = "stray" + (legit ? "-legit" : "") + (dev ? "-dev" : "") + "-mc";
+	/** stray-mc26.3-1.6.15.jar, or stray-legit-mc26.3-1.6.15.jar. */
+	private static Pattern pattern(String minecraft, boolean legit) {
+		String prefix = legit ? "stray-legit-mc" : "stray-mc";
 		return Pattern.compile("^" + prefix + Pattern.quote(minecraft) + "-[0-9][0-9A-Za-z.+-]*\\.jar$");
 	}
 

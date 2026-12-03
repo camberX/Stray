@@ -59,8 +59,7 @@ public final class StrayLoader implements LanguageAdapter {
 			.orElseThrow(() -> new LoaderException("Minecraft isn't loaded"));
 		var props = properties();
 		boolean legit = "legit".equals(props.getProperty("edition", "full").trim());
-		boolean dev = "dev".equals(props.getProperty("channel", "release").trim());
-		var jar = new ReleaseCache(fabric.getConfigDir().resolve("stray").resolve("loader"), minecraft, legit, dev).resolve();
+		var jar = new ReleaseCache(fabric.getConfigDir().resolve("stray").resolve("loader"), minecraft, legit).resolve();
 		if (jar == null) {
 			throw new LoaderException("Couldn't download Stray" + (legit ? " Legit" : "") + " for Minecraft " + minecraft
 				+ ". Check your internet connection, or whether a Stray release for " + minecraft + " is out.");
@@ -68,7 +67,7 @@ public final class StrayLoader implements LanguageAdapter {
 		new ModInjector(fabric).inject(jar);
 	}
 
-	/** edition (full or legit) and channel (release or dev), set when the loader is built. */
+	/** The edition (full or legit), set when the loader is built. */
 	private static Properties properties() {
 		var props = new Properties();
 		try (InputStream in = StrayLoader.class.getResourceAsStream("/stray-loader.properties")) {
