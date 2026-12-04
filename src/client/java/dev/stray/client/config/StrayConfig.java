@@ -251,6 +251,8 @@ public final class StrayConfig {
 	public boolean miningHudNumbers = false;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
 	public boolean commissions = false;
+	/** Mining islands: the boxed treasure chest message as one line, rewards in the hover. */
+	public boolean compactChestChat = false;
 	public boolean commissionsHighlight = true;
 	public boolean commissionsHud = true;
 	public boolean commissionsAutoClaim = false;

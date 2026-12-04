@@ -246,7 +246,8 @@ public final class StrayClient implements ClientModInitializer {
 			// M4 (BirdAddon): bear / bow / boss events from chat, and Hide Messages.
 			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
 			boolean foragingShow = dev.stray.client.foraging.ForagingTweaks.allowChat(message, overlay);
-			return CrystalHollows.allowChat(message, overlay) && slayerShow && foragingShow && m4Show;
+			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
+			return CrystalHollows.allowChat(message, overlay) && chestShow && slayerShow && foragingShow && m4Show;
 		});
 		FarmingHud.init();
 		JacobContestHudRenderer.init();
@@ -546,6 +547,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.render.Routes.tick(client);
 			dev.stray.client.farming.PestAlert.tick();
 			dev.stray.client.mining.Commissions.tick(client);
+			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);
