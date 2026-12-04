@@ -120,20 +120,6 @@ public final class SkyblockLocation {
 		}
 	}
 
-	public static boolean shouldMarkNodes() {
-		StrayConfig config = StrayConfig.get();
-		if (!config.markersEnabled) {
-			return false;
-		}
-		if (config.forceEnable) {
-			return true;
-		}
-		if (!inSkyblock) {
-			return false;
-		}
-		return !config.onlyInTheEnd || inTheEnd;
-	}
-
 	public static void reset() {
 		onHypixel = false;
 		inSkyblock = false;

@@ -6,7 +6,6 @@
 # Automation: auto clicker, experiments, book combine, DNA, lasso reel's click lives in LassoReel
 dev/stray/client/combat/AutoClicker*.class
 dev/stray/client/combat/AutoExperiments*.class
-dev/stray/client/combat/AutoBookCombine*.class
 dev/stray/client/combat/BookCombineRules*.class
 dev/stray/client/farming/AutoDna*.class
 dev/stray/client/farming/DnaAnalyzerSolver*.class
@@ -16,7 +15,6 @@ dev/stray/client/farming/EmptyVacuum*.class
 dev/stray/client/farming/PestLoadoutSwap*.class
 # Dungeon automation: the F7 arrow align triggerbot
 dev/stray/client/dungeon/AlignTriggerbot*.class
-dev/stray/client/dungeon/LeverTriggerbot*.class
 dev/stray/client/dungeon/EtherwarpAim*.class
 dev/stray/client/debug/MenuSwapTest*.class
 dev/stray/client/ui/EtherwarpAimScreen*.class

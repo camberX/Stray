@@ -6,7 +6,6 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.NametagRenderer;
-import dev.stray.client.render.TopDownCapture;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.ShadowLook;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -111,7 +110,7 @@ public final class TerminalHighlight {
 		LevelRenderEvents.END_EXTRACTION.register(context -> {
 			// The glow runs the full-screen outline post pass, by far the most expensive part of
 			// this feature, so it only runs while a highlighted terminal is in front of the camera.
-			glowThisFrame = !dev.stray.Edition.LEGIT && !targets.isEmpty() && !TopDownCapture.offscreen() && anyInView(context.camera());
+			glowThisFrame = !dev.stray.Edition.LEGIT && !targets.isEmpty() && !dev.stray.client.render.PovCapture.capturing() && anyInView(context.camera());
 			if (glowThisFrame) {
 				context.levelState().shouldShowEntityOutlines = true;
 			}
@@ -119,7 +118,7 @@ public final class TerminalHighlight {
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
 			// The glow pass draws through walls, so the legit build leaves it out.
 			// Anything drawn into the outline buffer brings the post pass with it.
-			if (!glowThisFrame || targets.isEmpty() || TopDownCapture.offscreen() || context.poseStack() == null) {
+			if (!glowThisFrame || targets.isEmpty() || dev.stray.client.render.PovCapture.capturing() || context.poseStack() == null) {
 				return;
 			}
 			Vec3 camera = context.levelState().cameraRenderState.pos;

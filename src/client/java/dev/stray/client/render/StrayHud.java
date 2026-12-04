@@ -7,7 +7,6 @@ import dev.stray.client.mining.CrystalHollowsMap;
 import dev.stray.client.mining.CrystalHollowsRenderer;
 import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.movement.CommandRings;
-import dev.stray.client.net.LobbyPings;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
@@ -84,20 +83,15 @@ public final class StrayHud {
 		HudChrome.element(null);
 		CrystalHollowsRenderer.extract(graphics, delta);
 		HudChrome.element(null);
-		LobbyPings.extract(graphics, delta);
-		HudChrome.element(null);
 		CrystalHollowsMap.extract(graphics, delta);
 		HudChrome.element(null);
 		MetalDetector.extract(graphics, delta);
 		HudChrome.element(null);
-		BlockMarks.extract(graphics, delta);
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.EtherwarpAim.extract(graphics);
 		}
 		HudChrome.element(null);
 		dev.stray.client.dungeon.TerminalHighlight.extract(graphics, delta);
-		HudChrome.element(null);
-		dev.stray.client.dungeon.MaskTimers.extract(graphics);
 		HudChrome.element(null);
 		dev.stray.client.dungeon.m4.M4Hud.extract(graphics);
 		HudChrome.element(null);
@@ -115,21 +109,16 @@ public final class StrayHud {
 		HudChrome.element(null);
 		WatermarkRenderer.extract(graphics, delta);
 		HudChrome.element(null);
-		ArrayListHud.extract(graphics, delta);
-		HudChrome.element(null);
 		MusicHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		PipHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
-		TopDownHudRenderer.extract(graphics, delta);
 		// Dungeon map (dev.stray.client.dungeon.map).
 		dev.stray.client.dungeon.map.DungeonMapHud.extract(graphics, delta);
 		HudChrome.element(null);
 		RawmatsHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
-		HudChrome.element(null);
-		NodeHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		MiningHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);

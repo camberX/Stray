@@ -1,7 +1,6 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.movement.AotvSim;
-import dev.stray.client.render.BlockMarks;
 import dev.stray.client.render.MobGlowRenderer;
 import dev.stray.client.farming.EmptyVacuum;
 import dev.stray.client.ui.LoadoutSwap;
@@ -23,7 +22,6 @@ public class MinecraftMixin {
 	private void stray$preKeybinds(CallbackInfo ci) {
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.AlignTriggerbot.beforeKeybinds((Minecraft) (Object) this);
-			dev.stray.client.dungeon.LeverTriggerbot.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.EtherwarpAim.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoLeap.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.LeapRunner.beforeKeybinds((Minecraft) (Object) this);
@@ -76,9 +74,6 @@ public class MinecraftMixin {
 				ci.cancel();
 				return;
 			}
-		}
-		if (BlockMarks.onPick((Minecraft) (Object) this)) {
-			ci.cancel();
 		}
 	}
 

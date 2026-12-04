@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.fairy.FairySoulTracker;
 import dev.stray.client.item.SackLive;
 import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.ui.CommandShortcuts;
@@ -25,7 +24,6 @@ public class ClientPacketListenerMixin {
 	@Inject(method = "handleSystemChat", at = @At("HEAD"))
 	private void stray$fairySoulChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
 		if (packet != null) {
-			FairySoulTracker.onChat(packet.content());
 			SackLive.onChat(packet.content());
 			if (packet.overlay()) {
 				MetalDetector.onActionBar(packet.content());

@@ -20,8 +20,9 @@ public final class Looks {
 	public static final String WIN98 = "win98";
 	/** Stray: near-black panels, hairlines, numbered categories and one accent colour. */
 	public static final String SIGNATURE = "signature";
-	public static final String[] ALL = {MINECRAFT, PANELS, UID, WIN98, SIGNATURE};
-	public static final String[] LABELS = {"Minecraft", "Modern", "Skeet", "Windows 98", "Stray"};
+	/** Stray is the only look left; the others can no longer be picked. */
+	public static final String[] ALL = {SIGNATURE};
+	public static final String[] LABELS = {"Stray"};
 
 	/** While a preview draws another look than the saved one (the first-boot picker). */
 	private static String forced;
@@ -34,7 +35,7 @@ public final class Looks {
 			return forced;
 		}
 		StrayConfig config = StrayConfig.get();
-		return config == null ? MINECRAFT : StrayConfig.normalizeTheme(config.theme);
+		return config == null ? SIGNATURE : StrayConfig.normalizeTheme(config.theme);
 	}
 
 	public static int index() {

@@ -15,6 +15,14 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.16", new String[]{
+			"The Holy debloat update.",
+			"Stray is the only theme now. Minecraft, Modern, Skeet and Windows 98 are gone.",
+			"The accent line at the top of the menu has the same thickness in fullscreen and windowed.",
+			"Removed: Mask timers, Lever triggerbot, Nodes, Node ESP, Top down, Ambience, Fairy souls, Block marks, Paths, Array list, Lobby pings, Book combine and Disabled potions.",
+			"Fewer, bigger modules: Star mobs (glow and box), Players and Mobs (the whole Entities tab), Garden HUD, Pests, Nucleus alerts, Compact messages, Hotbar, 1.8 animations, Slayer HUD and Boss helpers. Each part has its own switch inside.",
+			"Hide other names is in Nick hider now, and Lasso is in Foraging."
+		}),
 		new Entry("1.6.15", new String[]{
 			"Menus: every Stray menu is sized by your window height instead of the GUI scale, so it looks the same on 1080p, 1440p and 4K. A GUI scale option (50 % to 200 %) in the Look card makes them all bigger or smaller.",
 			"Windows 98: the menu is no longer tiny and cut off at 1080p.",

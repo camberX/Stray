@@ -6,7 +6,6 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.combat.AutoClicker;
 import dev.stray.client.combat.AutoClickerCommands;
-import dev.stray.client.combat.AutoBookCombine;
 import dev.stray.client.combat.AutoExperiments;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.debug.StrayDebug;
@@ -18,15 +17,11 @@ import dev.stray.client.farming.PestLoadoutSwap;
 import dev.stray.client.farming.PestEsp;
 import dev.stray.client.farming.GardenPlots;
 import dev.stray.client.farming.greenhouse.GreenhousePaste;
-import dev.stray.client.menu.DisabledPotions;
 import dev.stray.client.menu.NoCursorReset;
 import dev.stray.client.farming.EmptyVacuum;
 import dev.stray.client.farming.PestPlotTp;
 import dev.stray.client.farming.FarmKeys;
 import dev.stray.client.hunting.LassoReel;
-import dev.stray.client.fairy.FairySoulCommands;
-import dev.stray.client.fairy.FairySoulRenderer;
-import dev.stray.client.fairy.FairySoulTracker;
 import dev.stray.client.farming.FarmingHud;
 import dev.stray.client.farming.ComposterTracker;
 import dev.stray.client.farming.GardenHud;
@@ -37,7 +32,6 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.net.LiveCommands;
 import dev.stray.client.net.StrayLive;
-import dev.stray.client.node.EnderNodeTracker;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.item.ItemStorage;
@@ -61,8 +55,6 @@ import dev.stray.client.mining.ScathaTimer;
 import dev.stray.client.movement.AotvSim;
 import dev.stray.client.movement.CommandRingCommands;
 import dev.stray.client.movement.CommandRings;
-import dev.stray.client.movement.PathCommands;
-import dev.stray.client.movement.PathRecorder;
 import dev.stray.client.movement.PathWalker;
 import dev.stray.client.pip.PipCapture;
 import dev.stray.client.mining.MiningTracker;
@@ -77,16 +69,13 @@ import dev.stray.client.render.MusicHudRenderer;
 import dev.stray.client.render.PipHudRenderer;
 import dev.stray.client.render.EntityHealthBars;
 import dev.stray.client.render.NametagRenderer;
-import dev.stray.client.render.NodeHudRenderer;
 import dev.stray.client.render.RawmatsHudRenderer;
 import dev.stray.client.render.MiningHudRenderer;
 import dev.stray.client.render.MiningWorldRenderer;
-import dev.stray.client.render.BlockMarks;
 import dev.stray.client.render.BlockOutlineGlow;
 import dev.stray.client.render.EspCommands;
 import dev.stray.client.render.MobGlowRenderer;
 import dev.stray.client.render.StarMobEsp;
-import dev.stray.client.render.NodeWorldRenderer;
 import dev.stray.client.render.VanillaHud;
 import dev.stray.client.render.WatermarkRenderer;
 import dev.stray.client.hud.CustomTitle;
@@ -137,7 +126,6 @@ public final class StrayClient implements ClientModInitializer {
 	private static boolean wasLoadoutSwap;
 	private static boolean wasWardrobe;
 	private static boolean wasProfile;
-	private static boolean wasPing;
 	private static boolean wasFreecam;
 	private static boolean wasEditor;
 
@@ -171,7 +159,6 @@ public final class StrayClient implements ClientModInitializer {
 		PestPlotTp.syncEdge();
 		wasWardrobe = menuKeyHeld(config.openWardrobeKey);
 		wasProfile = menuKeyHeld(config.openProfileKey);
-		wasPing = menuKeyHeld(config.strayPingKey);
 		wasFreecam = menuKeyHeld(config.freecamKey);
 		wasEditor = menuKeyHeld(config.editorKey);
 	}
@@ -201,11 +188,9 @@ public final class StrayClient implements ClientModInitializer {
 		CustomCape.init();
 		dev.stray.client.visual.CustomSkin.init();
 		NickSteal.init();
-		NodeWorldRenderer.init();
 		MobGlowRenderer.init();
 		BlockOutlineGlow.init();
 		dev.stray.client.dungeon.TerminalHighlight.init();
-		BlockMarks.init();
 		dev.stray.client.render.BoxWaypoints.init();
 		dev.stray.client.render.Routes.init();
 		dev.stray.client.visual.Schizophrenia.init();
@@ -217,7 +202,6 @@ public final class StrayClient implements ClientModInitializer {
 		}
 		dev.stray.client.editor.WorldEditor.init();
 		StrayLive.init();
-		PathRecorder.init();
 		if (!dev.stray.Edition.LEGIT) { PathWalker.init(); }
 		if (!dev.stray.Edition.LEGIT) { CommandRings.init(); }
 		MiningWorldRenderer.init();
@@ -225,8 +209,6 @@ public final class StrayClient implements ClientModInitializer {
 		PestEspRenderer.init();
 		dev.stray.client.slayer.SlayerWorld.init();
 		dev.stray.client.slayer.SlayerData.load();
-		FairySoulRenderer.init();
-		FairySoulTracker.init();
 		CrystalHollowsRenderer.init();
 		dev.stray.client.dungeon.m4.M4World.init();
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.init(); }
@@ -246,7 +228,6 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.autoleap.LeapRunner.onChat(plain);
 					dev.stray.client.dungeon.autoleap.AutoLeap.onChat(plain);
 				}
-				dev.stray.client.dungeon.MaskTimers.onChat(plain);
 			}
 			MetalDetector.onMessage(message, overlay);
 			CropFever.onMessage(message, overlay);
@@ -273,7 +254,6 @@ public final class StrayClient implements ClientModInitializer {
 		GardenHudRenderer.init();
 		WatermarkRenderer.init();
 		InventoryHudRenderer.init();
-		NodeHudRenderer.init();
 		MusicHudRenderer.init();
 		PipHudRenderer.init();
 		RawmatsHudRenderer.init();
@@ -285,12 +265,10 @@ public final class StrayClient implements ClientModInitializer {
 		MediaSession.init();
 		if (!dev.stray.Edition.LEGIT) { AutoExperiments.init(); }
 		dev.stray.client.input.TextInput.init();
-		if (!dev.stray.Edition.LEGIT) { AutoBookCombine.init(); }
 		if (!dev.stray.Edition.LEGIT) { AutoDna.init(); }
 		GardenPlots.init();
 		GreenhousePaste.init();
 		StoragePreview.init();
-		DisabledPotions.init();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			// /f1-/f7 and /m1-/m7: join that floor, the way NoammAddons' !f / !m party commands do.
@@ -305,18 +283,6 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ClientCommands.literal("hud").executes(context -> openHudEditor()));
 			root.then(ClientCommands.literal("version").executes(context -> {
 				reportVersion(context.getSource());
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("toggle").executes(context -> {
-				StrayConfig config = StrayConfig.get();
-				config.markersEnabled = !config.markersEnabled;
-				config.save();
-				Minecraft client = Minecraft.getInstance();
-				if (client.player != null) {
-					client.player.sendSystemMessage(
-						Component.literal("Stray markers " + (config.markersEnabled ? "enabled" : "disabled"))
-					);
-				}
 				return Command.SINGLE_SUCCESS;
 			}));
 			root.then(StrayDebug.command());
@@ -386,12 +352,9 @@ public final class StrayClient implements ClientModInitializer {
 				}
 				return Command.SINGLE_SUCCESS;
 			}));
-			root.then(FairySoulCommands.command());
-			root.then(FairySoulCommands.shortCommand());
 			if (!dev.stray.Edition.LEGIT) { root.then(LoadoutsCommands.command()); }
 			if (!dev.stray.Edition.LEGIT) { root.then(WardrobeCommands.command()); }
 			root.then(ProfileCommands.command());
-			root.then(PathCommands.command());
 			if (!dev.stray.Edition.LEGIT) { root.then(CommandRingCommands.command()); }
 			root.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
 			if (!dev.stray.Edition.LEGIT) {
@@ -455,7 +418,6 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
 			root.then(customizeCommand());
 			root.then(LiveCommands.irc());
-			root.then(LiveCommands.ping());
 			root.then(stealCommand());
 			root.then(PartyFinderStats.command());
 			var brand = dispatcher.register(root);
@@ -469,12 +431,9 @@ public final class StrayClient implements ClientModInitializer {
 			vm.then(musicCommand());
 			vm.then(RawmatsCommands.command());
 			vm.then(EspCommands.command());
-			vm.then(FairySoulCommands.command());
-			vm.then(FairySoulCommands.shortCommand());
 			if (!dev.stray.Edition.LEGIT) { vm.then(LoadoutsCommands.command()); }
 			if (!dev.stray.Edition.LEGIT) { vm.then(WardrobeCommands.command()); }
 			vm.then(ProfileCommands.command());
-			vm.then(PathCommands.command());
 			if (!dev.stray.Edition.LEGIT) { vm.then(CommandRingCommands.command()); }
 			vm.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
 			vm.then(ClientCommands.literal("keys").executes(context -> openCommandKeys()));
@@ -483,7 +442,6 @@ public final class StrayClient implements ClientModInitializer {
 			vm.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
 			vm.then(customizeCommand());
 			vm.then(LiveCommands.irc());
-			vm.then(LiveCommands.ping());
 			vm.then(stealCommand());
 			vm.then(PartyFinderStats.command());
 			dispatcher.register(vm);
@@ -541,7 +499,6 @@ public final class StrayClient implements ClientModInitializer {
 			dispatcher.register(ProfileCommands.command("profile"));
 			if (!dev.stray.Edition.LEGIT) { dispatcher.register(AutoClickerCommands.command()); }
 			dispatcher.register(LiveCommands.irc());
-			dispatcher.register(LiveCommands.ping());
 			CommandShortcuts.register(dispatcher);
 		});
 
@@ -557,7 +514,6 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { AutoClicker.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { AutoExperiments.tick(client); }
 			dev.stray.client.menu.ExperimentSolver.tick(client);
-			if (!dev.stray.Edition.LEGIT) { AutoBookCombine.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { AutoDna.tick(client); }
 			if (itemAppearancesLoaded) {
 				return;
@@ -587,7 +543,6 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.F7Titles.tick(client);
 			dev.stray.client.dungeon.TerminalHighlight.tick(client);
 			dev.stray.client.visual.OtherNames.tick(client);
-			dev.stray.client.dungeon.MaskTimers.tick(client);
 			dev.stray.client.render.Routes.tick(client);
 			dev.stray.client.farming.PestAlert.tick();
 			dev.stray.client.mining.Commissions.tick(client);
@@ -633,14 +588,12 @@ public final class StrayClient implements ClientModInitializer {
 			GardenHud.tick(client);
 			PestCooldown.tick(client);
 			StrayDebug.tick(client);
-			EnderNodeTracker.get().tick(client);
 			ConnectionPing.tick(client);
 			RawmatsTracker.tick(client);
 			MiningTracker.tick(client);
 			TitaniumTracker.get().tick(client);
 			ChestEsp.get().tick(client);
 			PestEsp.tick(client);
-			FairySoulTracker.tick(client);
 			CrystalHollows.tick(client);
 			RouteMiner.tick(client);
 			dev.stray.client.visual.Monochrome.tick();
@@ -650,11 +603,9 @@ public final class StrayClient implements ClientModInitializer {
 			CrystalHollowsMap.tick(client);
 			MetalDetector.tick(client);
 			NucleusAlerts.tick(client);
-			BlockMarks.tick(client);
 			if (!dev.stray.Edition.LEGIT) {
 				dev.stray.client.dungeon.EtherwarpAim.tick(client);
 			}
-			PathRecorder.tick(client);
 			if (!dev.stray.Edition.LEGIT) { CommandRings.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { PathWalker.tick(client); }
 			PipCapture.tick(client);
@@ -673,7 +624,6 @@ public final class StrayClient implements ClientModInitializer {
 			PestCooldown.reset();
 			CropFever.reset();
 			ScathaTimer.reset();
-			dev.stray.client.dungeon.MaskTimers.reset();
 			dev.stray.client.dungeon.m4.M4.onWorldLoad();
 			dev.stray.client.dungeon.RunSplits.reset();
 			dev.stray.client.dungeon.P3StartTimer.reset();
@@ -684,7 +634,6 @@ public final class StrayClient implements ClientModInitializer {
 			CrystalHollows.onWorldChange();
 			RouteMiner.reset();
 			MetalDetector.onWorldChange();
-			BlockMarks.onWorldChange();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.EtherwarpAim.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { PathWalker.stop(false); }
@@ -708,7 +657,6 @@ public final class StrayClient implements ClientModInitializer {
 			LassoReel.reset();
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
-			DisabledPotions.reset();
 			JacobContestTracker.reset();
 			ComposterTracker.reset();
 			GardenHud.reset();
@@ -731,12 +679,10 @@ public final class StrayClient implements ClientModInitializer {
 			LassoReel.reset();
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
-			DisabledPotions.reset();
 			JacobContestTracker.reset();
 			ComposterTracker.reset();
 			GardenHud.reset();
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
-			EnderNodeTracker.get().clear();
 			ConnectionPing.reset();
 			MiningTracker.reset();
 			TitaniumTracker.get().clear();
@@ -814,7 +760,6 @@ public final class StrayClient implements ClientModInitializer {
 		boolean swapLoadout = menuKeyHeld(config.loadoutSwapKey);
 		boolean wardrobe = menuKeyHeld(config.openWardrobeKey);
 		boolean profile = menuKeyHeld(config.openProfileKey);
-		boolean ping = menuKeyHeld(config.strayPingKey);
 		boolean freecam = menuKeyHeld(config.freecamKey);
 		boolean editor = menuKeyHeld(config.editorKey);
 		if (!ignoreMenuBinds(client)) {
@@ -851,16 +796,12 @@ public final class StrayClient implements ClientModInitializer {
 					ProfileCommands.open("");
 				}
 			}
-			if (ping && !wasPing && strayHotkeys(client) && config.strayPingEnabled) {
-				LiveCommands.ping("");
-			}
 		}
 		wasGui = gui;
 		wasLoadouts = loadouts;
 		wasLoadoutSwap = swapLoadout;
 		wasWardrobe = wardrobe;
 		wasProfile = profile;
-		wasPing = ping;
 		wasFreecam = freecam;
 		wasEditor = editor;
 		if (!dev.stray.Edition.LEGIT) { EmptyVacuum.poll(client, ignoreMenuBinds(client)); }
@@ -1132,7 +1073,6 @@ public final class StrayClient implements ClientModInitializer {
 							case "keys" -> new dev.stray.client.ui.CommandKeysScreen(null);
 							case "shortcuts" -> new dev.stray.client.ui.CommandShortcutScreen(null);
 							case "titles" -> new dev.stray.client.ui.CustomTitleScreen(null);
-							case "blockmark" -> new dev.stray.client.ui.BlockMarkEditScreen(client.player == null ? net.minecraft.core.BlockPos.ZERO : client.player.blockPosition(), "Test mark", "");
 							case "itemedit" -> new dev.stray.client.ui.ItemEditScreen();
 							case "account" -> new dev.stray.client.ui.AccountScreen(null);
 							case "cosmetics" -> new dev.stray.client.ui.CosmeticsScreen(null);

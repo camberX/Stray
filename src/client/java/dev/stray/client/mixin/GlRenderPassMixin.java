@@ -7,7 +7,6 @@ import com.mojang.renderpearl.backend.opengl.GlRenderPipeline;
 import com.mojang.renderpearl.backend.opengl.Uniform;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
-import dev.stray.client.render.TopDownTerrainCut;
 import dev.stray.client.visual.CustomFog;
 import dev.stray.client.visual.WorldTint;
 import it.unimi.dsi.fastutil.objects.ReferenceList;
@@ -44,7 +43,6 @@ public abstract class GlRenderPassMixin {
 		if (program == null) {
 			return;
 		}
-		TopDownTerrainCut.bind();
 		FocusMode.bind();
 		WorldTint.bind();
 		dev.stray.client.visual.Monochrome.bind();

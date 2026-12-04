@@ -7,7 +7,6 @@ import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.frontend.FrontendRenderPipeline;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
-import dev.stray.client.render.TopDownTerrainCut;
 import dev.stray.client.visual.CustomFog;
 import dev.stray.client.visual.WorldTint;
 import org.spongepowered.asm.mixin.Mixin;
@@ -45,7 +44,6 @@ public abstract class FrontendRenderPassMixin {
 				continue;
 			}
 			if (slice == null) {
-				TopDownTerrainCut.bind();
 				FocusMode.bind();
 				WorldTint.bind();
 				dev.stray.client.visual.Monochrome.bind();

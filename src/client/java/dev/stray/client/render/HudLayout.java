@@ -22,7 +22,6 @@ public final class HudLayout {
 	public enum Id {
 		WATERMARK("Watermark"),
 		INVENTORY("Inventory"),
-		NODES("Nodes"),
 		MUSIC("Music"),
 		PIP("Picture in picture"),
 		RAWMATS("Raw mats"),
@@ -39,7 +38,6 @@ public final class HudLayout {
 		PEST_COOLDOWN("Pest cooldown"),
 		CROP_FEVER("Crop fever"),
 		GREENHOUSE_GROWTH("Greenhouse growth"),
-		TOP_DOWN("Top down"),
 		HOTBAR("Hotbar"),
 		HEALTH("Health"),
 		HUNGER("Hunger"),
@@ -59,8 +57,6 @@ public final class HudLayout {
 		F7_LIGHTNING("Lightning timer"),
 		F7_TERMINAL("Terminal progress"),
 		F7_LEAPED("Leaped"),
-		ARRAY_LIST("Array list"),
-		MASK_TIMERS("Mask timers"),
 		RUN_SPLITS("Run splits"),
 		P3_START("P3 start timer"),
 		AUTO_HOTBAR("Auto hotbar"),
@@ -203,11 +199,6 @@ public final class HudLayout {
 						y = InventoryHudRenderer.defaultY(guiH, h, config.inventoryHudAnchor);
 					}
 				}
-				case NODES -> {
-					x = placed(config.hudNodesX) ? config.hudNodesX : MARGIN;
-					float belowMark = WatermarkRenderer.occupiedHeight();
-					y = placed(config.hudNodesY) ? config.hudNodesY : MARGIN + belowMark;
-				}
 				case MUSIC -> {
 					x = placed(config.hudMusicX) ? config.hudMusicX : MARGIN;
 					y = placed(config.hudMusicY) ? config.hudMusicY : Math.max(MARGIN, guiH - h - 40);
@@ -223,17 +214,11 @@ public final class HudLayout {
 				case MINING -> {
 					x = placed(config.hudMiningX) ? config.hudMiningX : MARGIN;
 					float below = WatermarkRenderer.occupiedHeight();
-					if (config.hudEnabled) {
-						below += NodeHudRenderer.drawHeight() * scale(Id.NODES) + 4;
-					}
 					y = placed(config.hudMiningY) ? config.hudMiningY : MARGIN + below;
 				}
 				case SCATHA -> {
 					x = MARGIN;
 					float below = WatermarkRenderer.occupiedHeight();
-					if (config.hudEnabled) {
-						below += NodeHudRenderer.drawHeight() * scale(Id.NODES) + 4;
-					}
 					if (config.miningHudEnabled) {
 						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 					}
@@ -246,9 +231,6 @@ public final class HudLayout {
 				case JACOB -> {
 					x = placed(config.hudJacobX) ? config.hudJacobX : MARGIN;
 					float below = WatermarkRenderer.occupiedHeight();
-					if (config.hudEnabled) {
-						below += NodeHudRenderer.drawHeight() * scale(Id.NODES) + 4;
-					}
 					if (config.miningHudEnabled) {
 						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 					}
@@ -258,9 +240,6 @@ public final class HudLayout {
 				case COMPOSTER -> {
 					x = placed(config.hudComposterX) ? config.hudComposterX : MARGIN;
 					float below = WatermarkRenderer.occupiedHeight();
-					if (config.hudEnabled) {
-						below += NodeHudRenderer.drawHeight() * scale(Id.NODES) + 4;
-					}
 					if (config.miningHudEnabled) {
 						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 					}
@@ -270,24 +249,9 @@ public final class HudLayout {
 					}
 					y = placed(config.hudComposterY) ? config.hudComposterY : MARGIN + below;
 				}
-				case TOP_DOWN -> {
-					x = Math.max(MARGIN, guiW - w - MARGIN);
-					y = Math.max(MARGIN, guiH * 0.5f - h * 0.5f);
-				}
 				case NEXT_CONTEST, VISITOR, HOE, MILESTONE, SHOPPING, PEST_COOLDOWN, CROP_FEVER, GREENHOUSE_GROWTH -> {
 					x = MARGIN;
 					y = gardenDefaultY(id, config);
-				}
-				case ARRAY_LIST -> {
-					// Top right, under the scoreboard when that sits in the top right too.
-					x = guiW - w - MARGIN;
-					y = MARGIN;
-					if (enabled(Id.SCOREBOARD)) {
-						Box board = box(Id.SCOREBOARD, font, guiW, guiH);
-						if (board.x() + board.w() > guiW * 0.5f && board.y() < guiH * 0.5f) {
-							y = board.y() + board.h() + 4f;
-						}
-					}
 				}
 				default -> {
 					x = defaultX(id, font, guiW, w);
@@ -297,7 +261,7 @@ public final class HudLayout {
 		}
 		x = Mth.clamp(x, 0f, Math.max(0f, guiW - w));
 		// A long array list runs off the bottom rather than being pushed up over the scoreboard.
-		y = id == Id.ARRAY_LIST ? Math.max(0f, Math.min(y, guiH - Math.min(h, guiH * 0.5f))) : Mth.clamp(y, 0f, Math.max(0f, guiH - h));
+		y = Mth.clamp(y, 0f, Math.max(0f, guiH - h));
 		return new Box(id, x, y, w, h);
 	}
 
@@ -335,10 +299,6 @@ public final class HudLayout {
 			case INVENTORY -> {
 				config.hudInventoryX = x;
 				config.hudInventoryY = y;
-			}
-			case NODES -> {
-				config.hudNodesX = x;
-				config.hudNodesY = y;
 			}
 			case MUSIC -> {
 				config.hudMusicX = x;
@@ -382,7 +342,6 @@ public final class HudLayout {
 		return switch (id) {
 			case WATERMARK -> StrayConfig.clampHudScale(config.hudWatermarkScale);
 			case INVENTORY -> StrayConfig.clampHudScale(config.inventoryHudScale);
-			case NODES -> StrayConfig.clampHudScale(config.hudNodesScale);
 			case MUSIC -> StrayConfig.clampHudScale(config.hudMusicScale);
 			case PIP -> StrayConfig.clampHudScale(config.hudPipScale);
 			case RAWMATS -> StrayConfig.clampHudScale(config.hudRawmatsScale);
@@ -406,7 +365,6 @@ public final class HudLayout {
 		switch (id) {
 			case WATERMARK -> config.hudWatermarkScale = value;
 			case INVENTORY -> config.inventoryHudScale = value;
-			case NODES -> config.hudNodesScale = value;
 			case MUSIC -> config.hudMusicScale = value;
 			case PIP -> config.hudPipScale = value;
 			case RAWMATS -> config.hudRawmatsScale = value;
@@ -436,10 +394,6 @@ public final class HudLayout {
 			case INVENTORY -> {
 				config.hudInventoryX = -1f;
 				config.hudInventoryY = -1f;
-			}
-			case NODES -> {
-				config.hudNodesX = -1f;
-				config.hudNodesY = -1f;
 			}
 			case MUSIC -> {
 				config.hudMusicX = -1f;
@@ -479,7 +433,6 @@ public final class HudLayout {
 		return switch (id) {
 			case WATERMARK -> config.watermarkEnabled;
 			case INVENTORY -> config.inventoryHudEnabled;
-			case NODES -> config.hudEnabled;
 			case MUSIC -> config.musicHudEnabled;
 			case PIP -> config.pipEnabled;
 			case RAWMATS -> config.rawmatsHudEnabled;
@@ -496,14 +449,11 @@ public final class HudLayout {
 			case PEST_COOLDOWN -> config.pestCooldownHudEnabled;
 			case CROP_FEVER -> config.cropFeverHudEnabled;
 			case GREENHOUSE_GROWTH -> config.greenhouseGrowthHud;
-			case TOP_DOWN -> config.topDownView;
 			case DUNGEON_MAP -> config.dungeonMapEnabled;
 			case F7_TITLE -> config.f7TitlesEnabled && (config.f7CrystalTitles || config.f7WitherTitles || config.f7LightningTimer);
 			case F7_LIGHTNING -> config.f7TitlesEnabled && config.f7LightningTimer;
 			case F7_TERMINAL -> config.f7TitlesEnabled && config.f7TerminalTitles;
 			case F7_LEAPED -> config.f7TitlesEnabled && config.f7LeapCounter;
-			case ARRAY_LIST -> config.arrayList;
-			case MASK_TIMERS -> config.maskTimers;
 			case RUN_SPLITS -> config.runSplits;
 			case P3_START -> config.p3StartTimer;
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
@@ -580,14 +530,11 @@ public final class HudLayout {
 			case CROP_FEVER -> config.slotGardenFever;
 			case GREENHOUSE_GROWTH -> config.slotGreenhouseGrowth;
 			case SCATHA -> config.slotScatha;
-			case TOP_DOWN -> config.slotTopDown;
 			case DUNGEON_MAP -> config.slotDungeonMap;
 			case F7_TITLE -> config.slotF7Title;
 			case F7_LIGHTNING -> config.slotF7Lightning;
 			case F7_TERMINAL -> config.slotF7Terminal;
 			case F7_LEAPED -> config.slotF7Leaped;
-			case ARRAY_LIST -> config.slotArrayList;
-			case MASK_TIMERS -> config.slotMaskTimers;
 			case RUN_SPLITS -> config.slotRunSplits;
 			case P3_START -> config.slotP3Start;
 			case AUTO_HOTBAR -> config.slotAutoHotbar;
@@ -611,9 +558,6 @@ public final class HudLayout {
 
 	private static float gardenDefaultY(Id id, StrayConfig config) {
 		float below = WatermarkRenderer.occupiedHeight();
-		if (config.hudEnabled) {
-			below += NodeHudRenderer.drawHeight() * scale(Id.NODES) + 4;
-		}
 		if (config.miningHudEnabled) {
 			below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 		}
@@ -672,7 +616,6 @@ public final class HudLayout {
 			case ARMOR, AIR -> status - 3 - h;
 			case SCOREBOARD -> MARGIN;
 			case DUNGEON_MAP -> guiH * 0.5f - h * 0.5f;
-			case MASK_TIMERS -> guiH * 0.5f + 20f;
 			case RUN_SPLITS -> guiH * 0.3f;
 			case P3_START -> guiH * 0.5f - 24f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
@@ -727,7 +670,6 @@ public final class HudLayout {
 		return switch (id) {
 			case WATERMARK -> WatermarkRenderer.width(font) * scale;
 			case INVENTORY -> InventoryHudRenderer.drawWidth() * scale;
-			case NODES -> NodeHudRenderer.drawWidth() * scale;
 			case MUSIC -> MusicHudRenderer.drawWidth() * scale;
 			case PIP -> PipHudRenderer.drawWidth() * scale;
 			case RAWMATS -> RawmatsHudRenderer.drawWidth() * scale;
@@ -744,11 +686,8 @@ public final class HudLayout {
 			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownWidth(font) * scale;
 			case CROP_FEVER -> GardenHudRenderer.cropFeverWidth(font) * scale;
 			case GREENHOUSE_GROWTH -> GardenHudRenderer.greenhouseWidth(font) * scale;
-			case TOP_DOWN -> TopDownHudRenderer.drawWidth() * scale;
 			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxWidth(id) * scale;
-			case ARRAY_LIST -> ArrayListHud.width(font) * scale;
-			case MASK_TIMERS -> dev.stray.client.dungeon.MaskTimers.width(font) * scale;
 			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.width(font) * scale;
 			case P3_START -> dev.stray.client.dungeon.P3StartTimer.width(font) * scale;
 			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
@@ -766,7 +705,6 @@ public final class HudLayout {
 		return switch (id) {
 			case WATERMARK -> WatermarkRenderer.height() * scale;
 			case INVENTORY -> InventoryHudRenderer.drawHeight() * scale;
-			case NODES -> NodeHudRenderer.drawHeight() * scale;
 			case MUSIC -> MusicHudRenderer.drawHeight() * scale;
 			case PIP -> PipHudRenderer.drawHeight() * scale;
 			case RAWMATS -> RawmatsHudRenderer.drawHeight() * scale;
@@ -783,11 +721,8 @@ public final class HudLayout {
 			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownHeight() * scale;
 			case CROP_FEVER -> GardenHudRenderer.cropFeverHeight() * scale;
 			case GREENHOUSE_GROWTH -> GardenHudRenderer.greenhouseHeight() * scale;
-			case TOP_DOWN -> TopDownHudRenderer.drawHeight() * scale;
 			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxHeight(id) * scale;
-			case ARRAY_LIST -> ArrayListHud.height(font) * scale;
-			case MASK_TIMERS -> dev.stray.client.dungeon.MaskTimers.height() * scale;
 			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.height() * scale;
 			case P3_START -> dev.stray.client.dungeon.P3StartTimer.height() * scale;
 			case AUTO_HOTBAR -> 9f * scale;

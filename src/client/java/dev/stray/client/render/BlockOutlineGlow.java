@@ -25,7 +25,7 @@ public final class BlockOutlineGlow {
 
 	public static void init() {
 		LevelRenderEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((context, hit) -> {
-			if (TopDownCapture.offscreen()) {
+			if (dev.stray.client.render.PovCapture.capturing()) {
 				return;
 			}
 			if (active(context.levelState().blockOutlineRenderState)) {
@@ -35,9 +35,9 @@ public final class BlockOutlineGlow {
 				cheapBlur = false;
 			}
 		});
-		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !TopDownCapture.offscreen() && !active(outline));
+		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !dev.stray.client.render.PovCapture.capturing() && !active(outline));
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-			if (TopDownCapture.offscreen()) {
+			if (dev.stray.client.render.PovCapture.capturing()) {
 				return;
 			}
 			BlockOutlineRenderState outline = context.levelState().blockOutlineRenderState;

@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.render.TopDownCapture;
 import dev.stray.client.visual.motionblur.MotionBlurShaders;
 import net.minecraft.client.CameraType;
 //? if <26.3 {
@@ -59,7 +58,7 @@ public class LevelRendererMixin {
 		//?}
 		CallbackInfo ci
 	) {
-		if (TopDownCapture.offscreen() || cameraState.viewRotationMatrix == null) {
+		if (dev.stray.client.render.PovCapture.capturing() || cameraState.viewRotationMatrix == null) {
 			return;
 		}
 		Matrix4fc modelViewMatrix = cameraState.viewRotationMatrix;
@@ -119,7 +118,7 @@ public class LevelRendererMixin {
 
 	@Inject(method = "submitEntities", at = @At("HEAD"))
 	private void stray$motionBlurBeforeEntities(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
-		if (TopDownCapture.offscreen()) {
+		if (dev.stray.client.render.PovCapture.capturing()) {
 			return;
 		}
 		if (!MotionBlurShaders.active() || !StrayConfig.get().motionBlurUsesVelocity()) {
@@ -149,7 +148,7 @@ public class LevelRendererMixin {
 		//?}
 		CallbackInfo ci
 	) {
-		if (TopDownCapture.offscreen()) {
+		if (dev.stray.client.render.PovCapture.capturing()) {
 			return;
 		}
 		StrayConfig.MotionBlurAlgorithm algorithm = StrayConfig.get().motionBlurAlgorithm();

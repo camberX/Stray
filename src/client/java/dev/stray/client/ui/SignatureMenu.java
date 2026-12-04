@@ -185,18 +185,25 @@ public final class SignatureMenu {
 		}
 	}
 
-	/** The accent along the top edge, following the window's rounded corners. */
+	/**
+	 * The accent along the top edge and the top bar's raised fill under it, following the window's
+	 * rounded corners. Drawn as shapes, not cut out with a scissor: the scissor snaps to whole GUI
+	 * units, which made the line anything from gone to several pixels thick depending on the
+	 * window size.
+	 */
 	private static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w) {
-		boolean clip = GuiDraw.scissor(graphics, x, y, w, ACCENT_H);
-		GuiDraw.roundedFine(graphics, x, y, w, SignatureLook.WINDOW_R * 2f, SignatureLook.WINDOW_R, SignatureLook.accent());
-		if (clip) {
-			GuiDraw.disableScissor(graphics);
-		}
+		float r = SignatureLook.WINDOW_R;
+		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
+		GuiDraw.roundedFine(graphics, x, y + ACCENT_H, w, r * 2f, r, SignatureLook.RAISED);
+		// The rest of the top bar is square; like the rounded shapes it doesn't fade on its own.
+		float base = GuiDraw.alphaScale;
+		GuiDraw.alphaScale = 1f;
+		GuiDraw.fillSmooth(graphics, x, y + ACCENT_H + r, w, TOP_H - r, SignatureLook.RAISED);
+		GuiDraw.alphaScale = base;
 	}
 
 	/** The wordmark and where you are (category, feature) on the left, the search on the right. */
 	private static void topBar(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float w) {
-		band(graphics, x, y, w, TOP_H, true);
 		float ty = titleY(font, y, TOP_H);
 		GuiDraw.title(graphics, font, "stray", x + PAD, ty, SignatureLook.TEXT);
 		float bx = x + PAD + GuiDraw.titleWidth(font, "stray");

@@ -19,9 +19,7 @@ import dev.stray.client.mining.TitaniumTracker;
 import dev.stray.client.net.StrayLive;
 import dev.stray.client.render.GlowBlurRadius;
 import dev.stray.client.movement.CommandRings;
-import dev.stray.client.movement.PathRecorder;
 import dev.stray.client.pip.PipCapture;
-import dev.stray.client.render.BlockMarks;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudStats;
 import dev.stray.client.render.EspMobPrint;
@@ -102,7 +100,6 @@ public class StrayScreen extends Screen {
 	private enum Tab {
 		WORLD("Atmosphere", Group.WORLD),
 		CAMERA("Camera", Group.WORLD),
-		AMBIENCE("Ambience", Group.WORLD),
 		ESP("ESP", Group.ESP),
 		PLAYERS("Players", Group.ESP),
 		CATALOG("Mobs", Group.ESP),
@@ -113,7 +110,6 @@ public class StrayScreen extends Screen {
 		BARS("Vanilla", Group.HUD),
 		MINING("Dwarven", Group.MINING),
 		HOLLOWS("Hollows", Group.MINING),
-		NODES("Nodes", Group.MINING),
 		FARMING("HUD", Group.FARMING),
 		GARDEN("Garden", Group.FARMING),
 		GREENHOUSE("DNA", Group.FARMING),
@@ -136,7 +132,6 @@ public class StrayScreen extends Screen {
 	enum Feature {
 		WORLD("World tint", 4),
 		SKY("Skybox", 4),
-		AMBIENCE("Ambience", 4),
 		FOG("Fog", 5),
 		VIEW("Aspect", 3),
 		MOTION("Motion blur", 3),
@@ -151,19 +146,14 @@ public class StrayScreen extends Screen {
 		AUTO_CLICKER("Auto clicker", 8),
 		AUTO_EXPERIMENTS("Auto experiments", 11),
 		EXPERIMENT_SOLVER("Experiment solver", 5),
-		AUTO_BOOKS("Book combine", 3),
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
 		CHEST("Powder Mining", 4),
-		FAIRY("Fairy souls", 1),
-		MARKS("Block marks", 5),
-		PATHS("Paths", 5),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts menu", 12),
 		WARDROBE("Wardrobe menu", 9),
 		NUCLEUS("Nucleus alerts", 2),
-		NODE_ESP("Node ESP", 4),
 		WATERMARK("Watermark", 4),
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
@@ -176,7 +166,6 @@ public class StrayScreen extends Screen {
 		CH_MAP("CH map", 1),
 		METAL("Metal detector", 1),
 		FARMING("Yaw / Pitch", 1),
-		TOP_DOWN("Top down", 0),
 		INVENTORY("Inventory", 5),
 		PLOTS("Garden plots", 1),
 		SHOPPING("Shopping list", 1),
@@ -186,7 +175,6 @@ public class StrayScreen extends Screen {
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
 		ALIGN_BOT("Align triggerbot", 2),
-		LEVER_BOT("Lever triggerbot", 2),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
@@ -215,13 +203,11 @@ public class StrayScreen extends Screen {
 		M4_OPTIMIZER("Render optimizer", 7),
 		M4_TRAJ("Trajectories", 4),
 		M4_RABBITS("Rabbits", 10),
-		MASK_TIMERS("Mask timers", 5),
 		DUNGEON_MAP("Dungeon map", dev.stray.Edition.LEGIT ? 8 : 9),
 		AUTO_DNA("Auto DNA", 5),
 		NAMETAGS("Nametags", 6),
 		HEALTH("Health bar", 7),
 		BOX("2D box", 5),
-		NODES("Nodes", 5),
 		ACCENT("Accent", 4),
 		PANE("Pane", 2),
 		WINDOW("Window", 3),
@@ -256,7 +242,7 @@ public class StrayScreen extends Screen {
 		/** Rows Stray Legit leaves out: Through walls, the vacuum keybind, auto loadout. */
 		private int legitHidden() {
 			return switch (this) {
-				case FILL, MOB, STAR, CHEST, FAIRY, PATHS, NODE_ESP, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
+				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case COMMISSIONS -> 3;
@@ -298,9 +284,6 @@ public class StrayScreen extends Screen {
 				return 32 + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
 			}
-			if (this == PATHS) {
-				return baseRows + Math.min(PathRecorder.here().size(), 10);
-			}
 			if (this == AUTO_RAG) {
 				return 2 + ("ragmode".equals(dropdownOpen) ? 2 : 0) + ("ragwardrobe".equals(dropdownOpen) ? 19 : 0) + ("ragloadout".equals(dropdownOpen) ? 13 : 0);
 			}
@@ -313,7 +296,7 @@ public class StrayScreen extends Screen {
 					+ ("hitboxmode".equals(dropdownOpen) ? dev.stray.client.dungeon.SecretHitboxes.MODES.length : 0);
 			}
 			if (this == NICK) {
-				return NickSteal.status() == NickSteal.Status.OFF ? 2 : 3;
+				return NickSteal.status() == NickSteal.Status.OFF ? 3 : 4;
 			}
 			if (this == CAPE) {
 				return ShopCape.allowed() ? 5 : 1;
@@ -360,16 +343,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Skull hold", Tab.CAMERA, "Camera"),
 		new SearchEntry("Backwards walk", Tab.CAMERA, "Camera"),
 		new SearchEntry("1.8 backwards walk", Tab.CAMERA, "Camera"),
-		new SearchEntry("Ambience", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Custom ambience", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Weather", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Time", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Clock", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Rain", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Snow", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Thunder", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Precipitation", Tab.AMBIENCE, "Ambience"),
-		new SearchEntry("Rain gradient", Tab.AMBIENCE, "Ambience"),
 		new SearchEntry("Combat", Tab.COMBAT, "Combat"),
 		new SearchEntry("Party stats", Tab.COMBAT, "Combat"),
 		new SearchEntry("Auto clicker", Tab.COMBAT, "Combat"),
@@ -455,7 +428,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Fairy soul tracker", Tab.ESP, "World"),
 		new SearchEntry("Chest tracers", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Mobs", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Node ESP", Tab.NODES, "Nodes"),
 		new SearchEntry("Nametags", Tab.PLAYERS, "Players"),
 		new SearchEntry("Nametag style", Tab.PLAYERS, "Players"),
 		new SearchEntry("Own nametag", Tab.PLAYERS, "Players"),
@@ -482,7 +454,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("HUD stars", Tab.SETTINGS, "Theme"),
 		new SearchEntry("Accent outlines", Tab.SETTINGS, "Theme"),
 		new SearchEntry("GUI outlines", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Markers", Tab.NODES, "Nodes"),
 		new SearchEntry("Keybinds", Tab.KEYS, "Keys"),
 		new SearchEntry("Chat peek", Tab.KEYS, "Keys"),
 		new SearchEntry("Peek chat", Tab.KEYS, "Keys"),
@@ -543,7 +514,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Chest theme", Tab.MENUS, "Menus"),
 		new SearchEntry("Slot outline", Tab.MENUS, "Menus"),
 		new SearchEntry("Slot highlight", Tab.MENUS, "Menus"),
-		new SearchEntry("Node HUD", Tab.NODES, "Nodes"),
 		new SearchEntry("Mining HUD", Tab.MINING, "Mining"),
 		new SearchEntry("Titanium ESP", Tab.MINING, "Mining"),
 		new SearchEntry("All areas", Tab.MINING, "Mining"),
@@ -596,7 +566,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Greenhouse DNA", Tab.GREENHOUSE, "DNA"),
 		new SearchEntry("Organic Matter", Tab.FARMING, "Farming"),
 		new SearchEntry("Composter Fuel", Tab.FARMING, "Farming"),
-		new SearchEntry("Filled box", Tab.NODES, "Nodes"),
 		new SearchEntry("Watermark", Tab.OVERLAY, "Overlay"),
 		new SearchEntry("Custom title", Tab.OVERLAY, "Overlay"),
 		new SearchEntry("Music HUD", Tab.MEDIA, "Media"),
@@ -1252,14 +1221,12 @@ public class StrayScreen extends Screen {
 		if (controlCenter()) {
 			y = sectionLabel(graphics, font, left, top, "World");
 			y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-			y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Fairy souls", config.fairySoulEsp, v -> config.fairySoulEsp = v, Feature.FAIRY);
 			y = sectionLabel(graphics, font, right, top, "Items");
 			controlCard(graphics, font, right, y, col, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
 			return;
 		}
 		y = featureCard(graphics, font, left, top, col, cardHeight(3), "World");
 		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Fairy souls", config.fairySoulEsp, v -> config.fairySoulEsp = v, Feature.FAIRY);
 		toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
 	}
 
@@ -1980,12 +1947,10 @@ public class StrayScreen extends Screen {
 	private static String tabGlyph(Tab value) {
 		return switch (value) {
 			case WORLD, CAMERA -> MenuFont.GLOBE;
-			case AMBIENCE -> MenuFont.CLOUD;
 			case COMBAT -> MenuFont.SWORD;
 			case ESP, PLAYERS, CATALOG, STARS -> MenuFont.EYE;
 			case OVERLAY, MEDIA -> MenuFont.DISPLAY;
 			case BARS -> MenuFont.BARS;
-			case NODES -> MenuFont.PIN;
 			case MINING, HOLLOWS -> MenuFont.DIAMOND;
 			case FARMING, GARDEN, GREENHOUSE -> MenuFont.GRAIN;
 			case TOOLS -> MenuFont.PIN;
@@ -2372,23 +2337,14 @@ public class StrayScreen extends Screen {
 				GuiDraw.menu(graphics, font, "Move and scale each piece", ix, y + 4, fade());
 				GuiDraw.menu(graphics, font, "from the toolbar HUD editor.", ix, y + 16, fade());
 			}
-			case NODES -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(3), "Markers");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Enable", config.markersEnabled, v -> config.markersEnabled = v, Feature.NODES);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Node HUD", config.hudEnabled, v -> config.hudEnabled = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Node ESP", config.boxFill, v -> config.boxFill = v, Feature.NODE_ESP);
-			}
 			case TOOLS -> {
 				float y = featureCard(graphics, font, left, top, col, cardHeight(4), "Tools");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block marks", config.blockMarksEnabled, v -> config.blockMarksEnabled = v, Feature.MARKS);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Command rings", config.commandRingsEnabled, v -> config.commandRingsEnabled = v, Feature.RINGS);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "AOTV sim (singleplayer)", config.aotvSimEnabled, v -> config.aotvSimEnabled = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Paths", config.pathsEnabled, v -> config.pathsEnabled = v, Feature.PATHS);
 			}
 			case MENUS -> {
 				float menusH = cardHeight(13);
 				float y = featureCard(graphics, font, left, top, col, menusH, "Menus");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Array list", config.arrayList, v -> config.arrayList = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Loadouts menu", config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, Feature.LOADOUTS);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Wardrobe menu", config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, Feature.WARDROBE);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Profile viewer", config.profileViewerEnabled, v -> config.profileViewerEnabled = v);
@@ -2399,23 +2355,16 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Disabled potions", config.disabledPotionsHighlight, v -> config.disabledPotionsHighlight = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sack recipe", config.sackRecipe, v -> config.sackRecipe = v);
 
 				float liveH = cardHeight(2);
 				y = featureCard(graphics, font, left, top + menusH + 8, col, liveH, "Live");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Global IRC", config.strayIrcEnabled, v -> config.strayIrcEnabled = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Lobby pings", config.strayPingEnabled, v -> config.strayPingEnabled = v);
 
 				float experimentsH = cardHeight(1 + Feature.AUTO_EXPERIMENTS.rows());
 				y = featureCard(graphics, font, left, top + menusH + 8 + liveH + 8, col, experimentsH, "Auto experiments");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Enable", config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v);
 				drawFeatureFields(graphics, font, mouseX, mouseY, ix, y, iw, Feature.AUTO_EXPERIMENTS);
-
-				float booksH = cardHeight(1 + Feature.AUTO_BOOKS.rows());
-				y = featureCard(graphics, font, left, top + menusH + 8 + liveH + 8 + experimentsH + 8, col, booksH, "Book combine");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Enable", config.autoBookCombineEnabled, v -> config.autoBookCombineEnabled = v);
-				drawFeatureFields(graphics, font, mouseX, mouseY, ix, y, iw, Feature.AUTO_BOOKS);
 
 				float bindsH = cardHeight(9);
 				y = featureCard(graphics, font, right, top, col, bindsH, "Keybinds");
@@ -2473,7 +2422,6 @@ public class StrayScreen extends Screen {
 				float farmingH = cardHeight(6);
 				float dnaH = cardHeight(1 + Feature.AUTO_DNA.rows());
 				float y = featureCard(graphics, font, left, top, col, farmingH, "Farming");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Top down", config.topDownView, v -> config.topDownView = v, Feature.TOP_DOWN);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Yaw / Pitch", config.farmingYawPitch, v -> config.farmingYawPitch = v, Feature.FARMING);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Jacob contest HUD", config.jacobContestHudEnabled, v -> config.jacobContestHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Composter overlay", config.composterHudEnabled, v -> config.composterHudEnabled = v);
@@ -2542,10 +2490,6 @@ public class StrayScreen extends Screen {
 				y = sectionLabel(graphics, font, right, top, "Motion");
 				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Motion blur", config.motionBlurEnabled, v -> config.motionBlurEnabled = v, Feature.MOTION);
 			}
-			case AMBIENCE -> {
-				float y = sectionLabel(graphics, font, left, top, "World");
-				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Ambience", config.ambienceEnabled, v -> config.ambienceEnabled = v, Feature.AMBIENCE);
-			}
 			case COMBAT -> {
 				float y = sectionLabel(graphics, font, left, top, "Party");
 				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Party stats", config.partyFinderStats, v -> config.partyFinderStats = v);
@@ -2560,7 +2504,6 @@ public class StrayScreen extends Screen {
 			case ESP -> {
 				float y = sectionLabel(graphics, font, left, top, "World");
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Fairy souls", config.fairySoulEsp, v -> config.fairySoulEsp = v, Feature.FAIRY);
 				y = sectionLabel(graphics, font, right, top, "Items");
 				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
 			}
@@ -2601,33 +2544,17 @@ public class StrayScreen extends Screen {
 				GuiDraw.menu(graphics, font, "Move and scale each piece", ix, y + 4, fade());
 				GuiDraw.menu(graphics, font, "from the toolbar HUD editor.", ix, y + 16, fade());
 			}
-			case NODES -> {
-				float y = sectionLabel(graphics, font, left, top, "Scan");
-				boolean markers = config.markersEnabled;
-				float markH = cardHeight(markers ? 6 : 0);
-				float markInner = featureCard(graphics, font, left, y, col, markH, "Markers", markers, v -> config.markersEnabled = v, mouseX, mouseY);
-				if (markers) {
-					markInner = toggle(graphics, font, ix, markInner, iw, mouseX, mouseY, "Node HUD", config.hudEnabled, v -> config.hudEnabled = v);
-					drawFeatureFields(graphics, font, mouseX, mouseY, ix, markInner, iw, Feature.NODES);
-				}
-				y = sectionLabel(graphics, font, right, top, "ESP");
-				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Node ESP", config.boxFill, v -> config.boxFill = v, Feature.NODE_ESP);
-			}
 			case TOOLS -> {
 				float y = sectionLabel(graphics, font, left, top, "World");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Block marks", config.blockMarksEnabled, v -> config.blockMarksEnabled = v, Feature.MARKS);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Command rings", config.commandRingsEnabled, v -> config.commandRingsEnabled = v, Feature.RINGS);
 				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "AOTV sim (singleplayer)", config.aotvSimEnabled, v -> config.aotvSimEnabled = v);
 				y = sectionLabel(graphics, font, right, top, "Routes");
-				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Paths", config.pathsEnabled, v -> config.pathsEnabled = v, Feature.PATHS);
 			}
 			case MENUS -> {
 				float y = sectionLabel(graphics, font, left, top, "Skyblock");
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Array list", config.arrayList, v -> config.arrayList = v);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Loadouts menu", config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, Feature.LOADOUTS);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Wardrobe menu", config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, Feature.WARDROBE);
 				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Global IRC", config.strayIrcEnabled, v -> config.strayIrcEnabled = v);
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Lobby pings", config.strayPingEnabled, v -> config.strayPingEnabled = v);
 				y = featureCard(graphics, font, left, y, col, cardHeight(10), "Menus");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Profile viewer", config.profileViewerEnabled, v -> config.profileViewerEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Storage preview", config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v);
@@ -2637,7 +2564,6 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Disabled potions", config.disabledPotionsHighlight, v -> config.disabledPotionsHighlight = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sack recipe", config.sackRecipe, v -> config.sackRecipe = v);
 				float cursorY = sectionLabel(graphics, font, right, top, "Cursor");
 				float cursorH = cardHeight(3);
@@ -2649,12 +2575,6 @@ public class StrayScreen extends Screen {
 				y = featureCard(graphics, font, right, expCardTop, col, expH, "Auto experiments", config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v, mouseX, mouseY);
 				if (config.autoExperimentsEnabled) {
 					drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.AUTO_EXPERIMENTS);
-				}
-				y = sectionLabel(graphics, font, right, expCardTop + expH + 8, "Books");
-				float bookH = cardHeight(config.autoBookCombineEnabled ? Feature.AUTO_BOOKS.rows() : 0);
-				y = featureCard(graphics, font, right, y, col, bookH, "Book combine", config.autoBookCombineEnabled, v -> config.autoBookCombineEnabled = v, mouseX, mouseY);
-				if (config.autoBookCombineEnabled) {
-					drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.AUTO_BOOKS);
 				}
 			}
 			case KEYS -> {
@@ -2767,7 +2687,6 @@ public class StrayScreen extends Screen {
 			}
 			case FARMING -> {
 				float y = sectionLabel(graphics, font, left, top, "Overlays");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Top down", config.topDownView, v -> config.topDownView = v, Feature.TOP_DOWN);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Yaw / Pitch", config.farmingYawPitch, v -> config.farmingYawPitch = v, Feature.FARMING);
 				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Jacob contest HUD", config.jacobContestHudEnabled, v -> config.jacobContestHudEnabled = v);
 				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Composter overlay", config.composterHudEnabled, v -> config.composterHudEnabled = v);
@@ -3407,11 +3326,13 @@ public class StrayScreen extends Screen {
 		stealFieldY = y - rowH();
 		stealFieldW = w;
 		if (NickSteal.status() != NickSteal.Status.OFF) {
-			clickButton(graphics, font, x, y, w, mouseX, mouseY, "Stop stealing", () -> {
+			y = clickButton(graphics, font, x, y, w, mouseX, mouseY, "Stop stealing", () -> {
 				stealDraft = "";
 				NickSteal.stop();
 			});
 		}
+		// Works on its own, with or without a nick of your own.
+		toggle(graphics, font, x, y, w, mouseX, mouseY, "Hide other names", config.hideOtherNames, v -> config.hideOtherNames = v);
 	}
 
 	private void drawCapeFields(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w) {
@@ -3863,22 +3784,6 @@ public class StrayScreen extends Screen {
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", skyPreview, PickerTarget.SKY);
 				slider(graphics, font, ix, y, iw, "Strength", String.format(Locale.ROOT, "%.0f", config.skyTintStrength * 100), config.skyTintStrength, v -> config.skyTintStrength = v);
 			}
-			case AMBIENCE -> {
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Weather", () -> config.weatherLabel(), config::cycleWeather);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Time", () -> config.clockLabel(), config::cycleTime);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Precipitation", config.ambiencePrecipitation, v -> config.ambiencePrecipitation = v);
-				slider(
-					graphics,
-					font,
-					ix,
-					y,
-					iw,
-					"Gradient",
-					Math.round(StrayConfig.clamp(config.ambiencePrecipitationGradient, 0.1f, 1f) * 100) + "%",
-					(StrayConfig.clamp(config.ambiencePrecipitationGradient, 0.1f, 1f) - 0.1f) / 0.9f,
-					v -> config.ambiencePrecipitationGradient = StrayConfig.clamp(0.1f + v * 0.9f, 0.1f, 1f)
-				);
-			}
 			case FOG -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Match world", config.matchFogToWorld, v -> config.matchFogToWorld = v);
 				int fogPreview = config.matchFogToWorld ? config.worldTintRgb : config.fogRgb;
@@ -4072,13 +3977,6 @@ public class StrayScreen extends Screen {
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Next click", "experimentNextArgb");
 				argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Click after", "experimentAfterArgb");
 			}
-			case AUTO_BOOKS -> {
-				if (!dev.stray.Edition.LEGIT) {
-					y = slider(graphics, font, ix, y, iw, "Click delay", config.autoBookCombineClickDelay + "ms", (config.autoBookCombineClickDelay - 100) / 900f, v -> config.autoBookCombineClickDelay = snapInt(100 + v * 900f, 100, 1000, 10));
-					y = slider(graphics, font, ix, y, iw, "Delay variety", config.autoBookCombineDelayVariety + "ms", config.autoBookCombineDelayVariety / 1000f, v -> config.autoBookCombineDelayVariety = snapInt(v * 1000f, 0, 1000, 10));
-					hint(graphics, font, ix, y, iw, "Enter in the anvil starts and stops");
-				}
-			}
 			case MOB -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", visuals.glowThroughWalls, v -> visuals.glowThroughWalls = v);
 				y = slider(graphics, font, ix, y, iw, "Radius", String.format(Locale.ROOT, "%.0f", visuals.glowRadius), (visuals.glowRadius - GlowBlurRadius.MIN) / (GlowBlurRadius.MAX - GlowBlurRadius.MIN), v -> visuals.glowRadius = StrayConfig.clamp(GlowBlurRadius.MIN + v * (GlowBlurRadius.MAX - GlowBlurRadius.MIN), GlowBlurRadius.MIN, GlowBlurRadius.MAX));
@@ -4104,49 +4002,17 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.chestEspThroughWalls, v -> config.chestEspThroughWalls = v);
 				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.chestEspRgb, PickerTarget.CHEST);
 			}
-			case FAIRY -> toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.fairySoulThroughWalls, v -> config.fairySoulThroughWalls = v);
-			case MARKS -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Names", config.blockMarksNames, v -> config.blockMarksNames = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tracers", config.blockMarksTracers, v -> config.blockMarksTracers = v);
-				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit mark", 8, OdinClicks.parseKey(config.blockMarkEditKey));
-				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, BlockMarks.count() == 0 ? "Clear marks on " + PathRecorder.islandLabel() : "Clear " + BlockMarks.count() + " mark" + (BlockMarks.count() == 1 ? "" : "s") + " on " + PathRecorder.islandLabel(), BlockMarks::clear);
-				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.blockMarksRgb, PickerTarget.MARKS);
-			}
 			case RINGS -> {
 				if (!dev.stray.Edition.LEGIT) {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show rings", config.commandRingsRender, v -> config.commandRingsRender = v);
 					y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.commandRingsRgb, PickerTarget.RINGS);
-					y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, CommandRings.count() == 0 ? "Clear rings on " + PathRecorder.islandLabel() : "Clear " + CommandRings.count() + " ring" + (CommandRings.count() == 1 ? "" : "s") + " on " + PathRecorder.islandLabel(), CommandRings::clear);
+					y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, CommandRings.count() == 0 ? "Clear rings on " + dev.stray.client.config.IslandSaves.label() : "Clear " + CommandRings.count() + " ring" + (CommandRings.count() == 1 ? "" : "s") + " on " + dev.stray.client.config.IslandSaves.label(), CommandRings::clear);
 					GuiDraw.small(graphics, font, "/stray cmd \"warp hub\" 2  ·  saved on this island", ix, y + 2, Theme.MUTED);
-				}
-			}
-			case PATHS -> {
-				boolean rec = PathRecorder.recording();
-				String recLabel = rec
-					? "Stop recording (" + PathRecorder.liveRecording().size() + " pts)"
-					: "Record on " + clip(font, PathRecorder.islandLabel(), (int) iw - 80);
-				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, recLabel, PathRecorder::toggle);
-				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Record key", 9, OdinClicks.parseKey(config.pathRecordKey));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.pathThroughWalls, v -> config.pathThroughWalls = v);
-				y = slider(graphics, font, ix, y, iw, "Width", String.format(java.util.Locale.ROOT, "%.1f", config.pathWidth), (config.pathWidth - 1f) / 5f, v -> config.pathWidth = StrayConfig.clamp(1f + v * 5f, 1f, 6f));
-				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.pathRgb, PickerTarget.PATHS);
-				List<PathRecorder.Recording> here = PathRecorder.here();
-				int shown = Math.min(here.size(), 10);
-				for (int i = 0; i < shown; i++) {
-					PathRecorder.Recording recording = here.get(i);
-					String label = clip(font, recording.name, (int) iw - 70) + "  " + Math.round(PathRecorder.length(recording)) + "m";
-					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, label, recording.visible, v -> PathRecorder.setVisible(recording, v));
 				}
 			}
 			case NUCLEUS -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Robot parts", config.nucleusAlertParts, v -> config.nucleusAlertParts = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Divan tools", config.nucleusAlertTools, v -> config.nucleusAlertTools = v);
-			}
-			case NODE_ESP -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Outline", config.boxOutline, v -> config.boxOutline = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tracer", config.tracersEnabled, v -> config.tracersEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.throughWalls, v -> config.throughWalls = v);
-				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.colorRgb, PickerTarget.NODE);
 			}
 			case WATERMARK -> {
 				// Its style is the theme's (Misc > Look).
@@ -4196,8 +4062,6 @@ public class StrayScreen extends Screen {
 			case MINING -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ability alert", config.miningAbilityAlert, v -> config.miningAbilityAlert = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
-			}
-			case TOP_DOWN -> {
 			}
 			case FARMING -> slider(graphics, font, ix, y, iw, "Scale", Math.round(config.farmingYawPitchScale * 100) + "%", (config.farmingYawPitchScale - 0.50f) / 1.50f, v -> config.farmingYawPitchScale = StrayConfig.clampHudScale(0.50f + v * 1.50f));
 			case PLOTS -> toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close on click", config.gardenPlotsCloseOnClick, v -> config.gardenPlotsCloseOnClick = v);
@@ -4261,10 +4125,6 @@ public class StrayScreen extends Screen {
 			case ALIGN_BOT -> {
 				y = slider(graphics, font, ix, y, iw, "Delay", config.alignTriggerbotDelay + "ms", (config.alignTriggerbotDelay - 10) / 390f, v -> config.alignTriggerbotDelay = snapInt(10 + v * 390f, 10, 400, 5));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Random spread", config.alignTriggerbotRandom, v -> config.alignTriggerbotRandom = v);
-			}
-			case LEVER_BOT -> {
-				y = slider(graphics, font, ix, y, iw, "Delay", config.leverTriggerbotDelay + "ms", config.leverTriggerbotDelay / 300f, v -> config.leverTriggerbotDelay = snapInt(v * 300f, 0, 300, 5));
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dungeons only", config.leverTriggerbotDungeonsOnly, v -> config.leverTriggerbotDungeonsOnly = v);
 			}
 			case SECRET_HITBOXES -> {
 				if (!dev.stray.Edition.LEGIT) {
@@ -4516,13 +4376,6 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Estimated", config.runSplitsEstimated, v -> config.runSplitsEstimated = v);
 				clickAction(graphics, font, ix, y, iw, "Reset personal bests", dev.stray.client.dungeon.RunSplits::clearBests);
 			}
-			case MASK_TIMERS -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dungeons only", config.maskTimersDungeonsOnly, v -> config.maskTimersDungeonsOnly = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invulnerability timer", config.maskTimersInvuln, v -> config.maskTimersInvuln = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Proc title", config.maskTimersProcTitle, v -> config.maskTimersProcTitle = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ready title", config.maskTimersReadyTitle, v -> config.maskTimersReadyTitle = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Party message on proc", config.maskTimersPartyMessage, v -> config.maskTimersPartyMessage = v);
-			}
 			case F7_TITLES -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.f7CrystalTitles, v -> config.f7CrystalTitles = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Wither phases", config.f7WitherTitles, v -> config.f7WitherTitles = v);
@@ -4692,13 +4545,6 @@ public class StrayScreen extends Screen {
 					drawSlotKeybinds(graphics, font, ix, y, iw, mouseX, mouseY);
 				}
 			}
-			case NODES -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only in The End", config.onlyInTheEnd, v -> config.onlyInTheEnd = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Force enable", config.forceEnable, v -> config.forceEnable = v);
-				y = slider(graphics, font, ix, y, iw, "Scan radius", config.scanRadius + "m", (config.scanRadius - 16) / 64f, v -> config.scanRadius = StrayConfig.clamp(16 + Math.round(v * 64f), 16, 80));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block scan", config.blockScan, v -> config.blockScan = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Particle hints", config.particleDetection, v -> config.particleDetection = v);
-			}
 			case ACCENT -> {
 				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Preset", () -> accentPresetLabel(), this::cycleAccentPreset);
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.themeAccentRgb, PickerTarget.THEME);
@@ -4798,7 +4644,6 @@ public class StrayScreen extends Screen {
 		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Wardrobe", 5, OdinClicks.parseKey(config.openWardrobeKey));
 		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Profile", 7, OdinClicks.parseKey(config.openProfileKey));
 		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Chat peek", 11, OdinClicks.parseKey(config.chatPeekKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Lobby ping", 12, OdinClicks.parseKey(config.strayPingKey));
 		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Empty bag", 14, OdinClicks.parseKey(config.emptyVacuumKey));
 		return bindRow(graphics, font, x, y, w, mouseX, mouseY, "Pest plot", 15, OdinClicks.parseKey(config.pestPlotKey));
 	}
@@ -4878,10 +4723,7 @@ public class StrayScreen extends Screen {
 			case 4 -> config.openLoadoutsKey = name;
 			case 5 -> config.openWardrobeKey = name;
 			case 7 -> config.openProfileKey = name;
-			case 8 -> config.blockMarkEditKey = name;
-			case 9 -> config.pathRecordKey = name;
 			case 11 -> config.chatPeekKey = name;
-			case 12 -> config.strayPingKey = name;
 			case 13 -> config.loadoutSwapKey = name;
 			case 14 -> config.emptyVacuumKey = name;
 			case 15 -> config.pestPlotKey = name;
@@ -5504,9 +5346,7 @@ public class StrayScreen extends Screen {
 			case HELD_ITEM_OUTLINE -> config.heldItemShaderOutlineRgb = packed;
 			case FILL -> config.visuals(pickerKind).shaderRgb = packed == 0 ? 0x4FD6EA : packed;
 			case FILL_OUTLINE -> config.visuals(pickerKind).shaderOutlineRgb = packed == 0 ? 0x7FEFFF : packed;
-			case MARKS -> config.blockMarksRgb = packed == 0 ? 0x2FB5FF : packed;
 			case TERM_HIGHLIGHT -> config.terminalHighlightRgb = packed == 0 ? 0xB57CFF : packed;
-			case PATHS -> config.pathRgb = packed == 0 ? 0x2FB5FF : packed;
 			case RINGS -> config.commandRingsRgb = packed == 0 ? 0x2FB5FF : packed;
 			case HEALTH_FULL -> config.visuals(pickerKind).healthFullRgb = packed == 0 ? 0x17EB17 : packed;
 			case HEALTH_EMPTY -> config.visuals(pickerKind).healthEmptyRgb = packed == 0 ? 0xEB1717 : packed;

@@ -63,11 +63,9 @@ public final class StrayLive implements WebSocket.Listener {
 	}
 
 	public static void init() {
-		LobbyPings.init();
 	}
 
 	public static void tick(Minecraft client) {
-		LobbyPings.tick();
 		if (!wanted()) {
 			disconnect();
 			return;
@@ -89,7 +87,6 @@ public final class StrayLive implements WebSocket.Listener {
 		if (!server.equals(lastServer)) {
 			lastServer = server;
 			send(serverUpdate(server));
-			LobbyPings.clear();
 		}
 	}
 
@@ -100,7 +97,6 @@ public final class StrayLive implements WebSocket.Listener {
 		lastUsers = -1;
 		shownUsers = Integer.MIN_VALUE;
 		connecting = false;
-		LobbyPings.clear();
 		WebSocket current = socket;
 		socket = null;
 		if (current != null) {
@@ -147,68 +143,6 @@ public final class StrayLive implements WebSocket.Listener {
 		send(payload);
 		if (lastUsers >= 0) {
 			showUsers(lastUsers);
-		}
-		return true;
-	}
-
-	public static boolean sendPing(double x, double y, double z, String label) {
-		if (!StrayConfig.get().strayPingEnabled) {
-			tell("Turn on Lobby pings in Menus.", ChatFormatting.GRAY);
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return false;
-		}
-		double px = snapCoord(x);
-		double py = snapCoord(y);
-		double pz = snapCoord(z);
-		String room = roomId(client);
-		String name = client.player.getGameProfile().name();
-		String cleanLabel = label == null || label.isBlank() ? "" : sanitizeIrc(label);
-		LobbyPings.accept(name == null ? "You" : name, px, py, pz, cleanLabel);
-		if (!connected()) {
-			return true;
-		}
-		JsonObject payload = new JsonObject();
-		payload.addProperty("type", "ping");
-		payload.addProperty("x", px);
-		payload.addProperty("y", py);
-		payload.addProperty("z", pz);
-		payload.addProperty("server", room);
-		if (!cleanLabel.isEmpty()) {
-			payload.addProperty("label", cleanLabel);
-		}
-		send(payload);
-		if (!room.equals(lastServer)) {
-			lastServer = room;
-			send(serverUpdate(room));
-		}
-		return true;
-	}
-
-	public static boolean clearPing() {
-		if (!StrayConfig.get().strayPingEnabled) {
-			tell("Turn on Lobby pings in Menus.", ChatFormatting.GRAY);
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return false;
-		}
-		String name = client.player.getGameProfile().name();
-		LobbyPings.remove(name == null ? "You" : name);
-		if (!connected()) {
-			return true;
-		}
-		String room = roomId(client);
-		JsonObject payload = new JsonObject();
-		payload.addProperty("type", "ping_clear");
-		payload.addProperty("server", room);
-		send(payload);
-		if (!room.equals(lastServer)) {
-			lastServer = room;
-			send(serverUpdate(room));
 		}
 		return true;
 	}
@@ -427,8 +361,6 @@ public final class StrayLive implements WebSocket.Listener {
 				case "irc" -> client.execute(() -> onIrc(json));
 				case "users" -> client.execute(() -> onUsers(json));
 				case "history" -> client.execute(() -> onHistory(json));
-				case "ping" -> client.execute(() -> onPing(json));
-				case "ping_clear" -> client.execute(() -> onPingClear(json));
 				case "error" -> client.execute(() -> onErrorMessage(json));
 				case "cosmetic" -> {
 					// Someone changed their cape / wings / chest / skin: re-read just them.
@@ -525,61 +457,6 @@ public final class StrayLive implements WebSocket.Listener {
 			return json.get(key).getAsInt();
 		} catch (RuntimeException ignored) {
 			return -1;
-		}
-	}
-
-	private static double snapCoord(double value) {
-		return Math.round(value * 20.0) / 20.0;
-	}
-
-	private static double jsonCoord(JsonObject json, String key) {
-		if (!json.has(key) || !json.get(key).isJsonPrimitive()) {
-			return Double.NaN;
-		}
-		try {
-			return json.get(key).getAsDouble();
-		} catch (RuntimeException ignored) {
-			return Double.NaN;
-		}
-	}
-
-	private static void onPing(JsonObject json) {
-		if (!StrayConfig.get().strayPingEnabled) {
-			return;
-		}
-		String name = text(json, "name");
-		double x = jsonCoord(json, "x");
-		double y = jsonCoord(json, "y");
-		double z = jsonCoord(json, "z");
-		if (name.isEmpty() || Double.isNaN(x) || Double.isNaN(y) || Double.isNaN(z)) {
-			return;
-		}
-		String label = text(json, "label");
-		LobbyPings.accept(name, x, y, z, label);
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui == null) {
-			return;
-		}
-		MutableComponent line = Component.empty();
-		line.append(Component.literal("[").setStyle(BRACKET));
-		line.append(Component.literal("Ping").setStyle(BRACKET));
-		line.append(Component.literal("] ").setStyle(BRACKET));
-		line.append(Component.literal(name).setStyle(NAME));
-		line.append(Component.literal(" marked ").setStyle(MUTED));
-		line.append(Component.literal(snapCoord(x) + ", " + snapCoord(y) + ", " + snapCoord(z)).setStyle(TEXT));
-		if (!label.isEmpty()) {
-			line.append(Component.literal(" · " + label).setStyle(MUTED));
-		}
-		client.gui.hud.getChat().addClientSystemMessage(line);
-	}
-
-	private static void onPingClear(JsonObject json) {
-		if (!StrayConfig.get().strayPingEnabled) {
-			return;
-		}
-		String name = text(json, "name");
-		if (!name.isEmpty()) {
-			LobbyPings.remove(name);
 		}
 	}
 

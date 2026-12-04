@@ -5,7 +5,6 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 //?}
 import dev.stray.client.render.GuiFrostBlur;
 import dev.stray.client.render.MobGlowRenderer;
-import dev.stray.client.render.TopDownCapture;
 import dev.stray.client.visual.HeldItemShader;
 import dev.stray.client.visual.motionblur.MotionBlurShaders;
 import net.minecraft.client.Minecraft;
@@ -78,7 +77,6 @@ public class GameRendererMixin {
 	private void stray$motionBlurAfterLevel(CallbackInfo ci) {
 		MotionBlurShaders.applyDeferredTemporalBlur();
 		MotionBlurShaders.clearFrameAllocator();
-		TopDownCapture.render(Minecraft.getInstance().getDeltaTracker());
 		dev.stray.client.render.PovCapture.render(Minecraft.getInstance().getDeltaTracker());
 	}
 

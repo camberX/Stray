@@ -2,7 +2,6 @@ package dev.stray.client.mixin;
 
 import dev.stray.client.combat.AutoExperiments;
 import dev.stray.client.farming.AutoDna;
-import dev.stray.client.menu.DisabledPotions;
 import dev.stray.client.ui.StrayTitleScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
@@ -38,6 +37,5 @@ public class GuiScreenMixin {
 			AutoExperiments.onOpen(screen);
 			AutoDna.onOpen(screen);
 		}
-		DisabledPotions.onOpen(screen);
 	}
 }

@@ -6,7 +6,6 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
-import dev.stray.client.render.TopDownTerrainCut;
 import dev.stray.client.visual.CustomFog;
 import dev.stray.client.visual.WorldTint;
 import java.util.Map;
@@ -32,7 +31,6 @@ public abstract class RenderPassMixin {
 		if (pipeline == null || !STRAY$USES_BLOCK.computeIfAbsent(pipeline, RenderPassMixin::stray$declares)) {
 			return;
 		}
-		TopDownTerrainCut.bind();
 		FocusMode.bind();
 		WorldTint.bind();
 		dev.stray.client.visual.Monochrome.bind();

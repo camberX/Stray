@@ -7,7 +7,6 @@ import dev.stray.client.chat.NpcChat;
 import dev.stray.client.hud.CustomTitle;
 import dev.stray.client.dungeon.PartyFinderStats;
 import dev.stray.client.chat.StashChat;
-import dev.stray.client.fairy.FairySoulTracker;
 import dev.stray.client.farming.GardenHud;
 import dev.stray.client.mining.CrystalHollows;
 import dev.stray.client.item.RawmatsTracker;
@@ -46,7 +45,6 @@ public class ChatComponentMixin {
 		CustomTitle.onChat(rewritten);
 		PartyFinderStats.onChat(rewritten);
 		MiningTracker.onChat(rewritten);
-		FairySoulTracker.onChat(rewritten);
 		GardenHud.onChat(rewritten);
 		RawmatsTracker.onChat(rewritten);
 		CrystalHollows.allowChat(rewritten, false);

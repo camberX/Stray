@@ -28,29 +28,4 @@ public final class LiveCommands {
 				}));
 	}
 
-	public static LiteralArgumentBuilder<FabricClientCommandSource> ping() {
-		return ClientCommands.literal("ping")
-			.executes(context -> ping(""))
-			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
-				.executes(context -> ping(StringArgumentType.getString(context, "label"))));
-	}
-
-	public static int ping(String label) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return 0;
-		}
-		String name = client.player.getGameProfile().name();
-		if (LobbyPings.aimingAtOwn(name == null ? "You" : name)) {
-			StrayLive.clearPing();
-			return Command.SINGLE_SUCCESS;
-		}
-		Vec3 at = LobbyPings.lookHit();
-		if (at == null) {
-			StrayLive.tell("Look at a spot to ping it.", ChatFormatting.GRAY);
-			return 0;
-		}
-		StrayLive.sendPing(at.x, at.y, at.z, label);
-		return Command.SINGLE_SUCCESS;
-	}
 }

@@ -3,9 +3,7 @@ package dev.stray.client.net;
 import dev.stray.client.combat.AutoExperiments;
 import dev.stray.client.farming.AutoDna;
 import dev.stray.client.farming.GardenHud;
-import dev.stray.client.menu.DisabledPotions;
 import dev.stray.client.mining.ChestEsp;
-import dev.stray.client.node.EnderNodeTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.BundlePacket;
@@ -113,7 +111,6 @@ public final class ClientPackets {
 			double z = particles.getZ();*///?}
 			var type = options.getType();
 			Minecraft.getInstance().execute(() -> {
-				EnderNodeTracker.get().onParticle(x, y, z, type);
 				dev.stray.client.dungeon.m4.M4.onParticle(options, x, y, z);
 			});
 		}
@@ -144,7 +141,6 @@ public final class ClientPackets {
 		EspNamePackets.onPacket(packet);
 		if (!dev.stray.Edition.LEGIT) { AutoExperiments.onPacket(packet); }
 		if (!dev.stray.Edition.LEGIT) { AutoDna.onPacket(packet); }
-		DisabledPotions.onPacket(packet);
 		GardenHud.onPacket(packet);
 	}
 }

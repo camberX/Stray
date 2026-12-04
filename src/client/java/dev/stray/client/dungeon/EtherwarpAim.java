@@ -709,7 +709,7 @@ public final class EtherwarpAim {
 		Minecraft client = Minecraft.getInstance();
 		int style = config.etherwarpAimStyle;
 		return config.etherwarpAim && (style == STYLE_GLOW_FILL || style == STYLE_GLOW) && client.player != null
-			&& !live.isEmpty() && showing(client.player) && !dev.stray.client.render.TopDownCapture.offscreen();
+			&& !live.isEmpty() && showing(client.player) && !dev.stray.client.render.PovCapture.capturing();
 	}
 
 	private static void box(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose, int color,

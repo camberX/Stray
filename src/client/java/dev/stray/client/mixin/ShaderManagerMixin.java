@@ -1,7 +1,6 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.mining.FocusMode;
-import dev.stray.client.render.TopDownTerrainCut;
 import dev.stray.client.visual.CustomFog;
 import dev.stray.client.visual.WorldTint;
 import net.minecraft.client.renderer.ShaderManager;
@@ -23,9 +22,9 @@ public class ShaderManagerMixin {
 		if (!(source instanceof String text)) {
 			return source;
 		}
-		text = FocusMode.patchVanilla(TopDownTerrainCut.patchSource(text));
-		text = FocusMode.patchSodiumVertex(TopDownTerrainCut.patchSodiumVertex(text));
-		text = TopDownTerrainCut.patchSodiumFragment(FocusMode.patchSodiumFragment(text));
+		text = FocusMode.patchVanilla(text);
+		text = FocusMode.patchSodiumVertex(text);
+		text = FocusMode.patchSodiumFragment(text);
 		text = WorldTint.injectTerrainFragmentSource(text);
 		return CustomFog.injectSodiumShader(text);
 	}

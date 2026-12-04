@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.fairy.FairySoulTracker;
 import dev.stray.client.movement.AotvSim;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
@@ -62,6 +61,5 @@ public class MultiPlayerGameModeMixin {
 			cir.setReturnValue(InteractionResult.SUCCESS);
 			return;
 		}
-		FairySoulTracker.onUseBlock(hit);
 	}
 }

@@ -35,7 +35,7 @@ public final class ThemePickerScreen extends Screen {
 	/** Opens the picker instead of {@code parent} when it hasn't been answered yet. */
 	public static boolean ask(net.minecraft.client.Minecraft client, Screen parent) {
 		StrayConfig config = StrayConfig.get();
-		if (config == null || config.themeChosen) {
+		if (config == null || config.themeChosen || Looks.ALL.length < 2) {
 			return false;
 		}
 		client.gui.setScreen(new ThemePickerScreen(parent));

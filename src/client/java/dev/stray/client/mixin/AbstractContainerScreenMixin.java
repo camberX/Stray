@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.combat.AutoBookCombine;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.farming.AutoDna;
 import dev.stray.client.menu.SackRecipe;
@@ -98,11 +97,6 @@ public class AbstractContainerScreenMixin {
 			&& dev.stray.client.dungeon.LeapMenu.keyPressed(event.key())) {
 			cir.setReturnValue(true);
 			return;
-		}
-		if (!dev.stray.Edition.LEGIT) {
-			if (AutoBookCombine.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
-				cir.setReturnValue(true);
-			}
 		}
 	}
 
