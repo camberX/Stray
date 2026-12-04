@@ -29,20 +29,31 @@ import java.util.concurrent.TimeoutException;
  */
 final class ReleaseCache {
 	private static final String RELEASES_URL = "https://api.github.com/repos/camberX/Stray/releases?per_page=20";
+	/** Dev builds: what CI publishes on every push (info, then the jar), as the in-game updater used. */
+	private static final String DEV_INFO_URL = "https://stray.gay/api/mod/dev?mc=";
+	private static final String DEV_JAR_URL = "https://stray.gay/download/dev?mc=";
 	private static final int DOWNLOAD_TIMEOUT = 90;
 
 	private final Path dir;
 	private final String minecraft;
 	private final boolean legit;
+	private final boolean dev;
 	private final Path jar;
 	private final Path info;
 
-	ReleaseCache(Path dir, String minecraft, boolean legit) {
+	ReleaseCache(Path dir, String minecraft, boolean legit, boolean dev) {
 		this.dir = dir;
 		this.minecraft = minecraft;
 		this.legit = legit;
-		this.jar = dir.resolve((legit ? "Stray-Legit-" : "Stray-") + minecraft + ".jar");
-		this.info = dir.resolve(legit ? "loader-legit.properties" : "loader.properties");
+		this.dev = dev;
+		String name = (legit ? "Stray-Legit-" : "Stray-") + (dev ? "Dev-" : "") + minecraft + ".jar";
+		this.jar = dir.resolve(name);
+		this.info = dir.resolve("loader" + (legit ? "-legit" : "") + (dev ? "-dev" : "") + ".properties");
+	}
+
+	/** "&edition=legit" for Stray Legit, nothing for Stray. */
+	private String editionQuery() {
+		return legit ? "&edition=legit" : "";
 	}
 
 	private static HttpRequest request(String url, int timeoutSeconds, String accept) {
@@ -77,6 +88,10 @@ final class ReleaseCache {
 	}
 
 	private void update(HttpClient client) throws IOException, InterruptedException, NoSuchAlgorithmException {
+		if (dev) {
+			updateDev(client);
+			return;
+		}
 		var release = latestRelease(client);
 		if (release == null) {
 			throw new IOException("No Stray" + (legit ? " Legit" : "") + " release has a jar for Minecraft " + minecraft);
@@ -89,6 +104,66 @@ final class ReleaseCache {
 		long start = System.currentTimeMillis();
 		download(client, release);
 		writeInfo(release);
+		StrayLoader.LOGGER.info("Finished downloading in %sms".formatted(System.currentTimeMillis() - start));
+	}
+
+	/**
+	 * The newest Actions build: its commit comes from the dev info; the jar is downloaded only
+	 * when that commit differs from the one downloaded last time.
+	 */
+	@SuppressWarnings("unchecked")
+	private void updateDev(HttpClient client) throws IOException, InterruptedException {
+		String infoUrl = DEV_INFO_URL + minecraft + editionQuery();
+		var response = client.send(request(infoUrl, 10, "application/json"), HttpResponse.BodyHandlers.ofString());
+		if (response.statusCode() != 200) {
+			throw new IOException("HTTP " + response.statusCode() + " from " + infoUrl);
+		}
+		var json = (java.util.Map<String, Object>) Release.read(new net.fabricmc.loader.impl.lib.gson.JsonReader(new java.io.StringReader(response.body())));
+		String sha = json == null || json.get("sha") == null ? "" : json.get("sha").toString().trim();
+		if (sha.isEmpty()) {
+			throw new IOException("No Stray" + (legit ? " Legit" : "") + " dev build for Minecraft " + minecraft);
+		}
+		String label = sha.substring(0, Math.min(7, sha.length()));
+		var props = readInfo();
+		if (props != null && Files.isRegularFile(jar) && sha.equals(props.getProperty("sha")) && minecraft.equals(props.getProperty("mc"))) {
+			StrayLoader.LOGGER.info("%s is up to date (dev build %s)".formatted(jar.getFileName(), label));
+			return;
+		}
+		StrayLoader.LOGGER.info("Downloading the Stray dev build %s".formatted(label));
+		long start = System.currentTimeMillis();
+		Files.createDirectories(dir);
+		var tmp = jar.resolveSibling(jar.getFileName() + ".tmp");
+		try {
+			String jarUrl = DEV_JAR_URL + minecraft + editionQuery();
+			var future = client.sendAsync(request(jarUrl, DOWNLOAD_TIMEOUT, "application/octet-stream"), HttpResponse.BodyHandlers.ofFile(tmp));
+			HttpResponse<Path> download;
+			try {
+				download = future.get(DOWNLOAD_TIMEOUT, TimeUnit.SECONDS);
+			} catch (ExecutionException | TimeoutException e) {
+				future.cancel(true);
+				throw new IOException("Failed to download the dev build", e);
+			}
+			if (download.statusCode() != 200) {
+				throw new IOException("HTTP " + download.statusCode() + " downloading the dev build");
+			}
+			// No checksum is published for dev builds: at least make sure it's a Fabric mod jar.
+			try (var zip = new java.util.zip.ZipFile(tmp.toFile())) {
+				if (zip.getEntry("fabric.mod.json") == null) {
+					throw new IOException("The downloaded dev build isn't a mod jar");
+				}
+			}
+			Files.move(tmp, jar, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+		} finally {
+			Files.deleteIfExists(tmp);
+		}
+		var out = new Properties();
+		out.setProperty("sha", sha);
+		out.setProperty("mc", minecraft);
+		var tmpInfo = info.resolveSibling(info.getFileName() + ".tmp");
+		try (var writer = Files.newBufferedWriter(tmpInfo)) {
+			out.store(writer, StrayLoader.NAME);
+		}
+		Files.move(tmpInfo, info, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 		StrayLoader.LOGGER.info("Finished downloading in %sms".formatted(System.currentTimeMillis() - start));
 	}
 

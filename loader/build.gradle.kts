@@ -3,9 +3,12 @@ plugins { java }
 // full (default) or legit: which Stray jar the loader downloads.
 val edition = (findProperty("edition") ?: "full").toString()
 val legit = edition == "legit"
-val fileBase = if (legit) "stray-legit-loader" else "stray-loader"
+// release (default) or dev: releases from GitHub, or the newest Actions (dev) build.
+val channel = (findProperty("channel") ?: "release").toString()
+val dev = channel == "dev"
+val fileBase = (if (legit) "stray-legit" else "stray") + (if (dev) "-dev" else "") + "-loader"
 val modId = fileBase
-val modName = if (legit) "Stray Legit Loader" else "Stray Loader"
+val modName = (if (legit) "Stray Legit" else "Stray") + (if (dev) " Dev" else "") + " Loader"
 version = property("mod.version").toString()
 val loaderVersion = property("fabric.loader").toString()
 
@@ -17,7 +20,7 @@ dependencies { compileOnly("net.fabricmc:fabric-loader:$loaderVersion") }
 base { archivesName = fileBase }
 
 tasks.processResources {
-    val props = mapOf("id" to modId, "name" to modName, "version" to version, "edition" to edition)
+    val props = mapOf("id" to modId, "name" to modName, "version" to version, "edition" to edition, "channel" to channel)
     inputs.properties(props)
     filesMatching(listOf("fabric.mod.json", "stray-loader.properties")) { expand(props) }
 }

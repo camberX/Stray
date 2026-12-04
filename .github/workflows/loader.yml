@@ -1,6 +1,6 @@
 # Stray Loader (loader/): a tiny mod players put in mods instead of Stray. On launch it downloads
 # the newest Stray release for their Minecraft version from GitHub Releases and loads it.
-# Run by hand; with publish=true the two loader jars go to a "loader-v<version>" GitHub release
+# Run by hand; with publish=true the four loader jars go to a "loader-v<version>" GitHub release
 # that is never marked latest (the loader only picks releases that hold Stray jars).
 name: loader
 
@@ -27,11 +27,14 @@ jobs:
       with:
         java-version: '25'
         distribution: 'temurin'
-    - name: build both loaders
+    - name: build the loaders
       run: |
         chmod +x ./gradlew
         ./gradlew -p loader build
         ./gradlew -p loader build -Pedition=legit
+        # Dev loaders: the newest Actions build instead of the newest release.
+        ./gradlew -p loader build -Pchannel=dev
+        ./gradlew -p loader build -Pedition=legit -Pchannel=dev
     - name: upload the loader jars
       uses: actions/upload-artifact@v7
       with:
@@ -53,8 +56,10 @@ jobs:
             "" \
             "- \`stray-loader-$VERSION.jar\`: Stray" \
             "- \`stray-legit-loader-$VERSION.jar\`: Stray Legit" \
+            "- \`stray-dev-loader-$VERSION.jar\`: Stray, newest Actions (dev) build" \
+            "- \`stray-legit-dev-loader-$VERSION.jar\`: Stray Legit, newest Actions (dev) build" \
             "" \
-            "On every launch it downloads the newest Stray release for your Minecraft version (only when a new one is out) and loads it. Remove any Stray jar from mods first." \
+            "On every launch it downloads the newest Stray release (or, for the dev loaders, the newest dev build) for your Minecraft version, only when a new one is out, and loads it. Remove any Stray jar from mods first, and use only one loader." \
             "" \
             "Based on Noamm's NoammAddons Loader (BSD-3-Clause)." > notes.md
           gh release create "$TAG" loader/build/libs/*.jar --target "$GITHUB_SHA" --title "Stray Loader $VERSION" --notes-file notes.md --latest=false
