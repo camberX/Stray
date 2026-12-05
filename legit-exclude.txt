@@ -5,6 +5,8 @@
 
 # Automation: auto clicker, experiments, book combine, DNA, lasso reel's click lives in LassoReel
 dev/stray/client/combat/AutoClicker*.class
+# Combat aid: outlines what your arrows would hit
+dev/stray/client/combat/Trajectories*.class
 dev/stray/client/combat/AutoExperiments*.class
 dev/stray/client/combat/BookCombineRules*.class
 dev/stray/client/farming/AutoDna*.class

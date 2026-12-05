@@ -5,7 +5,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.GuiFrostBlur;
 import dev.stray.client.render.RoundRect;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -48,8 +47,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final int CARD_RED = 0xFFD62F3A;
 	private static final int FELT_TOP = 0xFF17694A;
 	private static final int FELT_BOTTOM = 0xFF0A3524;
-	/** Window corner radius; ii rounds windows at 18px, 9 at GUI scale 2, a bit more for a big panel. */
-	private static final float R = 12f;
+	/** Window and control corners: the main menu's. */
+	private static final float R = dev.stray.client.ui.SignatureLook.WINDOW_R;
+	private static final float CR = dev.stray.client.ui.SignatureLook.CONTROL_R;
 
 	private static final int W = 460;
 	private static final int H = 326;
@@ -217,12 +217,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		palette();
 		pixel = (float) Minecraft.getInstance().getWindow().getGuiScale() * dev.stray.client.ui.MenuScale.wholeUnit() * ui;
 
-		// window: frosted like the click GUI, a top-to-bottom surface gradient, an accent
-		// glow fading down from the top-left and a gradient border.
-		GuiFrostBlur.blitWindow(g, left, top, W, H, R, 1f);
-		RoundRect.vertical(g, left, top, W, H, R, withA(surfaceLow, 0xEC), withA(surface, 0xF6));
-		RoundRect.draw(g, left, top, W, H, R, withA(primary, 0x14), withA(primary2, 0x0A), withA(primary2, 0x00), withA(primary, 0x00), false);
-		RoundRect.outline(g, left, top, W, H, R, withA(primary, 0x60), withA(line, 0x30));
+		// window: the main menu's solid window with the accent along the top edge.
+		dev.stray.client.ui.SignatureLook.window(g, left, top, W, H, 1f);
 		drawHeader(g, mouseX, mouseY);
 
 		switch (tab) {
@@ -242,44 +238,25 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	 * solid white here.
 	 */
 	private void palette() {
-		onPrimary = 0xFF0B0E14;
-		FAINT = 0x40FFFFFF;
-		if (dev.stray.client.ui.Looks.minecraft()) {
-			// chat-panel black with Minecraft's yellow and greys
-			primary = dev.stray.client.ui.MinecraftLook.YELLOW;
-			primary2 = mixColor(primary, 0xFFFFAA00, 0.35f);
-			surface = 0xFF0E0E0E;
-			surfaceLow = 0xFF080808;
-			container = 0xFF181818;
-			containerHigh = 0xFF1F1F1F;
-			containerHighest = 0xFF2A2A2A;
-			line = dev.stray.client.ui.MinecraftLook.LINE;
-			TEXT = dev.stray.client.ui.MinecraftLook.WHITE;
-			MUTED = dev.stray.client.ui.MinecraftLook.GREY;
-		} else if (dev.stray.client.ui.Looks.uid()) {
-			primary = dev.stray.client.ui.Theme.ACCENT;
-			primary2 = hueShift(primary, 0.11f);
-			surface = 0xFF111111;
-			surfaceLow = 0xFF0C0C0C;
-			container = dev.stray.client.ui.UidLook.GROUP;
-			containerHigh = 0xFF1F1F1F;
-			containerHighest = 0xFF292929;
-			line = dev.stray.client.ui.UidLook.GROUP_EDGE;
-			TEXT = dev.stray.client.ui.UidLook.LABEL;
-			MUTED = dev.stray.client.ui.UidLook.VALUE;
-		} else {
-			// Modern, and the fallback for any other theme
-			primary = dev.stray.client.ui.Looks.panels() ? dev.stray.client.ui.PanelLook.accent() : dev.stray.client.ui.Theme.ACCENT;
-			primary2 = hueShift(primary, 0.11f);
-			surface = 0xFF161616;
-			surfaceLow = 0xFF121212;
-			container = dev.stray.client.ui.PanelLook.G1;
-			containerHigh = dev.stray.client.ui.PanelLook.G2;
-			containerHighest = dev.stray.client.ui.PanelLook.G3;
-			line = dev.stray.client.ui.PanelLook.EDGE;
-			TEXT = dev.stray.client.ui.PanelLook.WHITE;
-			MUTED = dev.stray.client.ui.PanelLook.GREY;
-		}
+		primary = dev.stray.client.ui.SignatureLook.accent();
+		primary2 = primary;
+		onPrimary = dev.stray.client.ui.SignatureLook.onAccent();
+		surface = dev.stray.client.ui.SignatureLook.BG;
+		surfaceLow = dev.stray.client.ui.SignatureLook.BG;
+		container = dev.stray.client.ui.SignatureLook.RAISED;
+		containerHigh = dev.stray.client.ui.SignatureLook.PICKED;
+		containerHighest = 0xFF222222;
+		line = dev.stray.client.ui.SignatureLook.LINE;
+		TEXT = dev.stray.client.ui.SignatureLook.TEXT;
+		MUTED = dev.stray.client.ui.SignatureLook.MUTED;
+		FAINT = dev.stray.client.ui.SignatureLook.FAINT;
+	}
+
+	/** A raised box with a hairline, the main menu's control. */
+	private void box(GuiGraphicsExtractor g, float x, float y, float w, float h, int fill, int edge) {
+		float[] b = GuiDraw.snap(g, x, y, w, h);
+		GuiDraw.roundedFine(g, b[0], b[1], b[2], b[3], CR, fill);
+		GuiDraw.hairline(g, b[0], b[1], b[2], b[3], CR, edge);
 	}
 
 	private static final net.minecraft.resources.Identifier LOGO = dev.stray.Stray.id("textures/gui/catbet.png");
@@ -330,15 +307,15 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float tx = Math.max(tx0, Math.min(left + (W - groupW) / 2f, bx - 8 - groupW));
 		pill(g, tx, y, groupW, h, container, containerHigh);
 		float px = tx + 3 + tabT * tabW;
-		RoundRect.horizontal(g, px, y + 3, tabW, h - 6, (h - 6) / 2f, primary, primary2);
+		box(g, px, y + 3, tabW, h - 6, containerHigh, primary);
 		for (int i = 0; i < TABS.length; i++) {
 			float ix = tx + 3 + i * tabW;
 			boolean hot = hovered(mx, my, ix, y, tabW, h);
 			float on = Math.max(0f, 1f - Math.abs(tabT - i));
 			if (hot && on < 0.5f) {
-				RoundRect.fill(g, ix, y + 3, tabW, h - 6, (h - 6) / 2f, withA(TEXT, 0x14));
+				RoundRect.fill(g, ix, y + 3, tabW, h - 6, CR, containerHigh);
 			}
-			int c = mixColor(hot ? TEXT : MUTED, onPrimary, on);
+			int c = mixColor(hot ? TEXT : MUTED, TEXT, on);
 			float cw = 9 + 4 + tw(TABS[i], T.BODY);
 			float cx = ix + (tabW - cw) / 2f;
 			icon(g, TAB_ICONS[i], cx, y, h, c);
@@ -354,16 +331,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 	}
 
-	/** A bar group: vertical gradient pill with a faint rim. */
+	/** A bar group: a raised box with a hairline. */
 	private void pill(GuiGraphicsExtractor g, float x, float y, float w, float h, int from, int to) {
-		RoundRect.vertical(g, x, y, w, h, h / 2f, to, from);
-		RoundRect.outline(g, x, y, w, h, h / 2f, withA(TEXT, 0x18), withA(TEXT, 0x06));
+		box(g, x, y, w, h, from, line);
 	}
 
-	/** A content card: Material surface container with a soft top-lit gradient. */
+	/** A content card: raised, with a hairline. */
 	private void card(GuiGraphicsExtractor g, float x, float y, float w, float h) {
-		RoundRect.vertical(g, x, y, w, h, 10, withA(containerHigh, 0xF0), withA(container, 0xE8));
-		RoundRect.outline(g, x, y, w, h, 10, withA(TEXT, 0x1C), withA(TEXT, 0x08));
+		box(g, x, y, w, h, container, line);
 	}
 
 	private void drawToast(GuiGraphicsExtractor g) {
@@ -380,10 +355,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float x = left + (W - w) / 2f;
 		float y = top + H - 30 + (1f - Math.min(1f, age / 0.2f)) * 6f;
 		int accent = statusBad ? RED : GREEN;
-		RoundRect.fill(g, x, y + 2, w, h, h / 2f, alpha(0x70000000, a));
-		RoundRect.vertical(g, x, y, w, h, h / 2f, alpha(containerHighest, a), alpha(containerHigh, a));
-		RoundRect.horizontal(g, x, y, w * 0.5f, h, h / 2f, alpha(withA(accent, 0x38), a), alpha(withA(accent, 0x00), a));
-		RoundRect.outline(g, x, y, w, h, h / 2f, alpha(withA(accent, 0x90), a), alpha(withA(accent, 0x30), a));
+		RoundRect.fill(g, x, y + 2, w, h, CR, alpha(0x70000000, a));
+		RoundRect.fill(g, x, y, w, h, CR, alpha(container, a));
+		RoundRect.outline(g, x, y, w, h, CR, alpha(accent, a), alpha(accent, a));
 		RoundRect.fill(g, x + 9, y + h / 2f - 3.5f, 7, 7, 3.5f, alpha(accent, a));
 		label(g, fitText(status, w - 34, T.BODY), x + 22, y, h, alpha(TEXT, a), T.BODY);
 	}
@@ -784,8 +758,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float h = 18;
 		float w = handLabelWidth(who, total);
 		float x = cx - w / 2f;
-		RoundRect.vertical(g, x, y, w, h, h / 2f, 0xC0101215, 0xC0080A0C);
-		RoundRect.outline(g, x, y, w, h, h / 2f, active ? primary : 0x30FFFFFF, active ? primary2 : 0x10FFFFFF);
+		RoundRect.fill(g, x, y, w, h, CR, withA(surface, 0xE0));
+		RoundRect.outline(g, x, y, w, h, CR, active ? primary : line, active ? primary : line);
 		float ix = x + 9;
 		if (!who.isEmpty()) {
 			label(g, who, ix, y, h, 0xC0FFFFFF, T.BODY);
@@ -1558,8 +1532,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private void quickButton(GuiGraphicsExtractor g, int mx, int my, int idx, int k, float x, float y, float w, float h) {
 		boolean hot = hovered(mx, my, x, y, w, h);
-		RoundRect.vertical(g, x, y, w, h, h / 2f, hot ? containerHighest : containerHigh, hot ? containerHigh : container);
-		RoundRect.outline(g, x, y, w, h, h / 2f, withA(TEXT, hot ? 0x30 : 0x18), withA(TEXT, 0x08));
+		box(g, x, y, w, h, hot ? containerHigh : container, hot ? dev.stray.client.ui.SignatureLook.LINE_HOT : line);
 		centered(g, QUICK[k], x + w / 2f, y, h, hot ? TEXT : MUTED, T.BODY);
 		hit(x, y, w, h, () -> {
 			long v = parse(fields[idx]);
@@ -1578,12 +1551,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float h = 24;
 		boolean focused = focus == idx;
 		boolean hot = hovered(mx, my, x, y, w, h);
-		RoundRect.vertical(g, x, y, w, h, 8, withA(surface, 0xF0), withA(surfaceLow, 0xF0));
-		if (focused) {
-			RoundRect.outline(g, x, y, w, h, 8, primary, primary2);
-		} else {
-			RoundRect.outline(g, x, y, w, h, 8, withA(TEXT, hot ? 0x40 : 0x22), withA(TEXT, hot ? 0x28 : 0x12));
-		}
+		dev.stray.client.ui.SignatureLook.field(g, x, y, w, h, hot, focused);
 		String value = fields[idx];
 		boolean empty = value.isEmpty();
 		String shown = empty ? placeholder : (idx == 2 ? value : grouped(value));
@@ -1601,22 +1569,13 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	 */
 	private void button(GuiGraphicsExtractor g, int mx, int my, float x, float y, float w, float h, String lbl, boolean on, boolean primaryStyle, String hint, Runnable action) {
 		boolean hot = on && hovered(mx, my, x, y, w, h);
-		float r = h / 2f;
 		int tc;
 		if (!on) {
-			RoundRect.fill(g, x, y, w, h, r, withA(container, 0xD0));
-			RoundRect.outline(g, x, y, w, h, r, withA(TEXT, 0x10), withA(TEXT, 0x06));
+			box(g, x, y, w, h, surface, line);
 			tc = FAINT;
-		} else if (primaryStyle) {
-			int a = hot ? mixColor(primary, 0xFFFFFFFF, 0.14f) : primary;
-			int b = hot ? mixColor(primary2, 0xFFFFFFFF, 0.14f) : primary2;
-			RoundRect.fill(g, x, y + 2, w, h, r, withA(primary, 0x30));
-			// accent left to right, a touch lighter along the top edge
-			RoundRect.draw(g, x, y, w, h, r, mixColor(a, 0xFFFFFFFF, 0.12f), mixColor(b, 0xFFFFFFFF, 0.12f), b, a, false);
-			tc = onPrimary;
 		} else {
-			RoundRect.vertical(g, x, y, w, h, r, hot ? containerHighest : containerHigh, hot ? containerHigh : container);
-			RoundRect.outline(g, x, y, w, h, r, withA(TEXT, hot ? 0x34 : 0x1E), withA(TEXT, 0x0A));
+			int edge = primaryStyle ? primary : hot ? dev.stray.client.ui.SignatureLook.LINE_HOT : line;
+			box(g, x, y, w, h, hot ? containerHigh : container, edge);
 			tc = TEXT;
 		}
 		T fontSize = h >= 28 ? T.TITLE : T.BODY;
@@ -1629,8 +1588,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			label(g, lbl, sx, y, h, tc, fontSize);
 			float hx = sx + labelW + 6;
 			float hy = y + (h - hh) / 2f;
-			RoundRect.fill(g, hx, hy, hw, hh, 4, primaryStyle ? withA(onPrimary, 0x30) : withA(TEXT, 0x16));
-			centered(g, hint, hx + hw / 2f, hy, hh, primaryStyle ? withA(onPrimary, 0xD0) : MUTED, T.SMALL);
+			RoundRect.fill(g, hx, hy, hw, hh, 2, containerHigh);
+			centered(g, hint, hx + hw / 2f, hy, hh, MUTED, T.SMALL);
 		} else {
 			centered(g, lbl, x + w / 2f, y, h, tc, fontSize);
 		}
@@ -1654,7 +1613,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private float badge(GuiGraphicsExtractor g, float x, float y, float h, String lbl, int from, int to, int fg) {
 		float w = badgeWidth(lbl, h);
-		RoundRect.horizontal(g, x, y, w, h, h / 2f, from, to);
+		RoundRect.horizontal(g, x, y, w, h, CR, from, to);
 		centered(g, lbl, x + w / 2f, y, h, fg, T.BODY);
 		return x + w;
 	}

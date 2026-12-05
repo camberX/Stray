@@ -121,6 +121,9 @@ dependencies {
 	"clientImplementation"("net.java.dev.jna:jna-platform:5.17.0")
 	include("net.java.dev.jna:jna:5.17.0")
 	include("net.java.dev.jna:jna-platform:5.17.0")
+	// Custom arrow hit sounds: MP3 decoding (JavaMP3, MIT, pure Java).
+	"clientImplementation"("fr.delthas:javamp3:1.0.1")
+	include("fr.delthas:javamp3:1.0.1")
 	"clientImplementation"("net.raphimc:MinecraftAuth:5.0.0")
 	include("net.raphimc:MinecraftAuth:5.0.0")
 	include("net.lenni0451.commons:httpclient:1.9.0")

@@ -8,7 +8,20 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(AvatarRenderState.class)
-public abstract class AvatarRenderStateMixin implements WingsHolder, ChestHolder {
+public abstract class AvatarRenderStateMixin implements WingsHolder, ChestHolder, dev.stray.client.visual.PlayerSizeHolder {
+	@Unique
+	private float[] stray$size;
+
+	@Override
+	public float[] stray$size() {
+		return this.stray$size;
+	}
+
+	@Override
+	public void stray$setSize(float[] size) {
+		this.stray$size = size;
+	}
+
 	@Unique
 	private boolean stray$chest;
 

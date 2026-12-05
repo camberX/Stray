@@ -47,7 +47,7 @@ public class EtherwarpAimScreen extends SubScreen {
 		float ph = previewHeight(pw);
 		drawPreview(x + lw + gap, top + 16f, pw, ph, config);
 		section("Preview", x + lw + gap, top);
-		GuiDraw.fill(graphics, x + lw + gap * 0.5f, top, 0.5f, Math.max(ly, top + 16f + ph) - top, 0x18FFFFFF);
+		GuiDraw.fill(graphics, x + lw + gap * 0.5f, top, GuiDraw.pixel(), Math.max(ly, top + 16f + ph) - top, SignatureLook.LINE);
 
 		float bottom = Math.max(ly, top + 16f + ph) + 12f;
 		return buttons(x, bottom, w, new Object[][] {{"Browse routes", Style.SECONDARY, (Runnable) () -> minecraft.gui.setScreen(new EtherwarpRoutesScreen(this))}}, new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
@@ -139,8 +139,8 @@ public class EtherwarpAimScreen extends SubScreen {
 	}
 
 	private void drawPreview(float x, float y, float w, float h, StrayConfig config) {
-		GuiDraw.roundedFine(graphics, x, y, w, h, ShadowLook.CONTROL_R, 0x40000000);
-		GuiDraw.roundedOutline(graphics, x, y, w, h, ShadowLook.CONTROL_R, 0x22FFFFFF, 1f);
+		GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
 		float cx = x + w * 0.5f;
 		float cy = y + h * 0.5f;
 		float zoom = 1f;
@@ -151,7 +151,7 @@ public class EtherwarpAimScreen extends SubScreen {
 		double range = config.etherwarpAimRange;
 		if (range >= 89.5) {
 			// Past 90° it reaches behind you: all of the view.
-			GuiDraw.roundedFine(graphics, x, y, w, h, ShadowLook.CONTROL_R, 0x22000000 | rgb);
+			GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, 0x22000000 | rgb);
 		} else {
 			// A close-up of your screen around the crosshair at its real size: the circle as many
 			// GUI pixels across as in game, next to the real crosshair. Only when it wouldn't fit

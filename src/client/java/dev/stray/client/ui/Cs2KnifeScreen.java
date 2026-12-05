@@ -179,8 +179,18 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		return Theme.ACCENT;
 	}
 
+	/** Text on a picked segment: the picked look is a raised box with an accent edge, so plain ink. */
 	private static int onAccent() {
-		return 0xFF0B0E14;
+		return Theme.TEXT;
+	}
+
+	private static final float CR = SignatureLook.CONTROL_R;
+
+	/** A box in the main menu's look: fill and a hairline. */
+	private static void box(GuiGraphicsExtractor g, float x, float y, float w, float h, int fill, int edge, float alpha) {
+		float[] b = GuiDraw.snap(g, x, y, w, h);
+		GuiDraw.roundedFine(g, b[0], b[1], b[2], b[3], CR, Anim.fade(fill, alpha));
+		GuiDraw.hairline(g, b[0], b[1], b[2], b[3], CR, Anim.fade(edge, alpha));
 	}
 
 	private static int card() {
@@ -417,7 +427,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		g.pose().scale(s, s);
 		g.pose().translate(-cx, -cy);
 
-		ShadowLook.window(g, left, top, W, H, ShadowLook.WINDOW_R, ShadowLook.FILL);
+		SignatureLook.window(g, left, top, W, H, 1f);
 		knifeScrollT = ease(knifeScrollT, knifeScroll, 16f);
 		finishScrollT = ease(finishScrollT, finishScroll, 16f);
 		tabT = ease(tabT, tab, 14f);
@@ -435,18 +445,18 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		if (tab == 0 && Math.abs(tabT) < 0.05f) {
 			drawSearchBack(g, midX(), panelTop(), midW(), finishSearch.isFocused());
 		}
-		GuiDraw.rounded(g, sideX() + 30, seedY(), 58, 18, 5, seedBox.isFocused() ? cardHover() : card());
+		box(g, sideX() + 30, seedY(), 58, 18, seedBox.isFocused() ? cardHover() : card(), seedBox.isFocused() ? accent() : line(), 1f);
 		if (seedBox.isFocused()) {
-			GuiDraw.roundedOutline(g, sideX() + 30, seedY(), 58, 18, 5, Theme.withAlpha(accent(), 160), 1f);
+
 		}
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		g.pose().popMatrix();
 	}
 
 	private void drawSearchBack(GuiGraphicsExtractor g, int x, int y, int w, boolean focused) {
-		GuiDraw.rounded(g, x, y, w, 18, 9, focused ? cardHover() : card());
+		box(g, x, y, w, 18, focused ? cardHover() : card(), focused ? accent() : line(), 1f);
 		if (focused) {
-			GuiDraw.roundedOutline(g, x, y, w, 18, 9, Theme.withAlpha(accent(), 160), 1f);
+
 		}
 		// magnifier
 		GuiDraw.roundedOutline(g, x + 6, y + 5, 6, 6, 3, dim(), 1f);
@@ -472,9 +482,9 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		int kx = left + W - PAD - 18 - 8 - kw;
 		boolean khot = GuiDraw.hovered(mouseX, mouseY, kx, top + 11, kw, 18);
 		float kh = hoverAmount("bind", khot || bindListen);
-		GuiDraw.rounded(g, kx, top + 11, kw, 18, 9, bindListen ? Theme.withAlpha(accent(), 70) : Anim.mix(card(), cardHover(), kh));
+		box(g, kx, top + 11, kw, 18, Anim.mix(card(), cardHover(), kh), bindListen ? accent() : line(), 1f);
 		if (bindListen) {
-			GuiDraw.roundedOutline(g, kx, top + 11, kw, 18, 9, accent(), 1f);
+
 		}
 		text(g, key, kx + kw / 2f - textW(key) / 2f, mid(top + 11, 18), bindListen ? accent() : Anim.mix(dim(), ink(), kh));
 		String label = "Inspect";
@@ -486,7 +496,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		if (!status.isEmpty()) {
 			int sw = textW(status) + 16;
 			int sx = right - sw;
-			GuiDraw.rounded(g, sx, top + 11, sw, 18, 9, Theme.withAlpha(accent(), 40));
+			GuiDraw.rounded(g, sx, top + 11, sw, 18, CR, Theme.withAlpha(accent(), 40));
 			text(g, status, sx + 8, mid(top + 11, 18), accent());
 			right = sx - 10;
 		}
@@ -496,7 +506,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		int by = top + 11;
 		boolean hot = GuiDraw.hovered(mouseX, mouseY, bx, by, 18, 18);
 		float h = hoverAmount("close", hot);
-		GuiDraw.rounded(g, bx, by, 18, 18, 9, Anim.mix(card(), Theme.withAlpha(0xFFE5484D, 220), h));
+		GuiDraw.rounded(g, bx, by, 18, 18, CR, Anim.mix(card(), Theme.withAlpha(0xFFE5484D, 220), h));
 		int col = Anim.mix(dim(), 0xFFFFFFFF, h);
 		GuiDraw.stroke(g, bx + 6, by + 6, bx + 12, by + 12, 1.4f, col);
 		GuiDraw.stroke(g, bx + 12, by + 6, bx + 6, by + 12, 1.4f, col);
@@ -532,7 +542,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 			float target = selIndex * ROW_H;
 			selY = selY < 0 ? target : ease(selY, target, 20f);
 			float ry = y + selY - knifeScrollT;
-			GuiDraw.rounded(g, x, ry, LIST_W, ROW_H - 2, 6, Theme.withAlpha(accent(), 56));
+			GuiDraw.rounded(g, x, ry, LIST_W, ROW_H - 2, CR, cardHover());
 			GuiDraw.rounded(g, x, ry + 3, 3, ROW_H - 8, 1.5f, accent());
 		}
 		for (int i = 0; i < list.size(); i++) {
@@ -545,7 +555,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 			boolean hot = mouseY >= y && mouseY < y + h && GuiDraw.hovered(mouseX, mouseY, x, ry, LIST_W, ROW_H - 2);
 			float hv = hoverAmount("k:" + k.id(), hot && !on);
 			if (hv > 0.01f) {
-				GuiDraw.rounded(g, x, ry, LIST_W, ROW_H - 2, 6, Anim.fade(cardHover(), hv));
+				GuiDraw.rounded(g, x, ry, LIST_W, ROW_H - 2, CR, Anim.fade(cardHover(), hv));
 			}
 			float nudge = on ? 2f : hv * 2f;
 			text(g, fit(k.name(), LIST_W - 14, false), x + 8 + nudge, mid(ry, ROW_H - 2), on ? ink() : Anim.mix(dim(), ink(), hv));
@@ -572,8 +582,8 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		int ty = bodyY();
 		float tw = midW();
 		float seg = tw / TABS.length;
-		GuiDraw.rounded(g, tx, ty, tw, 18, 9, card());
-		GuiDraw.rounded(g, tx + 2 + tabT * seg, ty + 2, seg - 4, 14, 7, accent());
+		box(g, tx, ty, tw, 18, card(), line(), 1f);
+		box(g, tx + 2 + tabT * seg, ty + 2, seg - 4, 14, cardHover(), accent(), 1f);
 		for (int i = 0; i < TABS.length; i++) {
 			float on = Math.max(0f, 1f - Math.abs(tabT - i));
 			boolean hot = GuiDraw.hovered(mouseX, mouseY, tx + seg * i, ty, seg, 18);
@@ -643,8 +653,8 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		styleT = styleT < 0 ? st : ease(styleT, st, 16f);
 		float seg = w / 4f;
 		int by = sy + 12;
-		GuiDraw.rounded(g, x, by, w, 18, 9, Anim.fade(card(), alpha));
-		GuiDraw.rounded(g, x + 2 + styleT * seg, by + 2, seg - 4, 14, 7, Anim.fade(accent(), alpha));
+		box(g, x, by, w, 18, card(), line(), alpha);
+		box(g, x + 2 + styleT * seg, by + 2, seg - 4, 14, cardHover(), accent(), alpha);
 		for (int i = 0; i < 4; i++) {
 			float on = Math.max(0f, 1f - Math.abs(styleT - i));
 			text(g, STYLE_LABELS[i], x + seg * i + seg / 2f - textW(STYLE_LABELS[i]) / 2f, mid(by, 18), Anim.fade(Anim.mix(dim(), onAccent(), on), alpha));
@@ -707,8 +717,10 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 
 	private void drawSwitch(GuiGraphicsExtractor g, float sx, float y, float k, boolean hot, float alpha) {
 		float sw = 26;
-		GuiDraw.rounded(g, sx, y, sw, 13, 6.5f, Anim.fade(Anim.mix(track(), accent(), k), alpha));
-		GuiDraw.circle(g, sx + 6.5f + k * (sw - 13), y + 6.5f, 4.5f, Anim.fade(Anim.mix(dim(), 0xFFFFFFFF, k), alpha));
+		float toggleAlpha = GuiDraw.alphaScale;
+		GuiDraw.alphaScale = toggleAlpha * alpha;
+		SignatureLook.toggle(g, sx, y, sw, 13, k);
+		GuiDraw.alphaScale = toggleAlpha;
 	}
 
 	private static float hue(int rgb) {
@@ -782,9 +794,9 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 			float hv = hoverAmount("f:" + f.kit(), hot);
 			float lift = hv * 2f;
 			int base = Anim.mix(card(), cardHover(), hv);
-			GuiDraw.rounded(g, px, py - lift, tw, TILE_H, 8, Anim.fade(base, a));
+			GuiDraw.rounded(g, px, py - lift, tw, TILE_H, CR, Anim.fade(base, a));
 			if (on) {
-				GuiDraw.roundedOutline(g, px, py - lift, tw, TILE_H, 8, Anim.fade(accent(), a), 1.5f);
+				GuiDraw.hairline(g, px, py - lift, tw, TILE_H, CR, Anim.fade(accent(), a));
 			}
 			Identifier tile = f.kit().isEmpty() ? null : tile(lib, knife, f.kit());
 			int imgH = TILE_H - 20;
@@ -843,9 +855,8 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 	private boolean button(GuiGraphicsExtractor g, String key, String label, float x, float y, float w, int mouseX, int mouseY, boolean primary, float alpha) {
 		boolean hot = GuiDraw.hovered(mouseX, mouseY, x, y, w, 18);
 		float hv = hoverAmount("b:" + key, hot);
-		int fill = primary ? Anim.mix(accent(), Anim.mix(accent(), 0xFFFFFFFF, 0.15f), hv) : Anim.mix(card(), cardHover(), hv);
-		GuiDraw.rounded(g, x, y, w, 18, 9, Anim.fade(fill, alpha));
-		int col = primary ? onAccent() : Anim.mix(dim(), ink(), hv);
+		box(g, x, y, w, 18, Anim.mix(card(), cardHover(), hv), primary ? accent() : Anim.mix(line(), SignatureLook.LINE_HOT, hv), alpha);
+		int col = primary ? ink() : Anim.mix(dim(), ink(), hv);
 		text(g, label, x + w / 2f - textW(label) / 2f, mid(y, 18), Anim.fade(col, alpha));
 		return hot;
 	}
@@ -855,7 +866,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		int y = bodyY();
 		StrayConfig c = StrayConfig.get();
 		// preview card with a soft spotlight and a crossfade between renders
-		GuiDraw.rounded(g, x, y, SIDE_W, PREVIEW_H, 10, card());
+		box(g, x, y, SIDE_W, PREVIEW_H, card(), line(), 1f);
 		GuiDraw.fillGradient(g, x + 1, y + 1, SIDE_W - 2, PREVIEW_H / 2f, Theme.withAlpha(accent(), 22), 0x00000000);
 		drawPreview(g, x, y, now);
 		Cs2Library.Knife k = lib.knives().get(c.cs2Knife);
@@ -869,11 +880,11 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		small(g, "Seed", x, mid(sy, 18), dim());
 		boolean diceHot = GuiDraw.hovered(mouseX, mouseY, x + 92, sy, 18, 18);
 		float dh = hoverAmount("dice", diceHot);
-		GuiDraw.rounded(g, x + 92, sy, 18, 18, 5, Anim.mix(card(), cardHover(), dh));
+		GuiDraw.rounded(g, x + 92, sy, 18, 18, CR, Anim.mix(card(), cardHover(), dh));
 		drawDice(g, x + 92, sy, Anim.mix(dim(), ink(), dh));
 		String tier = wearName(c.cs2Wear);
 		int tierW = textW(tier) + 14;
-		GuiDraw.rounded(g, x + SIDE_W - tierW, sy, tierW, 18, 9, Theme.withAlpha(wearColor(c.cs2Wear), 52));
+		GuiDraw.rounded(g, x + SIDE_W - tierW, sy, tierW, 18, CR, Theme.withAlpha(wearColor(c.cs2Wear), 52));
 		text(g, tier, x + SIDE_W - tierW + 7, mid(sy, 18), wearColor(c.cs2Wear));
 
 		// float slider
@@ -897,8 +908,8 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		int sel = indexOf(APPLY, c.cs2ApplyTo);
 		applyT = applyT < 0 ? sel : ease(applyT, sel, 16f);
 		float segW = SIDE_W / 3f;
-		GuiDraw.rounded(g, x, ay, SIDE_W, 18, 9, card());
-		GuiDraw.rounded(g, x + 2 + applyT * segW, ay + 2, segW - 4, 14, 7, accent());
+		box(g, x, ay, SIDE_W, 18, card(), line(), 1f);
+		box(g, x + 2 + applyT * segW, ay + 2, segW - 4, 14, cardHover(), accent(), 1f);
 		for (int i = 0; i < 3; i++) {
 			float on = Math.max(0f, 1f - Math.abs(applyT - i));
 			String l = APPLY_LABELS[i];
@@ -918,8 +929,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		text(g, label, x, mid(y + 2, 13), Anim.mix(dim(), ink(), Math.max(k, hoverAmount("s:" + label, hot))));
 		float sw = 26;
 		float sx = x + SIDE_W - sw;
-		GuiDraw.rounded(g, sx, y + 2, sw, 13, 6.5f, Anim.mix(track(), accent(), k));
-		GuiDraw.circle(g, sx + 6.5f + k * (sw - 13), y + 8.5f, 4.5f, Anim.mix(dim(), 0xFFFFFFFF, k));
+		SignatureLook.toggle(g, sx, y + 2, sw, 13, k);
 	}
 
 	private void drawDice(GuiGraphicsExtractor g, float x, float y, int color) {

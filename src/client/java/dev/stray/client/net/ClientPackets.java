@@ -112,6 +112,7 @@ public final class ClientPackets {
 			var type = options.getType();
 			Minecraft.getInstance().execute(() -> {
 				dev.stray.client.dungeon.m4.M4.onParticle(options, x, y, z);
+				dev.stray.client.visual.combat.SalvationBeam.onParticle(type, x, y, z);
 			});
 		}
 		m4(packet);
@@ -121,6 +122,7 @@ public final class ClientPackets {
 			Minecraft.getInstance().execute(() -> {
 				dev.stray.client.dungeon.RunSplits.onChat(text);
 				dev.stray.client.dungeon.P3StartTimer.onChat(text);
+				dev.stray.client.dungeon.LagTracker.onChat(text);
 			});
 		} else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
 			var event = sound.getSound().value();

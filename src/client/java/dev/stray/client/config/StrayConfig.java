@@ -148,6 +148,17 @@ public final class StrayConfig {
 	public boolean win98Dark = false;
 	/** False until the first-boot picker has been answered. */
 	public boolean themeChosen = false;
+	/** Stray's title screen in place of Minecraft's. On by default (asked for). */
+	public boolean strayMainMenu = true;
+	/** Vanilla buttons, sliders, fields and menu backgrounds in the Stray look. On by default (asked for). */
+	public boolean strayButtons = true;
+	/** The main menu background: an index into TitleBackdrop.BACKGROUNDS (Light rain, Horizon grid). */
+	public int mainMenuBackground = 0;
+	/** Configs (ConfigStore): the one loaded or saved last, and what loading one changes. */
+	public String loadedConfig = "";
+	public boolean configLoadHud = true;
+	public boolean configLoadBinds = false;
+	public boolean configLoadPins = false;
 	/** Modern and Minecraft: no springs or entrances in the menu (everything jumps to its end). */
 	public boolean exReduceMotion = false;
 	/** uid? watermark: the menu's blue-pink-yellow bar along the top. */
@@ -442,6 +453,59 @@ public final class StrayConfig {
 	public boolean leapInstant = false;
 	public boolean leapAnnounce = false;
 	public String leapMessage = "Leaping to {name}";
+	/** Server lag tracker: a party message when the server stops for this long, and the time lost at the end of a run. */
+	public boolean lagTracker = false;
+	public int lagThresholdMs = 1000;
+	public String lagMessage = "Server lagged for {time}s";
+	public boolean lagDungeonsOnly = true;
+	public boolean lagRunSummary = true;
+	/** Player size (client side): who, width, height, depth, upside down. */
+	/** Combat visuals: hit flash, kill burst, swing trail (client side). */
+	/** Trajectories (full edition): outline the mobs your arrows (or your melee) would hit. */
+	public boolean trajectories = false;
+	public boolean trajectoriesMelee = true;
+	/** Draw the arrows' flight as lines, not only the outlines. */
+	public boolean trajectoriesPath = false;
+	/** Mage beam prediction: as Mage in a dungeon with a sword, and how far the beam reaches. */
+	public boolean trajectoriesMageBeam = true;
+	public int trajectoriesMageRange = 40;
+	public boolean trajectoriesAccent = true;
+	public int trajectoriesRgb = 0xFF6A3D;
+	/** Hide the glow the server gives entities (Stray's own glow still shows). */
+	public boolean hideVanillaGlow = false;
+	public boolean hitFlash = false;
+	public boolean hitFlashAccent = true;
+	public int hitFlashRgb = 0xFF6A3D;
+	public int killBurstStyle = 0;
+	public boolean killBurstAccent = true;
+	public int killBurstRgb = 0xFF6A3D;
+	public boolean swingTrailAccent = true;
+	public int swingTrailRgb = 0xFF6A3D;
+	/** Salvation beam: drawn when the Terminator's Salvation goes off. */
+	public boolean salvationBeam = false;
+	public boolean salvationBeamAccent = true;
+	public int salvationBeamRgb = 0xFF6A3D;
+	/** An index into SalvationBeam.STYLES, and the thickness in %. */
+	public int salvationBeamStyle = 0;
+	public int salvationBeamWidth = 100;
+	/** Arrow hit sounds: an index into HitSounds.LABELS, and the volume in %. */
+	public boolean arrowHitSound = false;
+	public int arrowHitSoundType = 0;
+	public int arrowHitVolume = 80;
+	/** Your own hit sound: a file name in config/stray/hitsounds, "" for Stray's own. */
+	public String arrowHitSoundFile = "";
+	public int hitFlashStrength = 70;
+	public boolean killBurst = false;
+	public int killBurstSize = 100;
+	public boolean swingTrail = false;
+	public int swingTrailLength = 100;
+	public boolean swingTrailGlow = false;
+	public boolean playerSize = false;
+	public int playerSizeWho = 0;
+	public float playerSizeX = 1f;
+	public float playerSizeY = 1f;
+	public float playerSizeZ = 1f;
+	public boolean playerSizeUpsideDown = false;
 	public boolean leapTintDead = true;
 	public boolean leapShowDoorOpener = false;
 	public int leapScale = 100;
@@ -903,6 +967,8 @@ public final class StrayConfig {
 	public float boxEspWidth = 2f;
 	/** Size of every Stray menu on top of the window-height sizing: an index into MenuScale.LABELS, 100 % by default. */
 	public int guiScale = 2;
+	/** Set once guiScale counts the 85 % and 90 % steps. */
+	public boolean guiScaleV2;
 	public float menuScale = 0.75f;
 	public boolean menuScaleV2;
 	public boolean menuStarfield = false;
@@ -1226,9 +1292,35 @@ public final class StrayConfig {
 
 		try (Reader reader = Files.newBufferedReader(path)) {
 			JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-			boolean dropCapeServerUrl = json.remove("capeServerUrl") != null;
-			StrayConfig loaded = GSON.fromJson(json, StrayConfig.class);
+			boolean[] resave = {false};
+			StrayConfig loaded = decode(json, resave);
 			if (loaded != null) {
+				instance = loaded;
+				instance.applyEdition();
+				if (resave[0] || !path.equals(PATH)) {
+					instance.saveNow();
+				}
+			}
+		} catch (Exception exception) {
+			Stray.LOGGER.warn("Could not read stray.json, using defaults (the old file is kept as stray.json.bad)", exception);
+			dev.stray.client.util.SafeFiles.keepBroken(path);
+			instance = new StrayConfig();
+		}
+		instance.applyEdition();
+	}
+
+	/**
+	 * A config from its JSON with every default, clamp and migration that loading stray.json
+	 * applies; {@code resave[0]} turns true when the result differs from the JSON. Null for JSON
+	 * that isn't a config.
+	 */
+	public static StrayConfig decode(JsonObject json, boolean[] resave) {
+		boolean dropCapeServerUrl = json.remove("capeServerUrl") != null;
+		StrayConfig loaded = GSON.fromJson(json, StrayConfig.class);
+		if (loaded == null) {
+			return null;
+		}
+		{
 				loaded.scanRadius = clamp(loaded.scanRadius, 16, 80);
 				loaded.fillOpacity = clamp(loaded.fillOpacity, 0.08f, 0.85f);
 				loaded.worldTintStrength = clamp(loaded.worldTintStrength, 0f, 1f);
@@ -1330,6 +1422,15 @@ public final class StrayConfig {
 				loaded.nametagOpacity = loaded.nametagOpacity <= 0f ? 1.0f : clamp(loaded.nametagOpacity, 0.15f, 1f);
 				loaded.nametagStyle = normalizeNametagStyle(loaded.nametagStyle);
 				loaded.menuScale = normalizeMenuScale(loaded.menuScale);
+				if (!loaded.guiScaleV2) {
+					if (json.has("guiScale") && loaded.guiScale >= 2) {
+						loaded.guiScale += 2;
+					} else if (!json.has("guiScale")) {
+						loaded.guiScale = 2;
+					}
+					loaded.guiScaleV2 = true;
+					resave[0] = true;
+				}
 				boolean migratedMenuScale = !loaded.menuScaleV2;
 				if (migratedMenuScale) {
 					if (!json.has("menuScale") || Math.abs(loaded.menuScale - 1.00f) < 0.01f) {
@@ -2006,18 +2107,21 @@ public final class StrayConfig {
 				loaded.mobVisuals.clamp();
 				loaded.starVisuals.clamp();
 				loaded.syncLegacyVisuals();
-				instance = loaded;
-				instance.applyEdition();
-				if (dropCapeServerUrl || migratedMenuScale || !path.equals(PATH)) {
-					instance.saveNow();
-				}
-			}
-		} catch (Exception exception) {
-			Stray.LOGGER.warn("Could not read stray.json, using defaults (the old file is kept as stray.json.bad)", exception);
-			dev.stray.client.util.SafeFiles.keepBroken(path);
-			instance = new StrayConfig();
+				resave[0] |= dropCapeServerUrl || migratedMenuScale;
 		}
+		return loaded;
+	}
+
+	/** Swaps in another config (a saved one being loaded) and writes it to stray.json. */
+	public static void replace(StrayConfig next) {
+		instance = next;
 		instance.applyEdition();
+		instance.saveNow();
+	}
+
+	/** This config as JSON, the way stray.json stores it. */
+	public JsonObject toJson() {
+		return GSON.toJsonTree(this).getAsJsonObject();
 	}
 
 	/**

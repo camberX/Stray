@@ -76,8 +76,8 @@ public final class ContainerChrome {
 		Theme.refresh();
 		float x = hovered.x;
 		float y = hovered.y;
-		GuiDraw.roundedFine(graphics, x, y, SLOT, SLOT, 3f, 0x1EFFFFFF);
-		GuiDraw.hairline(graphics, x, y, SLOT, SLOT, 3f, 0x55FFFFFF);
+		GuiDraw.roundedFine(graphics, x, y, SLOT, SLOT, SignatureLook.CONTROL_R, 0x1EFFFFFF);
+		GuiDraw.hairline(graphics, x, y, SLOT, SLOT, SignatureLook.CONTROL_R, SignatureLook.accent());
 	}
 
 	public static int labelColor(int color) {
@@ -89,7 +89,7 @@ public final class ContainerChrome {
 			return color;
 		}
 		Theme.refresh();
-		return ShadowLook.MUTED;
+		return SignatureLook.MUTED;
 	}
 
 	private static void player(

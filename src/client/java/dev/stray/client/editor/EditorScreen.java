@@ -52,7 +52,8 @@ public class EditorScreen extends Screen {
 	private static int DIM;
 	private static int FAINT;
 	private static int TIP;
-	private static final int RED = 0xFFFF8A8A;
+	private static final int RED = 0xFFE5484D;
+	private static final float CR = dev.stray.client.ui.SignatureLook.CONTROL_R;
 	private static int ORANGE;
 	/** Hyprland gaps: around the screen edge and between windows. */
 	private static final float OUT = 5;
@@ -172,20 +173,28 @@ public class EditorScreen extends Screen {
 	}
 
 	private static void refreshColors() {
-		BORDER = dev.stray.client.ui.ShadowLook.LINE;
-		WIDGET = dev.stray.client.ui.ShadowLook.CARD;
-		WIDGET_HOVER = dev.stray.client.ui.ShadowLook.CARD_HOVER;
-		WIDGET_DARK = dev.stray.client.ui.ShadowLook.CARD;
-		FIELD = dev.stray.client.ui.ShadowLook.FILL;
-		ACTIVE = dev.stray.client.ui.Theme.ACCENT;
-		ACTIVE_HOVER = Anim.mix(dev.stray.client.ui.Theme.ACCENT, 0xFFFFFFFF, 0.14f);
-		ON_ACTIVE = 0xFF0B0E14;
-		SELECTED = dev.stray.client.ui.ShadowLook.SELECTED;
-		TEXT = dev.stray.client.ui.ShadowLook.TEXT;
-		DIM = dev.stray.client.ui.ShadowLook.MUTED;
-		FAINT = 0x40FFFFFF;
-		TIP = dev.stray.client.ui.ShadowLook.CARD_HOVER;
-		ORANGE = dev.stray.client.ui.Theme.ACCENT;
+		BORDER = dev.stray.client.ui.SignatureLook.LINE;
+		WIDGET = dev.stray.client.ui.SignatureLook.RAISED;
+		WIDGET_HOVER = dev.stray.client.ui.SignatureLook.PICKED;
+		WIDGET_DARK = dev.stray.client.ui.SignatureLook.RAISED;
+		FIELD = dev.stray.client.ui.SignatureLook.BG;
+		ACTIVE = dev.stray.client.ui.SignatureLook.accent();
+		ACTIVE_HOVER = Anim.mix(dev.stray.client.ui.SignatureLook.accent(), 0xFFFFFFFF, 0.14f);
+		// Picked tools, slots and tabs are a raised box with an accent edge, so their text is plain.
+		ON_ACTIVE = dev.stray.client.ui.SignatureLook.TEXT;
+		SELECTED = dev.stray.client.ui.SignatureLook.PICKED;
+		TEXT = dev.stray.client.ui.SignatureLook.TEXT;
+		DIM = dev.stray.client.ui.SignatureLook.MUTED;
+		FAINT = dev.stray.client.ui.SignatureLook.FAINT;
+		TIP = dev.stray.client.ui.SignatureLook.PICKED;
+		ORANGE = dev.stray.client.ui.SignatureLook.accent();
+	}
+
+	/** A picked tool, slot or tab: the main menu's raised box with an accent edge. */
+	private static void picked(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover) {
+		float[] b = GuiDraw.snap(graphics, x, y, w, h);
+		GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], dev.stray.client.ui.SignatureLook.CONTROL_R, hover ? dev.stray.client.ui.SignatureLook.PICKED : dev.stray.client.ui.SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], dev.stray.client.ui.SignatureLook.CONTROL_R, dev.stray.client.ui.SignatureLook.accent());
 	}
 
 	/** Text in the Hyprland menu's font. {@code y} is the top of a 9px line. */
@@ -213,7 +222,7 @@ public class EditorScreen extends Screen {
 	}
 
 	private void hyprWindow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int mouseX, int mouseY) {
-		dev.stray.client.ui.ShadowLook.window(graphics, x, y, w, h, dev.stray.client.ui.ShadowLook.WINDOW_R, dev.stray.client.ui.ShadowLook.FILL);
+		dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, dev.stray.client.ui.SignatureLook.BG);
 	}
 
 	private void addHit(float x, float y, float w, float h, Runnable click) {
@@ -340,7 +349,11 @@ public class EditorScreen extends Screen {
 		for (WorldEditor.Tool tool : WorldEditor.Tool.values()) {
 			boolean on = WorldEditor.tool() == tool;
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, size, size);
-			GuiDraw.roundedFine(graphics, bx, by, size, size, size * 0.3f, on ? (hover ? ACTIVE_HOVER : ACTIVE) : hover ? WIDGET : WIDGET_DARK);
+			if (on) {
+				picked(graphics, bx, by, size, size, hover);
+			} else {
+				GuiDraw.roundedFine(graphics, bx, by, size, size, CR, hover ? WIDGET_HOVER : WIDGET_DARK);
+			}
 			icon(graphics, tool, bx + size / 2f, by + size / 2f, on);
 			addHit(bx, by, size, size, () -> WorldEditor.setTool(tool));
 			if (hover) {
@@ -710,8 +723,8 @@ public class EditorScreen extends Screen {
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y - 1, w, 11);
 		GuiDraw.roundedFine(graphics, x, y - 1, 10, 10, 2, value ? (hover ? ACTIVE_HOVER : ACTIVE) : hover ? WIDGET_HOVER : WIDGET);
 		if (value) {
-			GuiDraw.stroke(graphics, x + 2.5f, y + 4, x + 4.5f, y + 6, 1.4f, ON_ACTIVE);
-			GuiDraw.stroke(graphics, x + 4.5f, y + 6, x + 8f, y + 1.5f, 1.4f, ON_ACTIVE);
+			GuiDraw.stroke(graphics, x + 2.5f, y + 4, x + 4.5f, y + 6, 1.4f, dev.stray.client.ui.SignatureLook.onAccent());
+			GuiDraw.stroke(graphics, x + 4.5f, y + 6, x + 8f, y + 1.5f, 1.4f, dev.stray.client.ui.SignatureLook.onAccent());
 		}
 		txt(graphics, font, label, x + 14, y - 0.5f, TEXT);
 		addHit(x, y - 1, w, 11, () -> setter.accept(!value));
@@ -719,7 +732,11 @@ public class EditorScreen extends Screen {
 
 	private void widget(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, String label, boolean on, int ink, Runnable click) {
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, y, w, h, 3, on ? (hover ? ACTIVE_HOVER : ACTIVE) : hover ? WIDGET_HOVER : WIDGET);
+		if (on) {
+			picked(graphics, x, y, w, h, hover);
+		} else {
+			GuiDraw.roundedFine(graphics, x, y, w, h, CR, hover ? WIDGET_HOVER : WIDGET);
+		}
 		String text = clip(font, label, (int) w - 4);
 		txt(graphics, font, text, x + (w - tw(font, text)) / 2f, GuiDraw.middle(y, h), ink);
 		addHit(x, y, w, h, click);
@@ -768,7 +785,11 @@ public class EditorScreen extends Screen {
 			float sy = y + 3;
 			boolean on = i == WorldEditor.slot();
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, sx, sy, CELL, CELL);
-			GuiDraw.roundedFine(graphics, sx, sy, CELL, CELL, 3, on ? ACTIVE : hover ? WIDGET_HOVER : WIDGET_DARK);
+			if (on) {
+				picked(graphics, sx, sy, CELL, CELL, hover);
+			} else {
+				GuiDraw.roundedFine(graphics, sx, sy, CELL, CELL, CR, hover ? WIDGET_HOVER : WIDGET_DARK);
+			}
 			graphics.item(EditorHud.icon(WorldEditor.paletteAt(i)), (int) sx + 1, (int) sy + 1);
 			int index = i;
 			addHit(sx, sy, CELL, CELL, () -> WorldEditor.setSlot(index));
@@ -796,7 +817,11 @@ public class EditorScreen extends Screen {
 			boolean on = i == category;
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, x + 3, cy, catW - 6, catRow);
 			if (on || hover) {
-				GuiDraw.roundedFine(graphics, x + 3, cy, catW - 6, catRow, catRow / 2f, on ? ACTIVE : WIDGET_DARK);
+				if (on) {
+					picked(graphics, x + 3, cy, catW - 6, catRow, false);
+				} else {
+					GuiDraw.roundedFine(graphics, x + 3, cy, catW - 6, catRow, CR, WIDGET_HOVER);
+				}
 			}
 			txtS(graphics, font, CATEGORIES[i], x + 6, GuiDraw.middle(cy, catRow), on ? ON_ACTIVE : DIM);
 			int index = i;
@@ -819,13 +844,12 @@ public class EditorScreen extends Screen {
 
 	private void drawSearch(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h) {
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, y, w, h, h / 2f, searchFocused ? 0xFF282828 : hover ? 0xFF262626 : FIELD);
+		dev.stray.client.ui.SignatureLook.field(graphics, x, y, w, h, hover, searchFocused);
 		if (searchFocused) {
-			GuiDraw.border(graphics, x, y, w, h, ACTIVE, 1f);
 			TextKeys.mark(graphics, SEARCH_KEY, x, y, w, h);
 		}
 		GuiDraw.circle(graphics, x + 7, y + h / 2f - 0.5f, 2.5f, DIM);
-		GuiDraw.circle(graphics, x + 7, y + h / 2f - 0.5f, 1.5f, searchFocused ? 0xFF282828 : FIELD);
+		GuiDraw.circle(graphics, x + 7, y + h / 2f - 0.5f, 1.5f, dev.stray.client.ui.SignatureLook.RAISED);
 		GuiDraw.stroke(graphics, x + 8.5f, y + h / 2f + 1, x + 10.5f, y + h / 2f + 3, 1f, DIM);
 		boolean caret = searchFocused && !TextKeys.isSelected(SEARCH_KEY) && (System.currentTimeMillis() / 530) % 2 == 0;
 		String text = search.isEmpty() && !searchFocused ? "Search blocks  Ctrl F" : search + (caret ? "|" : "");
@@ -862,7 +886,7 @@ public class EditorScreen extends Screen {
 				float by = gridY + 2 + row * (CELL + 1) - scroll;
 				boolean hover = inGrid && GuiDraw.hovered(mouseX, mouseY, bx, by, CELL, CELL);
 				if (state.getBlock() == current) {
-					GuiDraw.roundedFine(graphics, bx, by, CELL, CELL, 4, SELECTED);
+					picked(graphics, bx, by, CELL, CELL, false);
 				} else if (hover) {
 					GuiDraw.roundedFine(graphics, bx, by, CELL, CELL, 3, WIDGET);
 				}
