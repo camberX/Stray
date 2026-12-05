@@ -126,7 +126,7 @@ public final class LeapMenuView {
 				GuiDraw.fill(graphics, x, y, w, h, 0x9A1A1C20);
 				String label = "Out of range";
 				float ls = 1.1f;
-				GuiDraw.text(graphics, font, label, x + (w - font.width(label) * ls) * 0.5f, y + 10f, ls, 0xFFB0B4BA, false);
+				GuiDraw.text(graphics, font, label, x + (w - font.width(label) * ls) * 0.5f, y + 10f, ls, dev.stray.client.ui.SignatureLook.MUTED, false);
 			} else {
 				// Keeps the card readable over the picture; lifts away while hovered.
 				GuiDraw.fill(graphics, x, y, w, h, alpha(0x000000, 0.30f - 0.22f * hover));
@@ -162,8 +162,9 @@ public final class LeapMenuView {
 		float cardH = 52f * scale;
 		float cx = index % 2 == 0 ? x + w - cardW - margin : x + margin;
 		float cy = index / 2 == 0 ? y + h - cardH - margin : y + margin;
-		GuiDraw.roundedFine(graphics, cx, cy, cardW, cardH, 12f * scale, alpha(0x0A0D12, 0.78f + 0.12f * hover));
-		GuiDraw.hairline(graphics, cx, cy, cardW, cardH, 12f * scale, alpha(classColor, 0.25f + 0.55f * hover));
+		float cardR = dev.stray.client.ui.SignatureLook.WINDOW_R * scale;
+		GuiDraw.roundedFine(graphics, cx, cy, cardW, cardH, cardR, alpha(dev.stray.client.ui.SignatureLook.BG, 0.82f + 0.12f * hover));
+		GuiDraw.hairline(graphics, cx, cy, cardW, cardH, cardR, alpha(classColor, 0.25f + 0.55f * hover));
 		float head = cardH - 14f * scale;
 		float hx = cx + 7f * scale;
 		float hy = cy + 7f * scale;
@@ -175,22 +176,22 @@ public final class LeapMenuView {
 		}
 		float tx = hx + head + 8f * scale;
 		float ts = 1.25f * scale;
-		GuiDraw.text(graphics, font, player.name, tx, cy + 9f * scale, ts, 0xFFF2F4F7, false);
+		GuiDraw.text(graphics, font, player.name, tx, cy + 9f * scale, ts, dev.stray.client.ui.SignatureLook.TEXT, false);
 		String status = dead ? "DEAD" : player.clazz.label + (player.clazzLevel > 0 ? " " + player.clazzLevel : "");
-		GuiDraw.text(graphics, font, status, tx, cy + 9f * scale + 12f * ts, 0.95f * scale, dead ? 0xFFFF5555 : classColor, false);
+		GuiDraw.text(graphics, font, status, tx, cy + 9f * scale + 12f * ts, 0.95f * scale, dead ? 0xFFE5484D : classColor, false);
 		if (opener) {
 			String tag = "LAST DOOR";
 			float tw = font.width(tag) * 0.7f * scale + 8f;
-			GuiDraw.roundedFine(graphics, cx + cardW - tw - 6f, cy + 6f, tw, 9f * scale, 4f, 0xCCFFFFFF);
-			GuiDraw.text(graphics, font, tag, cx + cardW - tw - 2f, cy + 7.5f, 0.7f * scale, 0xFF111111, false);
+			GuiDraw.roundedFine(graphics, cx + cardW - tw - 6f, cy + 6f, tw, 9f * scale, 2f, dev.stray.client.ui.SignatureLook.accent());
+			GuiDraw.text(graphics, font, tag, cx + cardW - tw - 2f, cy + 7.5f, 0.7f * scale, dev.stray.client.ui.SignatureLook.onAccent(), false);
 		}
 		if (config.leapKeybinds) {
 			String key = String.valueOf(index + 1);
 			float kw = 12f * scale;
 			float kx = cx + cardW - kw - 6f;
 			float ky = cy + cardH - kw - 6f;
-			GuiDraw.roundedFine(graphics, kx, ky, kw, kw, 3f, 0x22FFFFFF);
-			GuiDraw.text(graphics, font, key, kx + (kw - font.width(key) * 0.8f * scale) * 0.5f, ky + (kw - 8f * 0.8f * scale) * 0.5f, 0.8f * scale, 0xFFC9D0D8, false);
+			GuiDraw.roundedFine(graphics, kx, ky, kw, kw, 2f, dev.stray.client.ui.SignatureLook.PICKED);
+			GuiDraw.text(graphics, font, key, kx + (kw - font.width(key) * 0.8f * scale) * 0.5f, ky + (kw - 8f * 0.8f * scale) * 0.5f, 0.8f * scale, dev.stray.client.ui.SignatureLook.SOFT, false);
 		}
 	}
 

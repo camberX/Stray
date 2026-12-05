@@ -75,7 +75,8 @@ public class CapeCreatorScreen extends SubScreen {
 		}
 		float gap = 14f;
 		float stageW = w - PREVIEW_W - gap;
-		GuiDraw.roundedFine(graphics, x, y, stageW, STAGE_H, ShadowLook.CONTROL_R, 0x0AFFFFFF);
+		GuiDraw.roundedFine(graphics, x, y, stageW, STAGE_H, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, x, y, stageW, STAGE_H, SignatureLook.CONTROL_R, SignatureLook.LINE);
 		layoutImage(x, y, stageW);
 		GuiDraw.blit(graphics, SOURCE_ID, imgX, imgY, imgW, imgH, 0f, 0f, srcW, srcH, srcW, srcH);
 		float cx = imgX + crop.x * imgW;
@@ -87,13 +88,14 @@ public class CapeCreatorScreen extends SubScreen {
 		GuiDraw.fill(graphics, imgX, cy + ch, imgW, Math.max(0f, imgY + imgH - cy - ch), shade);
 		GuiDraw.fill(graphics, imgX, cy, Math.max(0f, cx - imgX), ch, shade);
 		GuiDraw.fill(graphics, cx + cw, cy, Math.max(0f, imgX + imgW - cx - cw), ch, shade);
-		GuiDraw.border(graphics, cx, cy, cw, ch, 0xE6FFFFFF, 1f);
+		GuiDraw.border(graphics, cx, cy, cw, ch, SignatureLook.accent(), 1f);
 
 		// The face as it will look.
 		float px = x + w - PREVIEW_W;
 		section("Face", px, y);
 		float py = y + 16f;
-		GuiDraw.roundedFine(graphics, px, py, PREVIEW_W, PREVIEW_H, ShadowLook.CONTROL_R, ShadowLook.CARD);
+		GuiDraw.roundedFine(graphics, px, py, PREVIEW_W, PREVIEW_H, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, px, py, PREVIEW_W, PREVIEW_H, SignatureLook.CONTROL_R, SignatureLook.LINE);
 		int ru = Mth.clamp(Math.round(crop.x * srcW), 0, srcW - 1);
 		int rv = Mth.clamp(Math.round(crop.y * srcH), 0, srcH - 1);
 		int rw = Math.min(Math.max(1, Math.round(crop.w * srcW)), srcW - ru);

@@ -3,7 +3,7 @@ package dev.stray.client.ui;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.GuiFrostBlur;
+import dev.stray.client.render.TextMetrics;
 import dev.stray.client.util.TextFit;
 import dev.stray.client.util.Utils;
 import net.minecraft.client.gui.Font;
@@ -25,10 +25,9 @@ import java.util.function.DoubleConsumer;
 import java.util.function.UnaryOperator;
 
 /**
- * A Stray submenu (auto hotbar, shortcuts, command keys, titles, ...) in the Shadow look of
- * the main menu: one see-through panel with a soft shadow and a hairline, the title in the
- * title font with a small caps line under it and a close button, label-left / control-right
- * rows, pill buttons, and lists of cards.
+ * A Stray submenu (auto hotbar, shortcuts, command keys, titles, ...) in the Stray look of
+ * the main menu: a solid window with the accent line and a top bar ("stray." / the name, a
+ * close button), label-left / control-right rows, raised buttons and lists of cards.
  *
  * <p>Subclasses draw their body in {@link #body} with the components here, which all take a
  * position and return where the next one goes. The window grows to fit the body. Text
@@ -37,7 +36,10 @@ import java.util.function.UnaryOperator;
  */
 public abstract class SubScreen extends Screen implements ScaledScreen {
 	/** Space inside the window, and between the window and the screen edge. */
-	protected static final float PAD = 14f;
+	protected static final float PAD = 12f;
+	/** The accent line and the top bar over the body, as in the main menu. */
+	private static final float ACCENT_H = 2f;
+	private static final float TOP_H = 28f;
 	/** A label-left / control-right row, a field, a button. */
 	protected static final float ROW = 20f;
 	protected static final float FIELD = 22f;
@@ -45,12 +47,11 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	/** Space between stacked components. */
 	protected static final float GAP = 6f;
 
-	protected static final int TEXT = ShadowLook.TEXT;
-	protected static final int MUTED = ShadowLook.MUTED;
-	protected static final int FAINT = ShadowLook.FAINT;
-	protected static final int DANGER = 0xFFFF6B6B;
-	private static final int WHITE = 0xFFEEF1F5;
-	private static final int INK_ON_WHITE = 0xFF0B0E13;
+	protected static final int TEXT = SignatureLook.TEXT;
+	protected static final int MUTED = SignatureLook.MUTED;
+	protected static final int FAINT = SignatureLook.FAINT;
+	protected static final int DANGER = 0xFFE5484D;
+	private static final int WHITE = SignatureLook.TEXT;
 
 	protected static final String ICON_CLOSE = "";
 	protected static final String ICON_DELETE = "";
@@ -140,32 +141,51 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		windowX = Math.round((width - windowW) * 0.5f);
 		windowY = Math.round(Math.max(PAD, (height - windowH) * 0.5f) + (1f - t) * 10f);
 
-		GuiDraw.fill(graphics, 0, 0, width, height, 0x30000000);
-		float r = ShadowLook.WINDOW_R;
-		ShadowLook.shadow(graphics, windowX, windowY, windowW, windowH, r, 14, 0x60);
-		GuiFrostBlur.blitWindow(graphics, windowX, windowY, windowW, windowH, r);
-		GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, r, ShadowLook.FILL);
-		GuiDraw.hairline(graphics, windowX, windowY, windowW, windowH, r, ShadowLook.edge());
+		GuiDraw.fill(graphics, 0, 0, width, height, 0x8C000000);
+		float r = SignatureLook.WINDOW_R;
+		ShadowLook.shadow(graphics, windowX, windowY, windowW, windowH, r, 18, 0x90);
+		GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.BG);
+		header(windowX, windowY, windowW);
+		GuiDraw.hairline(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.LINE);
 
 		float x = windowX + PAD;
 		float w = windowW - PAD * 2f;
-		header(x, windowY + PAD - 2f, w);
-		bodyTop = windowY + PAD + 20f;
+		bodyTop = windowY + ACCENT_H + TOP_H + PAD;
 		float bottom = body(x, bodyTop, w);
 		// The window fits what was drawn (next frame), within the screen.
 		windowH = Mth.clamp(bottom - windowY + PAD, 80f, Math.max(80f, height - PAD * 2f));
 	}
 
+	/**
+	 * The main menu's top: the accent along the top edge, a raised bar with "stray." and the
+	 * submenu's name, and the close button on the right.
+	 */
 	private void header(float x, float y, float w) {
-		GuiDraw.text(graphics, font, MenuFont.shadowTitle(getTitle().getString()), x, y + 2f, 1f, WHITE, false);
-		float size = 20f;
-		float cx = x + w - size + 4f;
-		float cy = y - 2f;
+		float r = SignatureLook.WINDOW_R;
+		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
+		GuiDraw.roundedFine(graphics, x, y + ACCENT_H, w, r * 2f, r, SignatureLook.RAISED);
+		GuiDraw.fillSmooth(graphics, x, y + ACCENT_H + r, w, TOP_H - r, SignatureLook.RAISED);
+		float bar = y + ACCENT_H;
+		GuiDraw.fillSmooth(graphics, x, bar + TOP_H - GuiDraw.pixel(), w, GuiDraw.pixel(), SignatureLook.LINE);
+
+		float tx = x + PAD;
+		float ty = TextMetrics.centered(font, MenuFont.shadowTitle("H"), bar, TOP_H);
+		GuiDraw.title(graphics, font, "stray", tx, ty, SignatureLook.TEXT);
+		tx += GuiDraw.titleWidth(font, "stray");
+		GuiDraw.title(graphics, font, ".", tx, ty, SignatureLook.accent());
+		tx += GuiDraw.titleWidth(font, ".") + 8f;
+		text("/", tx, bar, TOP_H, SignatureLook.FAINT);
+		tx += textWidth("/") + 4f;
+
+		float size = 18f;
+		float cx = x + w - PAD - size + 4f;
+		float cy = bar + (TOP_H - size) * 0.5f;
+		text(fit(getTitle().getString(), cx - 8f - tx), tx, bar, TOP_H, SignatureLook.TEXT);
 		boolean hot = hovered(cx, cy, size, size);
 		if (hot) {
-			GuiDraw.roundedFine(graphics, cx, cy, size, size, size * 0.5f, ShadowLook.CARD_HOVER);
+			GuiDraw.roundedFine(graphics, cx, cy, size, size, SignatureLook.CONTROL_R, SignatureLook.PICKED);
 		}
-		icon(ICON_CLOSE, cx + (size - 9f) * 0.5f, cy, size, hot ? WHITE : MUTED);
+		icon(ICON_CLOSE, cx + (size - 9f) * 0.5f, cy, size, hot ? SignatureLook.TEXT : MUTED);
 		hit(cx, cy, size, size, this::onClose);
 	}
 
@@ -174,7 +194,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	 * the window reaches the screen edges. Lists use it to fit small screens and big GUI scales.
 	 */
 	protected float room(float y, float after) {
-		float fullTop = PAD + PAD + 20f;
+		float fullTop = PAD + ACCENT_H + TOP_H + PAD;
 		float fullBottom = height - PAD - PAD;
 		return fullBottom - (fullTop + (y - bodyTop)) - after;
 	}
@@ -250,13 +270,13 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/** Small caps heading over a group, like the menu's category line; returns the next y. */
 	protected float section(String label, float x, float y) {
-		GuiDraw.small(graphics, font, label.toUpperCase(java.util.Locale.ROOT), x, y, MUTED);
+		GuiDraw.small(graphics, font, label, x, y, FAINT);
 		return y + 13f;
 	}
 
 	/** A thin line between groups; returns the next y. */
 	protected float divider(float x, float y, float w) {
-		GuiDraw.fill(graphics, x, y + 4f, w, 0.5f, 0x18FFFFFF);
+		GuiDraw.fillSmooth(graphics, x, y + 4f, w, GuiDraw.pixel(), SignatureLook.LINE);
 		return y + 9f;
 	}
 
@@ -266,7 +286,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	protected float toggleRow(String label, boolean value, float x, float y, float w, Consumer<Boolean> setter) {
 		boolean hot = hovered(x - 4f, y, w + 8f, ROW);
 		if (hot) {
-			GuiDraw.roundedFine(graphics, x - 4f, y, w + 8f, ROW, ShadowLook.CONTROL_R, 0x08FFFFFF);
+			GuiDraw.roundedFine(graphics, x - 4f, y, w + 8f, ROW, SignatureLook.CONTROL_R, SignatureLook.RAISED);
 		}
 		text(label, x, y, ROW, TEXT);
 		toggle(x + w - 24f, y + (ROW - 12f) * 0.5f, 24f, 12f, value);
@@ -274,34 +294,34 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return y + ROW;
 	}
 
-	/** The menu's switch: gray off, white with a dark knob on. */
+	/** The main menu's switch: grey off, the accent on; the knob springs across. */
 	protected void toggle(float x, float y, float w, float h, boolean on) {
-		ShadowLook.toggle(graphics, x, y, w, h, on ? 1f : 0f, 1f);
+		SignatureLook.toggle(graphics, x, y, w, h, SignatureLook.spring("sub:" + Math.round(x) + ":" + Math.round(y), on));
 	}
 
 	public enum Style { PRIMARY, SECONDARY, DANGER }
 
-	/** A pill button; returns its width. */
+	/** A button in the main menu's look; the primary one has an accent edge. Returns its width. */
 	protected float button(String label, float x, float y, Style style, Runnable click) {
 		return button(label, x, y, buttonWidth(label), style, click);
 	}
 
 	protected float button(String label, float x, float y, float w, Style style, Runnable click) {
-		boolean hot = hovered(x, y, w, BUTTON);
-		int fill;
+		boolean hot = click != null && hovered(x, y, w, BUTTON);
 		int ink;
+		float[] b = GuiDraw.snap(graphics, x, y, w, BUTTON);
+		float r = SignatureLook.CONTROL_R;
 		if (click == null) {
 			// Disabled: there but quiet.
-			fill = 0x0AFFFFFF;
+			GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], r, SignatureLook.BG);
+			GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], r, SignatureLook.LINE);
 			ink = FAINT;
-		} else if (style == Style.PRIMARY) {
-			fill = hot ? 0xFFFFFFFF : WHITE;
-			ink = INK_ON_WHITE;
 		} else {
-			fill = hot ? 0x22FFFFFF : 0x12FFFFFF;
+			GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], r, hot ? SignatureLook.PICKED : SignatureLook.RAISED);
+			int edge = style == Style.PRIMARY ? SignatureLook.accent() : style == Style.DANGER && hot ? DANGER : hot ? SignatureLook.LINE_HOT : SignatureLook.LINE;
+			GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], r, edge);
 			ink = style == Style.DANGER ? DANGER : TEXT;
 		}
-		GuiDraw.roundedFine(graphics, x, y, w, BUTTON, BUTTON * 0.5f, fill);
 		text(label, x + (w - textWidth(label)) * 0.5f, y, BUTTON, ink);
 		if (click != null) {
 			hit(x, y, w, BUTTON, click);
@@ -421,7 +441,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			textX = centred(textX, room, shown);
 			text(shown, textX, y, FIELD, TEXT);
 			if (focus && !TextKeys.isSelected(in.key) && ((System.currentTimeMillis() - blinkAt) / 530) % 2 == 0) {
-				GuiDraw.fill(graphics, textX + textWidth(shown), y + 6f, 1f, FIELD - 12f, WHITE);
+				GuiDraw.fill(graphics, textX + textWidth(shown), y + 6f, 1f, FIELD - 12f, SignatureLook.accent());
 			}
 		} else {
 			String shown = clipAroundCaret(in.value, focus ? in.cursor : in.value.length(), room);
@@ -431,7 +451,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			if (focus && !TextKeys.isSelected(in.key) && ((System.currentTimeMillis() - blinkAt) / 530) % 2 == 0) {
 				int caret = Mth.clamp(in.cursor - Math.max(0, from), 0, shown.length());
 				float cx = textX + textWidth(shown.substring(0, caret));
-				GuiDraw.fill(graphics, cx, y + 6f, 1f, FIELD - 12f, WHITE);
+				GuiDraw.fill(graphics, cx, y + 6f, 1f, FIELD - 12f, SignatureLook.accent());
 			}
 		}
 		hit(x, y, w, FIELD, () -> focusInput(in));
@@ -459,11 +479,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	}
 
 	private void box(float x, float y, float w, boolean active, boolean hot) {
-		float r = ShadowLook.CONTROL_R;
-		GuiDraw.roundedFine(graphics, x, y, w, FIELD, r, active ? ShadowLook.SELECTED : hot ? ShadowLook.CARD_HOVER : ShadowLook.CARD);
-		if (active) {
-			GuiDraw.hairline(graphics, x, y, w, FIELD, r, ShadowLook.SELECTED_LINE);
-		}
+		SignatureLook.field(graphics, x, y, w, FIELD, hot, active);
 	}
 
 	/** The part of {@code value} that fits {@code max}, keeping the caret in view. */
@@ -508,7 +524,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float step = rowH + 3f;
 		scroll.set(x, y, w, h, Math.max(0f, count * step - 3f - h), step);
 		if (count == 0) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, ShadowLook.CONTROL_R, 0x08FFFFFF);
+			GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+			GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
 			GuiDraw.small(graphics, font, empty, x + (w - GuiDraw.smallWidth(font, empty)) * 0.5f, smallMiddle(y, h), MUTED);
 			return y + h;
 		}
@@ -530,7 +547,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 				float content = scroll.max + h;
 				float thumb = Math.max(14f, view * view / content);
 				float ty = y + (view - thumb) * (scroll.offset / scroll.max);
-				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, 0x30FFFFFF);
+				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, SignatureLook.LINE_HOT);
 			}
 		} finally {
 			clipHits(mark, y, h);
@@ -579,7 +596,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 				float content2 = scroll.max + h;
 				float thumb = Math.max(14f, h * h / content2);
 				float ty = y + (h - thumb) * (scroll.offset / scroll.max);
-				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, 0x30FFFFFF);
+				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, SignatureLook.LINE_HOT);
 			}
 		} finally {
 			clipHits(mark, y, h);
@@ -590,13 +607,13 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return y + h;
 	}
 
-	/** A pill you pick: white with dark ink when on. Returns its width. */
+	/** A chip you pick: raised, an accent edge when on. Returns its width. */
 	protected float chip(String label, float x, float y, boolean on, Runnable click) {
 		float h = 18f;
 		float w = textWidth(label) + 18f;
 		boolean hot = hovered(x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, y, w, h, h * 0.5f, on ? WHITE : hot ? 0x22FFFFFF : 0x12FFFFFF);
-		text(label, x + 9f, y, h, on ? INK_ON_WHITE : TEXT);
+		SignatureLook.control(graphics, x, y, w, h, hot, on);
+		text(label, x + 9f, y, h, on || hot ? TEXT : MUTED);
 		if (click != null) {
 			hit(x, y, w, h, click);
 		}
@@ -625,11 +642,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		text(label, x, y, h, MUTED);
 		float k = Mth.clamp(t, 0f, 1f);
 		float cy = y + h * 0.5f;
-		GuiDraw.roundedFine(graphics, tx, cy - 1.5f, tw, 3f, 1.5f, 0x22FFFFFF);
-		GuiDraw.roundedFine(graphics, tx, cy - 1.5f, tw * k, 3f, 1.5f, 0xB0FFFFFF);
-		boolean hot = hovered(tx - 5f, y, tw + 10f, h) || sliding == set;
-		float knob = hot ? 9f : 8f;
-		GuiDraw.roundedFine(graphics, tx + tw * k - knob * 0.5f, cy - knob * 0.5f, knob, knob, knob * 0.5f, WHITE);
+		SignatureLook.slider(graphics, tx, cy, tw, k);
 		text(value, x + w - textWidth(value), y, h, TEXT);
 		if (sliding == set) {
 			slideX = tx;
@@ -666,8 +679,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float sx = x + w - sw;
 		text(hex, sx - 8f - textWidth(hex), y, h, open ? TEXT : MUTED);
 		checker(sx, y + 3f, sw, h - 6f);
-		GuiDraw.roundedFine(graphics, sx, y + 3f, sw, h - 6f, 4f, (Mth.clamp(alpha, 0, 255) << 24) | (rgb & 0xFFFFFF));
-		GuiDraw.roundedOutline(graphics, sx, y + 3f, sw, h - 6f, 4f, open ? 0xC0FFFFFF : 0x30FFFFFF, 1f);
+		GuiDraw.roundedFine(graphics, sx, y + 3f, sw, h - 6f, SignatureLook.CONTROL_R, (Mth.clamp(alpha, 0, 255) << 24) | (rgb & 0xFFFFFF));
+		GuiDraw.hairline(graphics, sx, y + 3f, sw, h - 6f, SignatureLook.CONTROL_R, open ? SignatureLook.accent() : hot ? SignatureLook.LINE_HOT : SignatureLook.LINE);
 		hit(x, y, w, h, () -> openPicker = open ? null : id);
 		y += h + 2f;
 		if (!open) {
@@ -728,7 +741,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			int alpha = alphaTrack ? Math.round((a + b) * 0.5f * 255f) : 255;
 			GuiDraw.fill(graphics, tx + tw * a, ty, tw * (b - a) + 0.3f, 6f, alpha << 24 | c);
 		}
-		GuiDraw.roundedOutline(graphics, tx, ty, tw, 6f, 3f, 0x30FFFFFF, 1f);
+		GuiDraw.hairline(graphics, tx, ty, tw, 6f, 3f, SignatureLook.LINE);
 		boolean hot = hovered(tx - 5f, y, tw + 10f, h) || sliding == set;
 		float knob = hot ? 10f : 9f;
 		GuiDraw.roundedFine(graphics, tx + tw * k - knob * 0.5f, y + h * 0.5f - knob * 0.5f, knob, knob, knob * 0.5f, WHITE);
@@ -775,7 +788,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/** A list row's card: faint, lighter under the mouse, outlined when selected. */
 	protected void card(float x, float y, float w, float h, boolean hot, boolean selected) {
-		ShadowLook.card(graphics, x, y, w, h, ShadowLook.CONTROL_R, hot, selected);
+		SignatureLook.control(graphics, x, y, w, h, hot, selected);
 	}
 
 	/** A small switch for a list row, centred at the right of ({@code x}, {@code y}, ...); returns its left edge. */
@@ -795,7 +808,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float iy = y + (h - size) * 0.5f;
 		boolean hot = hovered(x, iy, size, size);
 		if (hot) {
-			GuiDraw.roundedFine(graphics, x, iy, size, size, size * 0.5f, 0x22FF6B6B);
+			GuiDraw.roundedFine(graphics, x, iy, size, size, SignatureLook.CONTROL_R, 0x22E5484D);
 		}
 		icon(ICON_DELETE, x + (size - 9f) * 0.5f, iy, size, hot ? DANGER : FAINT);
 		hit(x, iy, size, size, click);
@@ -808,7 +821,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float w = Math.max(18f, tw + 10f);
 		float th = 12f;
 		float ty = y + (h - th) * 0.5f;
-		GuiDraw.roundedFine(graphics, x, ty, w, th, th * 0.5f, 0x16FFFFFF);
+		GuiDraw.roundedFine(graphics, x, ty, w, th, 2f, SignatureLook.PICKED);
 		GuiDraw.small(graphics, font, label, x + (w - tw) * 0.5f, smallMiddle(ty, th), color);
 		return w;
 	}
@@ -818,10 +831,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	/** An inventory slot with its item; a {@code mark} (slot number) when it is mapped. */
 	protected void slot(ItemStack stack, float x, float y, float size, boolean lit, String mark, Runnable click) {
 		boolean hot = hovered(x, y, size, size);
-		GuiDraw.roundedFine(graphics, x, y, size, size, ShadowLook.SLOT_R, lit ? 0x26FFFFFF : hot ? ShadowLook.CARD_HOVER : ShadowLook.CARD);
-		if (lit) {
-			GuiDraw.hairline(graphics, x, y, size, size, ShadowLook.SLOT_R, 0x50FFFFFF);
-		}
+		SignatureLook.control(graphics, x, y, size, size, hot, lit);
 		if (stack != null && !stack.isEmpty()) {
 			graphics.item(stack, Math.round(x + (size - 16f) * 0.5f), Math.round(y + (size - 16f) * 0.5f));
 		}
@@ -830,8 +840,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			float mw = GuiDraw.smallWidth(font, mark);
 			float bx = x + 2.5f;
 			float by = y + 2f;
-			GuiDraw.roundedFine(graphics, bx - 1f, by - 0.5f, mw + 3f, 8f, 2f, 0xE0EEF1F5);
-			GuiDraw.small(graphics, font, mark, bx + 0.5f, smallMiddle(by - 0.5f, 8f), INK_ON_WHITE);
+			GuiDraw.roundedFine(graphics, bx - 1f, by - 0.5f, mw + 3f, 8f, 2f, SignatureLook.accent());
+			GuiDraw.small(graphics, font, mark, bx + 0.5f, smallMiddle(by - 0.5f, 8f), SignatureLook.onAccent());
 		}
 		if (click != null) {
 			hit(x, y, size, size, click);
