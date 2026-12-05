@@ -121,12 +121,9 @@ public final class ServerTicks {
 			postedTicks += count;
 		}
 		int n = (int) Math.min(count, 200L);
-		// When the packet came in, not when the render thread gets to it: the lag tracker times gaps with it.
-		long at = System.nanoTime();
 		Minecraft.getInstance().execute(() -> {
 			for (int i = 0; i < n; i++) {
 				seen++;
-				dev.stray.client.dungeon.LagTracker.serverTick(at);
 				dev.stray.client.dungeon.m4.M4.serverTick();
 				dev.stray.client.dungeon.RunSplits.serverTick();
 				dev.stray.client.dungeon.P3StartTimer.serverTick();
@@ -135,7 +132,6 @@ public final class ServerTicks {
 	}
 
 	private static void resetWorld() {
-		Minecraft.getInstance().execute(dev.stray.client.dungeon.LagTracker::resetWorld);
 		worldHasPings = false;
 		usingPings = true;
 		pinglessBursts = 0;

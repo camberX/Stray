@@ -243,7 +243,7 @@ public class WardrobeScreen extends Screen {
 		Font font = minecraft.font;
 		layout();
 
-		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x8C000000, appear));
+		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x30000000, appear));
 
 		float scale = (0.94f + 0.06f * appear) * MenuScale.view(windowW, windowH, width, height);
 		float lift = (1f - appear) * 10f;
@@ -492,9 +492,9 @@ public class WardrobeScreen extends Screen {
 		boolean live = piece != null;
 		boolean hover = live && GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
 		if (hover) {
-			SignatureLook.control(graphics, x, y, w, h, true, false);
+			GuiDraw.roundedFine(graphics, x, y, w, h, 6f, 0x10FFFFFF);
 		}
-		GuiDraw.menu(graphics, font, glyph, x + (w - GuiDraw.menuWidth(font, glyph)) * 0.5f, GuiDraw.middle(y, h), live ? (hover ? StageUi.TEXT : StageUi.MUTED) : StageUi.FAINT);
+		GuiDraw.menu(graphics, font, glyph, x + (w - GuiDraw.menuWidth(font, glyph)) * 0.5f, GuiDraw.middle(y, h), live ? (hover ? StageUi.TEXT : StageUi.MUTED) : 0x40FFFFFF);
 		if (live) {
 			hits.add(new Hit(x, y, w, h, piece.slot(), false, false));
 		}

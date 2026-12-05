@@ -33,7 +33,6 @@ public class AvatarRendererMixin {
 		if (entity == null) {
 			return;
 		}
-		dev.stray.client.visual.PlayerSize.extract(entity, state);
 		if (entity instanceof net.minecraft.client.player.AbstractClientPlayer player) {
 			dev.stray.client.visual.Schizophrenia.applyPlayer(player, state, tickDelta);
 		}
@@ -51,11 +50,6 @@ public class AvatarRendererMixin {
 			chest.stray$setChest(dev.stray.client.visual.ShopChest.has(entity.getUUID()));
 			chest.stray$setChestLook(dev.stray.client.visual.ShopChest.get(entity.getUUID()));
 		}
-	}
-
-	@Inject(method = "scale(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"))
-	private void stray$playerSize(AvatarRenderState state, PoseStack pose, CallbackInfo ci) {
-		dev.stray.client.visual.PlayerSize.scale(state, pose);
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))

@@ -88,7 +88,7 @@ public class HudEditorScreen extends Screen {
 				hovered = true;
 			}
 			if (!HudLayout.enabled(box.id())) {
-				GuiDraw.roundedFine(graphics, box.x(), box.y(), box.w(), box.h(), SignatureLook.CONTROL_R, 0x80000000 | (SignatureLook.BG & 0xFFFFFF));
+				GuiDraw.roundedFine(graphics, box.x(), box.y(), box.w(), box.h(), ShadowLook.SLOT_R, 0x50000000);
 				GuiDraw.small(graphics, font, box.id().label, box.x() + 6, box.y() + 4, Theme.MUTED);
 			}
 			int outline = dragging == box.id() || selected == box.id()
@@ -107,8 +107,7 @@ public class HudEditorScreen extends Screen {
 				if (tagY < 22) {
 					tagY = box.bottom() + 3;
 				}
-				GuiDraw.roundedFine(graphics, tagX, tagY, tagW, 12, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-				GuiDraw.hairline(graphics, tagX, tagY, tagW, 12, SignatureLook.CONTROL_R, SignatureLook.LINE);
+				GuiDraw.roundedFine(graphics, tagX, tagY, tagW, 12, 6, 0xE60B0E13);
 				GuiDraw.small(graphics, font, tag, tagX + 5, tagY + 1, Theme.TEXT);
 			}
 		}
@@ -126,24 +125,23 @@ public class HudEditorScreen extends Screen {
 		float h = 20;
 		float x = (guiW - BAR_W) * 0.5f;
 		float y = barY;
-		SignatureLook.window(graphics, x, y, BAR_W, h, 1f);
-		GuiDraw.small(graphics, font, "HUD editor", x + 8, y + 5, SignatureLook.TEXT);
+		ShadowLook.window(graphics, x, y, BAR_W, h, ShadowLook.CONTROL_R * 2f, ShadowLook.FILL);
+		GuiDraw.small(graphics, font, "HUD EDITOR", x + 8, y + 5, ShadowLook.TEXT);
 		boolean free = minecraft.hasShiftDown();
 		GuiDraw.small(graphics, font, free ? "Free move" : "Snap · scroll to scale", x + 78, y + 5, Theme.MUTED);
 
 		float dw = 40;
 		float dx = x + BAR_W - dw - 6;
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, dx, y + 3, dw, 14);
-		GuiDraw.roundedFine(graphics, dx, y + 3, dw, 14, SignatureLook.CONTROL_R, hover ? SignatureLook.PICKED : SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, dx, y + 3, dw, 14, SignatureLook.CONTROL_R, SignatureLook.accent());
-		GuiDraw.text(graphics, font, MenuFont.shadow("Done"), dx + (dw - font.width(MenuFont.shadow("Done"))) * 0.5f, Math.round(GuiDraw.middle(y + 3, 14)), SignatureLook.TEXT, false);
+		GuiDraw.roundedFine(graphics, dx, y + 3, dw, 14, 7, hover ? 0xFFFFFFFF : 0xFFEEF1F5);
+		GuiDraw.text(graphics, font, MenuFont.shadow("Done"), dx + (dw - font.width(MenuFont.shadow("Done"))) * 0.5f, Math.round(GuiDraw.middle(y + 3, 14)), 0xFF0B0E13, false);
 	}
 
 	private void drawInspector(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, int guiW, int guiH) {
 		inspectX = (guiW - INSPECT_W) * 0.5f;
 		inspectY = guiH - INSPECT_H - 8;
-		SignatureLook.window(graphics, inspectX, inspectY, INSPECT_W, INSPECT_H, 1f);
-		GuiDraw.small(graphics, font, selected.label, inspectX + 8, inspectY + 6, SignatureLook.TEXT);
+		ShadowLook.window(graphics, inspectX, inspectY, INSPECT_W, INSPECT_H, ShadowLook.CONTROL_R * 2f, ShadowLook.FILL);
+		GuiDraw.small(graphics, font, selected.label, inspectX + 8, inspectY + 6, ShadowLook.TEXT);
 		GuiDraw.small(graphics, font, "Scale", inspectX + 64, inspectY + 6, Theme.MUTED);
 
 		sliderX = inspectX + 92;
@@ -151,7 +149,9 @@ public class HudEditorScreen extends Screen {
 		float scale = HudLayout.scale(selected);
 		float t = (scale - HudLayout.SCALE_MIN) / (HudLayout.SCALE_MAX - HudLayout.SCALE_MIN);
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, sliderX - 2, inspectY, SLIDER_W + 4, INSPECT_H);
-		SignatureLook.slider(graphics, sliderX, sliderY + 1.5f, SLIDER_W, t);
+		GuiDraw.pill(graphics, sliderX, sliderY, SLIDER_W, 3, 0x22FFFFFF);
+		GuiDraw.pill(graphics, sliderX, sliderY, Math.max(3, SLIDER_W * t), 3, 0xB0FFFFFF);
+		GuiDraw.circle(graphics, sliderX + SLIDER_W * t, sliderY + 1.5f, hover || scaling ? 4.5f : 4f, 0xFFEEF1F5);
 
 		String pct = Math.round(scale * 100) + "%";
 		GuiDraw.small(graphics, font, pct, inspectX + INSPECT_W - GuiDraw.smallWidth(font, pct) - 8, inspectY + 6, Theme.TEXT);
@@ -162,7 +162,7 @@ public class HudEditorScreen extends Screen {
 		GuiDraw.small(graphics, font, "Background", inspectX + 8, bgY + 2, Theme.MUTED);
 		float sw = 18;
 		float sh = 10;
-		SignatureLook.toggle(graphics, inspectX + INSPECT_W - 8 - sw, bgY + 1, sw, sh, SignatureLook.spring("hud-editor-bg", background));
+		ShadowLook.toggle(graphics, inspectX + INSPECT_W - 8 - sw, bgY + 1, sw, sh, background ? 1f : 0f, 1f);
 	}
 
 	private float bgY;

@@ -47,8 +47,7 @@ public class ItemEditScreen extends SubScreen {
 	protected float body(float x, float y, float w) {
 		refresh();
 		// The look, big, with its name and where it comes from beside it.
-		GuiDraw.roundedFine(graphics, x, y, PREVIEW, PREVIEW, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, PREVIEW, PREVIEW, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		GuiDraw.roundedFine(graphics, x, y, PREVIEW, PREVIEW, ShadowLook.CONTROL_R, ShadowLook.CARD);
 		ItemStack stack = previewStack();
 		if (!stack.isEmpty()) {
 			float scale = 2.5f;

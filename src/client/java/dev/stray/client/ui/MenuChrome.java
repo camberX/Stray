@@ -26,10 +26,11 @@ public final class MenuChrome {
 
 	public static boolean applies(Screen screen) {
 		// Minecraft: vanilla screens stay exactly as the game draws them.
-		if (screen == null || Looks.minecraft() || (dev.stray.client.config.StrayConfig.get() != null && !dev.stray.client.config.StrayConfig.get().strayButtons)) {
+		if (screen == null || Looks.minecraft()) {
 			return false;
 		}
 		if (screen instanceof StrayTitleScreen
+			|| screen instanceof ThemePickerScreen
 			|| screen instanceof StrayScreen
 			|| screen instanceof ItemEditScreen
 			|| screen instanceof HudEditorScreen

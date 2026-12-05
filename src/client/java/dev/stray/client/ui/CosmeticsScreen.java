@@ -102,8 +102,7 @@ public final class CosmeticsScreen extends SubScreen {
 		previewY = y;
 		previewW = w;
 		previewH = h;
-		GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		GuiDraw.roundedFine(graphics, x, y, w, h, ShadowLook.CONTROL_R, 0x0AFFFFFF);
 		LocalPlayer player = minecraft.player;
 		if (player == null) {
 			GuiDraw.small(graphics, font, "Join a world", x + (w - GuiDraw.smallWidth(font, "Join a world")) / 2f, y + h / 2f - 8, MUTED);
@@ -166,7 +165,7 @@ public final class CosmeticsScreen extends SubScreen {
 		if (hovered(x, y, w, h) && !draggingModel) {
 			focus = id;
 		}
-		SignatureLook.control(graphics, x, y, w, h, false, focus.equals(id));
+		ShadowLook.card(graphics, x, y, w, h, ShadowLook.CONTROL_R, focus.equals(id), false);
 		text(title, x + CARD_PAD, y + 6f, 18f, TEXT);
 		if (note != null && !note.isBlank()) {
 			String shown = fit(note, w - CARD_PAD * 2 - textWidth(title) - 12f);
@@ -293,9 +292,9 @@ public final class CosmeticsScreen extends SubScreen {
 			boolean on = hex.equalsIgnoreCase(rgb);
 			boolean hot = hovered(sx, sy, size, size);
 			if (on || hot) {
-				GuiDraw.roundedFine(graphics, sx - 2f, sy - 2f, size + 4f, size + 4f, SignatureLook.CONTROL_R + 2f, on ? SignatureLook.accent() : SignatureLook.LINE_HOT);
+				GuiDraw.roundedFine(graphics, sx - 2f, sy - 2f, size + 4f, size + 4f, 5f, on ? 0xFFEEF1F5 : 0x60FFFFFF);
 			}
-			GuiDraw.roundedFine(graphics, sx, sy, size, size, SignatureLook.CONTROL_R, 0xFF000000 | color);
+			GuiDraw.roundedFine(graphics, sx, sy, size, size, 4f, 0xFF000000 | color);
 			hit(sx, sy, size, size, () -> CosmeticsApi.change("wings", "rgb", new JsonPrimitive(hex)));
 			sx += size + 5f;
 		}

@@ -54,7 +54,7 @@ public class AutoHotbarScreen extends SubScreen {
 			float gap = 18f;
 			float leftW = w - gridW - gap;
 			float left = triggers(x, y, leftW);
-			GuiDraw.fill(graphics, x + leftW + gap * 0.5f, y, GuiDraw.pixel(), Math.max(left, y + 160f) - y, SignatureLook.LINE);
+			GuiDraw.fill(graphics, x + leftW + gap * 0.5f, y, 0.5f, Math.max(left, y + 160f) - y, 0x18FFFFFF);
 			float right = items(x + leftW + gap, y, gridW);
 			bottom = Math.max(left, right);
 		} else {

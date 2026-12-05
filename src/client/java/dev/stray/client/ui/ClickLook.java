@@ -106,9 +106,9 @@ public final class ClickLook {
 		boolean slot = shortSide <= 20f && longSide <= shortSide * 1.25f;
 		boolean widget = !slot && h <= 24f;
 		if (slot || widget) {
-			SignatureLook.control(graphics, x, y, w, h, hover, false);
+			ShadowLook.card(graphics, x, y, w, h, slot ? ShadowLook.SLOT_R : ShadowLook.CONTROL_R, hover, false);
 		} else {
-			SignatureLook.window(graphics, x, y, w, h, 1f);
+			ShadowLook.window(graphics, x, y, w, h, ShadowLook.WINDOW_R, Theme.WINDOW);
 		}
 	}
 

@@ -765,41 +765,11 @@ public final class GuiDraw {
 	}
 
 	/**
-	 * {x, y, w, h} moved onto whole screen pixels through the current pose, so a 1 pixel edge
-	 * doesn't land between two pixels and smear over both (looks thicker on some sides at
-	 * in-between menu sizes).
-	 */
-	public static float[] snap(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		var pose = graphics.pose();
-		float sx = pose.m00();
-		float sy = pose.m11();
-		if (Math.abs(pose.m01()) > 0.0001f || Math.abs(pose.m10()) > 0.0001f || sx <= 0f || sy <= 0f) {
-			return new float[] {x, y, w, h};
-		}
-		float gs = 1f / pixel();
-		float tx = pose.m20();
-		float ty = pose.m21();
-		float x0 = (Math.round((tx + x * sx) * gs) / gs - tx) / sx;
-		float y0 = (Math.round((ty + y * sy) * gs) / gs - ty) / sy;
-		float x1 = (Math.round((tx + (x + w) * sx) * gs) / gs - tx) / sx;
-		float y1 = (Math.round((ty + (y + h) * sy) * gs) / gs - ty) / sy;
-		return new float[] {x0, y0, Math.max(0f, x1 - x0), Math.max(0f, y1 - y0)};
-	}
-
-	/**
 	 * A 1 screen-pixel rounded outline (a Hyprland border), with shader-drawn
 	 * corners so it stays even and smooth instead of stepping.
 	 */
 	public static void hairline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int color) {
 		if (w <= 0 || h <= 0 || (color >>> 24) == 0) {
-			return;
-		}
-		float[] snapped = snap(graphics, x, y, w, h);
-		x = snapped[0];
-		y = snapped[1];
-		w = snapped[2];
-		h = snapped[3];
-		if (w <= 0 || h <= 0) {
 			return;
 		}
 		float px = pixel() / poseScale(graphics);

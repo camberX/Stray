@@ -1,6 +1,5 @@
 package dev.stray.client.ui;
 
-import dev.stray.client.config.ConfigStore;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudStats;
@@ -34,7 +33,7 @@ public final class SignatureMenu {
 	private static final float W_MAX = 580f;
 	private static final float H_MAX = 360f;
 	private static final float MARGIN = 16f;
-	private static final float TOP_H = 30f;
+	private static final float TOP_H = 32f;
 	private static final float STATUS_H = 20f;
 	private static final float ACCENT_H = 2f;
 	private static final float RAIL_W = 40f;
@@ -48,8 +47,6 @@ public final class SignatureMenu {
 	private static final float FIELD_H = 16f;
 	private static final float PAD = 12f;
 	private static final float GAP = 8f;
-	/** Where text starts in the middle column: a card's inset plus its own inset, so headers line up with card labels. */
-	private static final float EDGE = GAP * 2f;
 	/** List switches: the same size as the ones in the settings. */
 	private static final float SWITCH_W = 18f;
 	private static final float SWITCH_H = 10f;
@@ -65,9 +62,6 @@ public final class SignatureMenu {
 	private static String selected;
 	private static float listScroll;
 	private static float setScroll;
-	/** The scroll offsets as drawn: they glide to listScroll / setScroll every frame. */
-	private static float listView;
-	private static float setView;
 	private static final float[] listBox = new float[4];
 	private static final float[] setBox = new float[4];
 	private static final List<RowHit> rowHits = new ArrayList<>();
@@ -228,29 +222,27 @@ public final class SignatureMenu {
 			crumbs.add(MenuItems.label(category));
 		}
 		ClickGui.Mod mod = find(selected);
-		if (configs() && selectedConfig != null) {
-			crumbs.add(selectedConfig);
-		} else if (mod != null) {
+		if (mod != null) {
 			crumbs.add(ClickGui.display(mod.name()));
 		}
 		float room = fx - GAP - bx;
 		float textY = menuY(font, y, TOP_H);
 		for (int i = 0; i < crumbs.size() && room > 0f; i++) {
 			GuiDraw.menu(graphics, font, "/", bx, textY, SignatureLook.FAINT);
-			float sep = GuiDraw.menuWidth(font, "/") + GAP / 2f;
+			float sep = GuiDraw.menuWidth(font, "/") + 6f;
 			bx += sep;
 			room -= sep;
 			String crumb = GuiDraw.ellipsize(font, crumbs.get(i), room, false);
 			boolean last = i == crumbs.size() - 1;
 			GuiDraw.menu(graphics, font, crumb, bx, textY, last ? SignatureLook.TEXT : SignatureLook.MUTED);
-			float cw = GuiDraw.menuWidth(font, crumb) + GAP / 2f;
+			float cw = GuiDraw.menuWidth(font, crumb) + 6f;
 			bx += cw;
 			room -= cw;
 		}
 
 		boolean focused = ClickGui.searchFocused();
 		SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
-		float iconX = fx + GAP;
+		float iconX = fx + 6f;
 		GuiDraw.icon(graphics, font, MenuFont.SEARCH, iconX, iconY(font, MenuFont.SEARCH, fy, FIELD_H), focused ? SignatureLook.SOFT : SignatureLook.FAINT);
 		float tx = iconX + GuiDraw.iconWidth(font, MenuFont.SEARCH) + 4f;
 		float fieldTextY = menuY(font, fy, FIELD_H);
@@ -293,7 +285,6 @@ public final class SignatureMenu {
 			case "Menus" -> "\uE1A1";
 			case "Player" -> "\uE7FD";
 			case "Keys" -> "\uE312";
-			case MenuItems.CONFIGS -> "\uE2C7";
 			case "Client" -> "\uE8B8";
 			default -> "\uE5C3";
 		};
@@ -314,10 +305,9 @@ public final class SignatureMenu {
 	private static void rail(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float h, long now) {
 		String[] ids = railIds();
 		float divider = GAP;
-		// 24 per row, or less (whole units) when the window is short; what's left over is split
-		// evenly above and below, so the icons sit in the middle of the rail.
-		float rowH = Math.min(RAIL_ROW, (float) Math.floor((h - GAP * 2f - divider) / ids.length));
-		float top = y + Math.round((h - ids.length * rowH - divider) / 2f);
+		// 24 per row, or less (in steps of 2) when the window is short.
+		float rowH = Math.min(RAIL_ROW, (float) Math.floor((h - GAP * 2f - divider) / ids.length / 2f) * 2f);
+		float top = y + GAP;
 		boolean searching = searching();
 		int picked = -1;
 		for (int i = 0; i < ids.length; i++) {
@@ -331,7 +321,7 @@ public final class SignatureMenu {
 		float markX = x + (RAIL_W - size) / 2f;
 		if (picked >= 0 && !searching) {
 			GuiDraw.roundedFine(graphics, markX, railY + (rowH - size) / 2f, size, size, SignatureLook.CONTROL_R, SignatureLook.PICKED);
-			GuiDraw.roundedFine(graphics, x + 2f, railY + 4f, 2f, rowH - 8f, 1f, SignatureLook.accent());
+			GuiDraw.roundedFine(graphics, x + 2f, railY + 5f, 2f, rowH - 10f, 1f, SignatureLook.accent());
 		}
 		String tag = null;
 		float tagY = 0f;
@@ -391,51 +381,36 @@ public final class SignatureMenu {
 		if (toggles > 0) {
 			String count = on + "/" + toggles + " on";
 			countRoom = GuiDraw.smallWidth(font, count) + GAP;
-			GuiDraw.small(graphics, font, count, x + w - EDGE - GuiDraw.smallWidth(font, count), smallY(font, y, HEAD_H), SignatureLook.FAINT);
-		} else if (configs() && !ConfigStore.list().isEmpty()) {
-			int n = ConfigStore.list().size();
-			String count = n + " saved";
-			countRoom = GuiDraw.smallWidth(font, count) + GAP;
-			GuiDraw.small(graphics, font, count, x + w - EDGE - GuiDraw.smallWidth(font, count), smallY(font, y, HEAD_H), SignatureLook.FAINT);
+			GuiDraw.small(graphics, font, count, x + w - PAD - GuiDraw.smallWidth(font, count), smallY(font, y, HEAD_H), SignatureLook.FAINT);
 		}
-		String shownTitle = GuiDraw.ellipsize(font, title, w - EDGE * 2f - countRoom, false);
-		GuiDraw.title(graphics, font, shownTitle, x + EDGE - (1f - headT) * 6f, titleY(font, y, HEAD_H), SignatureLook.TEXT);
+		String shownTitle = GuiDraw.ellipsize(font, title, w - PAD * 2f - countRoom, false);
+		GuiDraw.title(graphics, font, shownTitle, x + PAD - (1f - headT) * 6f, titleY(font, y, HEAD_H), SignatureLook.TEXT);
 		GuiDraw.alphaScale = base;
 
 		float top = y + HEAD_H;
-		float bottom = y + h;
 		if ("Mobs".equals(category) && !searching()) {
-			float fx = x + GAP;
-			float fw = w - GAP * 2f;
-			float fy = top + GAP;
+			float fx = x + PAD;
+			float fw = w - PAD * 2f;
 			boolean focused = ClickGui.mobSearchFocused();
-			SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
+			SignatureLook.field(graphics, fx, top, fw, FIELD_H, hot(mx, my, fx, top, fw, FIELD_H), focused);
 			String q = ClickGui.mobQuery();
 			boolean empty = q.isEmpty() && !focused;
 			String shown = empty ? "Find mobs" : q + (focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? "|" : "");
-			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, shown, fw - GAP * 2f, false), fx + GAP, menuY(font, fy, FIELD_H), empty ? SignatureLook.FAINT : SignatureLook.TEXT);
-			ClickGui.mobSearchBox(fx, fy, fw, FIELD_H);
-			screen.clickHit(fx, fy, fw, FIELD_H, ClickGui::focusMobSearch);
-			top = fy + FIELD_H + GAP;
+			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, shown, fw - 12f, false), fx + 6f, menuY(font, top, FIELD_H), empty ? SignatureLook.FAINT : SignatureLook.TEXT);
+			ClickGui.mobSearchBox(fx, top, fw, FIELD_H);
+			screen.clickHit(fx, top, fw, FIELD_H, ClickGui::focusMobSearch);
+			top += FIELD_H + GAP;
 		} else {
 			ClickGui.mobSearchBox(0, 0, 0, 0);
 		}
-		if (configs()) {
-			top = configField(screen, graphics, font, mx, my, x, top, w);
-			bottom = configFooter(screen, graphics, font, mx, my, x, bottom, w);
-		} else {
-			ClickGui.configBox(0, 0, 0, 0);
-		}
-		float viewH = bottom - top;
+		float viewH = y + h - top;
 		listBox[0] = x;
 		listBox[1] = top;
 		listBox[2] = w;
 		listBox[3] = viewH;
 		float stride = CARD_H + CARD_GAP;
-		// The same 8 above the first card and below the last.
-		float content = items.isEmpty() ? 0f : items.size() * stride - CARD_GAP + GAP * 2f;
+		float content = items.size() * stride + GAP;
 		listScroll = Mth.clamp(listScroll, 0f, Math.max(0f, content - viewH));
-		listView = glide(listView, listScroll);
 		GuiDraw.fillSmooth(graphics, x, top - line(), w - line(), line(), SignatureLook.LINE);
 		boolean clip = GuiDraw.scissor(graphics, x, top, w, viewH);
 		int mark = screen.clickHitMark();
@@ -443,7 +418,7 @@ public final class SignatureMenu {
 		float cardW = w - GAP * 2f - (content > viewH ? 4f : 0f);
 		for (int i = 0; i < items.size(); i++) {
 			MenuItems.Item item = items.get(i);
-			float ry = top + GAP + i * stride - listView;
+			float ry = top + GAP + i * stride - listScroll;
 			if (ry + CARD_H < top || ry > top + viewH) {
 				continue;
 			}
@@ -454,15 +429,13 @@ public final class SignatureMenu {
 			}
 			GuiDraw.alphaScale = base * rowT;
 			float shift = (1f - rowT) * 8f;
-			boolean chosen = item.mod() != null && item.mod().name().equals(selected)
-				|| selectedConfig != null && item.key().equals(MenuItems.CONFIG_PREFIX + selectedConfig);
+			boolean chosen = item.mod() != null && item.mod().name().equals(selected);
 			boolean rowHot = hot(mx, my, cardX, ry, cardW, CARD_H) && hot(mx, my, x, top, w, viewH);
 			float hover = hover("row:" + item.key(), rowHot);
 			float cx = cardX + shift;
 			float r = SignatureLook.CONTROL_R;
-			float[] box = GuiDraw.snap(graphics, cx, ry, cardW, CARD_H);
-			GuiDraw.roundedFine(graphics, box[0], box[1], box[2], box[3], r, chosen ? SignatureLook.PICKED : Anim.mix(SignatureLook.RAISED, SignatureLook.PICKED, hover));
-			GuiDraw.hairline(graphics, box[0], box[1], box[2], box[3], r, chosen ? SignatureLook.accent() : Anim.mix(SignatureLook.LINE, SignatureLook.LINE_HOT, hover));
+			GuiDraw.roundedFine(graphics, cx, ry, cardW, CARD_H, r, chosen ? SignatureLook.PICKED : Anim.mix(SignatureLook.RAISED, SignatureLook.PICKED, hover));
+			GuiDraw.hairline(graphics, cx, ry, cardW, CARD_H, r, chosen ? SignatureLook.accent() : Anim.mix(SignatureLook.LINE, SignatureLook.LINE_HOT, hover));
 			float inner = 8f;
 			float right = cx + cardW - inner;
 			if (item.on() != null) {
@@ -488,14 +461,8 @@ public final class SignatureMenu {
 				GuiDraw.icon(graphics, font, star, sx, iconY(font, star, ry, CARD_H), starInk);
 				right = sx - 4f;
 			}
-			float lx = cx + inner;
-			if ("loaded".equals(item.chip()) && item.key().startsWith(MenuItems.CONFIG_PREFIX)) {
-				float dot = 4f;
-				GuiDraw.roundedFine(graphics, lx, ry + (CARD_H - dot) / 2f, dot, dot, dot / 2f, SignatureLook.accent());
-				lx += dot + GAP / 2f;
-			}
-			String label = GuiDraw.ellipsize(font, item.label(), right - lx, false);
-			GuiDraw.menu(graphics, font, label, lx, menuY(font, ry, CARD_H), chosen || item.on() == Boolean.TRUE ? SignatureLook.TEXT : SignatureLook.SOFT);
+			String label = GuiDraw.ellipsize(font, item.label(), right - (cx + inner), false);
+			GuiDraw.menu(graphics, font, label, cx + inner, menuY(font, ry, CARD_H), chosen || item.on() == Boolean.TRUE ? SignatureLook.TEXT : SignatureLook.SOFT);
 			rowHits.add(new RowHit(item, cardX, ry, cardW, CARD_H));
 			screen.clickHit(cardX, ry, cardW, CARD_H, () -> clickRow(item));
 			if (item.on() != null && item.left() != null) {
@@ -512,24 +479,15 @@ public final class SignatureMenu {
 			GuiDraw.disableScissor(graphics);
 		}
 		if (items.isEmpty()) {
-			String empty = searching() ? "Nothing matches" : MenuItems.PINNED.equals(category) ? "Hover a feature, click its star"
-				: configs() ? "Name your setup above and save it" : "Nothing here";
-			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, empty, w - EDGE * 2f, false), x + EDGE, menuY(font, top + GAP, CARD_H), SignatureLook.FAINT);
+			String empty = searching() ? "Nothing matches" : MenuItems.PINNED.equals(category) ? "Hover a feature, click its star" : "Nothing here";
+			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, empty, w - PAD * 2f, false), x + PAD, menuY(font, top + GAP, CARD_H), SignatureLook.FAINT);
 		}
-		scrollbar(graphics, x + w - 4f, top, viewH, content, listView);
+		scrollbar(graphics, x + w - 4f, top, viewH, content, listScroll);
 		GuiDraw.fillSmooth(graphics, x + w - line(), y, line(), h, SignatureLook.LINE);
 	}
 
 	/** The picked feature: where it lives, its name and switch, what it does, its settings. */
 	private static void settings(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float w, float h, long now) {
-		if (configs()) {
-			setBox[0] = x;
-			setBox[1] = y;
-			setBox[2] = w;
-			setBox[3] = h;
-			configSettings(screen, graphics, font, mx, my, x, y, w, h, now);
-			return;
-		}
 		ClickGui.Mod mod = find(selected);
 		setBox[0] = x;
 		setBox[1] = y;
@@ -564,7 +522,7 @@ public final class SignatureMenu {
 		if (sy > y + HEAD_H + GAP) {
 			sy += GAP;
 		}
-		float viewH = y + h - GAP - sy;
+		float viewH = y + h - PAD - sy;
 		if (!ClickGui.moduleHasSettings(mod)) {
 			GuiDraw.menu(graphics, font, "No settings for this feature", ix, menuY(font, sy, ROW), SignatureLook.FAINT);
 			GuiDraw.alphaScale = base;
@@ -573,13 +531,12 @@ public final class SignatureMenu {
 		// The estimate leaves out open dropdowns: what was really drawn last frame counts too.
 		float content = Math.max(ClickGui.moduleSettingsHeight(screen, mod), drawnHeight.getOrDefault(mod.name(), 0f));
 		setScroll = Mth.clamp(setScroll, 0f, Math.max(0f, content - viewH));
-		setView = glide(setView, setScroll);
 		setBox[1] = sy;
 		setBox[3] = viewH;
 		boolean clip = GuiDraw.scissor(graphics, x + 1f, sy, w - 2f, viewH);
 		int mark = screen.clickHitMark();
 		try {
-			float top = sy - setView;
+			float top = sy - setScroll;
 			ClickGui.drawModuleSettings(screen, graphics, font, mx, my, mod, ix, top, iw - (content > viewH ? GAP : 0f));
 			drawnHeight.put(mod.name(), screen.clickHitsBottom(mark, top) - top);
 		} finally {
@@ -589,7 +546,7 @@ public final class SignatureMenu {
 			}
 			GuiDraw.alphaScale = base;
 		}
-		scrollbar(graphics, x + w - 4f, sy, viewH, content, setView);
+		scrollbar(graphics, x + w - 4f, sy, viewH, content, setScroll);
 	}
 
 	/** A raised band across the window (top bar or status line), its outer corners rounded like the window's. */
@@ -615,7 +572,7 @@ public final class SignatureMenu {
 		float ty = smallY(font, y, STATUS_H);
 		float dot = 4f;
 		GuiDraw.roundedFine(graphics, x + PAD, y + (STATUS_H - dot) / 2f, dot, dot, dot / 2f, SignatureLook.accent());
-		float tx = x + PAD + dot + GAP / 2f;
+		float tx = x + PAD + dot + 6f;
 		ServerData server = Minecraft.getInstance().getCurrentServer();
 		String where = server == null ? "singleplayer" : server.ip.toLowerCase(Locale.ROOT);
 		String[] parts = {on + (on == 1 ? " feature on" : " features on"), where, HudStats.ping() + " ms", HudStats.fps() + " fps"};
@@ -625,197 +582,6 @@ public final class SignatureMenu {
 		}
 		String right = Utils.modVersion() + (dev.stray.Edition.LEGIT ? " legit" : "") + "  \u00b7  Esc closes";
 		GuiDraw.small(graphics, font, right, x + w - PAD - GuiDraw.smallWidth(font, right), ty, SignatureLook.FAINT);
-	}
-
-	// ------------------------------------------------------------------ configs
-
-	private static String selectedConfig;
-	private static String deleteArmed;
-	private static long deleteArmedAt;
-	private static final java.time.format.DateTimeFormatter CLOCK = java.time.format.DateTimeFormatter.ofPattern("HH:mm");
-
-	private static boolean configs() {
-		return MenuItems.CONFIGS.equals(category) && !searching();
-	}
-
-	/** Picks a saved config (its actions show on the right). Null does nothing. */
-	static void selectConfig(String name) {
-		if (name == null || name.equals(selectedConfig)) {
-			return;
-		}
-		selectedConfig = name;
-		deleteArmed = null;
-		setScroll = 0f;
-		setView = 0f;
-		pickedAt = System.nanoTime();
-	}
-
-	/** The name field and its Save (or Rename) button above the list; returns where the list starts. */
-	private static float configField(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float top, float w) {
-		float fy = top + GAP;
-		boolean renaming = ClickGui.configRenaming() != null;
-		String action = renaming ? "Rename" : "Save";
-		float bw = GuiDraw.menuWidth(font, action) + GAP * 2f;
-		float bx = x + w - GAP - bw;
-		float fx = x + GAP;
-		float fw = bx - GAP / 2f - fx;
-		boolean focused = ClickGui.configFocused();
-		SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
-		String typed = ClickGui.configName();
-		boolean empty = typed.isEmpty() && !focused;
-		String shown = empty ? (renaming ? "New name" : "New config name") : typed + (focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? "|" : "");
-		GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, shown, fw - GAP * 2f, false), fx + GAP, menuY(font, fy, FIELD_H), empty ? SignatureLook.FAINT : SignatureLook.TEXT);
-		screen.clickHit(fx, fy, fw, FIELD_H, ClickGui::focusConfig);
-		button(screen, graphics, font, mx, my, bx, fy, bw, FIELD_H, action, true, () -> selectConfig(ClickGui.commitConfig()));
-		ClickGui.configBox(fx, fy, bx + bw - fx, FIELD_H);
-		return fy + FIELD_H + GAP;
-	}
-
-	/** Import and Folder along the bottom of the list; returns where the list ends. */
-	private static float configFooter(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float bottom, float w) {
-		float barH = GAP + FIELD_H + GAP;
-		float by = bottom - barH;
-		GuiDraw.fillSmooth(graphics, x, by, w - line(), line(), SignatureLook.LINE);
-		float bw = (w - GAP * 2f - GAP / 2f) / 2f;
-		button(screen, graphics, font, mx, my, x + GAP, by + GAP, bw, FIELD_H, "Import", false, () -> {
-			String error = ConfigStore.importClipboard();
-			ClickGui.note(error == null ? "Imported from the clipboard" : error, error != null);
-			if (error == null && !ConfigStore.list().isEmpty()) {
-				selectConfig(ConfigStore.list().get(0).name());
-			}
-		});
-		button(screen, graphics, font, mx, my, x + GAP + bw + GAP / 2f, by + GAP, bw, FIELD_H, "Folder", false, ConfigStore::openFolder);
-		return by;
-	}
-
-	/** A small button: raised, its label centred; {@code main} gives it the accent edge. */
-	private static void button(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float w, float h, String label, boolean main, Runnable click) {
-		boolean over = hot(mx, my, x, y, w, h);
-		SignatureLook.control(graphics, x, y, w, h, over, main);
-		float tw = GuiDraw.menuWidth(font, label);
-		GuiDraw.menu(graphics, font, label, x + (w - tw) / 2f, menuY(font, y, h), SignatureLook.TEXT);
-		screen.clickHit(x, y, w, h, click);
-	}
-
-	/** The picked config: when it was saved, Load / Save over / Copy, what loading changes, and managing it. */
-	private static void configSettings(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float w, float h, long now) {
-		ConfigStore.Entry entry = selectedConfig == null ? null : ConfigStore.find(selectedConfig);
-		if (entry == null) {
-			String hint = "Save your current setup to start";
-			float hw = GuiDraw.menuWidth(font, hint);
-			GuiDraw.menu(graphics, font, hint, x + (w - hw) / 2f, menuY(font, y, h), SignatureLook.FAINT);
-			return;
-		}
-		float base = GuiDraw.alphaScale;
-		float pickT = still() ? 1f : SignatureLook.ease(seconds(now, pickedAt) / PICK_S);
-		GuiDraw.alphaScale = base * pickT;
-		float ix = x + PAD + (1f - pickT) * 6f;
-		float iw = w - PAD * 2f;
-		String name = entry.name();
-		GuiDraw.title(graphics, font, GuiDraw.ellipsize(font, name, iw, false), ix, titleY(font, y, HEAD_H), SignatureLook.TEXT);
-		float sy = y + HEAD_H;
-		GuiDraw.fillSmooth(graphics, x, sy - line(), w, line(), SignatureLook.LINE);
-		float viewH = y + h - GAP - sy;
-		setBox[1] = sy;
-		setBox[3] = viewH;
-		float content = drawnHeight.getOrDefault(MenuItems.CONFIG_PREFIX, viewH);
-		setScroll = Mth.clamp(setScroll, 0f, Math.max(0f, content - viewH));
-		setView = glide(setView, setScroll);
-		boolean clip = GuiDraw.scissor(graphics, x + 1f, sy, w - 2f, viewH);
-		int mark = screen.clickHitMark();
-		float top = sy - setView;
-		try {
-			float cy = top + GAP;
-			String when = entry.saved() <= 0L ? "" : "Saved " + MenuItems.day(entry.saved()) + " at "
-				+ CLOCK.format(java.time.Instant.ofEpochMilli(entry.saved()).atZone(java.time.ZoneId.systemDefault())) + ". ";
-			String about = when + entry.featuresOn() + (entry.featuresOn() == 1 ? " feature on" : " features on")
-				+ (entry.accent() != 0 ? ", accent #" + String.format(Locale.ROOT, "%06X", entry.accent() & 0xFFFFFF) + "." : ".");
-			cy = wrap(graphics, font, about, ix, cy, iw, 3) + GAP;
-
-			String[] labels = {"Load", "Save over", "Copy"};
-			float bx = ix;
-			for (int i = 0; i < labels.length; i++) {
-				String label = labels[i];
-				float bw = GuiDraw.menuWidth(font, label) + GAP * 2f;
-				Runnable click = switch (i) {
-					case 0 -> () -> {
-						String error = ConfigStore.load(name);
-						ClickGui.note(error == null ? "Loaded " + name : error, error != null);
-					};
-					case 1 -> () -> {
-						String error = ConfigStore.save(name);
-						ClickGui.note(error == null ? "Saved your current setup over " + name : error, error != null);
-					};
-					default -> () -> {
-						String text = ConfigStore.export(name);
-						if (text != null) {
-							Minecraft.getInstance().keyboardHandler.setClipboard(text);
-						}
-						ClickGui.note(text == null ? "Couldn't read " + name : "Copied, paste it to share", text == null);
-					};
-				};
-				button(screen, graphics, font, mx, my, bx, cy, bw, FIELD_H, label, i == 0, click);
-				bx += bw + GAP / 2f;
-			}
-			cy += FIELD_H;
-			String note = ClickGui.configNote();
-			if (!note.isEmpty()) {
-				cy += GAP / 2f;
-				GuiDraw.small(graphics, font, GuiDraw.ellipsize(font, note, iw, false), ix, smallY(font, cy, FIELD_H), ClickGui.configNoteBad() ? 0xFFE5484D : SignatureLook.MUTED);
-				cy += FIELD_H;
-			}
-			cy += GAP;
-
-			StrayConfig config = StrayConfig.get();
-			cy = section(graphics, font, ix, cy, "When loading");
-			cy = screen.clickToggle(graphics, font, ix, cy, iw, "Features and colours", true, () -> ClickGui.note("Features and colours always load", false));
-			cy = screen.clickToggle(graphics, font, ix, cy, iw, "HUD positions", config.configLoadHud, () -> {
-				StrayConfig.get().configLoadHud = !StrayConfig.get().configLoadHud;
-				StrayConfig.get().save();
-			});
-			cy = screen.clickToggle(graphics, font, ix, cy, iw, "Key binds", config.configLoadBinds, () -> {
-				StrayConfig.get().configLoadBinds = !StrayConfig.get().configLoadBinds;
-				StrayConfig.get().save();
-			});
-			cy = screen.clickToggle(graphics, font, ix, cy, iw, "Pinned features", config.configLoadPins, () -> {
-				StrayConfig.get().configLoadPins = !StrayConfig.get().configLoadPins;
-				StrayConfig.get().save();
-			});
-			cy += GAP;
-			cy = section(graphics, font, ix, cy, "Manage");
-			cy = screen.clickAction(graphics, font, ix, cy, iw, "Rename", () -> ClickGui.startRename(name));
-			cy = screen.clickAction(graphics, font, ix, cy, iw, "Duplicate", () -> {
-				String copy = ConfigStore.duplicate(name);
-				ClickGui.note(copy == null ? "Couldn't copy " + name : "Made " + copy, copy == null);
-				selectConfig(copy);
-			});
-			boolean armed = name.equals(deleteArmed) && System.currentTimeMillis() - deleteArmedAt < 3000L;
-			screen.clickAction(graphics, font, ix, cy, iw, armed ? "Click again to delete" : "Delete", () -> {
-				if (name.equals(deleteArmed) && System.currentTimeMillis() - deleteArmedAt < 3000L) {
-					boolean gone = ConfigStore.delete(name);
-					ClickGui.note(gone ? "Deleted " + name : "Couldn't delete " + name, !gone);
-					deleteArmed = null;
-					selectedConfig = null;
-				} else {
-					deleteArmed = name;
-					deleteArmedAt = System.currentTimeMillis();
-				}
-			});
-			drawnHeight.put(MenuItems.CONFIG_PREFIX, screen.clickHitsBottom(mark, top) - top + GAP);
-		} finally {
-			screen.clickClipHits(mark, x + 1f, sy, w - 2f, viewH);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
-			GuiDraw.alphaScale = base;
-		}
-		scrollbar(graphics, x + w - 4f, sy, viewH, content, setView);
-	}
-
-	/** A small faint heading over a group of settings; returns the y under it. */
-	private static float section(GuiGraphicsExtractor graphics, Font font, float x, float y, String label) {
-		GuiDraw.small(graphics, font, label, x, smallY(font, y, FIELD_H), SignatureLook.FAINT);
-		return y + FIELD_H;
 	}
 
 	// ------------------------------------------------------------------ text placement
@@ -896,14 +662,6 @@ public final class SignatureMenu {
 	}
 
 	/** Reduce motion (Look): everything jumps straight to where it ends. */
-	/** A scroll offset easing to its target, the same at any frame rate. */
-	private static float glide(float view, float target) {
-		if (still() || Math.abs(target - view) < 0.05f) {
-			return target;
-		}
-		return view + (target - view) * (1f - (float) Math.exp(-18f * dt));
-	}
-
 	private static boolean still() {
 		return ExMotion.reduced();
 	}
@@ -932,12 +690,8 @@ public final class SignatureMenu {
 		if ("Mobs".equals(category)) {
 			ClickGui.blurMobSearch();
 		}
-		if (configs()) {
-			ClickGui.blurConfig();
-		}
 		category = id;
 		listScroll = 0f;
-		listView = 0f;
 		categoryAt = System.nanoTime();
 	}
 
@@ -966,20 +720,10 @@ public final class SignatureMenu {
 		}
 		selected = name;
 		setScroll = 0f;
-		setView = 0f;
 		pickedAt = System.nanoTime();
 	}
 
 	private static void keepSelection(List<MenuItems.Item> items) {
-		if (configs()) {
-			if (selectedConfig == null || ConfigStore.find(selectedConfig) == null) {
-				List<ConfigStore.Entry> saved = ConfigStore.list();
-				selectedConfig = null;
-				if (!saved.isEmpty()) {
-					selectConfig(saved.get(0).name());
-				}
-			}
-		}
 		for (MenuItems.Item item : items) {
 			if (item.mod() != null && item.mod().name().equals(selected)) {
 				return;

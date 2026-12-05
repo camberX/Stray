@@ -83,11 +83,6 @@ public class MinecraftMixin {
 	 */
 	@Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
 	private void stray$espGlow(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.config.StrayConfig.get().hideVanillaGlow) {
-			// Vanilla glow off: an entity glows only when Stray's own glow wants it to.
-			cir.setReturnValue(MobGlowRenderer.glowEnabled() && MobGlowRenderer.shouldForceGlow(entity));
-			return;
-		}
 		if (!MobGlowRenderer.glowEnabled() || MobGlowRenderer.hasVanillaGlow(entity)) {
 			return;
 		}

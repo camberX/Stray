@@ -80,6 +80,9 @@ public class StrayTitleScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		if (ThemePickerScreen.ask(minecraft, this)) {
+			return;
+		}
 		Theme.refresh();
 		tickAnim();
 		hits.clear();
@@ -93,18 +96,16 @@ public class StrayTitleScreen extends Screen {
 		float stackH = 16 + BUTTON_GAP + BUTTON_H * rows + BUTTON_GAP * (rows - 1) + 6 + BUTTON_H;
 		float colY = Mth.clamp((height - stackH) * 0.42f, 48, height - stackH - 40);
 
-		// One window in the main menu's look holds the title row and the buttons.
+		// One Shadow window holds the title row and the buttons, like the click GUI's sheet.
 		float pad = 8f;
 		float winY = colY - 18 - pad;
 		float winH = 18 + (BUTTON_H + BUTTON_GAP) * rows + 4 + BUTTON_H + pad * 2;
 		if (fade > 0.02f) {
-			SignatureLook.window(graphics, colX - pad, winY, colW + pad * 2, winH, fade);
+			ShadowLook.window(graphics, colX - pad, winY, colW + pad * 2, winH, ShadowLook.WINDOW_R, Anim.fade(ShadowLook.FILL, fade));
 		}
-		float wordY = GuiDraw.middle(colY - 18, 16);
-		GuiDraw.title(graphics, font, "stray", colX + 2, wordY, Anim.fade(SignatureLook.TEXT, fade));
-		GuiDraw.title(graphics, font, ".", colX + 2 + GuiDraw.titleWidth(font, "stray"), wordY, Anim.fade(SignatureLook.accent(), fade));
+		GuiDraw.title(graphics, font, "Stray", colX + 2, GuiDraw.middle(colY - 18, 16), Anim.fade(ShadowLook.TEXT, fade));
 		String ver = "v" + Utils.modVersion();
-		GuiDraw.small(graphics, font, ver, colX + colW - 2 - GuiDraw.smallWidth(font, ver), GuiDraw.middle(colY - 18, 16), Anim.fade(SignatureLook.MUTED, fade));
+		GuiDraw.small(graphics, font, ver, colX + colW - 2 - GuiDraw.smallWidth(font, ver), GuiDraw.middle(colY - 18, 16), Anim.fade(ShadowLook.MUTED, fade));
 
 		float y = colY;
 		y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Singleplayer", true, fade, this::openSingleplayer);
@@ -156,10 +157,11 @@ public class StrayTitleScreen extends Screen {
 		Runnable action
 	) {
 		boolean hovered = enabled && GuiDraw.hovered(mouseX, mouseY, x, y, w, BUTTON_H);
+		// Each look draws its own button (a framed grey box, a grey card, the game's button).
 		GuiDraw.alphaScale = fade;
-		SignatureLook.control(graphics, x, y, w, BUTTON_H, hovered, false);
+		ShadowLook.card(graphics, x, y, w, BUTTON_H, ShadowLook.CONTROL_R, hovered, false);
 		GuiDraw.alphaScale = 1f;
-		int text = enabled ? SignatureLook.TEXT : SignatureLook.FAINT;
+		int text = enabled ? ShadowLook.TEXT : ShadowLook.FAINT;
 		float textX = x + (w - GuiDraw.menuWidth(font, label)) * 0.5f;
 		GuiDraw.menu(graphics, font, label, textX, GuiDraw.middle(y, BUTTON_H), Anim.fade(text, fade));
 		if (enabled) {

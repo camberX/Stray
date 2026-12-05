@@ -43,7 +43,6 @@ public class MultiPlayerGameModeMixin {
 	@Inject(method = "attack", at = @At("HEAD"))
 	private void stray$slayerAttack(Player player, Entity target, CallbackInfo ci) {
 		dev.stray.client.slayer.SlayerBosses.onAttack(target);
-		dev.stray.client.visual.combat.HitFlash.onAttack(target);
 	}
 
 	@Inject(method = "useItem", at = @At("HEAD"))

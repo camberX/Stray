@@ -52,7 +52,7 @@ public class EntityRendererMixin {
 		}
 		if (MobGlowRenderer.glowEnabled()) {
 			int glow = MobGlowRenderer.outlineColor(entity);
-			if (glow != 0 && (!MobGlowRenderer.hasVanillaGlow(entity) || dev.stray.client.config.StrayConfig.get().hideVanillaGlow)) {
+			if (glow != 0 && !MobGlowRenderer.hasVanillaGlow(entity)) {
 				state.outlineColor = glow;
 			}
 		}

@@ -44,11 +44,6 @@ public final class SignatureLook {
 
 	/** A window or HUD panel: the fill (its alpha kept, its colour made this look's black), a hairline edge. */
 	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int fill) {
-		float[] s = GuiDraw.snap(graphics, x, y, w, h);
-		x = s[0];
-		y = s[1];
-		w = s[2];
-		h = s[3];
 		if (w < 2f || h < 2f) {
 			return;
 		}
@@ -58,34 +53,8 @@ public final class SignatureLook {
 		GuiDraw.hairline(graphics, x, y, w, h, r, LINE);
 	}
 
-	/**
-	 * A window like the main menu's: a soft shadow, the solid background, the accent along the
-	 * top edge and a hairline. {@code appear} (0..1) fades it in.
-	 */
-	public static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float appear) {
-		if (appear <= 0.01f || w < 2f || h < 2f) {
-			return;
-		}
-		float r = Math.min(WINDOW_R, Math.min(w, h) * 0.5f);
-		ShadowLook.shadow(graphics, x, y, w, h, r, 18, Math.round(0x90 * appear));
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(BG, appear));
-		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, faded(accent(), appear));
-		GuiDraw.roundedFine(graphics, x, y + 2f, w, r * 2f, r, faded(BG, appear));
-		GuiDraw.hairline(graphics, x, y, w, h, r, faded(LINE, appear));
-	}
-
-	private static int faded(int argb, float t) {
-		int a = Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, t)));
-		return (a << 24) | (argb & 0xFFFFFF);
-	}
-
 	/** A card, chip or slot: raised, lighter on hover; picked ones get an accent edge. */
 	public static void control(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover, boolean selected) {
-		float[] s = GuiDraw.snap(graphics, x, y, w, h);
-		x = s[0];
-		y = s[1];
-		w = s[2];
-		h = s[3];
 		if (w < 1f || h < 1f) {
 			return;
 		}
@@ -118,11 +87,6 @@ public final class SignatureLook {
 
 	/** A field (search, dropdown, key): raised fill, hairline that turns accent when focused. */
 	public static void field(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover, boolean focused) {
-		float[] s = GuiDraw.snap(graphics, x, y, w, h);
-		x = s[0];
-		y = s[1];
-		w = s[2];
-		h = s[3];
 		GuiDraw.roundedFine(graphics, x, y, w, h, CONTROL_R, RAISED);
 		GuiDraw.hairline(graphics, x, y, w, h, CONTROL_R, focused ? accent() : hover ? LINE_HOT : LINE);
 	}

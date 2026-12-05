@@ -12,8 +12,8 @@ import net.minecraft.util.Mth;
  * "GUI scale" option in the Look card.
  */
 public final class MenuScale {
-	public static final String[] LABELS = {"50%", "75%", "85%", "90%", "100%", "125%", "150%", "200%"};
-	private static final float[] STEPS = {0.5f, 0.75f, 0.85f, 0.9f, 1f, 1.25f, 1.5f, 2f};
+	public static final String[] LABELS = {"50%", "75%", "100%", "125%", "150%", "200%"};
+	private static final float[] STEPS = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
 	/** Window height in menu units at 100 %. */
 	private static final double ROWS = 480.0;
 

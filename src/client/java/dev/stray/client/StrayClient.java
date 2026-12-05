@@ -204,9 +204,6 @@ public final class StrayClient implements ClientModInitializer {
 		StrayLive.init();
 		if (!dev.stray.Edition.LEGIT) { PathWalker.init(); }
 		if (!dev.stray.Edition.LEGIT) { CommandRings.init(); }
-		dev.stray.client.visual.combat.KillBurst.init();
-		dev.stray.client.visual.combat.SalvationBeam.init();
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.combat.Trajectories.init(); }
 		MiningWorldRenderer.init();
 		ChestEspRenderer.init();
 		PestEspRenderer.init();
@@ -285,13 +282,6 @@ public final class StrayClient implements ClientModInitializer {
 			var root = ClientCommands.literal("stray").executes(context -> openScreen());
 			// /stray hud: move and resize the HUD elements (the HUD editor).
 			root.then(ClientCommands.literal("hud").executes(context -> openHudEditor()));
-			// /stray beam: shows the Salvation beam now, to see how it looks.
-			root.then(ClientCommands.literal("beam").executes(context -> {
-				if (!dev.stray.client.visual.combat.SalvationBeam.show()) {
-					context.getSource().sendFeedback(Component.literal("§bStray §7join a world first."));
-				}
-				return Command.SINGLE_SUCCESS;
-			}));
 			root.then(ClientCommands.literal("version").executes(context -> {
 				reportVersion(context.getSource());
 				return Command.SINGLE_SUCCESS;

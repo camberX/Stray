@@ -35,12 +35,12 @@ public final class ControlChrome {
 		return Theme.withAlpha(paneRgb(), Math.round(paneOpacity() * hud * 255f));
 	}
 
-	/** Stray surfaces: a raised card for rows and buttons, the main menu's window for anything bigger. */
+	/** Shadow surfaces now: a card for rows and buttons, a frosted window for anything bigger. */
 	public static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill) {
 		if (h <= 40f) {
-			SignatureLook.control(graphics, x, y, w, h, fill == Theme.CARD_HOVER, false);
+			ShadowLook.card(graphics, x, y, w, h, ShadowLook.CONTROL_R, fill == Theme.CARD_HOVER, false);
 		} else {
-			SignatureLook.window(graphics, x, y, w, h, 1f);
+			ShadowLook.window(graphics, x, y, w, h, ShadowLook.WINDOW_R, ShadowLook.FILL);
 		}
 	}
 
@@ -247,9 +247,9 @@ public final class ControlChrome {
 		return body.texturePath();
 	}
 
-	/** The click GUI's switch. */
+	/** The Shadow switch, the same one the click GUI uses. */
 	public static void toggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {
-		SignatureLook.toggle(graphics, x, y, w, h, t);
+		ShadowLook.toggle(graphics, x, y, w, h, t, 1f);
 	}
 
 	public static void slider(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {

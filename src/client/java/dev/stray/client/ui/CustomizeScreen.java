@@ -446,7 +446,8 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		int rows = (listItems.size() + cols - 1) / cols;
 		float content = rows * (ITEM_H + 2f);
 		listScroll = Math.max(0f, Math.min(listScroll, Math.max(0f, content - listH)));
-		SignatureLook.control(graphics, listX - 3, listY - 3, listW + 6, listH + 6, false, false);
+		int track = Theme.CARD;
+		GuiDraw.rounded(graphics, listX - 3, listY - 3, listW + 6, listH + 6, 6f, track);
 		if (listItems.isEmpty()) {
 			label(graphics, "No matches", listX + 4, listY + 3, Theme.MUTED);
 			return;
@@ -467,7 +468,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			boolean hot = mouseX >= cx && mouseX < cx + cellW && mouseY >= cy && mouseY < cy + ITEM_H
 				&& mouseY >= listY && mouseY < listY + listH;
 			if (on || hot) {
-				GuiDraw.rounded(graphics, cx, cy, cellW, ITEM_H, SignatureLook.CONTROL_R, on
+				GuiDraw.rounded(graphics, cx, cy, cellW, ITEM_H, 4f, on
 					? (Theme.withAlpha(Theme.ACCENT, 90))
 					: (Theme.CARD_HOVER));
 			}
@@ -475,7 +476,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			switch (listKind) {
 				case DYE, ANIMATED_DYE -> {
 					Integer rgb = listKind == ListKind.DYE ? CustomItems.staticDye(id) : CustomItems.animatedDyePreview(id);
-					GuiDraw.rounded(graphics, cx + 3, cy + 2, 10, 10, 2f, 0xFF000000 | (rgb == null ? 0 : rgb));
+					GuiDraw.rounded(graphics, cx + 3, cy + 2, 10, 10, 3f, 0xFF000000 | (rgb == null ? 0 : rgb));
 					tx = cx + 17;
 				}
 				case SKULL, MODEL -> {
@@ -562,17 +563,17 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.refresh();
-		SignatureLook.window(graphics, left, top, W, H, 1f);
+		ShadowLook.window(graphics, left, top, W, H, ShadowLook.WINDOW_R, ShadowLook.FILL);
 		int ink = Theme.TEXT;
 		int muted = Theme.MUTED;
-		label(graphics, "Customize", left + 12, top + 9, Theme.TEXT);
+		label(graphics, "Customize", left + 12, top + 9, Theme.ACCENT);
 
 		// preview: armor on a stand (shows trims and dyes), anything else as a big icon
 		int px = left + 12;
 		int py = top + 26;
 		int pw = SIDE - 24;
 		int ph = 128;
-		SignatureLook.control(graphics, px, py, pw, ph, false, false);
+		GuiDraw.rounded(graphics, px, py, pw, ph, 8f, Theme.CARD);
 		if (stand != null) {
 			InventoryScreen.extractEntityInInventoryFollowsMouse(graphics, px, py + 4, px + pw, py + ph - 4, 46, 0.0625f, mouseX, mouseY, stand);
 		} else {
@@ -598,7 +599,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			label(graphics, "Color", x, y, muted);
 			Integer swatch = CustomItems.color(stack, data);
 			if (swatch != null) {
-				GuiDraw.rounded(graphics, x + 32, y - 1, 10, 10, 2f, 0xFF000000 | swatch);
+				GuiDraw.rounded(graphics, x + 32, y - 1, 10, 10, 3f, 0xFF000000 | swatch);
 			}
 			y += ROW;
 		}

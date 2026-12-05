@@ -54,14 +54,6 @@ final class MenuItems {
 			}
 			return out;
 		}
-		if (CONFIGS.equals(category)) {
-			String loaded = StrayConfig.get().loadedConfig;
-			for (dev.stray.client.config.ConfigStore.Entry entry : dev.stray.client.config.ConfigStore.list()) {
-				String chip = entry.name().equals(loaded) ? "loaded" : day(entry.saved());
-				out.add(new Item(CONFIG_PREFIX + entry.name(), entry.name(), null, chip, () -> SignatureMenu.selectConfig(entry.name()), null));
-			}
-			return out;
-		}
 		if ("Keys".equals(category)) {
 			for (int i = 0; i < ClickGui.BIND_LABEL.length; i++) {
 				int which = ClickGui.BIND_WHICH[i];
@@ -115,21 +107,6 @@ final class MenuItems {
 		Boolean on = mod.hold() ? null : mod.on().getAsBoolean();
 		Runnable left = mod.hold() ? null : () -> ClickGui.toggle(mod);
 		return new Item("mod:" + mod.name(), ClickGui.display(mod.name()), on, chip, left, settings || mod.hold() ? mod : null);
-	}
-
-	static final String CONFIGS = "Configs";
-	static final String CONFIG_PREFIX = "config:";
-
-	/** "4 Dec" for a time in ms; "today" for today. */
-	static String day(long ms) {
-		if (ms <= 0L) {
-			return "";
-		}
-		java.time.LocalDate date = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
-		if (date.equals(java.time.LocalDate.now())) {
-			return "today";
-		}
-		return date.getDayOfMonth() + " " + date.getMonth().getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH);
 	}
 
 	/** The Stray look's own category: the features you pinned. */

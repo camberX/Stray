@@ -44,9 +44,8 @@ import java.util.Map;
  * from the public Hypixel profile host.
  */
 public class ProfileViewerScreen extends Screen {
-	/** The accent, refreshed each frame. */
-	private static int ACC = SignatureLook.accent();
-	private static final int LINE = SignatureLook.LINE;
+	private static final int ACC = 0xFF8EC5FF;
+	private static final int LINE = 0x14FFFFFF;
 	private static final float MENU_W = 760;
 	private static final float MENU_H = 430;
 	private static final float RAIL = 96;
@@ -138,7 +137,6 @@ public class ProfileViewerScreen extends Screen {
 	protected void init() {
 		super.init();
 		Theme.refresh();
-		ACC = SignatureLook.accent();
 		placed = false;
 		appear = 0f;
 		closing = false;
@@ -182,7 +180,7 @@ public class ProfileViewerScreen extends Screen {
 		Font font = minecraft.font;
 		layout();
 
-		int dim = Anim.fade(0x8C000000, appear);
+		int dim = Anim.fade(0x30000000, appear);
 		GuiDraw.fill(graphics, 0, 0, width, height, dim);
 
 		float ease = Utils.easeOutCubic(appear);
@@ -215,10 +213,10 @@ public class ProfileViewerScreen extends Screen {
 		graphics.pose().popMatrix();
 		if (t < 0.999f) {
 			// Fades the new tab in by covering it with the window colour.
-			GuiDraw.fill(graphics, windowX + RAIL + 2, windowY + 46, windowW - RAIL - 6, windowH - 50, StageUi.fade(SignatureLook.BG, (1f - t) * 0.92f));
+			GuiDraw.fill(graphics, windowX + RAIL + 2, windowY + 46, windowW - RAIL - 6, windowH - 50, StageUi.fade(0xFF06080B, (1f - t) * 0.92f));
 		}
 		if (ease < 0.999f) {
-			GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, StageUi.R, StageUi.fade(SignatureLook.BG, (1f - ease) * 0.95f));
+			GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, StageUi.R, StageUi.fade(0xFF06080B, (1f - ease) * 0.95f));
 		}
 
 		graphics.pose().popMatrix();
@@ -256,9 +254,9 @@ public class ProfileViewerScreen extends Screen {
 		chip(graphics, font, x, windowY + 7, refreshW, mouseX, mouseY, "Reload", this::load);
 		x -= fieldW + 6;
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, windowY + 7, fieldW, 18);
-		GuiDraw.roundedFine(graphics, x, windowY + 7, fieldW, 18, StageUi.CONTROL_R, queryFocused || hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
+		GuiDraw.roundedFine(graphics, x, windowY + 7, fieldW, 18, 9f, queryFocused || hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
 		if (queryFocused) {
-			GuiDraw.hairline(graphics, x, windowY + 7, fieldW, 18, StageUi.CONTROL_R, queryFocused ? ACC : SignatureLook.LINE_HOT);
+			GuiDraw.hairline(graphics, x, windowY + 7, fieldW, 18, 9f, 0x40FFFFFF);
 		}
 		GuiDraw.icon(graphics, font, MenuFont.SEARCH, x + 7, GuiDraw.middle(windowY + 7, 18) - 1, StageUi.FAINT);
 		boolean selected = queryFocused && !query.isBlank() && TextKeys.isSelected(queryField.key());
@@ -267,7 +265,7 @@ public class ProfileViewerScreen extends Screen {
 		float textY = GuiDraw.middle(windowY + 7, 18);
 		if (selected) {
 			// Ctrl+A: the whole name is selected; the next key replaces or deletes it.
-			GuiDraw.rounded(graphics, x + 19, textY - 2, GuiDraw.menuWidth(font, clipped) + 2, 12, 2f, Theme.withAlpha(ACC, 0x80));
+			GuiDraw.rounded(graphics, x + 19, textY - 2, GuiDraw.menuWidth(font, clipped) + 2, 12, 2f, 0x804A90E2);
 		}
 		GuiDraw.menu(graphics, font, clipped, x + 20, textY, query.isBlank() ? StageUi.FAINT : StageUi.TEXT);
 		hits.add(new Hit(x, windowY + 7, fieldW, 18, () -> queryFocused = true));
@@ -283,10 +281,10 @@ public class ProfileViewerScreen extends Screen {
 			boolean on = i == snap.selected();
 			boolean over = GuiDraw.hovered(mouseX, mouseY, chipX, chipY, w, 16);
 			if (on) {
-				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, StageUi.TILE_SEL);
-				GuiDraw.hairline(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, ACC);
+				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, 8f, StageUi.TILE_SEL);
+				GuiDraw.hairline(graphics, chipX, chipY, w, 16, 8f, 0x26FFFFFF);
 			} else if (over) {
-				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, StageUi.CHIP);
+				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, 8f, StageUi.CHIP);
 			}
 			float textX = chipX + 8;
 			if (mode) {
@@ -325,16 +323,16 @@ public class ProfileViewerScreen extends Screen {
 		if (Math.abs(target - railY) < 0.2f) {
 			railY = target;
 		}
-		GuiDraw.roundedFine(graphics, x, railY, w, 22, StageUi.CONTROL_R, StageUi.TILE_SEL);
+		GuiDraw.roundedFine(graphics, x, railY, w, 22, 11f, StageUi.TILE_SEL);
 		for (Tab value : Tab.values()) {
 			boolean on = tab == value;
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 22);
 			if (on) {
 				// the sliding pill above marks it
 			} else if (hover) {
-				GuiDraw.roundedFine(graphics, x, y, w, 22, StageUi.CONTROL_R, 0x0CFFFFFF);
+				GuiDraw.roundedFine(graphics, x, y, w, 22, 11f, 0x0CFFFFFF);
 			}
-			int color = on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED;
+			int color = on ? StageUi.TEXT : hover ? 0xFFC9D0D8 : StageUi.MUTED;
 			GuiDraw.icon(graphics, font, value.icon, x + 9, GuiDraw.middle(y, 22) - 1, on ? ACC : color);
 			GuiDraw.menu(graphics, font, value.label, x + 25, GuiDraw.middle(y, 22), color);
 			Tab next = value;
@@ -581,7 +579,7 @@ public class ProfileViewerScreen extends Screen {
 		GuiDraw.menu(graphics, font, pct, left + 28 + lw + 6, top + 15, StageUi.FAINT);
 		float barX = left + 28;
 		float barW = Math.max(60f, innerW * 0.42f - 28f);
-		GuiDraw.roundedFine(graphics, barX, top + 27, barW, 3, 1.5f, SignatureLook.TRACK);
+		GuiDraw.roundedFine(graphics, barX, top + 27, barW, 3, 1.5f, 0x14FFFFFF);
 		float fill = dungeon.cata() >= 50 ? 1f : Mth.clamp(dungeon.progress(), 0f, 1f);
 		if (fill > 0.01f) {
 			GuiDraw.roundedFine(graphics, barX, top + 27, Math.max(3f, barW * fill), 3, 1.5f, 0xFFE0B04A);
@@ -606,7 +604,7 @@ public class ProfileViewerScreen extends Screen {
 		for (int i = 0; i < tiles.length; i++) {
 			float tx = tilesX + i * (tileW + tileGap);
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, tx, top, tileW, 32);
-			GuiDraw.roundedFine(graphics, tx, top, tileW, 32, StageUi.CONTROL_R, hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
+			GuiDraw.roundedFine(graphics, tx, top, tileW, 32, 8f, hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
 			StageUi.label(graphics, font, tiles[i][0], tx + 7, top + 6, StageUi.FAINT);
 			GuiDraw.menu(graphics, font, tiles[i][1], tx + 7, top + 18, StageUi.TEXT);
 			if (hover) {
@@ -625,16 +623,16 @@ public class ProfileViewerScreen extends Screen {
 			float cx = left + i * (cardW + gap);
 			boolean selected = c.name().equalsIgnoreCase(dungeon.selectedClass());
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, cy, cardW, 30);
-			GuiDraw.roundedFine(graphics, cx, cy, cardW, 30, StageUi.CONTROL_R, selected ? StageUi.TILE_SEL : hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
+			GuiDraw.roundedFine(graphics, cx, cy, cardW, 30, 8f, selected ? StageUi.TILE_SEL : hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
 			if (selected) {
-				GuiDraw.hairline(graphics, cx, cy, cardW, 30, StageUi.CONTROL_R, ACC);
+				GuiDraw.hairline(graphics, cx, cy, cardW, 30, 8f, 0x26FFFFFF);
 				StageUi.dot(graphics, cx + cardW - 7, cy + 7);
 			}
 			paintItem(graphics, font, classIcon(c.name()), cx + 5, cy + 5, 14, false);
 			GuiDraw.menu(graphics, font, clip(font, c.name(), cardW - 46), cx + 22, cy + 6, StageUi.MUTED);
 			GuiDraw.menu(graphics, font, String.valueOf(c.level()), cx + cardW - 12 - GuiDraw.menuWidth(font, String.valueOf(c.level())), cy + 5, StageUi.TEXT);
 			float bw = cardW - 10;
-			GuiDraw.roundedFine(graphics, cx + 5, cy + 23, bw, 2.5f, 1.25f, SignatureLook.TRACK);
+			GuiDraw.roundedFine(graphics, cx + 5, cy + 23, bw, 2.5f, 1.25f, 0x14FFFFFF);
 			float cf = c.level() >= 50 ? 1f : Mth.clamp(c.progress(), 0f, 1f);
 			if (cf > 0.01f) {
 				GuiDraw.roundedFine(graphics, cx + 5, cy + 23, Math.max(2.5f, bw * cf), 2.5f, 1.25f, selected ? 0xFF3DDC84 : ACC);
@@ -703,7 +701,7 @@ public class ProfileViewerScreen extends Screen {
 			ProfileViewer.Floor floor = floors.get(i);
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, fy, w, row - 1);
 			if (hover || i % 2 == 0) {
-				GuiDraw.roundedFine(graphics, x, fy, w, row - 1, StageUi.CONTROL_R, hover ? StageUi.CHIP_HOVER : 0x07FFFFFF);
+				GuiDraw.roundedFine(graphics, x, fy, w, row - 1, 5f, hover ? StageUi.CHIP_HOVER : 0x07FFFFFF);
 			}
 			if (hover) {
 				tooltip = floor.name() + "  " + prettyNumber(floor.completions()) + " runs"
@@ -1462,7 +1460,7 @@ public class ProfileViewerScreen extends Screen {
 				boolean on = i == wardrobePage;
 				boolean over = GuiDraw.hovered(mouseX, mouseY, px, cy - 2, pw, 16);
 				if (on || over) {
-					GuiDraw.roundedFine(graphics, px, cy - 2, pw, 16, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP);
+					GuiDraw.roundedFine(graphics, px, cy - 2, pw, 16, 8f, on ? StageUi.TILE_SEL : StageUi.CHIP);
 				}
 				GuiDraw.menu(graphics, font, label, px + 6, GuiDraw.middle(cy - 2, 16), on ? StageUi.TEXT : StageUi.MUTED);
 				int page = i;
@@ -1484,10 +1482,10 @@ public class ProfileViewerScreen extends Screen {
 			float colH = 4 * step - gap;
 			boolean over = GuiDraw.hovered(mouseX, mouseY, sx - 1, cy - 1, slot + 2, colH + 2);
 			if (col == equippedCol) {
-				GuiDraw.roundedFine(graphics, sx - 2, cy - 2, slot + 4, colH + 4, StageUi.CONTROL_R, StageUi.TILE_SEL);
+				GuiDraw.roundedFine(graphics, sx - 2, cy - 2, slot + 4, colH + 4, 6f, StageUi.TILE_SEL);
 				StageUi.dot(graphics, sx + slot * 0.5f, cy + colH + 6);
 			} else if (over) {
-				GuiDraw.roundedFine(graphics, sx - 2, cy - 2, slot + 4, colH + 4, StageUi.CONTROL_R, 0x0CFFFFFF);
+				GuiDraw.roundedFine(graphics, sx - 2, cy - 2, slot + 4, colH + 4, 6f, 0x0CFFFFFF);
 			}
 			if (over && !showEquip) {
 				hovered = col;
@@ -1595,7 +1593,7 @@ public class ProfileViewerScreen extends Screen {
 				boolean on = i == itemPage;
 				boolean over = GuiDraw.hovered(mouseX, mouseY, px, rowY, pw, 16);
 				if (on || over) {
-					GuiDraw.roundedFine(graphics, px, rowY, pw, 16, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP);
+					GuiDraw.roundedFine(graphics, px, rowY, pw, 16, 8f, on ? StageUi.TILE_SEL : StageUi.CHIP);
 				}
 				GuiDraw.menu(graphics, font, label, px + 6, GuiDraw.middle(rowY, 16), on ? StageUi.TEXT : StageUi.MUTED);
 				int page = i;
@@ -1977,7 +1975,7 @@ public class ProfileViewerScreen extends Screen {
 	private void chip(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, Runnable click) {
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 18);
 		if (hover) {
-			GuiDraw.roundedFine(graphics, x, y, w, 18, StageUi.CONTROL_R, StageUi.CHIP_HOVER);
+			GuiDraw.roundedFine(graphics, x, y, w, 18, 9f, StageUi.CHIP_HOVER);
 		}
 		GuiDraw.menu(graphics, font, label, x + (w - GuiDraw.menuWidth(font, label)) * 0.5f, GuiDraw.middle(y, 18), hover ? StageUi.TEXT : StageUi.MUTED);
 		hits.add(new Hit(x, y, w, 18, click));
@@ -1985,11 +1983,12 @@ public class ProfileViewerScreen extends Screen {
 
 	/** Borderless soft card; selected ones get a faint white edge. */
 	private static void card(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int fill, int line) {
-		int f = fill == Theme.CARD_HOVER ? StageUi.CHIP_HOVER : fill == Theme.PANEL ? SignatureLook.BG : StageUi.CHIP;
-		float radius = Math.min(StageUi.CONTROL_R, Math.min(w, h) * 0.5f);
-		float[] b = GuiDraw.snap(graphics, x, y, w, h);
-		GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], radius, f);
-		GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], radius, line == ACC ? SignatureLook.LINE_HOT : SignatureLook.LINE);
+		int f = fill == Theme.CARD_HOVER ? StageUi.CHIP_HOVER : fill == Theme.PANEL ? 0x08FFFFFF : StageUi.CHIP;
+		float radius = Math.min(Math.max(r, 5f), Math.min(w, h) * 0.5f);
+		GuiDraw.roundedFine(graphics, x, y, w, h, radius, f);
+		if (line == ACC) {
+			GuiDraw.hairline(graphics, x, y, w, h, radius, 0x33FFFFFF);
+		}
 	}
 
 	private void layout() {
