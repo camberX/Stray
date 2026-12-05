@@ -6,5 +6,37 @@
 				"stream": false
 			}
 		]
+	},
+	"hits.pop": {
+		"sounds": [
+			{
+				"name": "stray:hits/pop",
+				"stream": false
+			}
+		]
+	},
+	"hits.click": {
+		"sounds": [
+			{
+				"name": "stray:hits/click",
+				"stream": false
+			}
+		]
+	},
+	"hits.chime": {
+		"sounds": [
+			{
+				"name": "stray:hits/chime",
+				"stream": false
+			}
+		]
+	},
+	"hits.thud": {
+		"sounds": [
+			{
+				"name": "stray:hits/thud",
+				"stream": false
+			}
+		]
 	}
 }
