@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  */
 public final class ClickGui {
 	private static final float CARD_R = 4f;
-	static final String[] ORDER = {"Dungeons", "Slayer", "Mining", "Farming", "Foraging", "World", "Entities", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Client"};
+	static final String[] ORDER = {"Dungeons", "Slayer", "Mining", "Farming", "Foraging", "World", "Entities", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
 	static final int[] BIND_WHICH = dev.stray.Edition.LEGIT
 		? new int[] {3, 7, 11, 17}
 		: new int[] {3, 4, 13, 5, 7, 11, 14, 16, 17};
@@ -81,6 +81,7 @@ public final class ClickGui {
 	static void focusSearch() {
 		searchFocused = true;
 		mobSearchFocused = false;
+		configFocused = false;
 	}
 
 	static void blurSearch() {
@@ -103,6 +104,100 @@ public final class ClickGui {
 
 	static void blurMobSearch() {
 		mobSearchFocused = false;
+	}
+
+	// ------------------------------------------------------------------ configs name field
+
+	private static String configName = "";
+	private static boolean configFocused;
+	/** The config being renamed through the name field, or null when the field names a new one. */
+	private static String configRenaming;
+	private static final float[] configBox = new float[4];
+	private static String configNote = "";
+	private static boolean configNoteBad;
+	private static long configNoteAt;
+
+	static final TextKeys.Field CONFIG_FIELD = new TextKeys.Field("click-config-name", () -> configName, v -> configName = v, dev.stray.client.config.ConfigStore.MAX_NAME);
+
+	static String configName() {
+		return configName;
+	}
+
+	static boolean configFocused() {
+		return configFocused;
+	}
+
+	static String configRenaming() {
+		return configRenaming;
+	}
+
+	static void focusConfig() {
+		configFocused = true;
+		searchFocused = false;
+		mobSearchFocused = false;
+	}
+
+	/** Leaves the field; a rename that wasn't confirmed is dropped. */
+	static void blurConfig() {
+		configFocused = false;
+		if (configRenaming != null) {
+			configRenaming = null;
+			configName = "";
+		}
+	}
+
+	static void configBox(float x, float y, float w, float h) {
+		configBox[0] = x;
+		configBox[1] = y;
+		configBox[2] = w;
+		configBox[3] = h;
+	}
+
+	static boolean configContains(double x, double y) {
+		return contains(x, y, configBox[0], configBox[1], configBox[2], configBox[3]);
+	}
+
+	/** Puts a config's name in the field to rename it. */
+	static void startRename(String name) {
+		configRenaming = name;
+		configName = name;
+		focusConfig();
+	}
+
+	/** Save (or rename) with what the field says; returns the config's name when it worked. */
+	static String commitConfig() {
+		String name = dev.stray.client.config.ConfigStore.clean(configName);
+		String error;
+		if (configRenaming != null) {
+			String from = configRenaming;
+			error = dev.stray.client.config.ConfigStore.rename(from, name);
+			note(error == null ? "Renamed to " + name : error, error != null);
+		} else {
+			error = dev.stray.client.config.ConfigStore.save(name);
+			note(error == null ? "Saved " + name : error, error != null);
+		}
+		if (error != null) {
+			return null;
+		}
+		configRenaming = null;
+		configName = "";
+		configFocused = false;
+		return name;
+	}
+
+	/** A short line under a config's buttons: what just happened, for a few seconds. */
+	static void note(String text, boolean bad) {
+		configNote = text == null ? "" : text;
+		configNoteBad = bad;
+		configNoteAt = System.currentTimeMillis();
+	}
+
+	static String configNote() {
+		return System.currentTimeMillis() - configNoteAt < 4000L ? configNote : "";
+	}
+
+	static boolean configNoteBad() {
+		return configNoteBad;
 	}
 
 	static final TextKeys.Field SEARCH_FIELD = new TextKeys.Field("click-search", () -> searchQuery, v -> searchQuery = v, 32);
@@ -199,6 +294,11 @@ public final class ClickGui {
 				StrayConfig.get().exReduceMotion = !StrayConfig.get().exReduceMotion;
 				UnloadState.markDirty();
 			}), y);
+			y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-bg", "Main menu background", dev.stray.client.render.TitleBackdrop.BACKGROUNDS,
+				Math.max(0, Math.min(dev.stray.client.render.TitleBackdrop.BACKGROUNDS.length - 1, config.mainMenuBackground)), i -> {
+					StrayConfig.get().mainMenuBackground = i;
+					UnloadState.markDirty();
+				});
 		} else {
 			if (Looks.panels()) {
 				// The accent is the Accent module's colour; this opens it beside the menu.
@@ -269,6 +369,17 @@ public final class ClickGui {
 			StrayConfig.get().noCursorResetTimeout = next;
 			UnloadState.markDirty();
 		});
+	}
+
+	/** Features switched on right now (the menu's status line, saved configs). */
+	public static int featuresOn() {
+		int on = 0;
+		for (Mod mod : modules()) {
+			if (!mod.hold() && mod.on().getAsBoolean()) {
+				on++;
+			}
+		}
+		return on;
 	}
 
 	static void toggle(Mod mod) {
@@ -463,6 +574,15 @@ public final class ClickGui {
 		java.util.Map.entry("Align triggerbot", "F7 arrow align: while you look at an arrow that is not right yet, it right clicks it with your delay until it is. Before phase 3 the first arrow you click stops one short so the device is not done early; after Goldor's first line it finishes that one too. Clicks go through the normal use key."),
 		java.util.Map.entry("M4 Features", "Everything for the Thorn fight in one place: Spirit Bear timers and splits, mob highlight, waypoints, stun, titles, counters, decoy, tac, rabbits and clean-up. From BirdAddon."),
 		java.util.Map.entry("Dungeon map", "NoammAddons' dungeon map in the theme's look: rooms, doors, checkmarks or names, and where your teammates are. Move and scale it in the HUD editor."),
+		java.util.Map.entry("Trajectories", "Outlines the mobs your arrows would hit: all three Terminator arrows, shortbows at full power, other bows at their draw. As Mage in a dungeon with a sword, every mob your beam would pass through. Otherwise the mob in reach under your crosshair. Only draws."),
+		java.util.Map.entry("Salvation beam", "A beam in your colour when the Terminator's Salvation goes off: a bright core, a spiral around it and rings running out. Visual only."),
+		java.util.Map.entry("Arrow hit sounds", "Swaps the arrow hit sound for one of Stray's own (bubble pop, soft click, chime, muted thud) or your own .wav or .mp3 from config/stray/hitsounds. Only your speakers change."),
+		java.util.Map.entry("Hide vanilla glow", "Hides the glowing outline the server puts on players and mobs. Stray's own glow still shows, in its own colour."),
+		java.util.Map.entry("Hit flash", "A hit mob flashes in your accent colour and fades back smoothly, instead of the red tint. Visual only."),
+		java.util.Map.entry("Kill burst", "When a mob dies, rings and shards burst out of it in your accent colour. Visual only."),
+		java.util.Map.entry("Swing trail", "A thin ribbon in your accent colour follows your blade while you swing, in first person. It only draws; your swing is untouched."),
+		java.util.Map.entry("Lag tracker", "Tells your party when the server stops for longer than you pick ({time} in the message is the seconds), and how much time the run lost to lag when it ends."),
+		java.util.Map.entry("Player size", "Makes players wider, taller, deeper or upside down, like NoammAddons' custom sizes. Client side, only you see it."),
 		java.util.Map.entry("Leap menu", "Spirit Leap as four big panels, optionally showing what each teammate sees. Leap logic from NoammAddons."),
 		java.util.Map.entry("Watermark", "The Stray watermark in a corner of the screen."),
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
@@ -503,8 +623,10 @@ public final class ClickGui {
 		java.util.Map.entry("Global IRC", "Chat with other Stray users."),
 		java.util.Map.entry("Command rings", "Rings on the ground that run a command when you walk in."),
 		java.util.Map.entry("Movement rings", "Movement guide rings (unfinished)."),
-		java.util.Map.entry("Accent", "The accent colour Modern uses for headings, marks and scrollbars."),
-		java.util.Map.entry(HUD_LOOK, "The theme (Minecraft, Modern, Skeet), its own settings and the HUD editor."),
+		java.util.Map.entry("Accent", "The accent colour of every Stray menu, the title screen background and the outlines."),
+		java.util.Map.entry("Main menu", "Stray's title screen, with an animated background in your accent colour (pick it in Look), in place of Minecraft's."),
+		java.util.Map.entry("Button textures", "Minecraft's buttons, sliders, text fields and menu backgrounds in the Stray look."),
+		java.util.Map.entry(HUD_LOOK, "Menu size, accent colour, motion and the main menu background."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, and can show every other player under a made-up name too: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),
 		java.util.Map.entry("Skin", "A skin only you see, from a PNG on your computer."),
@@ -633,6 +755,7 @@ public final class ClickGui {
 		StrayConfig config = StrayConfig.get();
 		List<Mod> mods = new ArrayList<>();
 		mods.add(mod(LEAP, "Dungeons", StrayScreen.Feature.LEAP_MENU, null, () -> config.leapMenuEnabled, v -> config.leapMenuEnabled = v, true, false));
+		mods.add(mod("Lag tracker", "Dungeons", StrayScreen.Feature.LAG_TRACKER, null, () -> config.lagTracker, v -> config.lagTracker = v, true, false));
 		mods.add(mod(TERMINALS, "Dungeons", StrayScreen.Feature.TERMINALS, null, () -> config.terminalGuiEnabled, v -> config.terminalGuiEnabled = v, true, false));
 		mods.add(mod(MAP, "Dungeons", StrayScreen.Feature.DUNGEON_MAP, null, () -> config.dungeonMapEnabled, v -> config.dungeonMapEnabled = v, true, false));
 		mods.add(mod(TITLES, "Dungeons", StrayScreen.Feature.F7_TITLES, null, () -> config.f7TitlesEnabled, v -> config.f7TitlesEnabled = v, true, false));
@@ -768,10 +891,22 @@ public final class ClickGui {
 		mods.add(hold("Cosmetics", "Player", StrayScreen.Feature.COSMETICS));
 		mods.add(mod("Nick hider", "Player", StrayScreen.Feature.NICK, null, () -> config.nickEnabled, v -> config.nickEnabled = v, true, false));
 		mods.add(mod("Skin", "Player", StrayScreen.Feature.SKIN, null, () -> config.skinEnabled, v -> config.skinEnabled = v, true, false));
+		mods.add(mod("Player size", "Player", StrayScreen.Feature.PLAYER_SIZE, null, () -> config.playerSize, v -> config.playerSize = v, true, false));
+		if (!dev.stray.Edition.LEGIT) {
+			mods.add(mod("Trajectories", "Player", StrayScreen.Feature.TRAJECTORIES, null, () -> config.trajectories, v -> config.trajectories = v, true, false));
+		}
+		mods.add(mod("Salvation beam", "Player", StrayScreen.Feature.SALVATION_BEAM, null, () -> config.salvationBeam, v -> config.salvationBeam = v, true, false));
+		mods.add(mod("Arrow hit sounds", "Player", StrayScreen.Feature.HIT_SOUNDS, null, () -> config.arrowHitSound, v -> config.arrowHitSound = v, true, false));
+		mods.add(mod("Swing trail", "Player", StrayScreen.Feature.SWING_TRAIL, null, () -> config.swingTrail, v -> config.swingTrail = v, true, false));
+		mods.add(mod("Hide vanilla glow", "Entities", null, null, () -> config.hideVanillaGlow, v -> config.hideVanillaGlow = v, true, false));
+		mods.add(mod("Hit flash", "Entities", StrayScreen.Feature.HIT_FLASH, null, () -> config.hitFlash, v -> config.hitFlash = v, true, false));
+		mods.add(mod("Kill burst", "Entities", StrayScreen.Feature.KILL_BURST, null, () -> config.killBurst, v -> config.killBurst = v, true, false));
 		mods.add(mod("Auto clicker", "Player", StrayScreen.Feature.AUTO_CLICKER, null, () -> config.autoClickerEnabled, v -> config.autoClickerEnabled = v, true, false));
 
 		mods.add(hold("Accent", "Client", StrayScreen.Feature.ACCENT));
 		mods.add(new Mod(HUD_LOOK, "Client", null, null, () -> true, v -> { }, false, false, true, true, null));
+		mods.add(mod("Main menu", "Client", null, null, () -> config.strayMainMenu, v -> config.strayMainMenu = v, true, false));
+		mods.add(mod("Button textures", "Client", null, null, () -> config.strayButtons, v -> config.strayButtons = v, true, false));
 		return mods;
 	}
 

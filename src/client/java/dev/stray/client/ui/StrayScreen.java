@@ -174,6 +174,14 @@ public class StrayScreen extends Screen {
 		PEST_ALERT("Pest alert", 7),
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
+		LAG_TRACKER("Lag tracker", 4),
+		PLAYER_SIZE("Player size", 5),
+		HIT_FLASH("Hit flash", 3),
+		TRAJECTORIES("Trajectories", 6),
+		KILL_BURST("Kill burst", 4),
+		SALVATION_BEAM("Salvation beam", 4),
+		HIT_SOUNDS("Arrow hit sounds", 5),
+		SWING_TRAIL("Swing trail", 4),
 		ALIGN_BOT("Align triggerbot", 2),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
@@ -245,6 +253,7 @@ public class StrayScreen extends Screen {
 				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
+				case TRAJECTORIES -> 6;
 				case COMMISSIONS -> 3;
 				case WAYPOINTS -> 1;
 				case ROUTES -> 1;
@@ -310,7 +319,7 @@ public class StrayScreen extends Screen {
 	}
 
 	private enum PickerTarget {
-		WORLD, SKY, FOG, NODE, THEME, PANE, CONTROL, PILL, MOB, STAR, BLOCK, TITANIUM, CHEST, PEST, HELD_ITEM, HELD_ITEM_OUTLINE, FILL, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, BOX, SLAYER, TERMINAL, TERM_HIGHLIGHT, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, SPACE_ROOF, FOOTSTEP_RIPPLES, ARGB_FIELD
+		WORLD, SKY, FOG, NODE, THEME, PANE, CONTROL, PILL, MOB, STAR, BLOCK, TITANIUM, CHEST, PEST, HELD_ITEM, HELD_ITEM_OUTLINE, FILL, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, BOX, SLAYER, TERMINAL, TERM_HIGHLIGHT, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, SPACE_ROOF, FOOTSTEP_RIPPLES, ARGB_FIELD, HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION
 	}
 
 	/** Which slayer colour the SLAYER picker edits (see SlayerSettings.color). */
@@ -3216,7 +3225,7 @@ public class StrayScreen extends Screen {
 			PanelLook.toggle(graphics, x, y, w, h, t);
 			return;
 		}
-		ShadowLook.toggle(graphics, x, y, w, h, t, 1f);
+		SignatureLook.toggle(graphics, x, y, w, h, t);
 	}
 
 	private void openFeature(Feature feature) {
@@ -4122,6 +4131,93 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Card size", config.leapScale + "%", (config.leapScale - 50) / 250f, v -> config.leapScale = snapInt(50 + v * 250f, 50, 300, 5));
 				slider(graphics, font, ix, y, iw, "Background opacity", config.leapBgOpacity + "%", config.leapBgOpacity / 100f, v -> config.leapBgOpacity = snapInt(v * 100f, 0, 100, 1));
 			}
+			case LAG_TRACKER -> {
+				int ms = LagTrackerUi.ms();
+				y = slider(graphics, font, ix, y, iw, "Lag for", String.format(java.util.Locale.ROOT, "%.2fs", ms / 1000f),
+					(ms - dev.stray.client.dungeon.LagTracker.MIN_MS) / (float) (dev.stray.client.dungeon.LagTracker.MAX_MS - dev.stray.client.dungeon.LagTracker.MIN_MS),
+					v -> config.lagThresholdMs = snapInt(dev.stray.client.dungeon.LagTracker.MIN_MS + v * (dev.stray.client.dungeon.LagTracker.MAX_MS - dev.stray.client.dungeon.LagTracker.MIN_MS),
+						dev.stray.client.dungeon.LagTracker.MIN_MS, dev.stray.client.dungeon.LagTracker.MAX_MS, 50));
+				y = alertLine(graphics, font, ix, y, iw, mouseX, mouseY, "Message", config.lagMessage, 5);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only in dungeon runs", config.lagDungeonsOnly, v -> config.lagDungeonsOnly = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Time lost at run end", config.lagRunSummary, v -> config.lagRunSummary = v);
+			}
+			case TRAJECTORIES -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Melee target", config.trajectoriesMelee, v -> config.trajectoriesMelee = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Path lines", config.trajectoriesPath, v -> config.trajectoriesPath = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mage beam", config.trajectoriesMageBeam, v -> config.trajectoriesMageBeam = v);
+					if (config.trajectoriesMageBeam) {
+						y = slider(graphics, font, ix + 8, y, iw - 8, "Beam range", config.trajectoriesMageRange + " blocks", (config.trajectoriesMageRange - 5) / 55f,
+							v -> config.trajectoriesMageRange = snapInt(5 + v * 55f, 5, 60, 1));
+					}
+					colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.trajectoriesAccent, v -> config.trajectoriesAccent = v, config.trajectoriesRgb, PickerTarget.TRAJECTORIES);
+				}
+			}
+			case HIT_FLASH -> {
+				y = slider(graphics, font, ix, y, iw, "Strength", config.hitFlashStrength + "%", (config.hitFlashStrength - 20) / 80f,
+					v -> config.hitFlashStrength = snapInt(20 + v * 80f, 20, 100, 5));
+				colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.hitFlashAccent, v -> config.hitFlashAccent = v, config.hitFlashRgb, PickerTarget.HIT_FLASH);
+			}
+			case KILL_BURST -> {
+				String[] styles = dev.stray.client.visual.combat.KillBurst.STYLES;
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "killburststyle", "Style", styles,
+					Math.floorMod(config.killBurstStyle, styles.length), i -> config.killBurstStyle = i);
+				y = slider(graphics, font, ix, y, iw, "Size", config.killBurstSize + "%", (config.killBurstSize - 50) / 150f,
+					v -> config.killBurstSize = snapInt(50 + v * 150f, 50, 200, 5));
+				colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.killBurstAccent, v -> config.killBurstAccent = v, config.killBurstRgb, PickerTarget.KILL_BURST);
+			}
+			case SALVATION_BEAM -> {
+				String[] styles = dev.stray.client.visual.combat.SalvationBeam.STYLES;
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "beamstyle", "Style", styles,
+					Math.floorMod(config.salvationBeamStyle, styles.length), i -> {
+						config.salvationBeamStyle = i;
+						dev.stray.client.visual.combat.SalvationBeam.show();
+					});
+				y = slider(graphics, font, ix, y, iw, "Thickness", config.salvationBeamWidth + "%", (config.salvationBeamWidth - 25) / 275f,
+					v -> config.salvationBeamWidth = snapInt(25 + v * 275f, 25, 300, 5));
+				colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.salvationBeamAccent, v -> config.salvationBeamAccent = v, config.salvationBeamRgb, PickerTarget.SALVATION);
+			}
+			case HIT_SOUNDS -> {
+				// Stray's sounds first, then the files in config/stray/hitsounds.
+				java.util.List<String> labels = dev.stray.client.visual.combat.HitSoundFiles.labels();
+				int builtIn = dev.stray.client.visual.combat.HitSounds.LABELS.length;
+				java.util.List<String> files = dev.stray.client.visual.combat.HitSoundFiles.files();
+				int picked = config.arrowHitSoundFile != null && files.contains(config.arrowHitSoundFile)
+					? builtIn + files.indexOf(config.arrowHitSoundFile)
+					: Math.floorMod(config.arrowHitSoundType, builtIn);
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "hitsound", "Sound", labels.toArray(new String[0]), picked, i -> {
+					if (i < builtIn) {
+						config.arrowHitSoundType = i;
+						config.arrowHitSoundFile = "";
+					} else {
+						config.arrowHitSoundFile = labels.get(i);
+					}
+					dev.stray.client.visual.combat.HitSounds.playChosen();
+				});
+				y = slider(graphics, font, ix, y, iw, "Volume", config.arrowHitVolume + "%", config.arrowHitVolume / 100f,
+					v -> config.arrowHitVolume = snapInt(v * 100f, 0, 100, 5));
+				y = clickButton(graphics, font, ix, y, iw, mouseX, mouseY, "Play", dev.stray.client.visual.combat.HitSounds::playChosen);
+				y = clickButton(graphics, font, ix, y, iw, mouseX, mouseY, "Open hitsounds folder", dev.stray.client.visual.combat.HitSoundFiles::openFolder);
+				clickButton(graphics, font, ix, y, iw, mouseX, mouseY, "Refresh (" + files.size() + (files.size() == 1 ? " file)" : " files)"),
+					dev.stray.client.visual.combat.HitSoundFiles::refresh);
+			}
+			case SWING_TRAIL -> {
+				y = slider(graphics, font, ix, y, iw, "Length", config.swingTrailLength + "%", (config.swingTrailLength - 50) / 150f,
+					v -> config.swingTrailLength = snapInt(50 + v * 150f, 50, 200, 5));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Glow", config.swingTrailGlow, v -> config.swingTrailGlow = v);
+				colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.swingTrailAccent, v -> config.swingTrailAccent = v, config.swingTrailRgb, PickerTarget.SWING_TRAIL);
+			}
+			case PLAYER_SIZE -> {
+				String[] who = dev.stray.client.visual.PlayerSize.WHO;
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "playersizewho", "Players", who,
+					Math.floorMod(config.playerSizeWho, who.length), i -> config.playerSizeWho = i);
+				float min = dev.stray.client.visual.PlayerSize.MIN;
+				float span = dev.stray.client.visual.PlayerSize.MAX - min;
+				y = slider(graphics, font, ix, y, iw, "Width", sizeText(config.playerSizeX), (config.playerSizeX - min) / span, v -> config.playerSizeX = snapSize(min + v * span));
+				y = slider(graphics, font, ix, y, iw, "Height", sizeText(config.playerSizeY), (config.playerSizeY - min) / span, v -> config.playerSizeY = snapSize(min + v * span));
+				y = slider(graphics, font, ix, y, iw, "Depth", sizeText(config.playerSizeZ), (config.playerSizeZ - min) / span, v -> config.playerSizeZ = snapSize(min + v * span));
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Upside down", config.playerSizeUpsideDown, v -> config.playerSizeUpsideDown = v);
+			}
 			case ALIGN_BOT -> {
 				y = slider(graphics, font, ix, y, iw, "Delay", config.alignTriggerbotDelay + "ms", (config.alignTriggerbotDelay - 10) / 390f, v -> config.alignTriggerbotDelay = snapInt(10 + v * 390f, 10, 400, 5));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Random spread", config.alignTriggerbotRandom, v -> config.alignTriggerbotRandom = v);
@@ -4706,6 +4802,34 @@ public class StrayScreen extends Screen {
 
 	private static float snapCps(float value) {
 		return Math.round(StrayConfig.clamp(value, 3.0f, 15.0f) * 2f) / 2f;
+	}
+
+	/** "Use accent colour", and the colour picker under it when that is off. Returns the next y. */
+	private float colorChoice(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY,
+			boolean accent, Consumer<Boolean> setAccent, int rgb, PickerTarget target) {
+		y = toggle(graphics, font, x, y, w, mouseX, mouseY, "Use accent colour", accent, setAccent);
+		if (!accent) {
+			y = colorRow(graphics, font, x, y, w, mouseX, mouseY, "Colour", rgb == 0 ? 0xFF6A3D : rgb, target);
+		}
+		return y;
+	}
+
+	private static String sizeText(float size) {
+		return Math.round(size * 100f) + "%";
+	}
+
+	/** A player size, on 5 % steps. */
+	private static float snapSize(float size) {
+		float min = dev.stray.client.visual.PlayerSize.MIN;
+		float max = dev.stray.client.visual.PlayerSize.MAX;
+		return Math.max(min, Math.min(max, Math.round(size * 20f) / 20f));
+	}
+
+	/** The lag tracker's threshold, kept in range. */
+	private static final class LagTrackerUi {
+		static int ms() {
+			return dev.stray.client.dungeon.LagTracker.clampMs(StrayConfig.get().lagThresholdMs);
+		}
 	}
 
 	private static int snapInt(float value, int min, int max, int step) {
@@ -5348,6 +5472,11 @@ public class StrayScreen extends Screen {
 			case FILL_OUTLINE -> config.visuals(pickerKind).shaderOutlineRgb = packed == 0 ? 0x7FEFFF : packed;
 			case TERM_HIGHLIGHT -> config.terminalHighlightRgb = packed == 0 ? 0xB57CFF : packed;
 			case RINGS -> config.commandRingsRgb = packed == 0 ? 0x2FB5FF : packed;
+			case HIT_FLASH -> config.hitFlashRgb = packed == 0 ? 0xFF6A3D : packed;
+			case KILL_BURST -> config.killBurstRgb = packed == 0 ? 0xFF6A3D : packed;
+			case SWING_TRAIL -> config.swingTrailRgb = packed == 0 ? 0xFF6A3D : packed;
+			case TRAJECTORIES -> config.trajectoriesRgb = packed == 0 ? 0xFF6A3D : packed;
+			case SALVATION -> config.salvationBeamRgb = packed == 0 ? 0xFF6A3D : packed;
 			case HEALTH_FULL -> config.visuals(pickerKind).healthFullRgb = packed == 0 ? 0x17EB17 : packed;
 			case HEALTH_EMPTY -> config.visuals(pickerKind).healthEmptyRgb = packed == 0 ? 0xEB1717 : packed;
 			case BOX -> config.visuals(pickerKind).boxRgb = packed == 0 ? 0x2FB5FF : packed;
@@ -5382,7 +5511,8 @@ public class StrayScreen extends Screen {
 			case SPACE_ROOF -> 0.20f;
 			case MOB, STAR, BLOCK, TERM_HIGHLIGHT -> 0.15f;
 			case NODE, HELD_ITEM, FILL, CHEST, TITANIUM, PEST, BOX -> 0.08f;
-			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, FOOTSTEP_RIPPLES, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL -> 1f;
+			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, FOOTSTEP_RIPPLES, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL,
+				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION -> 1f;
 			default -> 0f;
 		};
 	}
@@ -5418,7 +5548,8 @@ public class StrayScreen extends Screen {
 			case SKY -> config.skyTintStrength;
 			case FOG -> config.fogDensity;
 			case ARGB_FIELD -> (config.argbField(argbFieldKey) >>> 24) / 255f;
-			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, FOOTSTEP_RIPPLES, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL -> 1f;
+			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, FOOTSTEP_RIPPLES, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL,
+				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION -> 1f;
 		};
 	}
 
@@ -5560,6 +5691,9 @@ public class StrayScreen extends Screen {
 		}
 		if (StrayConfig.get().clickGui && !ClickGui.mobSearchContains(lx, ly)) {
 			ClickGui.blurMobSearch();
+		}
+		if (StrayConfig.get().clickGui && ClickGui.configFocused() && !ClickGui.configContains(lx, ly)) {
+			ClickGui.blurConfig();
 		}
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit hit = hits.get(i);
@@ -5703,6 +5837,16 @@ public class StrayScreen extends Screen {
 			if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
 				commitHex();
 				hexFocused = false;
+				return true;
+			}
+		}
+		if (StrayConfig.get().clickGui && ClickGui.configFocused()) {
+			if (event.isEscape()) {
+				ClickGui.blurConfig();
+				return true;
+			}
+			if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+				SignatureMenu.selectConfig(ClickGui.commitConfig());
 				return true;
 			}
 		}
@@ -5894,6 +6038,9 @@ public class StrayScreen extends Screen {
 		if (hexFocused) {
 			return hexField;
 		}
+		if (config.clickGui && ClickGui.configFocused()) {
+			return ClickGui.CONFIG_FIELD;
+		}
 		if (config.clickGui && ClickGui.mobSearchFocused()) {
 			return ClickGui.MOB_SEARCH_FIELD;
 		}
@@ -5914,6 +6061,9 @@ public class StrayScreen extends Screen {
 		}
 		if (pestAlertFocus == 4) {
 			return coopField;
+		}
+		if (pestAlertFocus == 5) {
+			return lagField;
 		}
 		if (nickFocused) {
 			return nickField;
@@ -5946,6 +6096,7 @@ public class StrayScreen extends Screen {
 	private final TextKeys.Field pestAlertField = new TextKeys.Field("pest-alert", () -> StrayConfig.get().pestCooldownAlert, v -> StrayConfig.get().pestCooldownAlert = v, 48);
 	private final TextKeys.Field pestAlertSubField = new TextKeys.Field("pest-alert-sub", () -> StrayConfig.get().pestCooldownAlertSub, v -> StrayConfig.get().pestCooldownAlertSub = v, 48);
 	private final TextKeys.Field swapAtField = new TextKeys.Field("swap-at", () -> StrayConfig.get().pestLoadoutAt, StrayScreen::setSwapAt, 5);
+	private final TextKeys.Field lagField = new TextKeys.Field("lag-message", () -> StrayConfig.get().lagMessage, v -> StrayConfig.get().lagMessage = v, 64);
 	private final TextKeys.Field coopField = new TextKeys.Field("coop", () -> StrayConfig.get().slayer.coopMembers, v -> StrayConfig.get().slayer.coopMembers = v, 96);
 	private final TextKeys.Field nickField = new TextKeys.Field("nick", () -> StrayConfig.get().nick, v -> StrayConfig.get().nick = v, 48);
 	private final TextKeys.Field stealField = new TextKeys.Field("steal", () -> stealDraft, v -> stealDraft = v, 16, raw -> TextKeys.singleLine(raw).trim());
@@ -5964,7 +6115,7 @@ public class StrayScreen extends Screen {
 	}
 
 	public boolean shouldIgnoreMenuBinds() {
-		return bindListen != 0 || hexFocused || capeFocused || nickFocused || stealFocused || pestAlertFocus != 0 || searchOpen || ClickGui.searchFocused() || ClickGui.mobSearchFocused() || mobSearchFocused || fontSearchFocused;
+		return bindListen != 0 || hexFocused || capeFocused || nickFocused || stealFocused || pestAlertFocus != 0 || searchOpen || ClickGui.searchFocused() || ClickGui.mobSearchFocused() || ClickGui.configFocused() || mobSearchFocused || fontSearchFocused;
 	}
 
 	public void requestClose() {

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class GuiScreenMixin {
 	@ModifyVariable(method = "setScreen", at = @At("HEAD"), argsOnly = true)
 	private Screen stray$titleScreen(Screen screen) {
-		if (screen instanceof TitleScreen) {
+		if (screen instanceof TitleScreen && (dev.stray.client.config.StrayConfig.get() == null || dev.stray.client.config.StrayConfig.get().strayMainMenu)) {
 			return new StrayTitleScreen();
 		}
 		return dev.stray.client.EditionGate.wrapScreen(screen);
