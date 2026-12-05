@@ -592,6 +592,7 @@ public final class ClickGui {
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
 		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar."),
 		java.util.Map.entry("Hide lobby ID", "Hides the lobby id after the date on the SkyBlock scoreboard, with or without Stray's scoreboard."),
+		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Keep break progress", "Stops block breaking from restarting when Hypixel re-sends your held tool: the same SkyBlock item counts as unchanged. /stray debug break shows when it acts. Not in Stray Legit."),
 		java.util.Map.entry("Mining HUD", "Mining stats and ability cooldown."),
 		java.util.Map.entry("Titanium ESP", "Highlights titanium ore near you."),
@@ -867,6 +868,7 @@ public final class ClickGui {
 		mods.add(mod("Custom title", "HUD", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
 		mods.add(mod("Scoreboard", "HUD", StrayScreen.Feature.SCOREBOARD, null, () -> config.hudScoreboard, v -> config.hudScoreboard = v, true, false));
 		mods.add(mod("Hide lobby ID", "HUD", null, null, () -> config.hideLobbyId, v -> config.hideLobbyId = v, true, false));
+		mods.add(mod("Hide boss bar", "HUD", null, null, () -> config.hideBossBar, v -> config.hideBossBar = v, true, false));
 
 		mods.add(mod("Themed chat", "Chat", null, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
 		mods.add(mod("Compact stash", "Chat", null, null, () -> config.stashChatCompact, v -> config.stashChatCompact = v, true, false));

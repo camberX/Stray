@@ -25,6 +25,7 @@
 		"AvatarRenderStateMixin",
 		"LivingEntityRendererInvoker",
 		"BossHealthOverlayAccessor",
+		"BossHealthOverlayMixin",
 		"LoadingOverlayAccessor",
 		"CameraAccessor",
 		"CameraMixin",

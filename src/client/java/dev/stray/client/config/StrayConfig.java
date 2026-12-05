@@ -799,6 +799,8 @@ public final class StrayConfig {
 	public boolean hudScoreboard = false;
 	/** Hides the lobby id after the date on the SkyBlock scoreboard (vanilla and Stray's). */
 	public boolean hideLobbyId = false;
+	/** Hides the boss bar at the top of the screen except in a dungeon boss fight. */
+	public boolean hideBossBar = false;
 	/** Shows every other player under a made-up name (client side). */
 	public boolean hideOtherNames = false;
 	/** Auto Leap (full edition): leaps on F7 events. Fast Leap: left click the leap to leap. */
