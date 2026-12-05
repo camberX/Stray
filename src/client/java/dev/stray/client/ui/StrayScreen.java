@@ -4118,7 +4118,8 @@ public class StrayScreen extends Screen {
 			case LEAP_MENU -> {
 				String[] sorting = dev.stray.client.dungeon.LeapMenu.SORTING;
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Teammate POV", config.leapPov, v -> config.leapPov = v);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Order", () -> sorting[Math.floorMod(config.leapSorting, sorting.length)], () -> config.leapSorting = Math.floorMod(config.leapSorting + 1, sorting.length));
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "leaporder", "Order", sorting,
+					Math.floorMod(config.leapSorting, sorting.length), i -> config.leapSorting = i);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Left click only", config.leapLeftClickOnly, v -> config.leapLeftClickOnly = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keys 1-4 leap", config.leapKeybinds, v -> config.leapKeybinds = v);
 				if (!dev.stray.Edition.LEGIT) {

@@ -35,6 +35,7 @@ public final class ReleaseNotes {
 			"Swing trail (Player): a ribbon in your accent colour follows your held item when you swing, in first person, no higher than the item's top pixel.",
 			"Trajectories (Player): outlines the mobs your arrows would hit, all three for the Terminator, every mob your mage beam would pass through, or the mob in reach with a melee weapon.",
 			"Hide vanilla glow (Entities): hides the server's glowing outlines; Stray's own glow still shows.",
+			"Leap menu: Order is a dropdown now.",
 			"Salvation beam (Player): a beam when the Terminator's Salvation goes off, to the first wall. Styles: Salvation, Simple line, Laser, Helix and Pulse, with a thickness slider. /stray beam shows it.",
 			"Arrow hit sounds (Player): a clean bubble pop, a soft click, a chime, a muted thud, or your own .wav and .mp3 files from config/stray/hitsounds.",
 			"Kill burst has five styles now: rings and shards, shockwave, sparks, pixel shatter and soul.",
