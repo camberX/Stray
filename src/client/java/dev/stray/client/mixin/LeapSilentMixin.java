@@ -30,11 +30,13 @@ public class LeapSilentMixin {
 	private void stray$leapItems(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
 		LeapRunner.onMenuItems(packet.containerId());
 		dev.stray.client.dungeon.autoleap.InstantLeap.onMenuItems(packet.containerId());
+		dev.stray.client.menu.AutoHarp.observe(packet.containerId());
 	}
 
 	@Inject(method = "handleContainerSetSlot", require = 0, at = @At("TAIL"))
 	private void stray$leapSlot(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
 		LeapRunner.onMenuItems(packet.getContainerId());
 		dev.stray.client.dungeon.autoleap.InstantLeap.onMenuItems(packet.getContainerId());
+		dev.stray.client.menu.AutoHarp.observe(packet.getContainerId());
 	}
 }

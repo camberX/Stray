@@ -75,3 +75,5 @@ dev/stray/client/render/overlay/window/**
 dev/stray/client/render/StarMobOverlay*.class
 mixin: StreamproofMixin
 mixin: OverlayWindowEventMixin
+# Auto Harp (plays the harp for you)
+dev/stray/client/menu/AutoHarp*.class

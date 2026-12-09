@@ -611,6 +611,7 @@ public final class ClickGui {
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Hide tree blocks", "Hides the floating blocks when you break a tree on Galatea or in Torrhus Canyon."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
+		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
@@ -886,6 +887,7 @@ public final class ClickGui {
 		mods.add(mod("Sack recipe", "Menus", null, null, () -> config.sackRecipe, v -> config.sackRecipe = v, true, false));
 
 		if (!dev.stray.Edition.LEGIT) {
+			mods.add(mod("Auto harp", "Menus", StrayScreen.Feature.AUTO_HARP, null, () -> config.autoHarp, v -> config.autoHarp = v, true, false));
 			mods.add(mod("Edge jump", "Player", null, null, () -> config.edgeJump, v -> config.edgeJump = v, true, false));
 			mods.add(mod("Auto hotbar", "Player", StrayScreen.Feature.AUTO_HOTBAR, null, () -> config.autoHotbar, v -> config.autoHotbar = v, true, false));
 		}

@@ -92,6 +92,9 @@ public final class ClientPackets {
 		}
 		if (packet instanceof ClientboundPongResponsePacket pong) {
 			ConnectionPing.onPong(pong.time());
+			if (!dev.stray.Edition.LEGIT) {
+				Minecraft.getInstance().execute(dev.stray.client.menu.AutoHarp::onPong);
+			}
 			return;
 		}
 		if (packet instanceof ClientboundKeepAlivePacket keepAlive) {

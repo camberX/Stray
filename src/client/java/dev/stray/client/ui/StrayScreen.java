@@ -183,6 +183,7 @@ public class StrayScreen extends Screen {
 		HIT_SOUNDS("Arrow hit sounds", 5),
 		SWING_TRAIL("Swing trail", 4),
 		ALIGN_BOT("Align triggerbot", 2),
+		AUTO_HARP("Auto harp", 1),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
@@ -4219,6 +4220,8 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Depth", sizeText(config.playerSizeZ), (config.playerSizeZ - min) / span, v -> config.playerSizeZ = snapSize(min + v * span));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Upside down", config.playerSizeUpsideDown, v -> config.playerSizeUpsideDown = v);
 			}
+			case AUTO_HARP -> slider(graphics, font, ix, y, iw, "Timing offset", (config.autoHarpOffset > 0 ? "+" : "") + config.autoHarpOffset + "ms",
+				(config.autoHarpOffset + 250) / 500f, v -> config.autoHarpOffset = snapInt(-250 + v * 500f, -250, 250, 5));
 			case ALIGN_BOT -> {
 				y = slider(graphics, font, ix, y, iw, "Delay", config.alignTriggerbotDelay + "ms", (config.alignTriggerbotDelay - 10) / 390f, v -> config.alignTriggerbotDelay = snapInt(10 + v * 390f, 10, 400, 5));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Random spread", config.alignTriggerbotRandom, v -> config.alignTriggerbotRandom = v);

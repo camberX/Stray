@@ -262,6 +262,10 @@ public final class StrayConfig {
 	public boolean miningHudNumbers = false;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
 	public boolean commissions = false;
+	/** Auto Harp (full edition): plays Melody's Harp / a Personal Harp (HateFrance). */
+	public boolean autoHarp = false;
+	/** Auto Harp: ms added to the ping compensation; positive clicks later. */
+	public int autoHarpOffset = 0;
 	/** Mining islands: the boxed treasure chest message as one line, rewards in the hover. */
 	public boolean compactChestChat = false;
 	public boolean commissionsHighlight = true;

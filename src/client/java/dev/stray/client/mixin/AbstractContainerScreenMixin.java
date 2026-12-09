@@ -32,6 +32,10 @@ public class AbstractContainerScreenMixin {
 			return;
 		}
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (!dev.stray.Edition.LEGIT) {
+			// Auto Harp: click notes on time, checked every frame.
+			dev.stray.client.menu.AutoHarp.frame();
+		}
 		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu(screen)) {
 			dev.stray.client.dungeon.LeapMenu.updateLeapMenu();
 			dev.stray.client.dungeon.LeapMenuView.render(graphics, screen.width, screen.height);
