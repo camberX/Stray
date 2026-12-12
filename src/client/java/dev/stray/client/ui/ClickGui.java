@@ -588,6 +588,7 @@ public final class ClickGui {
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather."),
+		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count]) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
 		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar."),
@@ -788,6 +789,7 @@ public final class ClickGui {
 		}
 		mods.add(mod("Titanium ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
+		mods.add(mod("Forge planner", "Mining", null, null, () -> config.forgeCraftHud, v -> config.forgeCraftHud = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
 		mods.add(mod("Route miner", "Mining", StrayScreen.Feature.ROUTE, null, () -> config.routeMiner, v -> config.routeMiner = v, true, false));

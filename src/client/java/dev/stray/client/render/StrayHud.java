@@ -117,6 +117,7 @@ public final class StrayHud {
 		dev.stray.client.dungeon.map.DungeonMapHud.extract(graphics, delta);
 		HudChrome.element(null);
 		RawmatsHudRenderer.extract(graphics, delta);
+		ForgeCraftHud.extract(graphics, delta);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);

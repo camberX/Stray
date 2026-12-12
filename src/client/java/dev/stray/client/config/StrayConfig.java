@@ -256,6 +256,9 @@ public final class StrayConfig {
 	public String spotifyAccessToken = "";
 	public long spotifyAccessExpiresAt = 0L;
 	public boolean rawmatsHudEnabled = false;
+	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
+	public boolean forgeCraftHud = false;
+	public java.util.LinkedHashMap<String, Long> forgeCraftGoals = new java.util.LinkedHashMap<>();
 	public boolean miningHudEnabled = false;
 	public boolean miningAbilityAlert = false;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
@@ -878,6 +881,7 @@ public final class StrayConfig {
 	public HudSlot slotF7Leaped = new HudSlot();
 	public HudSlot slotRunSplits = new HudSlot();
 	public HudSlot slotP3Start = new HudSlot();
+	public HudSlot slotForgeCraft = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
@@ -2023,6 +2027,10 @@ public final class StrayConfig {
 				loaded.slotF7Leaped = hudSlot(loaded.slotF7Leaped);
 				loaded.slotRunSplits = hudSlot(loaded.slotRunSplits);
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
+				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
+				if (loaded.forgeCraftGoals == null) {
+					loaded.forgeCraftGoals = new java.util.LinkedHashMap<>();
+				}
 				loaded.slotGreenhouseGrowth = hudSlot(loaded.slotGreenhouseGrowth);
 				loaded.slotAutoHotbar = hudSlot(loaded.slotAutoHotbar);
 				loaded.slotM4Timer = hudSlot(loaded.slotM4Timer);
@@ -2845,6 +2853,7 @@ public final class StrayConfig {
 		slotF7Leaped = new HudSlot();
 		slotRunSplits = new HudSlot();
 		slotP3Start = new HudSlot();
+		slotForgeCraft = new HudSlot();
 		slotGreenhouseGrowth = new HudSlot();
 		slotAutoHotbar = new HudSlot();
 		slotM4Timer = new HudSlot();

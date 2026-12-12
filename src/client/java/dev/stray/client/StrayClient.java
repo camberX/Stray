@@ -282,6 +282,7 @@ public final class StrayClient implements ClientModInitializer {
 				dispatcher.register(ClientCommands.literal("f" + floor).executes(context -> joinInstance("CATACOMBS_FLOOR_" + name)));
 				dispatcher.register(ClientCommands.literal("m" + floor).executes(context -> joinInstance("MASTER_CATACOMBS_FLOOR_" + name)));
 			}
+			dispatcher.register(dev.stray.client.item.ForgeCraftCommands.command());
 			var root = ClientCommands.literal("stray").executes(context -> openScreen());
 			// /stray hud: move and resize the HUD elements (the HUD editor).
 			root.then(ClientCommands.literal("hud").executes(context -> openHudEditor()));
