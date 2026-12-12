@@ -251,7 +251,8 @@ public final class StrayClient implements ClientModInitializer {
 			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
 			boolean foragingShow = dev.stray.client.foraging.ForagingTweaks.allowChat(message, overlay);
 			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
-			return CrystalHollows.allowChat(message, overlay) && chestShow && slayerShow && foragingShow && m4Show;
+			boolean sphinxShow = dev.stray.client.chat.SphinxSolver.allowChat(message, overlay);
+			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && foragingShow && m4Show;
 		});
 		FarmingHud.init();
 		JacobContestHudRenderer.init();
@@ -561,6 +562,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.Commissions.tick(client);
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
+			dev.stray.client.chat.SphinxSolver.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);

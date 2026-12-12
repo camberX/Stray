@@ -275,6 +275,9 @@ public final class StrayConfig {
 	public int autoHarpOffset = 0;
 	/** Mining islands: the boxed treasure chest message as one line, rewards in the hover. */
 	public boolean compactChestChat = false;
+	/** Sphinx solver (SBO): the right answer in green, click to answer; auto answer is full edition. */
+	public boolean sphinxSolver = false;
+	public boolean sphinxAutoAnswer = false;
 	public boolean commissionsHighlight = true;
 	public boolean commissionsHud = true;
 	public boolean commissionsAutoClaim = false;

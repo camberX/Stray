@@ -612,6 +612,7 @@ public final class ClickGui {
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Hide tree blocks", "Hides the floating blocks when you break a tree on Galatea or in Torrhus Canyon."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
+		java.util.Map.entry("Sphinx solver", "Mythological Ritual Sphinx: the right answer in green, click any answer to send it. Auto answer sends it for you (full edition). From SBO."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
@@ -823,6 +824,7 @@ public final class ClickGui {
 			part("Sweep details", null, null, () -> config.foragingCompactSweep, v -> config.foragingCompactSweep = v),
 			part("Tree gift", null, null, () -> config.foragingCompactTreeGift, v -> config.foragingCompactTreeGift = v)));
 
+		mods.add(mod("Sphinx solver", "World", dev.stray.Edition.LEGIT ? null : StrayScreen.Feature.SPHINX, null, () -> config.sphinxSolver, v -> config.sphinxSolver = v, true, false));
 		mods.add(mod("World tint", "World", StrayScreen.Feature.WORLD, null, () -> config.worldTintEnabled, v -> config.worldTintEnabled = v, true, false));
 		mods.add(mod("Skybox", "World", StrayScreen.Feature.SKY, null, () -> config.skyTintEnabled, v -> config.skyTintEnabled = v, true, false));
 		mods.add(mod("Fog", "World", StrayScreen.Feature.FOG, null, () -> config.fogEnabled, v -> config.fogEnabled = v, true, false));

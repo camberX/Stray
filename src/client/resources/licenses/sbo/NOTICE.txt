@@ -1,0 +1,6 @@
+Portions of Stray are from SBO (SkyblockOverhaul/SBO-Kotlin), Apache License 2.0.
+https://github.com/SkyblockOverhaul/SBO-Kotlin
+
+Used in dev/stray/client/chat/SphinxSolver.java: the Sphinx question and answer list
+and how the answer lines are read, styled and answered (/sphinxanswer), ported from
+SBO's SphinxSolver and SphinxQuestions. Changed: ported to Java; added Auto answer.
