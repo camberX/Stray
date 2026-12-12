@@ -595,7 +595,7 @@ public final class ClickGui {
 		java.util.Map.entry("Hide lobby ID", "Hides the lobby id after the date on the SkyBlock scoreboard, with or without Stray's scoreboard."),
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Keep break progress", "Stops block breaking from restarting when Hypixel re-sends your held tool: the same SkyBlock item counts as unchanged. /stray debug break shows when it acts. Not in Stray Legit."),
-		java.util.Map.entry("Mining HUD", "Mining stats and ability cooldown."),
+		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Titanium ESP", "Highlights titanium ore near you."),
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
 		java.util.Map.entry("Compact chest chat", "The boxed Chest Lockpicked / Loot Chest Collected message as one line (\"Chest Lockpicked! +97 Gemstone Powder\"), every reward in its hover."),
@@ -783,19 +783,17 @@ public final class ClickGui {
 
 		addSlayer(mods, config);
 
-		mods.add(mod("Mining HUD", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHudEnabled, v -> config.miningHudEnabled = v, true, false));
+		// Every mining HUD in one module; each still has its own toggle in its settings.
+		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
 		if (!dev.stray.Edition.LEGIT) {
 			mods.add(mod("Keep break progress", "Mining", null, null, () -> config.keepBreakProgress, v -> config.keepBreakProgress = v, true, false));
 		}
 		mods.add(mod("Titanium ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
-		mods.add(mod("Forge planner", "Mining", null, null, () -> config.forgeCraftHud, v -> config.forgeCraftHud = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
 		mods.add(mod("Route miner", "Mining", StrayScreen.Feature.ROUTE, null, () -> config.routeMiner, v -> config.routeMiner = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
-		mods.add(mod("CH map", "Mining", StrayScreen.Feature.CH_MAP, null, () -> config.crystalHollowsMap, v -> config.crystalHollowsMap = v, true, false));
-		mods.add(mod("Scatha timer", "Mining", null, null, () -> config.scathaHudEnabled, v -> config.scathaHudEnabled = v, true, false));
 		mods.add(mod("Metal detector", "Mining", StrayScreen.Feature.METAL, null, () -> config.metalDetectorSolver, v -> config.metalDetectorSolver = v, true, false));
 		mods.add(group("Nucleus alerts", "Mining",
 			part("Robot parts", null, null, () -> config.nucleusAlertParts, v -> config.nucleusAlertParts = v),

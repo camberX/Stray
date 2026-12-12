@@ -158,7 +158,7 @@ public class StrayScreen extends Screen {
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
-		MINING("Mining HUD", 2),
+		MINING("Mining HUDs", 9),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
@@ -524,7 +524,8 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Chest theme", Tab.MENUS, "Menus"),
 		new SearchEntry("Slot outline", Tab.MENUS, "Menus"),
 		new SearchEntry("Slot highlight", Tab.MENUS, "Menus"),
-		new SearchEntry("Mining HUD", Tab.MINING, "Mining"),
+		new SearchEntry("Mining HUDs", Tab.MINING, "Mining"),
+		new SearchEntry("Crystals", Tab.MINING, "Mining"),
 		new SearchEntry("Titanium ESP", Tab.MINING, "Mining"),
 		new SearchEntry("All areas", Tab.MINING, "Mining"),
 		new SearchEntry("Commissions", Tab.MINING, "Mining"),
@@ -4070,8 +4071,15 @@ public class StrayScreen extends Screen {
 				}
 			}
 			case MINING -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & ability", config.miningHudEnabled, v -> config.miningHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ability alert", config.miningAbilityAlert, v -> config.miningAbilityAlert = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH map", config.crystalHollowsMap, v -> config.crystalHollowsMap = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH map waypoint names", config.crystalHollowsMapLabels, v -> config.crystalHollowsMapLabels = v);
+				clickAction(graphics, font, ix, y, iw, "Move HUDs", () -> minecraft.gui.setScreen(new HudEditorScreen()));
 			}
 			case FARMING -> slider(graphics, font, ix, y, iw, "Scale", Math.round(config.farmingYawPitchScale * 100) + "%", (config.farmingYawPitchScale - 0.50f) / 1.50f, v -> config.farmingYawPitchScale = StrayConfig.clampHudScale(0.50f + v * 1.50f));
 			case PLOTS -> toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close on click", config.gardenPlotsCloseOnClick, v -> config.gardenPlotsCloseOnClick = v);

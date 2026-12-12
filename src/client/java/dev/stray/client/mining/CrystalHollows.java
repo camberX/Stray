@@ -60,11 +60,11 @@ public final class CrystalHollows {
 
 	public static boolean tracking() {
 		StrayConfig config = StrayConfig.get();
-		return (config.crystalHollowsWaypoints || config.crystalHollowsMap) && SkyblockLocation.inCrystalHollows();
+		return (config.crystalHollowsWaypoints || config.chMapOn()) && SkyblockLocation.inCrystalHollows();
 	}
 
 	public static void tick(Minecraft client) {
-		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().crystalHollowsMap) {
+		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().chMapOn()) {
 			if (inHollows) {
 				leave();
 			}
@@ -121,7 +121,7 @@ public final class CrystalHollows {
 	}
 
 	public static void acceptSocket(List<CrystalHollowsSocket.Incoming> incoming) {
-		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().crystalHollowsMap) {
+		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().chMapOn()) {
 			return;
 		}
 		for (CrystalHollowsSocket.Incoming item : incoming) {

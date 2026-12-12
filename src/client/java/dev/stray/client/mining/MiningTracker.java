@@ -185,7 +185,7 @@ public final class MiningTracker {
 				progress = cooldownTotal <= 0L ? 0f : 1f - Math.min(1f, (cooldownUntil - now) / (float) cooldownTotal);
 				label = formatTime(remain);
 			}
-			boolean alert = StrayConfig.get().miningHudEnabled && StrayConfig.get().miningAbilityAlert && now < alertUntil && !alertName.isEmpty();
+			boolean alert = StrayConfig.get().miningHudOn() && StrayConfig.get().miningAbilityAlert && now < alertUntil && !alertName.isEmpty();
 			float alertT = alert ? Math.min(1f, (alertUntil - now) / (float) ALERT_MS) : 0f;
 			boolean mining = inMiningIsland() || !commissions.isEmpty() || !ready || alert;
 			snap = new Snapshot(
@@ -510,7 +510,7 @@ public final class MiningTracker {
 
 	private static boolean needed(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (config.miningHudEnabled || config.titaniumEsp) {
+		if (config.miningHudOn() || config.titaniumEsp) {
 			return true;
 		}
 		return client.gui.screen() instanceof StrayScreen;

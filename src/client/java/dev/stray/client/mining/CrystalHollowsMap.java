@@ -59,7 +59,7 @@ public final class CrystalHollowsMap {
 	}
 
 	public static boolean enabled() {
-		return StrayConfig.get().crystalHollowsMap;
+		return StrayConfig.get().chMapOn();
 	}
 
 	public static boolean showing() {

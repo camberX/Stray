@@ -62,8 +62,8 @@ public final class ForgeCraftCommands {
 
 	private static int say(FabricClientCommandSource source, Supplier<String> action) {
 		String said = action.get();
-		if (!StrayConfig.get().forgeCraftHud) {
-			said += " §7(Forge planner is off: turn it on in Mining to see the panel.)";
+		if (!StrayConfig.get().forgeOn()) {
+			said += " §7(The Forge planner HUD is off: turn it on in Mining > Mining HUDs.)";
 		}
 		source.sendFeedback(Component.literal("§bStray §7» §f" + said));
 		return Command.SINGLE_SUCCESS;

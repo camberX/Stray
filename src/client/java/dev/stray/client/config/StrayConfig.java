@@ -261,6 +261,10 @@ public final class StrayConfig {
 	public java.util.LinkedHashMap<String, Long> forgeCraftGoals = new java.util.LinkedHashMap<>();
 	public boolean miningHudEnabled = false;
 	public boolean miningAbilityAlert = false;
+	/** Mining HUDs: the one switch for every mining HUD; each still has its own toggle. */
+	public boolean miningHuds = false;
+	/** Crystal overlay: which Crystal Hollows crystals you have. */
+	public boolean crystalsHud = true;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
 	public boolean miningHudNumbers = false;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
@@ -882,6 +886,7 @@ public final class StrayConfig {
 	public HudSlot slotRunSplits = new HudSlot();
 	public HudSlot slotP3Start = new HudSlot();
 	public HudSlot slotForgeCraft = new HudSlot();
+	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
@@ -2028,6 +2033,11 @@ public final class StrayConfig {
 				loaded.slotRunSplits = hudSlot(loaded.slotRunSplits);
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
+				if (!json.has("miningHuds")) {
+					// Mining HUDs became one module: on if any of them was on.
+					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
+				}
+				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				if (loaded.forgeCraftGoals == null) {
 					loaded.forgeCraftGoals = new java.util.LinkedHashMap<>();
 				}
@@ -2282,6 +2292,26 @@ public final class StrayConfig {
 	}
 
 	/** One of the looks (Minecraft, Modern = "panels", Skeet = "uid"); anything else, the removed Shadow and Expressive included, is Minecraft. */
+	public boolean miningHudOn() {
+		return miningHuds && miningHudEnabled;
+	}
+
+	public boolean scathaOn() {
+		return miningHuds && scathaHudEnabled;
+	}
+
+	public boolean forgeOn() {
+		return miningHuds && forgeCraftHud;
+	}
+
+	public boolean chMapOn() {
+		return miningHuds && crystalHollowsMap;
+	}
+
+	public boolean crystalsOn() {
+		return miningHuds && crystalsHud;
+	}
+
 	public static String normalizeTheme(String style) {
 		return "signature";
 	}
@@ -2854,6 +2884,7 @@ public final class StrayConfig {
 		slotRunSplits = new HudSlot();
 		slotP3Start = new HudSlot();
 		slotForgeCraft = new HudSlot();
+		slotCrystals = new HudSlot();
 		slotGreenhouseGrowth = new HudSlot();
 		slotAutoHotbar = new HudSlot();
 		slotM4Timer = new HudSlot();

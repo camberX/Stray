@@ -62,7 +62,7 @@ public final class MiningHudRenderer {
 			drawAlert(graphics, client.font, graphics.guiWidth(), graphics.guiHeight(), snap);
 		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.miningHudEnabled) {
+		if (!config.miningHudOn()) {
 			return;
 		}
 		if (!snap.present() && !HudLayout.editorOpen()) {
@@ -134,7 +134,7 @@ public final class MiningHudRenderer {
 
 	private static void drawScatha(GuiGraphicsExtractor graphics, Font font) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.scathaHudEnabled || (!ScathaTimer.active() && !HudLayout.editorOpen())) {
+		if (!config.scathaOn() || (!ScathaTimer.active() && !HudLayout.editorOpen())) {
 			return;
 		}
 		boolean live = ScathaTimer.active();

@@ -253,7 +253,7 @@ final class CrystalHollowsScanner {
 
 	private static boolean enabled() {
 		StrayConfig config = StrayConfig.get();
-		return config.crystalHollowsScan && (config.crystalHollowsWaypoints || config.crystalHollowsMap);
+		return config.crystalHollowsScan && (config.crystalHollowsWaypoints || config.chMapOn());
 	}
 
 	private static void scanChunk(LevelChunk chunk) {

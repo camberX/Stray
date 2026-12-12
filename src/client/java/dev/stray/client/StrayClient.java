@@ -239,6 +239,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.farming.PestAlert.onMessage(message, overlay);
 			if (!overlay) {
 				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
@@ -559,6 +560,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.farming.PestAlert.tick();
 			dev.stray.client.mining.Commissions.tick(client);
 			dev.stray.client.mining.CompactChestChat.tick();
+			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);

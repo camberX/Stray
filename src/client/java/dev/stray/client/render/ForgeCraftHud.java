@@ -44,7 +44,7 @@ public final class ForgeCraftHud {
 
 	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.gui.hud.isHidden() || !StrayConfig.get().forgeCraftHud) {
+		if (client.gui.hud.isHidden() || !StrayConfig.get().forgeOn()) {
 			return;
 		}
 		ForgeCraft.Snapshot snap = ForgeCraft.snapshot();
