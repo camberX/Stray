@@ -282,6 +282,17 @@ public final class StrayConfig {
 	public boolean diana = false;
 	/** Auto answer: wait this long after the answers appear (0 = right away). */
 	public int sphinxDelayMs = 0;
+	/** Diana: burrow guess from the spade's lava trail (SBO). */
+	public boolean dianaGuess = true;
+	public boolean dianaGuessLine = true;
+	public String dianaWarpKey = "key.keyboard.unknown";
+	public boolean dianaWarpTitle = true;
+	public boolean dianaAutoWarp = false;
+	/** A warp has to save this many blocks over flying. */
+	public int dianaWarpDiff = 22;
+	public boolean dianaWarpNotClose = true;
+	/** Unlocked warps to use besides /warp hub. */
+	public java.util.List<String> dianaWarps = new java.util.ArrayList<>(java.util.List.of("wizard", "da", "castle"));
 	public boolean commissionsHighlight = true;
 	public boolean commissionsHud = true;
 	public boolean commissionsAutoClaim = false;
@@ -1685,6 +1696,10 @@ public final class StrayConfig {
 				loaded.loadoutSwapKey = blankKey(loaded.loadoutSwapKey, "key.keyboard.unknown");
 				loaded.emptyVacuumKey = blankKey(loaded.emptyVacuumKey, "key.keyboard.unknown");
 				loaded.pestPlotKey = blankKey(loaded.pestPlotKey, "key.keyboard.unknown");
+				loaded.dianaWarpKey = blankKey(loaded.dianaWarpKey, "key.keyboard.unknown");
+				if (loaded.dianaWarps == null) {
+					loaded.dianaWarps = new java.util.ArrayList<>(java.util.List.of("wizard", "da", "castle"));
+				}
 				if (!json.has("emptyVacuumDelay")) {
 					loaded.emptyVacuumDelay = 4;
 				}

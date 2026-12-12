@@ -4,3 +4,10 @@ https://github.com/SkyblockOverhaul/SBO-Kotlin
 Used in dev/stray/client/chat/SphinxSolver.java: the Sphinx question and answer list
 and how the answer lines are read, styled and answered (/sphinxanswer), ported from
 SBO's SphinxSolver and SphinxQuestions. Changed: ported to Java; added Auto answer.
+
+Used in dev/stray/client/diana/SpadeCurve.java, DianaGuess.java and DianaWarp.java: the
+Diana burrow guess from the spade's lava trail (SBO's SpadeCurve, PreciseGuessBurrow,
+SpadeTrailExtrapolation and PolynomialFitter), and the hub warp choice (SBO's
+WaypointManager.getClosestWarp and its warp points). Changed: ported to Java; the guess
+is drawn with Stray's renderer; warp by travel time, height-ignoring and the Castle/Crypt
+preference are left out; added Auto warp.

@@ -193,6 +193,7 @@ public final class StrayClient implements ClientModInitializer {
 		dev.stray.client.dungeon.TerminalHighlight.init();
 		dev.stray.client.render.BoxWaypoints.init();
 		dev.stray.client.render.Routes.init();
+		dev.stray.client.diana.DianaGuess.init();
 		dev.stray.client.visual.Schizophrenia.init();
 		dev.stray.client.visual.SpaceRoof.init();
 		dev.stray.client.visual.SpaceRipples.init();
@@ -563,6 +564,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);
+			dev.stray.client.diana.DianaGuess.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			dev.stray.client.farming.GreenhouseGrowth.tick(client);

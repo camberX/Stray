@@ -49,6 +49,7 @@ public class MultiPlayerGameModeMixin {
 	@Inject(method = "useItem", at = @At("HEAD"))
 	private void stray$slayerDagger(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
 		dev.stray.client.slayer.SlayerBosses.onUse(player.getItemInHand(hand));
+		dev.stray.client.diana.DianaGuess.onUse();
 	}
 
 	@Inject(method = "useItemOn", at = @At("HEAD"))
@@ -58,6 +59,7 @@ public class MultiPlayerGameModeMixin {
 		BlockHitResult hit,
 		CallbackInfoReturnable<InteractionResult> cir
 	) {
+		dev.stray.client.diana.DianaGuess.onUse();
 		if (AotvSim.use(net.minecraft.client.Minecraft.getInstance())) {
 			cir.setReturnValue(InteractionResult.SUCCESS);
 			return;

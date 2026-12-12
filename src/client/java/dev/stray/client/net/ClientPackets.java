@@ -107,15 +107,20 @@ public final class ClientPackets {
 			double x = particles.x();
 			double y = particles.y();
 			double z = particles.z();
+			int count = particles.count();
+			float maxSpeed = particles.xMaxSpeed();
 			//?} else {
 			/*ParticleOptions options = particles.getParticle();
 			double x = particles.getX();
 			double y = particles.getY();
-			double z = particles.getZ();*///?}
+			double z = particles.getZ();
+			int count = particles.getCount();
+			float maxSpeed = particles.getMaxSpeed();*///?}
 			var type = options.getType();
 			Minecraft.getInstance().execute(() -> {
 				dev.stray.client.dungeon.m4.M4.onParticle(options, x, y, z);
 				dev.stray.client.visual.combat.SalvationBeam.onParticle(type, x, y, z);
+				dev.stray.client.diana.DianaGuess.onParticle(type, x, y, z, count, maxSpeed);
 			});
 		}
 		m4(packet);

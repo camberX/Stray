@@ -184,7 +184,7 @@ public class StrayScreen extends Screen {
 		SWING_TRAIL("Swing trail", 4),
 		ALIGN_BOT("Align triggerbot", 2),
 		AUTO_HARP("Auto harp", 1),
-		DIANA("Diana", 3),
+		DIANA("Diana", 3 + 7 + dev.stray.client.diana.DianaWarp.WARPS.length),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
@@ -255,7 +255,7 @@ public class StrayScreen extends Screen {
 				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
-				case DIANA -> 2;
+				case DIANA -> 3;
 				case TRAJECTORIES -> 6;
 				case COMMISSIONS -> 3;
 				case WAYPOINTS -> 1;
@@ -4234,8 +4234,27 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sphinx solver", config.sphinxSolver, v -> config.sphinxSolver = v);
 				if (!dev.stray.Edition.LEGIT) {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto answer", config.sphinxAutoAnswer, v -> config.sphinxAutoAnswer = v);
-					slider(graphics, font, ix, y, iw, "Answer delay", config.sphinxDelayMs == 0 ? "None" : config.sphinxDelayMs + "ms", config.sphinxDelayMs / 1000f,
+					y = slider(graphics, font, ix, y, iw, "Answer delay", config.sphinxDelayMs == 0 ? "None" : config.sphinxDelayMs + "ms", config.sphinxDelayMs / 1000f,
 						v -> config.sphinxDelayMs = snapInt(v * 1000f, 0, 1000, 50));
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Burrow guess", config.dianaGuess, v -> config.dianaGuess = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line to guess", config.dianaGuessLine, v -> config.dianaGuessLine = v);
+				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Warp key", 33, OdinClicks.parseKey(config.dianaWarpKey));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Warp title", config.dianaWarpTitle, v -> config.dianaWarpTitle = v);
+				if (!dev.stray.Edition.LEGIT) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto warp", config.dianaAutoWarp, v -> config.dianaAutoWarp = v);
+				}
+				y = slider(graphics, font, ix, y, iw, "Warp difference", config.dianaWarpDiff + " blocks", config.dianaWarpDiff / 60f,
+					v -> config.dianaWarpDiff = snapInt(v * 60f, 0, 60, 1));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Don't warp if close", config.dianaWarpNotClose, v -> config.dianaWarpNotClose = v);
+				for (dev.stray.client.diana.DianaWarp.Warp warp : dev.stray.client.diana.DianaWarp.WARPS) {
+					String name = warp.name();
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use " + warp.label() + " warp", config.dianaWarps.contains(name), v -> {
+						config.dianaWarps.remove(name);
+						if (v) {
+							config.dianaWarps.add(name);
+						}
+					});
 				}
 			}
 			case AUTO_HARP -> slider(graphics, font, ix, y, iw, "Timing offset", (config.autoHarpOffset > 0 ? "+" : "") + config.autoHarpOffset + "ms",
@@ -4876,6 +4895,7 @@ public class StrayScreen extends Screen {
 			case 30 -> config.routeNextKey = name;
 			case 31 -> config.routePrevKey = name;
 			case 32 -> config.routeAddKey = name;
+			case 33 -> config.dianaWarpKey = name;
 			case 16 -> config.freecamKey = name;
 			case 17 -> config.editorKey = name;
 			case 20, 21, 22, 23, 24, 25, 26, 27, 28 -> config.setMenuSlotKey(bindListen - 20, name);
