@@ -93,6 +93,14 @@ public class MouseHandlerMixin {
 		if (stray$keep()) {
 			this.xpos = this.stray$beforeX;
 			this.ypos = this.stray$beforeY;
+			//? if <26.3 {
+			/*// GLFW (26.2) moves the cursor back to where it was when it was hidden (the window
+			// centre) as it shows it again, after the warp above: put it back where it was.
+			Minecraft client = Minecraft.getInstance();
+			if (client.getWindow() != null) {
+				org.lwjgl.glfw.GLFW.glfwSetCursorPos(client.getWindow().handle(), this.stray$beforeX, this.stray$beforeY);
+			}
+			*///?}
 		}
 	}
 
