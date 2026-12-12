@@ -184,7 +184,7 @@ public class StrayScreen extends Screen {
 		SWING_TRAIL("Swing trail", 4),
 		ALIGN_BOT("Align triggerbot", 2),
 		AUTO_HARP("Auto harp", 1),
-		SPHINX("Sphinx solver", 1),
+		DIANA("Diana", 3),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
@@ -255,7 +255,7 @@ public class StrayScreen extends Screen {
 				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
-				case SPHINX -> 1;
+				case DIANA -> 2;
 				case TRAJECTORIES -> 6;
 				case COMMISSIONS -> 3;
 				case WAYPOINTS -> 1;
@@ -4230,9 +4230,12 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Depth", sizeText(config.playerSizeZ), (config.playerSizeZ - min) / span, v -> config.playerSizeZ = snapSize(min + v * span));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Upside down", config.playerSizeUpsideDown, v -> config.playerSizeUpsideDown = v);
 			}
-			case SPHINX -> {
+			case DIANA -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sphinx solver", config.sphinxSolver, v -> config.sphinxSolver = v);
 				if (!dev.stray.Edition.LEGIT) {
-					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto answer", config.sphinxAutoAnswer, v -> config.sphinxAutoAnswer = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto answer", config.sphinxAutoAnswer, v -> config.sphinxAutoAnswer = v);
+					slider(graphics, font, ix, y, iw, "Answer delay", config.sphinxDelayMs == 0 ? "None" : config.sphinxDelayMs + "ms", config.sphinxDelayMs / 1000f,
+						v -> config.sphinxDelayMs = snapInt(v * 1000f, 0, 1000, 50));
 				}
 			}
 			case AUTO_HARP -> slider(graphics, font, ix, y, iw, "Timing offset", (config.autoHarpOffset > 0 ? "+" : "") + config.autoHarpOffset + "ms",

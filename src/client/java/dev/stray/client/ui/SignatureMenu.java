@@ -282,6 +282,7 @@ public final class SignatureMenu {
 			case MenuItems.PINNED -> "\uE838";
 			case "Dungeons" -> "\uEAB1";
 			case "Slayer" -> "\uF889";
+			case "Combat" -> "\uE9E0";
 			case "Mining" -> "\uEAD5";
 			case "Farming" -> "\uEA79";
 			case "Foraging" -> "\uEA99";

@@ -276,8 +276,12 @@ public final class StrayConfig {
 	/** Mining islands: the boxed treasure chest message as one line, rewards in the hover. */
 	public boolean compactChestChat = false;
 	/** Sphinx solver (SBO): the right answer in green, click to answer; auto answer is full edition. */
-	public boolean sphinxSolver = false;
+	public boolean sphinxSolver = true;
 	public boolean sphinxAutoAnswer = false;
+	/** Diana module: the Mythological Ritual features (Sphinx solver for now). */
+	public boolean diana = false;
+	/** Auto answer: wait this long after the answers appear (0 = right away). */
+	public int sphinxDelayMs = 0;
 	public boolean commissionsHighlight = true;
 	public boolean commissionsHud = true;
 	public boolean commissionsAutoClaim = false;
@@ -2041,6 +2045,11 @@ public final class StrayConfig {
 					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
 				}
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
+				if (!json.has("diana")) {
+					// The Sphinx solver moved into the Diana module.
+					loaded.diana = loaded.sphinxSolver;
+					loaded.sphinxSolver = true;
+				}
 				if (loaded.forgeCraftGoals == null) {
 					loaded.forgeCraftGoals = new java.util.LinkedHashMap<>();
 				}

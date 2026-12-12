@@ -60,7 +60,7 @@ public final class SphinxSolver {
 
 	/** False hides the line (the answer lines come back styled once all three are in). */
 	public static boolean allowChat(Component message, boolean overlay) {
-		if (overlay || message == null || !StrayConfig.get().sphinxSolver) {
+		if (overlay || message == null || !StrayConfig.get().diana || !StrayConfig.get().sphinxSolver) {
 			return true;
 		}
 		String plain = Text.strip(message.getString());
@@ -118,9 +118,10 @@ public final class SphinxSolver {
 			LINES[i] = null;
 		}
 		if (correct >= 0 && !dev.stray.Edition.LEGIT && StrayConfig.get().sphinxAutoAnswer) {
-			// A human-ish moment after the answers appear: 0.4 to 0.8 s.
+			// Answer delay: 0 sends at the next tick, otherwise that long (+0-2 ticks of jitter).
 			sendIndex = correct;
-			sendIn = 8 + ThreadLocalRandom.current().nextInt(9);
+			int delay = Math.max(0, Math.min(1000, StrayConfig.get().sphinxDelayMs));
+			sendIn = delay == 0 ? 1 : delay / 50 + ThreadLocalRandom.current().nextInt(3);
 		}
 	}
 
