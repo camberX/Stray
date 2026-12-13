@@ -49,6 +49,8 @@ public final class SphinxSolver {
 	private static final Component[] LINES = new Component[3];
 	private static final String[] ANSWERS = new String[3];
 	private static int correct = -1;
+	/** The answer to the question that was asked (null: not one we know). */
+	private static String expected;
 	/** Ticks until Auto answer sends; -1 when nothing is waiting. */
 	private static int sendIn = -1;
 	private static int sendIndex = -1;
@@ -65,9 +67,9 @@ public final class SphinxSolver {
 		}
 		String plain = Text.strip(message.getString());
 		String trimmed = plain.trim();
-		for (String question : QUESTIONS.keySet()) {
-			if (question.equalsIgnoreCase(trimmed)) {
-				startSession();
+		for (Map.Entry<String, String> question : QUESTIONS.entrySet()) {
+			if (question.getKey().equalsIgnoreCase(trimmed)) {
+				startSession(question.getValue());
 				return true;
 			}
 		}
@@ -80,16 +82,39 @@ public final class SphinxSolver {
 		LINES[index] = message;
 		heldAt = System.currentTimeMillis();
 		ANSWERS[index] = text;
-		if (CORRECT.contains(text)) {
-			correct = index;
-		}
 		if (LINES[0] != null && LINES[1] != null && LINES[2] != null) {
+			correct = pick();
 			finish();
 		}
 		return false;
 	}
 
-	private static void startSession() {
+	/**
+	 * The right option: the one that is this question's answer. The wrong options are often other
+	 * questions' answers, so (unlike SBO) any known answer is only trusted when it's the only one.
+	 */
+	private static int pick() {
+		if (expected != null) {
+			for (int i = 0; i < 3; i++) {
+				if (expected.equalsIgnoreCase(ANSWERS[i])) {
+					return i;
+				}
+			}
+		}
+		int found = -1;
+		for (int i = 0; i < 3; i++) {
+			if (ANSWERS[i] != null && CORRECT.stream().anyMatch(ANSWERS[i]::equalsIgnoreCase)) {
+				if (found >= 0) {
+					return -1;
+				}
+				found = i;
+			}
+		}
+		return found;
+	}
+
+	private static void startSession(String answer) {
+		expected = answer;
 		sessionAt = System.currentTimeMillis();
 		correct = -1;
 		for (int i = 0; i < 3; i++) {
