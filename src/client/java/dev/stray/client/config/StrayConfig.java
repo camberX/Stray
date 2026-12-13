@@ -260,6 +260,8 @@ public final class StrayConfig {
 	public boolean forgeCraftHud = false;
 	/** Forge planner: only the goal's own recipe, earlier forge steps are not broken down. */
 	public boolean forgeCraftDirect = false;
+	/** Mining HUD: commissions and HOTM XP per hour under the commissions. */
+	public boolean commissionRates = true;
 	public java.util.LinkedHashMap<String, Long> forgeCraftGoals = new java.util.LinkedHashMap<>();
 	public boolean miningHudEnabled = false;
 	public boolean miningAbilityAlert = false;

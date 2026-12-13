@@ -561,6 +561,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.render.Routes.tick(client);
 			dev.stray.client.farming.PestAlert.tick();
 			dev.stray.client.mining.Commissions.tick(client);
+			dev.stray.client.mining.CommissionRates.tick(client);
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);

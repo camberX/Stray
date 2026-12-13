@@ -158,7 +158,7 @@ public class StrayScreen extends Screen {
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
-		MINING("Mining HUDs", 10),
+		MINING("Mining HUDs", 12),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
@@ -4076,6 +4076,8 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & ability", config.miningHudEnabled, v -> config.miningHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ability alert", config.miningAbilityAlert, v -> config.miningAbilityAlert = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & XP per hour", config.commissionRates, v -> config.commissionRates = v);
+				y = clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.CommissionRates::reset);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);

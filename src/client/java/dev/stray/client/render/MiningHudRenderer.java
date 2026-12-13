@@ -22,6 +22,7 @@ public final class MiningHudRenderer {
 	private static final float BAR = 2.2f;
 	private static final float COMM_BAR = 2.4f;
 	private static final float ROW = 16;
+	private static final float RATE_ROW = 11;
 	private static final int PROGRESS_LOW = 0xF87171;
 	private static final int PROGRESS_MID = 0xF5C16C;
 
@@ -129,6 +130,19 @@ public final class MiningHudRenderer {
 				rowY += ROW;
 			}
 		}
+		if (ratesShown()) {
+			// SBO-style rows: name, count, rate per hour; then playtime (Paused when stopped).
+			HudChrome.rounded(graphics, barX, rowY + 1, barW, 0.6f, 0.3f, Theme.LINE);
+			rowY += 4;
+			dev.stray.client.mining.CommissionRates.View rates = dev.stray.client.mining.CommissionRates.view();
+			rateRow(graphics, font, rowY, "Commissions", dev.stray.client.mining.CommissionRates.number(rates.commissions()),
+				dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.commissions())));
+			rowY += RATE_ROW;
+			rateRow(graphics, font, rowY, "HOTM XP", dev.stray.client.mining.CommissionRates.number(rates.xp()),
+				dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.xp())));
+			rowY += RATE_ROW;
+			rateRow(graphics, font, rowY, "Playtime", dev.stray.client.mining.CommissionRates.time(rates.playMs()), rates.paused() ? "Paused" : "");
+		}
 		graphics.pose().popMatrix();
 	}
 
@@ -179,7 +193,22 @@ public final class MiningHudRenderer {
 
 	private static float heightOf(MiningTracker.Snapshot snap) {
 		int rows = Math.max(1, snap.commissions().size());
-		return PAD + HEAD + BAR + 4 + rows * ROW + PAD;
+		return PAD + HEAD + BAR + 4 + rows * ROW + (ratesShown() ? 4 + RATE_ROW * 3 - 2 : 0) + PAD;
+	}
+
+	private static boolean ratesShown() {
+		return dev.stray.client.config.StrayConfig.get().commissionRates;
+	}
+
+	private static void rateRow(GuiGraphicsExtractor graphics, Font font, float y, String name, String value, String rate) {
+		GuiDraw.small(graphics, font, name, PAD + 2, y, Theme.TEXT);
+		float right = WIDTH - PAD;
+		if (!rate.isEmpty()) {
+			right -= GuiDraw.smallWidth(font, rate);
+			GuiDraw.small(graphics, font, rate, right, y, Theme.MUTED);
+			right -= 5;
+		}
+		GuiDraw.small(graphics, font, value, right - GuiDraw.smallWidth(font, value), y, Theme.ACCENT);
 	}
 
 	private static int progressColor(MiningTracker.Commission commission) {

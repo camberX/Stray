@@ -60,7 +60,7 @@ public final class Commissions {
 		return screen != null && Text.strip(screen.getTitle().getString()).trim().equals("Commissions");
 	}
 
-	private static List<String> lore(ItemStack stack) {
+	static List<String> lore(ItemStack stack) {
 		List<String> out = new ArrayList<>();
 		ItemLore lore = stack.get(DataComponents.LORE);
 		if (lore != null) {
@@ -71,7 +71,7 @@ public final class Commissions {
 		return out;
 	}
 
-	private static boolean completed(ItemStack stack) {
+	static boolean completed(ItemStack stack) {
 		if (stack.isEmpty()) {
 			return false;
 		}
@@ -166,6 +166,9 @@ public final class Commissions {
 
 	/** "<NAME> Commission Complete!": with the pigeon, open the menu and claim. */
 	public static void onChat(String plain) {
+		if (plain != null && COMPLETE_CHAT.matcher(plain).matches() && MiningTracker.inMiningIsland()) {
+			CommissionRates.onCompleted();
+		}
 		if (autoClaim() && StrayConfig.get().commissionsPigeon && plain != null && COMPLETE_CHAT.matcher(plain).matches()) {
 			pending = true;
 		}
