@@ -233,6 +233,11 @@ public final class ForgeCraft {
 
 	// ------------------------------------------------------------------ the breakdown
 
+	/** Settings changed: work it out again on the next frame. */
+	public static void refresh() {
+		snapTick = Integer.MIN_VALUE;
+	}
+
 	public static Snapshot snapshot() {
 		Minecraft client = Minecraft.getInstance();
 		int tick = client.player == null ? -1 : client.player.tickCount;
@@ -286,7 +291,8 @@ public final class ForgeCraft {
 			return;
 		}
 		SkyblockRecipes.Recipe recipe = depth > 12 ? null : SkyblockRecipes.get(id);
-		boolean follow = recipe != null && !recipe.ingredients().isEmpty() && (goal || "forge".equals(recipe.type()));
+		boolean deeper = !dev.stray.client.config.StrayConfig.get().forgeCraftDirect;
+		boolean follow = recipe != null && !recipe.ingredients().isEmpty() && (goal || deeper && "forge".equals(recipe.type()));
 		if (!follow) {
 			need.merge(id, qty, Long::sum);
 			return;

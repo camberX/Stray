@@ -258,6 +258,8 @@ public final class StrayConfig {
 	public boolean rawmatsHudEnabled = false;
 	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
 	public boolean forgeCraftHud = false;
+	/** Forge planner: only the goal's own recipe, earlier forge steps are not broken down. */
+	public boolean forgeCraftDirect = false;
 	public java.util.LinkedHashMap<String, Long> forgeCraftGoals = new java.util.LinkedHashMap<>();
 	public boolean miningHudEnabled = false;
 	public boolean miningAbilityAlert = false;

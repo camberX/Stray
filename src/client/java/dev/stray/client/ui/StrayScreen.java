@@ -158,7 +158,7 @@ public class StrayScreen extends Screen {
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
-		MINING("Mining HUDs", 9),
+		MINING("Mining HUDs", 10),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
@@ -4079,6 +4079,10 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge: own recipe only", config.forgeCraftDirect, v -> {
+					config.forgeCraftDirect = v;
+					dev.stray.client.item.ForgeCraft.refresh();
+				});
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH map", config.crystalHollowsMap, v -> config.crystalHollowsMap = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH map waypoint names", config.crystalHollowsMapLabels, v -> config.crystalHollowsMapLabels = v);
 				clickAction(graphics, font, ix, y, iw, "Move HUDs", () -> minecraft.gui.setScreen(new HudEditorScreen()));
