@@ -24,9 +24,7 @@ import net.minecraft.sounds.Musics;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Stray title screen: dark starfield, tall pane buttons, no dirt background.
@@ -38,7 +36,6 @@ public class StrayTitleScreen extends Screen {
 	private static final float SPLIT_GAP = 3;
 
 	private final List<Hit> hits = new ArrayList<>();
-	private final Map<String, Float> hovers = new HashMap<>();
 	private long lastNs = System.nanoTime();
 	private float dt = 0.016f;
 	private float appear;

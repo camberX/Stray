@@ -203,12 +203,6 @@ public final class SlayerData {
 		return map == null || itemId == null ? -1 : map.getOrDefault(itemId, -1);
 	}
 
-	public static int equipmentWisdom(SlayerType type, String itemId) {
-		load();
-		Map<String, Integer> map = EQUIPMENT.get(type.dataKey);
-		return map == null || itemId == null ? 0 : map.getOrDefault(itemId, 0);
-	}
-
 	public static long spawnCost(SlayerType type, int tier) {
 		load();
 		Map<String, Long> map = SPAWN_COSTS.get(type.dataKey);
@@ -225,28 +219,9 @@ public final class SlayerData {
 		return set != null && id != null && set.contains(id.toUpperCase(Locale.ROOT));
 	}
 
-	public static double petScaling(SlayerType type, String petType, int rarityIndex) {
-		load();
-		List<Double> scaling = PET_SCALING.get(type.dataKey + "|" + petType);
-		if (scaling == null || rarityIndex < 0 || rarityIndex >= scaling.size()) {
-			return 0d;
-		}
-		return scaling.get(rarityIndex);
-	}
-
 	public static double champion(int level) {
 		load();
 		return level <= 0 || level > CHAMPION.size() ? 0d : CHAMPION.get(level - 1);
-	}
-
-	public static double mayorMultiplier(String perk) {
-		load();
-		return MAYOR.getOrDefault(perk, 1.0);
-	}
-
-	public static Set<String> mayorPerks() {
-		load();
-		return MAYOR.keySet();
 	}
 
 	public static double habaneroPerLevel() {

@@ -170,32 +170,6 @@ public final class PlayerPreview {
 		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, 62f, 20f, 16f, 44f);
 	}
 
-	public static Drawn drawMini(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear
-	) {
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
-		if (player == null || view == null || w < 16f || h < 28f) {
-			return null;
-		}
-		float scale = Math.max(0.35f, view.scale);
-		EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-		EntityRenderState state = dispatcher.extractEntity(player, 1f);
-		state.shadowPieces.clear();
-		state.outlineColor = 0;
-		state.nameTag = null;
-		freeze(state, yaw, pitch, gear == null ? Gear.none() : gear, true);
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.45f, 36f, 2f, 2f, 18f);
-	}
-
 	public static Drawn drawEntity(
 		GuiGraphicsExtractor graphics,
 		EntityRenderState state,

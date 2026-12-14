@@ -9,14 +9,12 @@ import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.User;
 import net.raphimc.minecraftauth.msa.data.MsaConstants;
 import net.raphimc.minecraftauth.msa.data.MsaEnvironment;
 import net.raphimc.minecraftauth.msa.model.MsaDeviceCode;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -750,11 +748,4 @@ public final class AccountStore {
 		}
 	}
 
-	public static String launcherName() {
-		if (launcher == null || launcher.user() == null) {
-			User user = Minecraft.getInstance() == null ? null : Minecraft.getInstance().getUser();
-			return user == null ? "" : user.getName();
-		}
-		return launcher.user().getName();
-	}
 }

@@ -94,33 +94,6 @@ public final class CustomCape {
 		};
 	}
 
-	public static String layoutHint() {
-		return switch (status) {
-			case EMPTY -> "Any PNG. Crop photos onto the cape.";
-			case LOADING -> "Downloading…";
-			case READY -> cropped
-				? "Cropped onto the cape from " + srcW + "×" + srcH + "."
-				: fitted ? "Fitted onto the cape from " + srcW + "×" + srcH + "." : "Vanilla 64×32 cape atlas.";
-			case ERROR -> "";
-		};
-	}
-
-	public static int faceU() {
-		return CapeAtlas.FACE_U * CapeAtlas.atlasScale(texW);
-	}
-
-	public static int faceV() {
-		return CapeAtlas.FACE_V * CapeAtlas.atlasScale(texW);
-	}
-
-	public static int faceW() {
-		return CapeAtlas.FACE_W * CapeAtlas.atlasScale(texW);
-	}
-
-	public static int faceH() {
-		return CapeAtlas.FACE_H * CapeAtlas.atlasScale(texW);
-	}
-
 	public static Identifier textureId() {
 		return asset == null ? null : TEXTURE_ID;
 	}

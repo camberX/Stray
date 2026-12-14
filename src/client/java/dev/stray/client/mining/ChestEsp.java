@@ -194,24 +194,6 @@ public final class ChestEsp {
 		return critView;
 	}
 
-	public Mark chestAt(BlockPos pos) {
-		return pos == null ? null : chests.get(pos.asLong());
-	}
-
-	public List<Mark> marksNear(Mark chest) {
-		ArrayList<Mark> out = new ArrayList<>();
-		synchronized (crits) {
-			for (Mark mark : crits) {
-				Vec3 at = mark.box();
-				if (chest != null && !nearChest(chest, at.x, at.y, at.z)) {
-					continue;
-				}
-				out.add(mark);
-			}
-		}
-		return out;
-	}
-
 	public void drop(Mark mark) {
 		if (mark == null) {
 			return;
@@ -220,38 +202,6 @@ public final class ChestEsp {
 			if (crits.remove(mark)) {
 				dirty = true;
 			}
-		}
-	}
-
-	public void dropMarks(Mark chest) {
-		synchronized (crits) {
-			boolean removed = crits.removeIf(mark -> {
-				Vec3 at = mark.box();
-				return chest == null || nearChest(chest, at.x, at.y, at.z);
-			});
-			if (removed) {
-				dirty = true;
-			}
-		}
-	}
-
-	public void dropNear(Vec3 at, double radius) {
-		if (at == null) {
-			return;
-		}
-		synchronized (crits) {
-			if (crits.removeIf(mark -> mark.box().closerThan(at, radius))) {
-				dirty = true;
-			}
-		}
-	}
-
-	public boolean stillHas(Mark mark) {
-		if (mark == null) {
-			return false;
-		}
-		synchronized (crits) {
-			return crits.contains(mark);
 		}
 	}
 

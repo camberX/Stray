@@ -259,10 +259,6 @@ public final class SlayerBosses {
 		tabFooter = footer == null ? "" : Text.strip(footer.getString());
 	}
 
-	public static long lastAttackMs() {
-		return lastAttack;
-	}
-
 	// ---------------------------------------------------------------- tick
 
 	public static void tick(Minecraft client) {

@@ -6,7 +6,6 @@ import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.StrayClient;
-import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.item.ItemText;
 import dev.stray.client.item.SkyblockItems;

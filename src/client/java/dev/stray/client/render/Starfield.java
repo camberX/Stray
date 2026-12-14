@@ -54,14 +54,6 @@ public final class Starfield {
 		}
 	}
 
-	public static void drawSky(GuiGraphicsExtractor graphics, float w, float h) {
-		try {
-			paint(graphics, SKY, 0f, 0f, w, h, 0f, 1f, 0.92f, Math.max(22f, w * 0.045f), true, false, false);
-			paint(graphics, PANE, 0f, 0f, w, h, 0f, 1f, 0.55f, 18f, false, false, false);
-		} catch (Throwable ignored) {
-		}
-	}
-
 	private static void paint(
 		GuiGraphicsExtractor graphics,
 		Star[] stars,

@@ -228,24 +228,6 @@ public final class PestCooldown {
 		return cooldownEndMs;
 	}
 
-	/**
-	 * When a 5:00 cooldown shortened by the learned reduction would hit 0.
-	 * After {@code 4m 45s -> 1m 57s}, that reduction is 168s, so 5:00 becomes 2:12.
-	 */
-	public static long reducedEndsAt() {
-		if (!cycle || widgetSeconds < 0 || widgetAtMs <= 0L) {
-			return 0L;
-		}
-		long now = System.currentTimeMillis();
-		long shownMs = widgetSeconds * 1000L - Math.max(0L, now - widgetAtMs);
-		long untilZeroMs = shownMs;
-		int shortened = COOLDOWN_SECONDS - reductionSeconds;
-		if (reductionSeconds > 0 && !reducedThisCycle && widgetSeconds > shortened + 15) {
-			untilZeroMs = shownMs - reductionSeconds * 1000L;
-		}
-		return now + untilZeroMs;
-	}
-
 	public static Snap snap() {
 		return snap;
 	}

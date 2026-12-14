@@ -299,60 +299,6 @@ public record NowPlaying(
 		return "MEDIA";
 	}
 
-	static NowPlaying fromSmtc(
-		String title,
-		String artist,
-		String album,
-		String albumArtist,
-		String subtitle,
-		String app,
-		String kind,
-		String cover,
-		boolean playing,
-		long positionMs,
-		long durationMs
-	) {
-		title = nullToEmpty(title).trim();
-		artist = blankIfPlaceholder(artist);
-		album = blankIfPlaceholder(album);
-		albumArtist = blankIfPlaceholder(albumArtist);
-		subtitle = blankIfPlaceholder(subtitle);
-		String subArtist = "";
-		String subAlbum = "";
-		String[] seps = {" • ", " · ", " – ", " — ", " | "};
-		for (String sep : seps) {
-			int at = subtitle.indexOf(sep);
-			if (at > 0 && at + sep.length() < subtitle.length()) {
-				subArtist = subtitle.substring(0, at).trim();
-				subAlbum = subtitle.substring(at + sep.length()).trim();
-				break;
-			}
-		}
-		if (subArtist.isEmpty() && !subtitle.isEmpty() && !sameName(subtitle, title) && !sameName(subtitle, album)) {
-			subArtist = subtitle;
-		}
-		app = nullToEmpty(app);
-		if (album.isEmpty()) {
-			album = blankIfPlaceholder(subAlbum);
-		}
-		artist = preferArtist(album, artist, albumArtist, subArtist);
-		if (sameName(artist, album)) {
-			artist = preferArtist(album, albumArtist, subArtist);
-		}
-		String source = kind == null || kind.isBlank() ? "windows" : kind;
-		return sampled(
-			title,
-			artist,
-			album,
-			nullToEmpty(app),
-			source,
-			nullToEmpty(cover),
-			playing,
-			positionMs,
-			durationMs
-		).cleaned();
-	}
-
 	private static boolean browserApp(String app) {
 		String raw = app == null ? "" : app.toLowerCase(Locale.ROOT);
 		return raw.contains("chrome")
@@ -365,10 +311,6 @@ public record NowPlaying(
 			|| raw.contains("ytm")
 			|| raw.contains("cider")
 			|| raw.contains("electron");
-	}
-
-	private static String blankIfPlaceholder(String value) {
-		return placeholder(value) ? "" : value.trim();
 	}
 
 	public boolean youtubeMusic() {

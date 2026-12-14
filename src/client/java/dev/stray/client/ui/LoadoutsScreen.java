@@ -153,24 +153,6 @@ public class LoadoutsScreen extends Screen {
 		return -1;
 	}
 
-	public static void equipIndex(int index) {
-		if (index < 0 || index > 8) {
-			return;
-		}
-		pendingEquipIndex = index;
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui.screen() instanceof LoadoutsScreen screen) {
-			screen.tryPendingEquip();
-			return;
-		}
-		if (client.gui.screen() instanceof AbstractContainerScreen<?> chest
-			&& LoadoutsMenus.matches(chest.getMenu(), chest.getTitle())) {
-			flushPendingEquip(client);
-			return;
-		}
-		LoadoutsCommands.open();
-	}
-
 	/** Keybind swap: click the chest when it arrives and never show the menu. */
 	public static void armHidden(int index) {
 		if (index < 0 || index > 8) {

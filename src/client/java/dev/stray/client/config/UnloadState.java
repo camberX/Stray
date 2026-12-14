@@ -11,10 +11,6 @@ public final class UnloadState {
 	private UnloadState() {
 	}
 
-	public static boolean isUnloaded() {
-		return unloaded;
-	}
-
 	public static void toggle() {
 		if (unloaded) {
 			restore();

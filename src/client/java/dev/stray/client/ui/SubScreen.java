@@ -411,10 +411,6 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		blinkAt = System.currentTimeMillis();
 	}
 
-	protected Input focusedInput() {
-		return focused;
-	}
-
 	/**
 	 * A text field: label on the left (in a column {@code labelW} wide, so stacked fields line
 	 * up), the text after it. Returns the next y.

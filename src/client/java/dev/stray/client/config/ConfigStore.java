@@ -37,7 +37,7 @@ public final class ConfigStore {
 		"musicApiToken", "spotifyRefreshToken", "spotifyAccessToken",
 		"skinPath", "capePath", "capeUrl", "cs2Path",
 		"nick", "nickStealTarget",
-		"themeChosen", "changelogSeen", "menuScaleV2", "controlPaletteV2", "featureTogglesOffV1",
+		"themeChosen", "changelogSeen", "controlPaletteV2", "featureTogglesOffV1",
 		"loadedConfig", "configLoadHud", "configLoadBinds", "configLoadPins"
 	);
 

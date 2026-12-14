@@ -351,11 +351,6 @@ public final class PestLoadoutSwap {
 		return board == 0 || PestCooldown.alive() == 0;
 	}
 
-	/** Pest count on the garden scoreboard, or {@code -1} when that row is absent. */
-	public static int scoreboardCount(Minecraft client) {
-		return PestScoreboard.count(client);
-	}
-
 	private static int slot(int configured) {
 		return StrayConfig.clampLoadoutSwapSlot(configured) - 1;
 	}

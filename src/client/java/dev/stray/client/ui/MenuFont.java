@@ -392,9 +392,7 @@ public final class MenuFont {
 	 * Vanilla bitmap letters are ~8px with a heavy stroke, so they read larger
 	 * than Nunito at the same em. These sit in the same 16px rows as body/small.
 	 */
-	private static final float MC_BODY = 0.70f;
 	private static final float MC_SMALL = 0.56f;
-	private static final float MC_TITLE = 0.80f;
 	private static final float LINE = 9.0f;
 	private static final float GLYPH = 8.0f;
 

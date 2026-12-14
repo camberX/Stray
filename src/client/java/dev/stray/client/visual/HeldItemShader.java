@@ -169,10 +169,6 @@ public final class HeldItemShader {
 		return StrayConfig.get().visuals(EntityKind.of(entity)).shaderThroughWalls;
 	}
 
-	public static boolean shouldFillPlayer(LivingEntityRenderState state) {
-		return shouldFill(state);
-	}
-
 	public static boolean shouldFill(LivingEntityRenderState state) {
 		return playerFillActive() && state instanceof FillEspMarker marker && marker.stray$fillEsp();
 	}
@@ -362,11 +358,6 @@ public final class HeldItemShader {
 			builder.withShaderDefine(define);
 		}
 		return RenderPipelinesInvoker.stray$register(builder.build());
-	}
-
-	/** The held item fill for an arbitrary texture (alpha = where to draw). */
-	public static RenderType fillTypeFor(Identifier texture) {
-		return FILL_TYPES.apply(texture);
 	}
 
 	/** The CS2 knife blade fill: same shader, but its own style and colors (cs2BladeShader*). */

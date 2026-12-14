@@ -82,10 +82,6 @@ public final class WorldTint {
 		);
 	}
 
-	public static boolean skyTintActive() {
-		return StrayConfig.get().skyTintEnabled;
-	}
-
 	public static boolean endSkyboxActive() {
 		StrayConfig config = StrayConfig.get();
 		return config.skyTintEnabled && config.endSkybox;
@@ -135,14 +131,6 @@ public final class WorldTint {
 		int green = Math.round(Mth.clamp(g, 0f, 1f) * 255f);
 		int blue = Math.round(Mth.clamp(b, 0f, 1f) * 255f);
 		return (red << 16) | (green << 8) | blue;
-	}
-
-	public static int skyDiscColor(int fallback) {
-		StrayConfig config = StrayConfig.get();
-		if (!config.skyTintEnabled) {
-			return fallback;
-		}
-		return mixArgb(fallback, skyRgb(config), config.skyTintStrength);
 	}
 
 	private static int skyRgb(StrayConfig config) {

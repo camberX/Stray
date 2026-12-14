@@ -117,16 +117,6 @@ public final class GuiDraw {
 		fill(graphics, x + 1f, y + 1f, size - 2f, size - 2f, fill);
 	}
 
-	public static void wellBorder(GuiGraphicsExtractor graphics, float x, float y, float size, int outline) {
-		if (size <= 1f) {
-			return;
-		}
-		fill(graphics, x, y, size, 1f, outline);
-		fill(graphics, x, y + size - 1f, size, 1f, outline);
-		fill(graphics, x, y, 1f, size, outline);
-		fill(graphics, x + size - 1f, y, 1f, size, outline);
-	}
-
 	public static void fillGradient(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int top, int bottom) {
 		if (w <= 0 || h <= 0) {
 			return;
@@ -583,10 +573,6 @@ public final class GuiDraw {
 		paintRoundedEars(graphics, x, y, w, h, radius, earColor);
 	}
 
-	public static void roundedBlitEars(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int earColor) {
-		paintRoundedEars(graphics, x, y, w, h, radius, earColor);
-	}
-
 	private static void paintRoundedEars(
 		GuiGraphicsExtractor graphics,
 		float x,
@@ -906,14 +892,6 @@ public final class GuiDraw {
 		fillSmooth(graphics, x, y + r, r, h - 2f * r, color);
 		corner(graphics, x, y, r, 0f, 0f, color);
 		corner(graphics, x, y + h - r, r, 0f, CIRCLE_HALF, color);
-	}
-
-	public static void roundRight(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int color) {
-		float r = Math.min(radius, Math.min(w, h) / 2f);
-		fillSmooth(graphics, x, y, w - r, h, color);
-		fillSmooth(graphics, x + w - r, y + r, r, h - 2f * r, color);
-		corner(graphics, x + w - r, y, r, CIRCLE_HALF, 0f, color);
-		corner(graphics, x + w - r, y + h - r, r, CIRCLE_HALF, CIRCLE_HALF, color);
 	}
 
 	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, int outline) {
@@ -1416,10 +1394,6 @@ public final class GuiDraw {
 
 	public static int brandWidth(Font font, String value) {
 		return titleWidth(font, value);
-	}
-
-	public static int brandSmallWidth(Font font, String value) {
-		return menuWidth(font, value);
 	}
 
 	public static String ellipsize(Font font, String value, float max, boolean small) {

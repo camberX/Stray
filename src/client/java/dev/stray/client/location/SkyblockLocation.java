@@ -4,7 +4,6 @@ import dev.stray.client.util.TabList;
 import dev.stray.client.util.Text;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;

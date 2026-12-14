@@ -5,7 +5,6 @@ import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.profile.ProfileViewer;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -117,17 +116,6 @@ public final class SlayerProfit {
 				p.mobCoins += delta;
 			}
 		}
-	}
-
-	public static void onItemGain(ItemStack stack, int amount) {
-		if (!tracking()) {
-			if (SlayerApi.type() != null) {
-				note("  gain " + amount + "x " + NeuIds.of(stack) + " ignored (area " + SlayerApi.areaType() + ")");
-			}
-			return;
-		}
-		String id = NeuIds.of(stack);
-		add(id, amount);
 	}
 
 	public static void onSackGain(String id, long amount) {

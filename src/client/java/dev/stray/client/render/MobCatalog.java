@@ -102,20 +102,6 @@ public final class MobCatalog {
 		return label(type);
 	}
 
-	public static String displayNames(List<String> ids) {
-		if (ids == null || ids.isEmpty()) {
-			return "None";
-		}
-		String first = displayName(ids.get(0));
-		if (ids.size() == 1) {
-			return first;
-		}
-		if (ids.size() == 2) {
-			return first + ", " + displayName(ids.get(1));
-		}
-		return first + " +" + (ids.size() - 1);
-	}
-
 	public static Identifier parseId(String id) {
 		if (id == null || id.isBlank()) {
 			return null;

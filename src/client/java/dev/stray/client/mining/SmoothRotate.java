@@ -28,19 +28,6 @@ public final class SmoothRotate {
 		return from + (to - from) * t;
 	}
 
-	public static float interpolateYaw(float from, float to, float t) {
-		return from + normalizeYaw(to - from) * t;
-	}
-
-	public static float easeInOutCubic(double progress) {
-		double t = Mth.clamp(progress, 0.0, 1.0);
-		if (t < 0.5) {
-			return (float) (4.0 * t * t * t);
-		}
-		double p = -2.0 * t + 2.0;
-		return (float) (1.0 - (p * p * p) / 2.0);
-	}
-
 	public static Rotation to(Vec3 from, Vec3 target) {
 		double dx = target.x - from.x;
 		double dy = target.y - from.y;

@@ -52,14 +52,6 @@ public final class SkyblockMaxed {
 		return ItemText.fromLegacy(nextName, lines);
 	}
 
-	public static boolean supports(List<String> lore) {
-		String rarity = rarityLine(lore);
-		return rarity != null
-			|| hasGemLine(lore)
-			|| hasStatLines(lore)
-			|| (rarity != null && rarity.toUpperCase(Locale.ROOT).contains("DUNGEON"));
-	}
-
 	private static String maxName(String name, boolean dungeon, String rarity) {
 		String raw = name == null ? "" : name;
 		String stripped = raw

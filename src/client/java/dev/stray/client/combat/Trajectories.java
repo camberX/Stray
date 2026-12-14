@@ -1,7 +1,6 @@
 package dev.stray.client.combat;
 
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.ui.SignatureLook;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;

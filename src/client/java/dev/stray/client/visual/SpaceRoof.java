@@ -1067,25 +1067,6 @@ public final class SpaceRoof {
 		changed();
 	}
 
-	/** The room's layers covering world column (x, z); the one nearest height {@code y} first. */
-	static List<Sheet> sheetsAt(DungeonRooms.Room room, int x, int z, int y) {
-		load();
-		List<Sheet> out = new ArrayList<>();
-		List<Sheet> sheets = SAVED.get(room.name());
-		if (sheets == null) {
-			return out;
-		}
-		BlockPos local = room.toRoom(new BlockPos(x, 0, z));
-		long k = key(local.getX(), local.getZ());
-		for (Sheet sheet : sheets) {
-			if (sheet.cells.contains(k)) {
-				out.add(sheet);
-			}
-		}
-		out.sort((a, b) -> Integer.compare(Math.abs(a.y - y), Math.abs(b.y - y)));
-		return out;
-	}
-
 	/** A saved layer and the place (part) it belongs to. */
 	record Owned(DungeonRooms.Room room, Sheet sheet) {
 	}

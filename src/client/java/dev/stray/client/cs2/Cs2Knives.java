@@ -201,8 +201,6 @@ public final class Cs2Knives {
 	private static String libraryPath;
 	private static Knife current;
 	private static String wantedKey;
-	private static String loadingKey;
-	private static volatile CompletableFuture<Knife> pending;
 	private static NmSkeleton viewmodel;
 	private static boolean wasInspect;
 

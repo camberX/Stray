@@ -844,13 +844,6 @@ public final class WorldEditor {
 		return true;
 	}
 
-	/** Every block of the selection (box or magic wand); nothing without one. */
-	public static void forEachSelected(java.util.function.Consumer<BlockPos> action) {
-		if (hasSelection()) {
-			forSelection(action);
-		}
-	}
-
 	private static void forSelection(java.util.function.Consumer<BlockPos> action) {
 		if (mask != null) {
 			for (long pos : mask.toLongArray()) {

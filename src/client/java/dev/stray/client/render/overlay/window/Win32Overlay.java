@@ -37,10 +37,6 @@ final class Win32Overlay {
 	private Win32Overlay() {
 	}
 
-	static boolean isWindows() {
-		return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
-	}
-
 	/** Returns whether capture exclusion took (Windows 10 2004 and newer). */
 	static boolean setup(long overlay, long game) {
 		HWND hwnd = new HWND(new Pointer(overlay));

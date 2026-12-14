@@ -590,17 +590,6 @@ public final class AutoLeap {
 		message("§aLoaded leap preset §f" + key + "§a.");
 	}
 
-	/** Next saved preset name after the current one (for cycling in the menu). */
-	public static String nextPreset(String current) {
-		java.util.List<String> names = new java.util.ArrayList<>(StrayConfig.get().leapPresets.keySet());
-		java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-		if (names.isEmpty()) {
-			return current;
-		}
-		int i = current == null ? -1 : names.indexOf(existingKey(current));
-		return names.get((i + 1) % names.size());
-	}
-
 	private static String existingKey(String name) {
 		for (String key : StrayConfig.get().leapPresets.keySet()) {
 			if (key.equalsIgnoreCase(name)) {

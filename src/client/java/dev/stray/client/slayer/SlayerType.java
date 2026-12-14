@@ -72,16 +72,6 @@ public enum SlayerType {
 		};
 	}
 
-	/** Any slayer mini-boss name (the name without level and health). */
-	public static boolean isMiniBoss(String name) {
-		for (SlayerType type : values()) {
-			if (type.miniBosses.contains(name)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	/** The slayer type that is fought in a sub-area of an island (scoreboard location line). */
 	public static SlayerType forArea(String island, String poi) {
 		String area = poi == null ? "" : poi;

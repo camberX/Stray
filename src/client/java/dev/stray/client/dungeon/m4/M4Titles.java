@@ -23,10 +23,6 @@ public final class M4Titles {
 		return M4.config().titles;
 	}
 
-	public static boolean showingOwn() {
-		return own;
-	}
-
 	/** False while Hypixel's titles should be hidden. */
 	public static boolean allowServer() {
 		return allowServerTitle();

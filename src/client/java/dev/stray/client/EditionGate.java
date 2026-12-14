@@ -41,14 +41,6 @@ public final class EditionGate {
 		return false;
 	}
 
-	/** Stray's loadouts or wardrobe menu. */
-	public static boolean loadoutMenu(Screen screen) {
-		if (!Edition.LEGIT) {
-			return screen instanceof dev.stray.client.ui.LoadoutsScreen || screen instanceof dev.stray.client.ui.WardrobeScreen;
-		}
-		return false;
-	}
-
 	public static boolean loadoutsScreen(Screen screen) {
 		if (!Edition.LEGIT) {
 			return screen instanceof dev.stray.client.ui.LoadoutsScreen;

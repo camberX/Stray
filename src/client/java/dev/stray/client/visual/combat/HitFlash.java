@@ -2,7 +2,6 @@ package dev.stray.client.visual.combat;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.OverlayTextureAccessor;
-import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;

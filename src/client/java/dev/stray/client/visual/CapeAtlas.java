@@ -71,10 +71,6 @@ final class CapeAtlas {
 		return pickScale(Math.round(w), Math.round(h), MAX_SCALE);
 	}
 
-	static int atlasScale(int width) {
-		return Math.max(1, width / LAYOUT_W);
-	}
-
 	private static NativeImage bake(NativeImage src, CapeCrop crop) {
 		return bake(src, crop, MAX_SCALE);
 	}

@@ -84,35 +84,6 @@ public final class ItemText {
 		return new ItemText(name, null, lore);
 	}
 
-	public static boolean hasLore(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return false;
-		}
-		boolean prior = ItemAppearance.suppress();
-		try {
-			ItemLore lore = stack.get(DataComponents.LORE);
-			return lore != null && !lore.lines().isEmpty();
-		} finally {
-			ItemAppearance.resume(prior);
-		}
-	}
-
-	public static void untiltOn(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return;
-		}
-		boolean prior = ItemAppearance.suppress();
-		try {
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore == null || lore.lines().isEmpty() || !italic(lore)) {
-				return;
-			}
-			stack.set(DataComponents.LORE, untiltLore(lore));
-		} finally {
-			ItemAppearance.resume(prior);
-		}
-	}
-
 	public static Component styled(String raw, boolean itemName) {
 		if (raw == null || raw.isEmpty()) {
 			return Component.empty();

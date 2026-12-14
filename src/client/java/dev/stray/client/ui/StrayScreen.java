@@ -516,8 +516,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("NPC messages", Tab.MENUS, "Menus"),
 		new SearchEntry("Global IRC", Tab.MENUS, "Menus"),
 		new SearchEntry("IRC", Tab.MENUS, "Menus"),
-		new SearchEntry("Lobby ping", Tab.MENUS, "Menus"),
-		new SearchEntry("Lobby pings", Tab.MENUS, "Menus"),
 		new SearchEntry("Ping spot", Tab.KEYS, "Keys"),
 		new SearchEntry("Pickup stash", Tab.MENUS, "Menus"),
 		new SearchEntry("Custom chat", Tab.MENUS, "Menus"),
@@ -6158,10 +6156,6 @@ public class StrayScreen extends Screen {
 	}, 48);
 	private final TextKeys.Field searchField = new TextKeys.Field("search", () -> searchQuery, v -> searchQuery = v, 64);
 
-	public boolean isCapturingBind() {
-		return bindListen != 0;
-	}
-
 	public boolean shouldIgnoreMenuBinds() {
 		return bindListen != 0 || hexFocused || capeFocused || nickFocused || stealFocused || pestAlertFocus != 0 || searchOpen || ClickGui.searchFocused() || ClickGui.mobSearchFocused() || ClickGui.configFocused() || mobSearchFocused || fontSearchFocused;
 	}
@@ -6206,11 +6200,6 @@ public class StrayScreen extends Screen {
 		hits.add(new Hit(x, y, w, h, click));
 	}
 
-	/** Clicked and dragged across: gets the pointer's x each time. */
-	void clickDragHit(float x, float y, float w, float h, DoubleConsumer drag) {
-		hits.add(new Hit(x, y, w, h, drag, true));
-	}
-
 	void clickListenBind(int which) {
 		bindListen = which;
 	}
@@ -6233,12 +6222,6 @@ public class StrayScreen extends Screen {
 			}
 		}
 		return bottom;
-	}
-
-	void clickHitRewind(int mark) {
-		if (mark >= 0 && mark < hits.size()) {
-			hits.subList(mark, hits.size()).clear();
-		}
 	}
 
 	void clickClipHits(int mark, float x, float y, float w, float h) {
@@ -6297,11 +6280,6 @@ public class StrayScreen extends Screen {
 		return y + row;
 	}
 
-	/** Height {@link #clickDropdown} takes, header row plus however much of the list is open. */
-	float clickDropdownHeight(String key) {
-		return rowH() + dropExtra("click/" + key);
-	}
-
 	/** uid?'s "Menu color" row: its accent, through the colour picker. */
 	float clickUidAccent(GuiGraphicsExtractor graphics, Font font, float x, float y, float w) {
 		return colorRow(graphics, font, x, y, w, (int) Math.round(ClickGui.pointerX()), (int) Math.round(ClickGui.pointerY()), "Menu color", StrayConfig.get().uidAccent, PickerTarget.UID_ACCENT);
@@ -6319,10 +6297,6 @@ public class StrayScreen extends Screen {
 	/** A slider row, for click GUI settings outside a feature panel. */
 	float clickSlider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String value, float progress, Consumer<Float> set) {
 		return slider(graphics, font, x, y, w, label, value, progress, set);
-	}
-
-	float clickAppear() {
-		return appear;
 	}
 
 	float clickSettingRow() {

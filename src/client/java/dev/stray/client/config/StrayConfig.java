@@ -8,13 +8,11 @@ import dev.stray.Stray;
 import dev.stray.client.render.GlowBlurRadius;
 import dev.stray.client.render.MobCatalog;
 import dev.stray.client.hud.CustomTitle;
-import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.CommandShortcuts;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
@@ -31,12 +29,8 @@ public final class StrayConfig {
 		thread.setDaemon(true);
 		return thread;
 	});
-	public boolean tracersEnabled = false;
 	public boolean boxOutline = false;
 	public boolean throughWalls = false;
-	public boolean particleDetection = false;
-	public boolean blockScan = false;
-	public int scanRadius = 48;
 	public float fillOpacity = 0.32f;
 	public int colorRgb = 0x2FB5FF;
 	public boolean worldTintEnabled = false;
@@ -167,8 +161,6 @@ public final class StrayConfig {
 	public boolean uidBarHud = false;
 	/** uid?: the colour strip along the top of Stray's screens and the themed vanilla menus. */
 	public boolean uidBarScreens = false;
-	/** HUD element ids (HudLayout.Id names) lined up along the top edge. */
-	public java.util.List<String> hudDocked = new java.util.ArrayList<>();
 	/** CS2 knives (local build only): read from the player's own CS2 install. */
 	public boolean cs2KnifeEnabled = false;
 	public String cs2Path = "";
@@ -228,16 +220,8 @@ public final class StrayConfig {
 	/** HUD elements drawn without their background panel. */
 	public java.util.List<String> hudNoBackground = new java.util.ArrayList<>();
 	/** "stray" or "hypr": look of themed chat. */
-	/** Always {@code shadow}; kept so old configs load. */
-	public String chatStyle = "shadow";
-	/** "left", "center" or "right": where the docked HUD row lines up. */
-	public String hudDockAlign = "left";
-	/** Share of the width the module window takes; the settings window gets the rest. */
-	public float hyprSplit = 0.55f;
 	public float hyprFloatX = -1f;
 	public float hyprFloatY = -1f;
-	public float hyprFloatW = -1f;
-	public float hyprFloatH = -1f;
 	public boolean musicHudEnabled = false;
 	public boolean pipEnabled = false;
 	public String pipWindowId = "";
@@ -251,10 +235,8 @@ public final class StrayConfig {
 	public boolean spotifyEnabled = false;
 	public int musicApiPort = 0;
 	public String musicApiToken = "";
-	public String spotifyClientId = "";
 	public String spotifyRefreshToken = "";
 	public String spotifyAccessToken = "";
-	public long spotifyAccessExpiresAt = 0L;
 	public boolean rawmatsHudEnabled = false;
 	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
 	public boolean forgeCraftHud = false;
@@ -465,8 +447,6 @@ public final class StrayConfig {
 	public int uidAccent = 0x9FCA2B;
 	/** The Stray look's accent colour (RGB). */
 	public int signatureAccent = 0xFF6A3D;
-	/** Always {@code shadow}; kept so old configs load. */
-	public String guiStyle = "shadow";
 	/** How opaque every Shadow panel is (menus, screens, HUD, chat), 0.2 to 1. */
 	public float shadowOpacity = 0.78f;
 	/** Frosted blur behind every Shadow panel (menus, screens, HUD, chat). */
@@ -722,7 +702,6 @@ public final class StrayConfig {
 	public int dungeonMapColorEntranceDoor = 0xFF007C00;
 	/** Features pinned to the top of the Stray look's click GUI, by name. */
 	public java.util.List<String> pinnedFeatures = new java.util.ArrayList<>();
-	public java.util.List<ClickColumnPos> clickColumns = new java.util.ArrayList<>();
 	public boolean loadoutsMenuEnabled = false;
 	public boolean noCursorReset = false;
 	public int noCursorResetTimeout = 150;
@@ -734,7 +713,6 @@ public final class StrayConfig {
 	public boolean storagePreviewEnabled = false;
 	public boolean storagePreviewHoldShift = false;
 	public boolean themedGuisEnabled = false;
-	public boolean styledContainers = true;
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;
 	public boolean npcChatClean = false;
@@ -809,7 +787,6 @@ public final class StrayConfig {
 	public boolean inventoryHudCount = false;
 	public boolean inventoryHudMinimal = false;
 	public boolean inventoryHudBlur = true;
-	public boolean hudHotbar = false;
 	/** The hotbar selection box glides to the new slot instead of snapping. */
 	public boolean smoothHotbar = false;
 	/** Holding right click with a sword shows the 1.7 block pose. Visual only. */
@@ -824,11 +801,6 @@ public final class StrayConfig {
 	public boolean edgeJump = false;
 	/** How fast it glides (higher is quicker). */
 	public int smoothHotbarSpeed = 18;
-	public boolean hudHealth = false;
-	public boolean hudHunger = false;
-	public boolean hudArmor = false;
-	public boolean hudAir = false;
-	public boolean hudExperience = false;
 	public boolean hudScoreboard = false;
 	/** Hides the lobby id after the date on the SkyBlock scoreboard (vanilla and Stray's). */
 	public boolean hideLobbyId = false;
@@ -883,7 +855,6 @@ public final class StrayConfig {
 	public java.util.Map<String, LeapPreset> leapClassPresets = new java.util.LinkedHashMap<>();
 	/** The class whose profile the live leap settings belong to; empty before the first one. */
 	public String leapClassActive = "";
-	public boolean hudMountHealth = false;
 	public HudSlot slotHotbar = new HudSlot();
 	public HudSlot slotHealth = new HudSlot();
 	public HudSlot slotHunger = new HudSlot();
@@ -941,8 +912,6 @@ public final class StrayConfig {
 	public float hudInventoryY = -1f;
 	public float hudWatermarkX = -1f;
 	public float hudWatermarkY = -1f;
-	public float hudNodesX = -1f;
-	public float hudNodesY = -1f;
 	public float hudMusicX = -1f;
 	public float hudMusicY = -1f;
 	public float hudPipX = -1f;
@@ -970,7 +939,6 @@ public final class StrayConfig {
 	public boolean skinEnabled = false;
 	public String skinPath = "";
 	public boolean skinSlim = false;
-	public String capeShopKey = "";
 	public boolean nickEnabled = false;
 	public String nick = "";
 	public String nickStealTarget = "";
@@ -1006,13 +974,9 @@ public final class StrayConfig {
 	public int guiScale = 2;
 	/** Set once guiScale counts the 85 % and 90 % steps. */
 	public boolean guiScaleV2;
-	public float menuScale = 0.75f;
-	public boolean menuScaleV2;
 	public boolean menuStarfield = false;
 	public boolean hudStarfield = false;
-	public String hudStyle = "shadow";
 	public boolean accentOutlines = false;
-	public String guiDesign = "control";
 	public int controlPaneRgb = 0x181818;
 	public int controlPillRgb = 0x808080;
 	public float controlPaneOpacity = 0.64f;
@@ -1037,14 +1001,10 @@ public final class StrayConfig {
 	public String mobGlowName = "";
 	public java.util.List<String> mobGlowNames = new java.util.ArrayList<>();
 	public java.util.List<String> mobGlowIds = new java.util.ArrayList<>();
-	public float mobGlowSize = 0.48f;
 	public float mobGlowRadius = GlowBlurRadius.DEFAULT;
 	public float mobGlowOpacity = 0.58f;
 	public int mobGlowRgb = 0x2FB5FF;
 	public java.util.List<ItemSkin> itemSkins = new java.util.ArrayList<>();
-	public String itemClipboardName = "";
-	public String itemClipboardItemName = "";
-	public String itemClipboardLore = "";
 
 	private StrayConfig() {
 	}
@@ -1358,7 +1318,6 @@ public final class StrayConfig {
 			return null;
 		}
 		{
-				loaded.scanRadius = clamp(loaded.scanRadius, 16, 80);
 				loaded.fillOpacity = clamp(loaded.fillOpacity, 0.08f, 0.85f);
 				loaded.worldTintStrength = clamp(loaded.worldTintStrength, 0f, 1f);
 				loaded.worldTintMode = normalizeWorldTintMode(loaded.worldTintMode);
@@ -1400,9 +1359,6 @@ public final class StrayConfig {
 				}
 				if (loaded.capeUrl == null) {
 					loaded.capeUrl = "";
-				}
-				if (loaded.capeShopKey == null) {
-					loaded.capeShopKey = "";
 				}
 				if (loaded.nick == null) {
 					loaded.nick = "";
@@ -1458,7 +1414,6 @@ public final class StrayConfig {
 				loaded.nametagScale = clampHudScale(loaded.nametagScale);
 				loaded.nametagOpacity = loaded.nametagOpacity <= 0f ? 1.0f : clamp(loaded.nametagOpacity, 0.15f, 1f);
 				loaded.nametagStyle = normalizeNametagStyle(loaded.nametagStyle);
-				loaded.menuScale = normalizeMenuScale(loaded.menuScale);
 				if (!loaded.guiScaleV2) {
 					if (json.has("guiScale") && loaded.guiScale >= 2) {
 						loaded.guiScale += 2;
@@ -1468,14 +1423,6 @@ public final class StrayConfig {
 					loaded.guiScaleV2 = true;
 					resave[0] = true;
 				}
-				boolean migratedMenuScale = !loaded.menuScaleV2;
-				if (migratedMenuScale) {
-					if (!json.has("menuScale") || Math.abs(loaded.menuScale - 1.00f) < 0.01f) {
-						loaded.menuScale = 0.75f;
-					}
-					loaded.menuScaleV2 = true;
-				}
-				loaded.guiDesign = "control";
 				if (!json.has("controlPaletteV2")) {
 					loaded.controlPaneRgb = 0x181818;
 					loaded.controlPillRgb = 0x808080;
@@ -1517,14 +1464,7 @@ public final class StrayConfig {
 					loaded.inventoryHudHotbar = false;
 					loaded.inventoryHudArmor = false;
 					loaded.inventoryHudCount = false;
-					loaded.hudHotbar = false;
-					loaded.hudHealth = false;
-					loaded.hudHunger = false;
-					loaded.hudArmor = false;
-					loaded.hudAir = false;
-					loaded.hudExperience = false;
 					loaded.hudScoreboard = false;
-					loaded.hudMountHealth = false;
 					loaded.starMobBats = false;
 					loaded.starMobThroughWalls = false;
 					loaded.mobGlowThroughWalls = false;
@@ -1544,7 +1484,6 @@ public final class StrayConfig {
 					loaded.mobGlowIds.add(loaded.mobGlowId);
 				}
 				loaded.normalizeMobGlowIds();
-				loaded.mobGlowSize = clamp(loaded.mobGlowSize <= 0f ? 0.48f : loaded.mobGlowSize, 0.12f, 1.20f);
 				loaded.mobGlowRadius = clamp(loaded.mobGlowRadius <= 0f ? GlowBlurRadius.DEFAULT : loaded.mobGlowRadius, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
 				loaded.mobGlowOpacity = clamp(loaded.mobGlowOpacity <= 0f ? 0.58f : loaded.mobGlowOpacity, 0.15f, 0.90f);
 				loaded.mobGlowRgb = loaded.mobGlowRgb & 0xFFFFFF;
@@ -1627,15 +1566,6 @@ public final class StrayConfig {
 				if (loaded.itemSkins == null) {
 					loaded.itemSkins = new java.util.ArrayList<>();
 				}
-				if (loaded.itemClipboardName == null) {
-					loaded.itemClipboardName = "";
-				}
-				if (loaded.itemClipboardItemName == null) {
-					loaded.itemClipboardItemName = "";
-				}
-				if (loaded.itemClipboardLore == null) {
-					loaded.itemClipboardLore = "";
-				}
 				if (loaded.rawmatsItemId == null) {
 					loaded.rawmatsItemId = "";
 				}
@@ -1651,9 +1581,6 @@ public final class StrayConfig {
 				}
 				if (!json.has("spotifyEnabled")) {
 					loaded.spotifyEnabled = false;
-				}
-				if (loaded.spotifyClientId == null) {
-					loaded.spotifyClientId = "";
 				}
 				if (loaded.spotifyRefreshToken == null) {
 					loaded.spotifyRefreshToken = "";
@@ -1750,13 +1677,8 @@ public final class StrayConfig {
 				loaded.clickGuiStyle = loaded.theme;
 				loaded.watermarkStyle = loaded.theme;
 				loaded.uidDpi = Math.max(0, Math.min(5, loaded.uidDpi));
-				loaded.guiStyle = "shadow";
-				loaded.chatStyle = "shadow";
 				if (loaded.pinnedFeatures == null) {
 					loaded.pinnedFeatures = new java.util.ArrayList<>();
-				}
-				if (loaded.clickColumns == null) {
-					loaded.clickColumns = new java.util.ArrayList<>();
 				}
 				loaded.noCursorResetTimeout = json.has("noCursorResetTimeout")
 					? Math.round(clamp(loaded.noCursorResetTimeout, 0, 1000) / 10f) * 10
@@ -2143,7 +2065,6 @@ public final class StrayConfig {
 				loaded.hudOpacity = loaded.hudOpacity <= 0f
 					? 0.90f
 					: clamp(loaded.hudOpacity, 0.20f, 1f);
-				loaded.hudStyle = normalizeHudStyle(loaded.hudStyle);
 				if (loaded.playerVisuals == null) {
 					loaded.playerVisuals = new EntityVisuals();
 				}
@@ -2162,7 +2083,7 @@ public final class StrayConfig {
 				loaded.mobVisuals.clamp();
 				loaded.starVisuals.clamp();
 				loaded.syncLegacyVisuals();
-				resave[0] |= dropCapeServerUrl || migratedMenuScale;
+				resave[0] |= dropCapeServerUrl;
 		}
 		return loaded;
 	}
@@ -2267,10 +2188,6 @@ public final class StrayConfig {
 		return (alpha << 24) | (colorRgb & 0xFFFFFF);
 	}
 
-	public int lineColor() {
-		return 0xFF000000 | (colorRgb & 0xFFFFFF);
-	}
-
 	public boolean worldTintUsesLightmap() {
 		return "lightmap".equalsIgnoreCase(worldTintMode);
 	}
@@ -2366,16 +2283,6 @@ public final class StrayConfig {
 		return dev.stray.client.mining.FocusMode.label(routeMinerGem);
 	}
 
-	public String musicLayoutLabel() {
-		return switch (normalizeMusicLayout(musicHudLayout)) {
-			case "compact" -> "Compact";
-			case "poster" -> "Poster";
-			case "dock" -> "Dock";
-			case "bar" -> "Bar";
-			default -> "Card";
-		};
-	}
-
 	private int musicLayoutIndex() {
 		String current = normalizeMusicLayout(musicHudLayout);
 		for (int i = 0; i < MUSIC_LAYOUTS.length; i++) {
@@ -2438,24 +2345,12 @@ public final class StrayConfig {
 			|| starVisuals.shaderEnabled && starVisuals.shaderSilhouette;
 	}
 
-	public boolean nametagCustomPlates() {
-		return playerVisuals.nametagsEnabled && playerVisuals.nametagCustom();
-	}
-
 	public boolean nametagCustom() {
 		return !"vanilla".equalsIgnoreCase(nametagStyle);
 	}
 
-	public String guiDesignLabel() {
-		return "Control";
-	}
-
 	public boolean guiDesignControl() {
 		return true;
-	}
-
-	public static String normalizeGuiDesign(String style) {
-		return "control";
 	}
 
 	public void cycleNametagStyle() {
@@ -2466,22 +2361,6 @@ public final class StrayConfig {
 		return nametagCustom() ? "Stray" : "Vanilla";
 	}
 
-	public boolean healthBarRight() {
-		return !"left".equalsIgnoreCase(healthBarSide);
-	}
-
-	public String healthBarSideLabel() {
-		return healthBarRight() ? "Right" : "Left";
-	}
-
-	public boolean healthBarCsgo() {
-		return "csgo".equalsIgnoreCase(healthBarStyle);
-	}
-
-	public String healthBarStyleLabel() {
-		return healthBarCsgo() ? "CS:GO" : "Stray";
-	}
-
 
 	private static int indexOf(String[] keys, String key) {
 		for (int i = 0; i < keys.length; i++) {
@@ -2490,16 +2369,6 @@ public final class StrayConfig {
 			}
 		}
 		return 0;
-	}
-
-	/** Shadow is the only HUD style left. */
-	public static String normalizeHudStyle(String style) {
-		return "shadow";
-	}
-
-	/** Shadow is the only click GUI style left. */
-	public static String normalizeClickGuiStyle(String style) {
-		return normalizeTheme(style);
 	}
 
 	public static String normalizeHealthBarSide(String side) {
@@ -2594,32 +2463,8 @@ public final class StrayConfig {
 		return shaderStyleLabel(heldItemShaderStyle);
 	}
 
-	public boolean heldItemShaderStars() {
-		return "stars".equals(heldItemShaderStyle);
-	}
-
-	public boolean heldItemShaderPortal() {
-		return "portal".equals(heldItemShaderStyle);
-	}
-
 	public float heldItemShaderStyleIndex() {
 		return shaderStyleIndex(heldItemShaderStyle);
-	}
-
-	public String playerFillStyleLabel() {
-		return shaderStyleLabel(playerFillStyle);
-	}
-
-	public boolean playerFillStars() {
-		return "stars".equals(playerFillStyle);
-	}
-
-	public boolean playerFillPortal() {
-		return "portal".equals(playerFillStyle);
-	}
-
-	public float playerFillStyleIndex() {
-		return shaderStyleIndex(playerFillStyle);
 	}
 
 	public static String nextShaderStyle(String style) {
@@ -2663,15 +2508,6 @@ public final class StrayConfig {
 
 	public static String normalizeNametagStyle(String style) {
 		return "vanilla".equalsIgnoreCase(style) ? "vanilla" : "custom";
-	}
-
-	public String inventoryHudAnchorLabel() {
-		return switch (inventoryHudAnchor) {
-			case "top_left" -> "Top left";
-			case "top_right" -> "Top right";
-			case "bottom_left" -> "Bottom left";
-			default -> "Bottom right";
-		};
 	}
 
 	public static String normalizeInventoryHudAnchor(String anchor) {
@@ -2847,23 +2683,6 @@ public final class StrayConfig {
 		};
 	}
 
-	public static float normalizeMenuScale(float value) {
-		if (value <= 0f) {
-			return 0.75f;
-		}
-		float[] steps = {1.00f, 0.90f, 0.75f, 0.50f};
-		float best = 0.75f;
-		float err = Float.MAX_VALUE;
-		for (float step : steps) {
-			float d = Math.abs(value - step);
-			if (d < err) {
-				err = d;
-				best = step;
-			}
-		}
-		return best;
-	}
-
 	public static int liftedOutlineRgb(int fillRgb) {
 		int rgb = fillRgb & 0xFFFFFF;
 		int r = (rgb >> 16) & 0xFF;
@@ -2888,50 +2707,6 @@ public final class StrayConfig {
 		}
 		slot.scale = clampHudScale(slot.scale);
 		return slot;
-	}
-
-	public void resetHudSlots() {
-		slotHotbar = new HudSlot();
-		slotHealth = new HudSlot();
-		slotHunger = new HudSlot();
-		slotArmor = new HudSlot();
-		slotAir = new HudSlot();
-		slotExperience = new HudSlot();
-		slotMount = new HudSlot();
-		slotScoreboard = new HudSlot();
-		slotGardenContest = new HudSlot();
-		slotGardenVisitor = new HudSlot();
-		slotGardenHoe = new HudSlot();
-		slotGardenMilestone = new HudSlot();
-		slotGardenShopping = new HudSlot();
-		slotGardenPest = new HudSlot();
-		slotGardenFever = new HudSlot();
-		slotScatha = new HudSlot();
-		slotDungeonMap = new HudSlot();
-		slotF7Title = new HudSlot();
-		slotF7Lightning = new HudSlot();
-		slotF7Terminal = new HudSlot();
-		slotF7Leaped = new HudSlot();
-		slotRunSplits = new HudSlot();
-		slotP3Start = new HudSlot();
-		slotForgeCraft = new HudSlot();
-		slotCrystals = new HudSlot();
-		slotGreenhouseGrowth = new HudSlot();
-		slotAutoHotbar = new HudSlot();
-		slotM4Timer = new HudSlot();
-		slotM4Bear = new HudSlot();
-		slotM4Splits = new HudSlot();
-		slotM4Stun = new HudSlot();
-		slotM4Tac = new HudSlot();
-		slotM4Rabbits = new HudSlot();
-		slotM4Overkill = new HudSlot();
-		slotM4Mobs = new HudSlot();
-		slotSlayer = new HudSlot();
-		slotSlayerProfit = new HudSlot();
-		slotSlayerRng = new HudSlot();
-		slotSlayerKills = new HudSlot();
-		slotSlayerDagger = new HudSlot();
-		slotSlayerPillar = new HudSlot();
 	}
 
 	/** An int ARGB colour field by name (the menu's generic colour picker). */
@@ -2962,12 +2737,6 @@ public final class StrayConfig {
 		return Math.max(min, Math.min(max, value));
 	}
 
-	public static final class ClickColumnPos {
-		public String id = "";
-		public float x;
-		public float y;
-		public boolean closed;
-	}
 
 	public static final class HudSlot {
 		public float x = -1f;

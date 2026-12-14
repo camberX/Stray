@@ -3,7 +3,6 @@ package dev.stray.client.render;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.Looks;
 import dev.stray.client.ui.MenuFont;
-import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UidLook;
 import dev.stray.client.ui.UidMenu;

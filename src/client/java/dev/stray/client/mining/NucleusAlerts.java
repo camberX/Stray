@@ -106,14 +106,6 @@ public final class NucleusAlerts {
 		allToolsShown = false;
 	}
 
-	public static int partsOwned() {
-		return owned(PARTS);
-	}
-
-	public static int toolsOwned() {
-		return owned(TOOLS);
-	}
-
 	private static int owned(Map<String, String> set) {
 		int n = 0;
 		for (String id : set.keySet()) {

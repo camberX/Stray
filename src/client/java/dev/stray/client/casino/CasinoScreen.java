@@ -2025,43 +2025,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return (a << 24) | (color & 0xFFFFFF);
 	}
 
-	/** The accent with its hue turned a little (turn is a fraction of the colour wheel), for two-tone gradients. */
-	private static int hueShift(int color, float turn) {
-		float r = ((color >> 16) & 0xFF) / 255f;
-		float g = ((color >> 8) & 0xFF) / 255f;
-		float b = (color & 0xFF) / 255f;
-		float max = Math.max(r, Math.max(g, b));
-		float min = Math.min(r, Math.min(g, b));
-		float d = max - min;
-		float hue = 0f;
-		if (d > 1e-5f) {
-			if (max == r) {
-				hue = ((g - b) / d) / 6f;
-			} else if (max == g) {
-				hue = ((b - r) / d + 2f) / 6f;
-			} else {
-				hue = ((r - g) / d + 4f) / 6f;
-			}
-		}
-		float sat = max <= 0f ? 0f : d / max;
-		hue = ((hue + turn) % 1f + 1f) % 1f;
-		float h6 = hue * 6f;
-		int sector = (int) Math.floor(h6) % 6;
-		float f = h6 - (float) Math.floor(h6);
-		float p = max * (1f - sat);
-		float q = max * (1f - f * sat);
-		float t = max * (1f - (1f - f) * sat);
-		float[] rgb = switch (sector) {
-			case 0 -> new float[] {max, t, p};
-			case 1 -> new float[] {q, max, p};
-			case 2 -> new float[] {p, max, t};
-			case 3 -> new float[] {p, q, max};
-			case 4 -> new float[] {t, p, max};
-			default -> new float[] {max, p, q};
-		};
-		return (color & 0xFF000000) | (Math.round(rgb[0] * 255f) << 16) | (Math.round(rgb[1] * 255f) << 8) | Math.round(rgb[2] * 255f);
-	}
-
 	private static int alpha(int color, float a) {
 		int base = (color >>> 24) & 0xFF;
 		return (Math.round(base * Math.max(0f, Math.min(1f, a))) << 24) | (color & 0xFFFFFF);

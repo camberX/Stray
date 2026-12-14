@@ -3,7 +3,6 @@ package dev.stray.client.visual.combat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.item.ItemStackRenderState;

@@ -45,14 +45,12 @@ public final class StrayLive implements WebSocket.Listener {
 	private static final Style BRACKET = Style.EMPTY.withColor(ChatFormatting.YELLOW);
 	private static final Style NAME = Style.EMPTY.withColor(ChatFormatting.AQUA);
 	private static final Style TEXT = Style.EMPTY.withColor(ChatFormatting.WHITE);
-	private static final Style MUTED = Style.EMPTY.withColor(ChatFormatting.GRAY);
 	private static final Pattern LIVE_ROOM = Pattern.compile("^[A-Za-z0-9_\\-]{1,64}$");
 
 	private static volatile WebSocket socket;
 	private static volatile boolean connecting;
 	private static volatile long nextConnectAt;
 	private static volatile long backoff = BACKOFF_START;
-	private static volatile String lastServer = "";
 	private static volatile boolean greeted;
 	private static volatile long helloAt;
 	private static volatile int lastUsers = -1;
@@ -83,17 +81,11 @@ public final class StrayLive implements WebSocket.Listener {
 			}
 			return;
 		}
-		String server = roomId(client);
-		if (!server.equals(lastServer)) {
-			lastServer = server;
-			send(serverUpdate(server));
-		}
 	}
 
 	public static void disconnect() {
 		greeted = false;
 		helloAt = 0L;
-		lastServer = "";
 		lastUsers = -1;
 		shownUsers = Integer.MIN_VALUE;
 		connecting = false;
@@ -281,18 +273,11 @@ public final class StrayLive implements WebSocket.Listener {
 		payload.addProperty("type", "hello");
 		payload.addProperty("name", name == null ? "" : name);
 		payload.addProperty("uuid", uuid == null ? "" : uuid.toString());
-		payload.addProperty("server", roomId(client));
 		payload.addProperty("version", modVersion());
 		helloAt = System.currentTimeMillis();
 		send(payload);
 	}
 
-	private static JsonObject serverUpdate(String server) {
-		JsonObject payload = new JsonObject();
-		payload.addProperty("type", "server");
-		payload.addProperty("server", server == null ? "" : server);
-		return payload;
-	}
 
 	private static void send(JsonObject payload) {
 		WebSocket current = socket;
@@ -331,7 +316,6 @@ public final class StrayLive implements WebSocket.Listener {
 		greeted = false;
 		helloAt = 0L;
 		connecting = false;
-		lastServer = "";
 		lastUsers = -1;
 		shownUsers = Integer.MIN_VALUE;
 		return WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
@@ -382,7 +366,6 @@ public final class StrayLive implements WebSocket.Listener {
 
 	private static void onHello(JsonObject json) {
 		greeted = json.has("ok") && json.get("ok").getAsBoolean();
-		lastServer = roomId(Minecraft.getInstance());
 		int n = jsonNumber(json, "users");
 		if (n >= 0) {
 			lastUsers = n;

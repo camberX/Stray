@@ -255,11 +255,6 @@ public final class ProfileViewer {
 		NONE, SKILL, DUNGEON
 	}
 
-	public static int perkTier(String id) {
-		Integer tier = HOTM_TIER.get(normPerk(id));
-		return tier == null ? 1 : tier;
-	}
-
 	public record Skill(String name, int level, int cap, double xp, float progress) {
 	}
 
