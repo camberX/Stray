@@ -348,6 +348,11 @@ public final class StrayClient implements ClientModInitializer {
 				.then(ClientCommands.literal("remove").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::removeNearest)))
 				.then(ClientCommands.literal("clear").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::clear))));
 			root.then(routeCommand());
+			root.then(ClientCommands.literal("waypoints").then(ClientCommands.literal("load")
+				.executes(c -> routeSay(c.getSource(), "Built-in routes: §e" + String.join("§f, §e", dev.stray.client.render.Routes.presetNames()) + "§f. Load one with /stray waypoints load <name>."))
+				.then(ClientCommands.argument("name", StringArgumentType.greedyString())
+					.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.presetNames(), builder))
+					.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.loadPreset(StringArgumentType.getString(c, "name")))))));
 			root.then(ClientCommands.literal("debug").then(debugDev()));
 			root.then(ClientCommands.literal("edit").executes(context -> openItemEdit()));
 			root.then(ClientCommands.literal("casino").executes(context -> {
@@ -1254,8 +1259,10 @@ public final class StrayClient implements ClientModInitializer {
 		route.then(ClientCommands.literal("create").then(ClientCommands.argument("name", StringArgumentType.greedyString())
 			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.create(StringArgumentType.getString(c, "name"))))));
 		route.then(ClientCommands.literal("select").then(ClientCommands.argument("name", StringArgumentType.greedyString())
+			.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.routeNames(), builder))
 			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.select(StringArgumentType.getString(c, "name"))))));
 		route.then(ClientCommands.literal("delete").then(ClientCommands.argument("name", StringArgumentType.greedyString())
+			.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.routeNames(), builder))
 			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.delete(StringArgumentType.getString(c, "name"))))));
 		route.then(ClientCommands.literal("add").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add("", false)))
 			.then(ClientCommands.argument("label", StringArgumentType.greedyString())

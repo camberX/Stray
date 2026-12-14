@@ -32,8 +32,7 @@ public final class CrystalHollowsRenderer {
 
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		boolean hollows = CrystalHollows.active();
-		List<CrystalHollows.Mark> route = RouteMiner.marks();
-		if (!hollows && route.isEmpty()) {
+		if (!hollows) {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -51,9 +50,6 @@ public final class CrystalHollowsRenderer {
 			for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
 				drawTag(graphics, client, font, camPos, forward, mark);
 			}
-		}
-		for (CrystalHollows.Mark mark : route) {
-			drawTag(graphics, client, font, camPos, forward, mark);
 		}
 	}
 
@@ -109,9 +105,6 @@ public final class CrystalHollowsRenderer {
 				}
 				emitBox(mark, through);
 			}
-		}
-		for (CrystalHollows.Mark mark : RouteMiner.marks()) {
-			emitBox(mark, through);
 		}
 	}
 

@@ -162,7 +162,7 @@ public class StrayScreen extends Screen {
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
-		ROUTE("Route miner", 4),
+		ROUTE("Route miner", 3),
 		CH_MAP("CH map", 1),
 		METAL("Metal detector", 1),
 		FARMING("Yaw / Pitch", 1),
@@ -620,8 +620,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Scatha timer", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Route miner", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Powder Mining", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("MF Ruby Route", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Ruby route", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Focus mode", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Regenerated Waypoints", Tab.HOLLOWS, "Hollows"),
 		new SearchEntry("Gemstone", Tab.HOLLOWS, "Hollows"),
@@ -4632,7 +4630,6 @@ public class StrayScreen extends Screen {
 				clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Dump coords", CrystalHollows::dumpChat);
 			}
 			case ROUTE -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "MF Ruby Route", config.crystalHollowsRubyRoute, v -> config.crystalHollowsRubyRoute = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Focus mode", config.routeMinerFocus, v -> config.routeMinerFocus = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Regenerated Waypoints", config.routeMinerRegen, v -> config.routeMinerRegen = v);
 				cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Gemstone", () -> config.routeMinerGemLabel(), config::cycleRouteMinerGem);

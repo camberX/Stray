@@ -1,5 +1,7 @@
 package dev.stray.client.mining;
 
+import dev.stray.client.render.Routes;
+
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
@@ -11,7 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Magma Fields ruby route. Waypoints stay up while you prepare the route.
+ * Route miner works on your active route (Routes, e.g. the built-in "CH Ruby MF" loaded with
+ * /stray waypoints load) while in the Crystal Hollows.
  * Regenerated Waypoints, when enabled, checks a 3-block cube around each
  * waypoint and hides it once the selected gemstone's glass is gone. A later
  * scan that finds the glass again puts the waypoint back.
@@ -42,20 +45,45 @@ public final class RouteMiner {
 
 	public static boolean enabled() {
 		StrayConfig config = StrayConfig.get();
-		return config.routeMiner && config.crystalHollowsRubyRoute && SkyblockLocation.inCrystalHollows();
+		return config.routeMiner && SkyblockLocation.inCrystalHollows();
 	}
 
+	private static int sourceVersion = -1;
+	private static List<CrystalHollows.Mark> source = List.of();
+
+	/** The active route's points as map marks, rebuilt when the route changes. */
+	private static List<CrystalHollows.Mark> source() {
+		if (Routes.version() != sourceVersion || source.size() != Routes.activePoints().size()) {
+			sourceVersion = Routes.version();
+			List<CrystalHollows.Mark> out = new ArrayList<>();
+			List<BlockPos> points = Routes.activePoints();
+			int rgb = Routes.COLORS[Math.floorMod(StrayConfig.get().routesColor, Routes.COLORS.length)];
+			for (int i = 0; i < points.size(); i++) {
+				out.add(new CrystalHollows.Mark(Integer.toString(i + 1), points.get(i), rgb, false));
+			}
+			source = List.copyOf(out);
+			reset();
+		}
+		return source;
+	}
+
+	/** For the Crystal Hollows map: the route's points, without mined ones when Regenerated Waypoints is on. */
 	public static List<CrystalHollows.Mark> marks() {
 		if (!enabled()) {
 			return List.of();
 		}
 		if (!regen()) {
-			return CrystalHollows.rubyMarks();
+			return source();
 		}
 		if (dirty) {
 			rebuild();
 		}
 		return visible;
+	}
+
+	/** Whether point i of the active route was scanned and its gemstone is gone. */
+	public static boolean mined(int index) {
+		return enabled() && regen() && index >= 0 && index < seen.length && seen[index] && !glass[index];
 	}
 
 	public static void tick(Minecraft client) {
@@ -81,7 +109,7 @@ public final class RouteMiner {
 		if (!regen) {
 			return;
 		}
-		List<CrystalHollows.Mark> all = CrystalHollows.rubyMarks();
+		List<CrystalHollows.Mark> all = source();
 		ensure(all.size());
 		tick++;
 		int index = pick(client.level, client.player.blockPosition(), all, tick % 5 == 0);
@@ -170,7 +198,7 @@ public final class RouteMiner {
 	}
 
 	private static void rebuild() {
-		List<CrystalHollows.Mark> all = CrystalHollows.rubyMarks();
+		List<CrystalHollows.Mark> all = source();
 		ensure(all.size());
 		List<CrystalHollows.Mark> out = new ArrayList<>();
 		for (int i = 0; i < all.size(); i++) {

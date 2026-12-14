@@ -65,7 +65,29 @@ public final class Routes {
 		String active = "";
 	}
 
+	/** Built-in routes for /stray waypoints load: name, then x y z triples, and where they belong. */
+	private record Preset(String name, String where, java.util.function.BooleanSupplier here, int[] coords) {
+	}
+
+	private static final List<Preset> PRESETS = List.of(
+		new Preset("CH Ruby MF", "the Crystal Hollows", dev.stray.client.location.SkyblockLocation::inCrystalHollows, new int[]{
+			238, 51, 398, 223, 51, 377, 220, 60, 380, 218, 64, 388, 215, 62, 400,
+			217, 66, 400, 217, 57, 393, 220, 59, 396, 224, 61, 394, 228, 60, 391,
+			246, 62, 391, 251, 62, 382, 252, 54, 406, 246, 53, 400, 235, 54, 406,
+			226, 56, 414, 230, 59, 413, 235, 33, 392, 232, 33, 394, 230, 37, 402,
+			228, 34, 413, 230, 39, 413, 227, 45, 414, 244, 42, 415, 250, 43, 412,
+			240, 42, 401, 246, 46, 391, 248, 47, 383, 246, 49, 337, 245, 52, 328,
+			238, 51, 319, 261, 55, 317, 259, 60, 322, 263, 46, 322, 260, 46, 327,
+			266, 55, 334, 272, 57, 333, 253, 36, 320, 249, 35, 327, 245, 37, 344,
+			238, 31, 343, 237, 38, 336, 241, 40, 332, 237, 47, 330, 238, 51, 319,
+			232, 41, 320, 228, 49, 347, 225, 49, 355, 255, 60, 354, 243, 35, 353,
+			248, 38, 353, 255, 48, 354, 245, 49, 357
+		})
+	);
+
 	private static final Map<String, Island> SAVED = new LinkedHashMap<>();
+	/** Bumped on every change, so Route miner knows when to rescan. */
+	private static int version;
 	private static boolean loaded;
 	private static boolean editing;
 	private static boolean dirty;
@@ -92,6 +114,57 @@ public final class Routes {
 
 	public static boolean editing() {
 		return editing;
+	}
+
+	public static List<String> presetNames() {
+		return PRESETS.stream().map(Preset::name).toList();
+	}
+
+	public static List<String> routeNames() {
+		Island island = SAVED.get(IslandSaves.key());
+		return island == null ? List.of() : List.copyOf(island.routes.keySet());
+	}
+
+	public static int version() {
+		return version;
+	}
+
+	/** The active route's blocks on this island (empty when Routes is off or there's none). */
+	public static List<BlockPos> activePoints() {
+		Route route = active();
+		if (!StrayConfig.get().routes || route == null) {
+			return List.of();
+		}
+		List<BlockPos> out = new ArrayList<>(route.points.size());
+		for (Point point : route.points) {
+			out.add(new BlockPos(point.x, point.y, point.z));
+		}
+		return out;
+	}
+
+	/** Loads a built-in route onto this island as a fresh route and makes it active. */
+	public static String loadPreset(String name) {
+		Preset preset = null;
+		for (Preset p : PRESETS) {
+			if (p.name().equalsIgnoreCase(clean(name))) {
+				preset = p;
+			}
+		}
+		if (preset == null) {
+			return "No built-in route called " + name + ". Built-in: §e" + String.join("§f, §e", presetNames()) + "§f.";
+		}
+		if (!preset.here().getAsBoolean()) {
+			return "§e" + preset.name() + "§f belongs to " + preset.where() + "; load it there.";
+		}
+		Route route = new Route();
+		for (int i = 0; i + 2 < preset.coords().length; i += 3) {
+			route.points.add(new Point(preset.coords()[i], preset.coords()[i + 1], preset.coords()[i + 2], ""));
+		}
+		Island island = island();
+		island.routes.put(preset.name(), route);
+		island.active = preset.name();
+		changed();
+		return "Loaded §e" + preset.name() + "§f (" + route.points.size() + " points) and made it active.";
 	}
 
 	// ------------------------------------------------------------------ actions (each returns what to say in chat)
@@ -545,9 +618,15 @@ public final class Routes {
 		boolean onTop = config.routesThroughWalls && !dev.stray.Edition.LEGIT;
 		int rgb = COLORS[Math.floorMod(config.routesColor, COLORS.length)];
 		int current = Math.min(route.index, route.points.size() - 1);
+		for (int step = 0; step < route.points.size() && dev.stray.client.mining.RouteMiner.mined(current); step++) {
+			current = (current + 1) % route.points.size();
+		}
 		Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
 		if (editing) {
 			for (int i = 0; i < route.points.size(); i++) {
+				if (dev.stray.client.mining.RouteMiner.mined(i)) {
+					continue;
+				}
 				Point point = route.points.get(i);
 				Point next = route.points.get((i + 1) % route.points.size());
 				boolean here = i == current;
@@ -649,6 +728,7 @@ public final class Routes {
 
 	private static void changed() {
 		dirty = true;
+		version++;
 		save();
 	}
 
