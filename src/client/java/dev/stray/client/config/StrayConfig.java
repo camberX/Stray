@@ -251,6 +251,11 @@ public final class StrayConfig {
 	public boolean miningHuds = false;
 	/** Crystal overlay: which Crystal Hollows crystals you have. */
 	public boolean crystalsHud = true;
+	public boolean miningPowders = true;
+	public boolean miningForges = true;
+	public boolean miningStarCult = true;
+	public boolean miningSkyMall = true;
+	public boolean miningParts = true;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
 	public boolean miningHudNumbers = false;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
@@ -879,7 +884,6 @@ public final class StrayConfig {
 	public HudSlot slotRunSplits = new HudSlot();
 	public HudSlot slotP3Start = new HudSlot();
 	public HudSlot slotForgeCraft = new HudSlot();
-	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
@@ -1985,7 +1989,6 @@ public final class StrayConfig {
 					// Mining HUDs became one module: on if any of them was on.
 					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
 				}
-				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				if (!json.has("diana")) {
 					// The Sphinx solver moved into the Diana module.
 					loaded.diana = loaded.sphinxSolver;
@@ -2254,10 +2257,6 @@ public final class StrayConfig {
 
 	public boolean chMapOn() {
 		return miningHuds && crystalHollowsMap;
-	}
-
-	public boolean crystalsOn() {
-		return miningHuds && crystalsHud;
 	}
 
 	public static String normalizeTheme(String style) {

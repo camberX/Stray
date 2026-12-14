@@ -241,6 +241,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!overlay) {
 				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
@@ -564,6 +565,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.CommissionRates.tick(client);
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
+			dev.stray.client.mining.MiningInfo.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);
 			dev.stray.client.diana.DianaGuess.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();

@@ -142,6 +142,24 @@ public final class MiningHudRenderer {
 				dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.xp())));
 			rowY += RATE_ROW;
 			rateRow(graphics, font, rowY, "Playtime", dev.stray.client.mining.CommissionRates.time(rates.playMs()), rates.paused() ? "Paused" : "");
+			rowY += RATE_ROW - 2;
+		}
+		for (Line line : extraLines()) {
+			if (line.header()) {
+				HudChrome.rounded(graphics, barX, rowY + 1, barW, 0.6f, 0.3f, Theme.LINE);
+				rowY += 4;
+				GuiDraw.small(graphics, font, line.left(), PAD + 2, rowY, Theme.ACCENT);
+				if (!line.right().isEmpty()) {
+					GuiDraw.small(graphics, font, line.right(), WIDTH - PAD - GuiDraw.smallWidth(font, line.right()), rowY, Theme.MUTED);
+				}
+			} else {
+				float rightW = line.right().isEmpty() ? 0 : GuiDraw.smallWidth(font, line.right()) + 5;
+				GuiDraw.small(graphics, font, clip(font, line.left(), WIDTH - PAD * 2 - 2 - rightW), PAD + 2, rowY, line.leftColor());
+				if (!line.right().isEmpty()) {
+					GuiDraw.small(graphics, font, line.right(), WIDTH - PAD - GuiDraw.smallWidth(font, line.right()), rowY, line.rightColor());
+				}
+			}
+			rowY += RATE_ROW;
 		}
 		graphics.pose().popMatrix();
 	}
@@ -193,7 +211,117 @@ public final class MiningHudRenderer {
 
 	private static float heightOf(MiningTracker.Snapshot snap) {
 		int rows = Math.max(1, snap.commissions().size());
-		return PAD + HEAD + BAR + 4 + rows * ROW + (ratesShown() ? 4 + RATE_ROW * 3 - 2 : 0) + PAD;
+		float h = PAD + HEAD + BAR + 4 + rows * ROW + (ratesShown() ? 4 + RATE_ROW * 3 - 2 : 0);
+		for (Line line : extraLines()) {
+			h += RATE_ROW + (line.header() ? 4 : 0);
+		}
+		return h + PAD;
+	}
+
+	private record Line(String left, String right, int leftColor, int rightColor, boolean header) {
+		static Line head(String left, String right) {
+			return new Line(left, right, Theme.ACCENT, Theme.MUTED, true);
+		}
+
+		static Line row(String left, int leftColor, String right, int rightColor) {
+			return new Line(left, right, leftColor, rightColor, false);
+		}
+	}
+
+	private static final int GREEN = 0xFF55FF55;
+	private static final int RED = 0xFFFF5555;
+	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
+	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
+
+	/** The NEU-style sections under the commissions: each one is shown only when its toggle is on and it has something to show. */
+	private static List<Line> extraLines() {
+		StrayConfig config = StrayConfig.get();
+		boolean editor = HudLayout.editorOpen();
+		boolean hollows = dev.stray.client.location.SkyblockLocation.inCrystalHollows();
+		java.util.ArrayList<Line> out = new java.util.ArrayList<>();
+		if (config.miningPowders) {
+			java.util.Map<String, Long> powders = dev.stray.client.mining.MiningInfo.powders();
+			boolean any = false;
+			for (int i = 0; i < POWDERS.length; i++) {
+				Long amount = powders.get(POWDERS[i]);
+				if (amount == null) {
+					continue;
+				}
+				if (!any) {
+					out.add(Line.head("POWDER", ""));
+					any = true;
+				}
+				out.add(Line.row(POWDERS[i], Theme.TEXT, dev.stray.client.mining.CommissionRates.number(amount), POWDER_COLORS[i]));
+			}
+		}
+		if (config.miningForges) {
+			java.util.List<dev.stray.client.mining.MiningInfo.Forge> forges = dev.stray.client.mining.MiningInfo.forges();
+			java.util.List<Line> rows = new java.util.ArrayList<>();
+			long now = System.currentTimeMillis();
+			for (dev.stray.client.mining.MiningInfo.Forge forge : forges) {
+				if (forge.locked()) {
+					continue;
+				}
+				if (forge.empty()) {
+					rows.add(Line.row(forge.slot() + ") Empty", Theme.MUTED, "", Theme.MUTED));
+					continue;
+				}
+				boolean ready = forge.ready() || forge.readyAt() <= now;
+				rows.add(Line.row(forge.slot() + ") " + forge.item(), Theme.TEXT,
+					ready ? "Ready" : dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now), ready ? GREEN : Theme.MUTED));
+			}
+			if (!rows.isEmpty()) {
+				out.add(Line.head("FORGE", ""));
+				out.addAll(rows);
+			}
+		}
+		if (config.miningStarCult || config.miningSkyMall) {
+			java.util.List<Line> rows = new java.util.ArrayList<>();
+			if (config.miningStarCult) {
+				long cult = dev.stray.client.mining.MiningInfo.starCult();
+				rows.add(cult < 0
+					? Line.row("Star Cult", Theme.TEXT, "Now (" + dev.stray.client.mining.MiningInfo.time(-cult) + ")", GREEN)
+					: Line.row("Star Cult", Theme.TEXT, dev.stray.client.mining.MiningInfo.time(cult), Theme.MUTED));
+			}
+			if (config.miningSkyMall && !hollows) {
+				String buff = dev.stray.client.mining.MiningInfo.skyMall();
+				String next = dev.stray.client.mining.MiningInfo.time(dev.stray.client.mining.MiningInfo.skyMallEndsIn());
+				rows.add(Line.row("Sky Mall", Theme.TEXT, "next " + next, Theme.MUTED));
+				rows.add(Line.row(buff.isEmpty() ? "Buff not seen today" : buff, buff.isEmpty() ? Theme.MUTED : Theme.ACCENT, "", Theme.MUTED));
+			}
+			out.add(Line.head("EVENTS", ""));
+			out.addAll(rows);
+		}
+		if (config.crystalsHud && (hollows || editor)) {
+			boolean known = dev.stray.client.mining.Crystals.known();
+			out.add(Line.head("CRYSTALS", known ? dev.stray.client.mining.Crystals.have() + "/5" : "?"));
+			for (int i = 0; i < dev.stray.client.mining.Crystals.NAMES.length; i++) {
+				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
+				boolean have = state != dev.stray.client.mining.Crystals.State.MISSING;
+				String mark = !known ? "§8?" : switch (state) {
+					case PLACED -> "§bPlaced";
+					case FOUND -> "§a✔ Found";
+					default -> "§c✖";
+				};
+				out.add(Line.row((have ? dev.stray.client.mining.Crystals.COLORS[i] : "§8") + "◆ " + dev.stray.client.mining.Crystals.NAMES[i], Theme.TEXT, mark, Theme.TEXT));
+			}
+		}
+		if (config.miningParts && (hollows || editor)) {
+			parts(out, "AUTOMATON", dev.stray.client.mining.MiningInfo.automaton());
+			parts(out, "DIVAN", dev.stray.client.mining.MiningInfo.divan());
+		}
+		return out;
+	}
+
+	private static void parts(java.util.List<Line> out, String title, java.util.List<dev.stray.client.mining.MiningInfo.Part> parts) {
+		if (parts.isEmpty()) {
+			return;
+		}
+		long owned = parts.stream().filter(dev.stray.client.mining.MiningInfo.Part::owned).count();
+		out.add(Line.head(title, owned + "/" + parts.size()));
+		for (dev.stray.client.mining.MiningInfo.Part part : parts) {
+			out.add(Line.row(part.name(), part.owned() ? Theme.TEXT : Theme.MUTED, part.owned() ? "✔" : "✖", part.owned() ? GREEN : RED));
+		}
 	}
 
 	private static boolean ratesShown() {

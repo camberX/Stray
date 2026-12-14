@@ -158,7 +158,7 @@ public class StrayScreen extends Screen {
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
-		MINING("Mining HUDs", 12),
+		MINING("Mining HUDs", 17),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Titanium ESP", 4),
 		CRYSTAL("CH waypoints", 5),
@@ -4076,7 +4076,12 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & XP per hour", config.commissionRates, v -> config.commissionRates = v);
 				y = clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.CommissionRates::reset);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powders", config.miningPowders, v -> config.miningPowders = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge slots", config.miningForges, v -> config.miningForges = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Automaton & Divan parts", config.miningParts, v -> config.miningParts = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge: own recipe only", config.forgeCraftDirect, v -> {
