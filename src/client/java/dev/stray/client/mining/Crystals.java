@@ -24,6 +24,10 @@ public final class Crystals {
 	private static final Pattern NAME_LINE = Pattern.compile("^(Jade|Amber|Amethyst|Sapphire|Topaz) Crystal$");
 	private static final Pattern PLACED_CHAT = Pattern.compile("^✦ You placed the (Jade|Amber|Amethyst|Sapphire|Topaz) Crystal!$");
 
+	private static final Pattern RECLAIM_CHAT = Pattern.compile("^✦ You reclaimed the (Jade|Amber|Amethyst|Sapphire|Topaz) Crystal!$");
+	private static final Pattern NOT_PLACED_CHAT = Pattern.compile("^.*: You haven't placed the (Jade|Amber|Amethyst|Sapphire|Topaz) Crystal yet!$");
+	private static final Pattern ALREADY_PLACED_CHAT = Pattern.compile("^.*: You have already placed the (Jade|Amber|Amethyst|Sapphire|Topaz) Crystal!$");
+
 	private static final State[] STATES = {State.MISSING, State.MISSING, State.MISSING, State.MISSING, State.MISSING};
 	private static boolean known;
 	/** Ticks left in which a crystal name line belongs to "CRYSTAL FOUND". */
@@ -63,7 +67,10 @@ public final class Crystals {
 				continue;
 			}
 			String status = m.group(2).toLowerCase(Locale.ROOT);
-			State state = status.contains("placed") ? State.PLACED : status.contains("found") && !status.contains("not") ? State.FOUND : State.MISSING;
+			// "✔ Placed", "✖ Not Placed" (found, not placed yet), "✔ Found", "✖ Not Found".
+			State state = status.contains("not placed") ? State.FOUND
+				: status.contains("placed") ? State.PLACED
+				: status.contains("found") && !status.contains("not") ? State.FOUND : State.MISSING;
 			set(m.group(1), state);
 		}
 	}
@@ -86,6 +93,19 @@ public final class Crystals {
 		Matcher placed = PLACED_CHAT.matcher(text);
 		if (placed.matches()) {
 			set(placed.group(1), State.PLACED);
+			return;
+		}
+		Matcher already = ALREADY_PLACED_CHAT.matcher(text);
+		if (already.matches()) {
+			set(already.group(1), State.PLACED);
+			return;
+		}
+		for (Pattern back : new Pattern[]{RECLAIM_CHAT, NOT_PLACED_CHAT}) {
+			Matcher m = back.matcher(text);
+			if (m.matches()) {
+				set(m.group(1), State.FOUND);
+				return;
+			}
 		}
 	}
 

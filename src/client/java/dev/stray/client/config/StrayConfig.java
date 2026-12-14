@@ -890,6 +890,7 @@ public final class StrayConfig {
 	public HudSlot slotRunSplits = new HudSlot();
 	public HudSlot slotP3Start = new HudSlot();
 	public HudSlot slotForgeCraft = new HudSlot();
+	public HudSlot slotFuel = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
@@ -1991,6 +1992,7 @@ public final class StrayConfig {
 				loaded.slotRunSplits = hudSlot(loaded.slotRunSplits);
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
+				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				if (!json.has("miningHuds")) {
 					// Mining HUDs became one module: on if any of them was on.
 					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
@@ -2249,6 +2251,10 @@ public final class StrayConfig {
 	}
 
 	/** One of the looks (Minecraft, Modern = "panels", Skeet = "uid"); anything else, the removed Shadow and Expressive included, is Minecraft. */
+	public boolean fuelOn() {
+		return miningHuds && miningFuel;
+	}
+
 	public boolean miningHudOn() {
 		return miningHuds && miningHudEnabled;
 	}

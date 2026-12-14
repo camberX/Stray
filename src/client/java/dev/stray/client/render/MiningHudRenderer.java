@@ -168,7 +168,6 @@ public final class MiningHudRenderer {
 	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
 	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
 	private static final String[] POWDER_SHORT = {"M ", "G ", "Gl "};
-	private static final String[] CRYSTAL_SHORT = {"Jad", "Amb", "Ame", "Sap", "Top"};
 
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
@@ -180,16 +179,6 @@ public final class MiningHudRenderer {
 		int readyColor = snap.abilityReady() ? Theme.ACCENT : Theme.MUTED;
 		out.add(Row.of(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), readyColor))
 			.bar(snap.abilityReady() ? 1f : snap.abilityProgress(), snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM));
-
-		if (config.miningFuel) {
-			long fuel = dev.stray.client.mining.MiningInfo.fuel();
-			long max = dev.stray.client.mining.MiningInfo.fuelMax();
-			if (fuel >= 0 || editor) {
-				float f = fuel >= 0 && max > 0 ? fuel / (float) max : 0f;
-				out.add(Row.of(seg("Fuel", Theme.TEXT), seg(fuel >= 0 ? compact(fuel) + "/" + compact(max) : "-", Theme.MUTED))
-					.bar(f, f < 0.2f ? config.mineColorMissing : config.mineColorWorking));
-			}
-		}
 
 		List<MiningTracker.Commission> commissions = snap.commissions();
 		boolean firstComm = true;
@@ -285,23 +274,28 @@ public final class MiningHudRenderer {
 			}
 		}
 
-		if (config.crystalsHud && (hollows || editor)) {
+		if (config.crystalsHud && hollows) {
+			// NEU's layout: "Crystals: 3/5" (red under a third, yellow under two thirds, else green),
+			// then one "Jade: Placed / Collected / Missing" line per crystal.
 			boolean known = dev.stray.client.mining.Crystals.known();
-			List<Seg> left = new java.util.ArrayList<>();
-			for (int i = 0; i < CRYSTAL_SHORT.length; i++) {
+			int have = dev.stray.client.mining.Crystals.have();
+			int countColor = !known ? Theme.MUTED : have * 3 < 5 ? config.mineColorMissing : have * 3 < 10 ? config.mineColorWorking : config.mineColorFound;
+			Row head = Row.of(List.of(new Seg("Crystals: ", Theme.TEXT), new Seg(known ? have + "/5" : "?", countColor)), List.of());
+			out.add(divider ? head.first() : head);
+			for (int i = 0; i < dev.stray.client.mining.Crystals.NAMES.length; i++) {
 				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
+				String word = !known ? "?" : switch (state) {
+					case PLACED -> "Placed";
+					case FOUND -> "Collected";
+					default -> "Missing";
+				};
 				int color = !known ? Theme.MUTED : switch (state) {
 					case PLACED -> config.mineColorPlaced;
 					case FOUND -> config.mineColorFound;
 					default -> config.mineColorMissing;
 				};
-				if (i > 0) {
-					left.add(new Seg(" ", Theme.MUTED));
-				}
-				left.add(new Seg(CRYSTAL_SHORT[i], color));
+				out.add(Row.of(List.of(new Seg(dev.stray.client.mining.Crystals.NAMES[i] + ": ", Theme.TEXT), new Seg(word, color)), List.of()));
 			}
-			Row row = Row.of(left, seg(known ? dev.stray.client.mining.Crystals.have() + "/5" : "?", Theme.MUTED));
-			out.add(divider ? row.first() : row);
 		}
 		return out;
 	}

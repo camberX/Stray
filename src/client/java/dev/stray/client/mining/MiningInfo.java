@@ -45,14 +45,18 @@ public final class MiningInfo {
 	}
 
 	public static void tick(Minecraft client) {
-		if (client.player == null || !StrayConfig.get().miningHudOn() || !MiningTracker.inMiningIsland()) {
+		if (client.player == null) {
 			fuel = -1;
 			return;
 		}
 		if (client.player.tickCount % 5 == 0) {
-			readFuel(client.player.getMainHandItem());
+			if (StrayConfig.get().fuelOn()) {
+				readFuel(client.player.getMainHandItem());
+			} else {
+				fuel = -1;
+			}
 		}
-		if (client.player.tickCount % 20 == 0) {
+		if (client.player.tickCount % 20 == 0 && StrayConfig.get().miningHudOn() && MiningTracker.inMiningIsland()) {
 			readTab(client);
 		}
 	}

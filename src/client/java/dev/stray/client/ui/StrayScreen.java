@@ -4081,12 +4081,12 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drill fuel", config.miningFuel, v -> config.miningFuel = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drill fuel HUD", config.miningFuel, v -> config.miningFuel = v);
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Ready colour", "mineColorReady");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Working colour", "mineColorWorking");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Empty colour", "mineColorEmpty");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Placed colour", "mineColorPlaced");
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Found colour", "mineColorFound");
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Found / collected colour", "mineColorFound");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Missing colour", "mineColorMissing");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);
