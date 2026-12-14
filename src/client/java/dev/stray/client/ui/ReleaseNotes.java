@@ -15,6 +15,18 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.17", new String[]{
+			"Diana (new Combat category): using a Diana spade in the Hub shows where the burrow is from the lava trail, as a box with a beam and a line to it.",
+			"Diana warp: a Warp key that uses the hub warp closest to the burrow when that beats flying, a title when a warp is worth it, Auto warp, and a choice of which warps to use.",
+			"Sphinx solver (Diana): the right answer is green and clickable, with optional Auto answer and an Answer delay setting. It picks the answer to the question that was asked, so it no longer answers wrong.",
+			"Auto harp (Menus): plays Melody's Harp and Personal Harps for you, with a timing offset.",
+			"Forge planner: /forgecraft add, remove, list and clear, with a panel of everything you still need and every forge step. 'Own recipe only' lists earlier forge items as one material.",
+			"Mining HUDs: every mining HUD is one module now, with its own switch for each part, plus a new Crystals overlay for the Crystal Hollows.",
+			"Mining HUD: commissions and HOTM XP per hour with playtime that pauses when you stop.",
+			"Hide boss bar (HUD): only shows the boss bar in a dungeon boss fight.",
+			"No cursor reset works on 26.2 again.",
+			"The live connection no longer sends your lobby or server, and leftovers from removed features are gone."
+		}),
 		new Entry("1.6.16", new String[]{
 			"The Holy debloat update.",
 			"Stray is the only theme now. Minecraft, Modern, Skeet and Windows 98 are gone.",
