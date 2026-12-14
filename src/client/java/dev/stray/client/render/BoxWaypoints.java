@@ -127,6 +127,42 @@ public final class BoxWaypoints {
 		}
 	}
 
+	// ------------------------------------------------------------------ shared style
+
+	/**
+	 * Every waypoint in Stray (routes, Diana guess, Crystal Hollows marks, metal detector, M4)
+	 * is drawn in the Waypoints module's style: a box standing on (x, y, z) with that module's
+	 * width, height and outline thickness, and its outline and fill opacity, in the caller's colour.
+	 */
+	public static GizmoProperties styled(double x, double y, double z, int rgb, boolean onTop) {
+		StrayConfig config = StrayConfig.get();
+		rgb &= 0xFFFFFF;
+		double half = config.waypointWidth / 2.0;
+		AABB box = new AABB(x - half, y, z - half, x + half, y + config.waypointHeight, z + half);
+		int outlineAlpha = config.waypointOutline >>> 24;
+		int fillAlpha = config.waypointFill >>> 24;
+		boolean fill = fillAlpha != 0;
+		boolean line = outlineAlpha != 0 && config.waypointThickness > 0f;
+		if (!fill && !line) {
+			fill = true;
+			fillAlpha = 0x40;
+		}
+		int outline = (outlineAlpha << 24) | rgb;
+		int inside = (fillAlpha << 24) | rgb;
+		GizmoStyle style = fill && line ? GizmoStyle.strokeAndFill(outline, config.waypointThickness, inside)
+			: fill ? GizmoStyle.fill(inside) : GizmoStyle.stroke(outline, config.waypointThickness);
+		GizmoProperties cuboid = Gizmos.cuboid(box, style);
+		if (onTop) {
+			cuboid.setAlwaysOnTop();
+		}
+		return cuboid;
+	}
+
+	/** {@link #styled} on top of a block: standing on its floor, centred on it. */
+	public static GizmoProperties styled(net.minecraft.core.BlockPos pos, int rgb, boolean onTop) {
+		return styled(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, rgb, onTop);
+	}
+
 	// ------------------------------------------------------------------ helpers
 
 	/** Where your feet are; with "Centre on block", moved sideways to the middle of the block (the height stays). */

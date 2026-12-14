@@ -10,11 +10,9 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoProperties;
-import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -579,8 +577,7 @@ public final class Routes {
 	}
 
 	private static void box(Point point, int outline, int fill, boolean onTop) {
-		AABB box = new AABB(point.x, point.y, point.z, point.x + 1, point.y + 1, point.z + 1);
-		top(Gizmos.cuboid(box, GizmoStyle.strokeAndFill(outline, 2f, fill)), onTop);
+		BoxWaypoints.styled(point.x + 0.5, point.y, point.z + 0.5, outline, onTop);
 	}
 
 	private static void label(Point point, String text, int color, Vec3 eye, boolean onTop) {

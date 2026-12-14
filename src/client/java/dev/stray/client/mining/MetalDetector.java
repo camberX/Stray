@@ -20,14 +20,12 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoProperties;
-import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 
@@ -280,11 +278,8 @@ public final class MetalDetector {
 			return;
 		}
 		int rgb = hits.size() == 1 ? 0x55FF55 : 0xFFAA00;
-		int line = 0xEB000000 | rgb;
-		int fill = 0x55000000 | rgb;
 		for (BlockPos pos : hits) {
-			GizmoProperties cuboid = Gizmos.cuboid(new AABB(pos).inflate(0.15), GizmoStyle.strokeAndFill(line, 2.4f, fill));
-			cuboid.setAlwaysOnTop();
+			dev.stray.client.render.BoxWaypoints.styled(pos, rgb, true);
 			Vec3 center = Vec3.atCenterOf(pos);
 			GizmoProperties tracer = Gizmos.line(eyes, center, 0xC0FFFFFF, 2.4f);
 			tracer.setAlwaysOnTop();

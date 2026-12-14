@@ -187,7 +187,7 @@ public final class M4World {
 			default -> 0;
 		};
 		if (color != 0) {
-			box(new AABB(x, y, z, x + 1, y + 1, z + 1), color, c.waypointStyle, c.waypointDepth);
+			dev.stray.client.render.BoxWaypoints.styled(x + 0.5, y, z + 0.5, color, onTop(c.waypointDepth));
 		}
 	}
 

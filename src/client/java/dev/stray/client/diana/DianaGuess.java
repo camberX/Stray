@@ -11,7 +11,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.gizmos.GizmoProperties;
-import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.network.chat.Component;
@@ -366,8 +365,7 @@ public final class DianaGuess {
 		}
 		boolean onTop = !dev.stray.Edition.LEGIT;
 		int rgb = 0xFFAA00;
-		AABB box = new AABB(guess.getX(), guess.getY(), guess.getZ(), guess.getX() + 1, guess.getY() + 1, guess.getZ() + 1);
-		top(Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFF000000 | rgb, 2f, 0x40000000 | rgb)), onTop);
+		dev.stray.client.render.BoxWaypoints.styled(guess, rgb, onTop);
 		Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
 		Vec3 centre = Vec3.atCenterOf(guess);
 		// A beam up so it's seen from far away, and a line from you when that's on.

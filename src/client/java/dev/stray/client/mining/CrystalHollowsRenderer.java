@@ -12,11 +12,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.gizmos.GizmoProperties;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 
@@ -120,12 +116,6 @@ public final class CrystalHollowsRenderer {
 	}
 
 	private static void emitBox(CrystalHollows.Mark mark, boolean through) {
-		int rgb = mark.rgb() & 0xFFFFFF;
-		int line = 0xEB000000 | rgb;
-		int fill = 0x55000000 | rgb;
-		GizmoProperties cuboid = Gizmos.cuboid(new AABB(mark.pos()).inflate(0.2), GizmoStyle.strokeAndFill(line, 2.4f, fill));
-		if (through) {
-			cuboid.setAlwaysOnTop();
-		}
+		dev.stray.client.render.BoxWaypoints.styled(mark.pos(), mark.rgb(), through);
 	}
 }
