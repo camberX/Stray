@@ -270,7 +270,7 @@ public final class MiningHudRenderer {
 				out.add(Line.row(POWDERS[i], Theme.TEXT, dev.stray.client.mining.CommissionRates.number(amount), POWDER_COLORS[i]));
 			}
 		}
-		if (config.miningForges && dwarven) {
+		if (config.miningForges) {
 			java.util.List<dev.stray.client.mining.MiningInfo.Forge> forges = dev.stray.client.mining.MiningInfo.forges();
 			java.util.List<Line> rows = new java.util.ArrayList<>();
 			long now = System.currentTimeMillis();
