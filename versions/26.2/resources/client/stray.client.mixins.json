@@ -8,6 +8,7 @@
 		"PlayerModelMixin",
 		"AbstractButtonMixin",
 		"AbstractContainerScreenAccessor",
+		"MultiPlayerGameModeAccessor",
 		"AbstractContainerScreenInvoker",
 		"AbstractContainerScreenMixin",
 		"AbstractClientPlayerMixin",

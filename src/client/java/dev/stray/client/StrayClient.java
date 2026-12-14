@@ -192,6 +192,7 @@ public final class StrayClient implements ClientModInitializer {
 		BlockOutlineGlow.init();
 		dev.stray.client.dungeon.TerminalHighlight.init();
 		dev.stray.client.render.BoxWaypoints.init();
+		dev.stray.client.mining.BreakProgress.init();
 		dev.stray.client.render.Routes.init();
 		dev.stray.client.diana.DianaGuess.init();
 		dev.stray.client.visual.Schizophrenia.init();

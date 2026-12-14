@@ -256,6 +256,7 @@ public final class StrayConfig {
 	public boolean miningStarCult = true;
 	public boolean miningSkyMall = true;
 	public boolean miningFuel = true;
+	public boolean breakProgress = false;
 	public int mineColorReady = 0xFF55FF55;
 	public int mineColorWorking = 0xFFFFFF55;
 	public int mineColorEmpty = 0xFFAAAAAA;

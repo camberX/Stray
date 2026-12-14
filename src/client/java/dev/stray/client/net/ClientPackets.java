@@ -97,6 +97,12 @@ public final class ClientPackets {
 			}
 			return;
 		}
+		if (packet instanceof net.minecraft.network.protocol.game.ClientboundBlockDestructionPacket destruction) {
+			net.minecraft.core.BlockPos pos = destruction.getPos();
+			int stage = destruction.getProgress();
+			Minecraft.getInstance().execute(() -> dev.stray.client.mining.BreakProgress.onDestruction(pos, stage));
+			return;
+		}
 		if (packet instanceof ClientboundKeepAlivePacket keepAlive) {
 			ConnectionPing.onKeepAlive(keepAlive.getId());
 			return;
