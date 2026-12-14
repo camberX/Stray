@@ -255,7 +255,13 @@ public final class StrayConfig {
 	public boolean miningForges = true;
 	public boolean miningStarCult = true;
 	public boolean miningSkyMall = true;
-	public boolean miningParts = true;
+	public boolean miningFuel = true;
+	public int mineColorReady = 0xFF55FF55;
+	public int mineColorWorking = 0xFFFFFF55;
+	public int mineColorEmpty = 0xFFAAAAAA;
+	public int mineColorPlaced = 0xFF55FFFF;
+	public int mineColorFound = 0xFF55FF55;
+	public int mineColorMissing = 0xFFFF5555;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
 	public boolean miningHudNumbers = false;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */

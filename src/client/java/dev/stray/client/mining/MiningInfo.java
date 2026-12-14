@@ -2,8 +2,6 @@ package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.farming.PestCooldown;
-import dev.stray.client.item.ItemStorage;
-import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
@@ -17,8 +15,7 @@ import java.util.regex.Pattern;
 /**
  * The extra lines of the general Mining HUD, the set NEU's Dwarven and Crystal Hollows overlays
  * show (written for Stray, not copied): powders and forge slots from the tab list, the next Star
- * Cult from the SkyBlock calendar, today's Sky Mall buff from its chat line, and the Automaton and
- * Divan parts you own in the Crystal Hollows.
+ * Cult from the SkyBlock calendar, today's Sky Mall buff from its chat line, and the fuel in a held drill.
  */
 public final class MiningInfo {
 	private static final Pattern POWDER = Pattern.compile("^(Mithril|Gemstone|Glacite):\\s*([\\d,]+)");
@@ -35,46 +32,69 @@ public final class MiningInfo {
 	public record Forge(int slot, String item, long readyAt, boolean ready, boolean empty, boolean locked) {
 	}
 
-	public record Part(String name, boolean owned) {
-	}
-
 	private static final Map<String, Long> powders = new LinkedHashMap<>();
 	private static final List<Forge> forges = new ArrayList<>();
 	private static String skyMall = "";
 	private static long skyMallDay = -1;
 
-	private static final String[][] AUTOMATON = {
-		{"ELECTRON_TRANSMITTER", "Electron Transmitter"}, {"FTX_3070", "FTX 3070"}, {"ROBOTRON_REFLECTOR", "Robotron Reflector"},
-		{"SUPERLITE_MOTOR", "Superlite Motor"}, {"CONTROL_SWITCH", "Control Switch"}, {"SYNTHETIC_HEART", "Synthetic Heart"},
-	};
-	private static final String[][] DIVAN = {
-		{"DWARVEN_LAPIS_SWORD", "Lapis Sword"}, {"DWARVEN_GOLD_HAMMER", "Golden Hammer"},
-		{"DWARVEN_DIAMOND_AXE", "Diamond Axe"}, {"DWARVEN_EMERALD_HAMMER", "Emerald Hammer"},
-	};
-	private static List<Part> automaton = List.of();
-	private static List<Part> divan = List.of();
+	private static final Pattern FUEL = Pattern.compile("^Fuel:\\s*([\\d,]+)\\s*/\\s*([\\d,.]+)\\s*([kK])?");
+	private static long fuel = -1;
+	private static long fuelMax = -1;
 
 	private MiningInfo() {
 	}
 
 	public static void tick(Minecraft client) {
-		if (client.player == null || client.player.tickCount % 20 != 0 || !StrayConfig.get().miningHudOn() || !MiningTracker.inMiningIsland()) {
+		if (client.player == null || !StrayConfig.get().miningHudOn() || !MiningTracker.inMiningIsland()) {
+			fuel = -1;
 			return;
 		}
-		readTab(client);
-		if (SkyblockLocation.inCrystalHollows()) {
-			Map<String, Long> owned = ItemStorage.counts(client.player);
-			automaton = parts(AUTOMATON, owned);
-			divan = parts(DIVAN, owned);
+		if (client.player.tickCount % 5 == 0) {
+			readFuel(client.player.getMainHandItem());
+		}
+		if (client.player.tickCount % 20 == 0) {
+			readTab(client);
 		}
 	}
 
-	private static List<Part> parts(String[][] list, Map<String, Long> owned) {
-		List<Part> out = new ArrayList<>();
-		for (String[] part : list) {
-			out.add(new Part(part[1], owned.getOrDefault(part[0], 0L) > 0));
+	/** A drill's lore has "Fuel: 2,980/3,000" (the max is sometimes written as "3k"). */
+	private static void readFuel(net.minecraft.world.item.ItemStack stack) {
+		fuel = -1;
+		if (stack.isEmpty()) {
+			return;
 		}
-		return out;
+		net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+		if (lore == null) {
+			return;
+		}
+		for (net.minecraft.network.chat.Component line : lore.lines()) {
+			Matcher m = FUEL.matcher(dev.stray.client.util.Text.strip(line.getString()).trim());
+			if (!m.find()) {
+				continue;
+			}
+			try {
+				long have = Long.parseLong(m.group(1).replace(",", ""));
+				double max = Double.parseDouble(m.group(2).replace(",", ""));
+				if (m.group(3) != null) {
+					max *= 1000;
+				}
+				if (max > 0) {
+					fuel = have;
+					fuelMax = Math.round(max);
+				}
+			} catch (NumberFormatException ignored) {
+			}
+			return;
+		}
+	}
+
+	/** Fuel in the held drill, or -1 when not holding one. */
+	public static long fuel() {
+		return fuel;
+	}
+
+	public static long fuelMax() {
+		return fuelMax;
 	}
 
 	private static void readTab(Minecraft client) {
@@ -169,14 +189,6 @@ public final class MiningInfo {
 
 	public static synchronized List<Forge> forges() {
 		return List.copyOf(forges);
-	}
-
-	public static List<Part> automaton() {
-		return automaton;
-	}
-
-	public static List<Part> divan() {
-		return divan;
 	}
 
 	/** Today's buff and when it ends, or "" when not seen since the SkyBlock day began. */
