@@ -275,13 +275,8 @@ public final class MiningHudRenderer {
 		}
 
 		if (config.crystalsHud && hollows) {
-			// NEU's layout: "Crystals: 3/5" (red under a third, yellow under two thirds, else green),
-			// then one "Jade: Placed / Collected / Missing" line per crystal.
+			// NEU's layout: one "Jade: Placed / Collected / Missing" line per crystal.
 			boolean known = dev.stray.client.mining.Crystals.known();
-			int have = dev.stray.client.mining.Crystals.have();
-			int countColor = !known ? Theme.MUTED : have * 3 < 5 ? config.mineColorMissing : have * 3 < 10 ? config.mineColorWorking : config.mineColorFound;
-			Row head = Row.of(List.of(new Seg("Crystals: ", Theme.TEXT), new Seg(known ? have + "/5" : "?", countColor)), List.of());
-			out.add(divider ? head.first() : head);
 			for (int i = 0; i < dev.stray.client.mining.Crystals.NAMES.length; i++) {
 				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
 				String word = !known ? "?" : switch (state) {
@@ -294,7 +289,8 @@ public final class MiningHudRenderer {
 					case FOUND -> config.mineColorFound;
 					default -> config.mineColorMissing;
 				};
-				out.add(Row.of(List.of(new Seg(dev.stray.client.mining.Crystals.NAMES[i] + ": ", Theme.TEXT), new Seg(word, color)), List.of()));
+				Row row = Row.of(List.of(new Seg(dev.stray.client.mining.Crystals.NAMES[i] + ": ", Theme.TEXT), new Seg(word, color)), List.of());
+				out.add(divider && i == 0 ? row.first() : row);
 			}
 		}
 		return out;
