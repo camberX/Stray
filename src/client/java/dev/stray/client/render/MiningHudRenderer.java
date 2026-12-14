@@ -16,13 +16,11 @@ import java.util.List;
 
 public final class MiningHudRenderer {
 	public static final float WIDTH = 148;
-	private static final float PAD = 5;
+	private static final float PAD = 4;
+	private static final float LINE = 9.5f;
+	private static final float GAP = 3;
 	private static final float SCATHA_LINE = 10;
-	private static final float HEAD = 12;
-	private static final float BAR = 2.2f;
-	private static final float COMM_BAR = 2.4f;
-	private static final float ROW = 16;
-	private static final float RATE_ROW = 11;
+	private static final float BAR = 2f;
 	private static final int PROGRESS_LOW = 0xF87171;
 	private static final int PROGRESS_MID = 0xF5C16C;
 
@@ -75,103 +73,237 @@ public final class MiningHudRenderer {
 	}
 
 	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale, MiningTracker.Snapshot snap) {
-		float h = heightOf(snap);
+		List<Row> rows = rows(snap);
+		float h = heightOf(rows);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
+		HudChrome.panel(graphics, 0, 0, WIDTH, h, 4, Theme.WINDOW, Theme.LINE);
+		float rowY = PAD;
+		for (Row row : rows) {
+			if (row.divider()) {
+				HudChrome.rounded(graphics, PAD, rowY + 0.5f, WIDTH - PAD * 2, 0.6f, 0.3f, Theme.LINE);
+				rowY += GAP;
+			}
+			float rightW = width(font, row.right());
+			float leftX = PAD;
+			float rightX = WIDTH - PAD - rightW;
+			float maxLeft = rightX - leftX - (rightW > 0 ? 4 : 0);
+			float leftEnd = segments(graphics, font, row.left(), leftX, rowY, maxLeft);
+			segments(graphics, font, row.right(), rightX, rowY, rightW);
+			if (row.fraction() >= 0f) {
+				float bx = leftEnd + 4;
+				float bw = rightX - 4 - bx;
+				if (bw > 10) {
+					float by = rowY + 3.2f;
+					HudChrome.rounded(graphics, bx, by, bw, BAR, 1.1f, Theme.HUD_TRACK);
+					float fill = bw * Math.max(0f, Math.min(1f, row.fraction()));
+					if (fill > 0.4f) {
+						HudChrome.rounded(graphics, bx, by, Math.max(2f, fill), BAR, 1.1f, row.barColor());
+					}
+				}
+			}
+			rowY += LINE;
+		}
+		graphics.pose().popMatrix();
+	}
 
-		HudChrome.panel(graphics, 0, 0, WIDTH, h, 5, Theme.WINDOW, Theme.LINE);
-		String ability = clip(font, snap.ability(), WIDTH - PAD * 2 - 36);
-		GuiDraw.small(graphics, font, ability, PAD + 2, PAD, Theme.TEXT);
+	// ------------------------------------------------------------------ compact rows
+
+	private record Seg(String text, int color) {
+	}
+
+	/** One line: coloured text on the left and right, an optional bar filling the gap between them. */
+	private record Row(List<Seg> left, List<Seg> right, float fraction, int barColor, boolean divider) {
+		static Row of(List<Seg> left, List<Seg> right) {
+			return new Row(left, right, -1f, 0, false);
+		}
+
+		Row bar(float value, int color) {
+			return new Row(left, right, value, color, divider);
+		}
+
+		Row first() {
+			return new Row(left, right, fraction, barColor, true);
+		}
+	}
+
+	private static List<Seg> seg(String text, int color) {
+		return List.of(new Seg(text, color));
+	}
+
+	private static float width(Font font, List<Seg> segs) {
+		float w = 0;
+		for (Seg seg : segs) {
+			w += GuiDraw.smallWidth(font, seg.text());
+		}
+		return w;
+	}
+
+	private static float segments(GuiGraphicsExtractor graphics, Font font, List<Seg> segs, float x, float y, float max) {
+		float end = x + max;
+		for (Seg seg : segs) {
+			if (x >= end) {
+				break;
+			}
+			String text = GuiDraw.smallWidth(font, seg.text()) > end - x ? clip(font, seg.text(), end - x) : seg.text();
+			GuiDraw.small(graphics, font, text, x, y, seg.color());
+			x += GuiDraw.smallWidth(font, text);
+		}
+		return x;
+	}
+
+	private static String compact(long value) {
+		if (value >= 1_000_000) {
+			return String.format(java.util.Locale.ROOT, "%.2fm", value / 1_000_000.0);
+		}
+		if (value >= 10_000) {
+			return String.format(java.util.Locale.ROOT, "%.1fk", value / 1_000.0);
+		}
+		return String.format(java.util.Locale.ROOT, "%,d", value);
+	}
+
+	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
+	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
+	private static final String[] POWDER_SHORT = {"M ", "G ", "Gl "};
+	private static final String[] CRYSTAL_SHORT = {"Jad", "Amb", "Ame", "Sap", "Top"};
+
+	private static List<Row> rows(MiningTracker.Snapshot snap) {
+		StrayConfig config = StrayConfig.get();
+		boolean editor = HudLayout.editorOpen();
+		boolean hollows = dev.stray.client.location.SkyblockLocation.inCrystalHollows();
+		boolean dwarven = !hollows || editor;
+		List<Row> out = new java.util.ArrayList<>();
+
 		int readyColor = snap.abilityReady() ? Theme.ACCENT : Theme.MUTED;
-		GuiDraw.small(
-			graphics,
-			font,
-			snap.abilityLabel(),
-			WIDTH - PAD - GuiDraw.smallWidth(font, snap.abilityLabel()),
-			PAD,
-			readyColor
-		);
-		float barX = PAD + 2;
-		float barW = WIDTH - PAD * 2 - 2;
-		float barY = PAD + HEAD;
-		HudChrome.rounded(graphics, barX, barY, barW, BAR, 1.1f, Theme.HUD_TRACK);
-		float filled = Math.max(snap.abilityReady() ? barW : 0f, barW * snap.abilityProgress());
-		if (filled > 0.4f) {
-			HudChrome.rounded(graphics, barX, barY, filled, BAR, 1.1f, snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM);
+		out.add(Row.of(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), readyColor))
+			.bar(snap.abilityReady() ? 1f : snap.abilityProgress(), snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM));
+
+		if (config.miningFuel) {
+			long fuel = dev.stray.client.mining.MiningInfo.fuel();
+			long max = dev.stray.client.mining.MiningInfo.fuelMax();
+			if (fuel >= 0 || editor) {
+				float f = fuel >= 0 && max > 0 ? fuel / (float) max : 0f;
+				out.add(Row.of(seg("Fuel", Theme.TEXT), seg(fuel >= 0 ? compact(fuel) + "/" + compact(max) : "-", Theme.MUTED))
+					.bar(f, f < 0.2f ? config.mineColorMissing : config.mineColorWorking));
+			}
 		}
 
 		List<MiningTracker.Commission> commissions = snap.commissions();
-		float rowY = PAD + HEAD + BAR + 4;
+		boolean firstComm = true;
 		if (commissions.isEmpty()) {
-			GuiDraw.small(graphics, font, "No commissions", PAD + 2, rowY, Theme.MUTED);
-		} else {
-			for (MiningTracker.Commission commission : commissions) {
-				int progressColor = progressColor(commission);
-				String name = clip(font, commission.name(), WIDTH - PAD * 2 - 28);
-				GuiDraw.small(graphics, font, name, PAD + 2, rowY, commission.done() ? Theme.ACCENT : Theme.TEXT);
-				String progress = MiningTracker.shown(commission);
-				GuiDraw.small(
-					graphics,
-					font,
-					progress,
-					WIDTH - PAD - GuiDraw.smallWidth(font, progress),
-					rowY,
-					progressColor
-				);
-				float commBarY = rowY + 10;
-				HudChrome.rounded(graphics, barX, commBarY, barW, COMM_BAR, 1.2f, Theme.HUD_TRACK);
-				float amount = Math.max(commission.fraction() > 0f ? 2f : 0f, barW * commission.fraction());
-				if (amount > 0.5f) {
-					HudChrome.rounded(graphics, barX, commBarY, amount, COMM_BAR, 1.2f, progressColor);
-				}
-				rowY += ROW;
-			}
+			out.add(Row.of(seg("No commissions", Theme.MUTED), List.of()).first());
 		}
+		for (MiningTracker.Commission commission : commissions) {
+			int color = progressColor(commission);
+			Row row = Row.of(seg(commission.name(), commission.done() ? Theme.ACCENT : Theme.TEXT), seg(MiningTracker.shown(commission), color));
+			out.add(firstComm ? row.first() : row);
+			firstComm = false;
+		}
+
 		if (ratesShown()) {
-			// SBO-style rows: name, count, rate per hour; then playtime (Paused when stopped).
-			HudChrome.rounded(graphics, barX, rowY + 1, barW, 0.6f, 0.3f, Theme.LINE);
-			rowY += 4;
 			dev.stray.client.mining.CommissionRates.View rates = dev.stray.client.mining.CommissionRates.view();
-			rateRow(graphics, font, rowY, "Commissions", dev.stray.client.mining.CommissionRates.number(rates.commissions()),
-				dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.commissions())));
-			rowY += RATE_ROW;
-			rateRow(graphics, font, rowY, "HOTM XP", dev.stray.client.mining.CommissionRates.number(rates.xp()),
-				dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.xp())));
-			rowY += RATE_ROW;
-			rateRow(graphics, font, rowY, "Playtime", dev.stray.client.mining.CommissionRates.time(rates.playMs()), rates.paused() ? "Paused" : "");
-			rowY += RATE_ROW - 2;
+			List<Seg> left = List.of(
+				new Seg(dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.commissions())), Theme.ACCENT),
+				new Seg(" comm  ", Theme.MUTED),
+				new Seg(dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.xp())), Theme.ACCENT),
+				new Seg(" XP", Theme.MUTED));
+			String play = rates.paused() ? "Paused" : dev.stray.client.mining.CommissionRates.time(rates.playMs());
+			out.add(Row.of(left, seg(play, Theme.MUTED)));
 		}
-		StrayConfig config = StrayConfig.get();
-		for (Line line : extraLines()) {
-			if (line.header()) {
-				HudChrome.rounded(graphics, barX, rowY + 1, barW, 0.6f, 0.3f, Theme.LINE);
-				rowY += 4;
-				if (line.left().equals("FUEL")) {
-					long max = dev.stray.client.mining.MiningInfo.fuelMax();
-					float f = max > 0 ? Math.max(0f, Math.min(1f, dev.stray.client.mining.MiningInfo.fuel() / (float) max)) : 0f;
-					HudChrome.rounded(graphics, barX, rowY + 10, barW, COMM_BAR, 1.2f, Theme.HUD_TRACK);
-					if (barW * f > 0.5f) {
-						HudChrome.rounded(graphics, barX, rowY + 10, Math.max(2f, barW * f), COMM_BAR, 1.2f, f < 0.2f ? config.mineColorMissing : config.mineColorWorking);
-					}
-					rowY += 5;
+
+		boolean divider = true;
+		if (config.miningPowders && dwarven) {
+			java.util.Map<String, Long> powders = dev.stray.client.mining.MiningInfo.powders();
+			List<Seg> segs = new java.util.ArrayList<>();
+			for (int i = 0; i < POWDERS.length; i++) {
+				Long amount = powders.get(POWDERS[i]);
+				if (amount == null) {
+					continue;
 				}
-				GuiDraw.small(graphics, font, line.left(), PAD + 2, rowY, Theme.ACCENT);
-				if (!line.right().isEmpty()) {
-					GuiDraw.small(graphics, font, line.right(), WIDTH - PAD - GuiDraw.smallWidth(font, line.right()), rowY, Theme.MUTED);
+				if (!segs.isEmpty()) {
+					segs.add(new Seg("  ", Theme.MUTED));
 				}
-			} else {
-				float rightW = line.right().isEmpty() ? 0 : GuiDraw.smallWidth(font, line.right()) + 5;
-				GuiDraw.small(graphics, font, clip(font, line.left(), WIDTH - PAD * 2 - 2 - rightW), PAD + 2, rowY, line.leftColor());
-				if (!line.right().isEmpty()) {
-					GuiDraw.small(graphics, font, line.right(), WIDTH - PAD - GuiDraw.smallWidth(font, line.right()), rowY, line.rightColor());
-				}
+				segs.add(new Seg(POWDER_SHORT[i], Theme.MUTED));
+				segs.add(new Seg(compact(amount), POWDER_COLORS[i]));
 			}
-			rowY += RATE_ROW;
+			if (!segs.isEmpty()) {
+				out.add(Row.of(segs, List.of()).first());
+				divider = false;
+			}
 		}
-		graphics.pose().popMatrix();
+
+		if (config.miningForges) {
+			long now = System.currentTimeMillis();
+			StringBuilder empty = new StringBuilder();
+			boolean first = true;
+			for (dev.stray.client.mining.MiningInfo.Forge forge : dev.stray.client.mining.MiningInfo.forges()) {
+				if (forge.locked()) {
+					continue;
+				}
+				if (forge.empty()) {
+					empty.append(empty.isEmpty() ? "" : ", ").append(forge.slot());
+					continue;
+				}
+				boolean ready = forge.ready() || forge.readyAt() <= now;
+				int color = ready ? config.mineColorReady : config.mineColorWorking;
+				Row row = Row.of(seg(forge.slot() + " " + forge.item(), color),
+					seg(ready ? "Ready" : dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now), color));
+				out.add(divider && first ? row.first() : row);
+				first = false;
+			}
+			if (!empty.isEmpty()) {
+				Row row = Row.of(seg("Empty forge " + empty, config.mineColorEmpty), List.of());
+				out.add(divider && first ? row.first() : row);
+				first = false;
+			}
+			if (!first) {
+				divider = false;
+			}
+		}
+
+		if ((config.miningStarCult || config.miningSkyMall) && dwarven) {
+			List<Seg> left = new java.util.ArrayList<>();
+			List<Seg> right = new java.util.ArrayList<>();
+			if (config.miningStarCult) {
+				long cult = dev.stray.client.mining.MiningInfo.starCult();
+				left.add(new Seg("Cult ", Theme.MUTED));
+				left.add(cult < 0 ? new Seg("Now", config.mineColorReady) : new Seg(dev.stray.client.mining.MiningInfo.time(cult), config.mineColorWorking));
+			}
+			if (config.miningSkyMall) {
+				right.add(new Seg("Mall ", Theme.MUTED));
+				right.add(new Seg(dev.stray.client.mining.MiningInfo.time(dev.stray.client.mining.MiningInfo.skyMallEndsIn()), Theme.TEXT));
+			}
+			Row row = Row.of(left, right);
+			out.add(divider ? row.first() : row);
+			divider = false;
+			String buff = config.miningSkyMall ? dev.stray.client.mining.MiningInfo.skyMall() : "";
+			if (!buff.isEmpty()) {
+				out.add(Row.of(seg(buff, Theme.ACCENT), List.of()));
+			}
+		}
+
+		if (config.crystalsHud && (hollows || editor)) {
+			boolean known = dev.stray.client.mining.Crystals.known();
+			List<Seg> left = new java.util.ArrayList<>();
+			for (int i = 0; i < CRYSTAL_SHORT.length; i++) {
+				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
+				int color = !known ? Theme.MUTED : switch (state) {
+					case PLACED -> config.mineColorPlaced;
+					case FOUND -> config.mineColorFound;
+					default -> config.mineColorMissing;
+				};
+				if (i > 0) {
+					left.add(new Seg(" ", Theme.MUTED));
+				}
+				left.add(new Seg(CRYSTAL_SHORT[i], color));
+			}
+			Row row = Row.of(left, seg(known ? dev.stray.client.mining.Crystals.have() + "/5" : "?", Theme.MUTED));
+			out.add(divider ? row.first() : row);
+		}
+		return out;
 	}
 
 	private static void drawScatha(GuiGraphicsExtractor graphics, Font font) {
@@ -220,132 +352,23 @@ public final class MiningHudRenderer {
 	}
 
 	private static float heightOf(MiningTracker.Snapshot snap) {
-		int rows = Math.max(1, snap.commissions().size());
-		float h = PAD + HEAD + BAR + 4 + rows * ROW + (ratesShown() ? 4 + RATE_ROW * 3 - 2 : 0);
-		for (Line line : extraLines()) {
-			h += RATE_ROW + (line.header() ? 4 : 0) + (line.header() && line.left().equals("FUEL") ? 5 : 0);
-		}
-		return h + PAD;
+		return heightOf(rows(snap));
 	}
 
-	private record Line(String left, String right, int leftColor, int rightColor, boolean header) {
-		static Line head(String left, String right) {
-			return new Line(left, right, Theme.ACCENT, Theme.MUTED, true);
+	private static float heightOf(List<Row> rows) {
+		float h = PAD * 2 + rows.size() * LINE - 1;
+		for (Row row : rows) {
+			if (row.divider()) {
+				h += GAP;
+			}
 		}
-
-		static Line row(String left, int leftColor, String right, int rightColor) {
-			return new Line(left, right, leftColor, rightColor, false);
-		}
+		return h;
 	}
-
-	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
-	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
-
-	/** The NEU-style sections under the commissions: each one is shown only when its toggle is on and it has something to show. */
-	private static List<Line> extraLines() {
-		StrayConfig config = StrayConfig.get();
-		boolean editor = HudLayout.editorOpen();
-		boolean hollows = dev.stray.client.location.SkyblockLocation.inCrystalHollows();
-		java.util.ArrayList<Line> out = new java.util.ArrayList<>();
-		boolean dwarven = !hollows || editor;
-		if (config.miningFuel) {
-			long fuel = dev.stray.client.mining.MiningInfo.fuel();
-			if (fuel >= 0 || editor) {
-				out.add(Line.head("FUEL", fuel >= 0 ? dev.stray.client.mining.CommissionRates.number(fuel) + "/"
-					+ dev.stray.client.mining.CommissionRates.number(dev.stray.client.mining.MiningInfo.fuelMax()) : "-"));
-			}
-		}
-		if (config.miningPowders && dwarven) {
-			java.util.Map<String, Long> powders = dev.stray.client.mining.MiningInfo.powders();
-			boolean any = false;
-			for (int i = 0; i < POWDERS.length; i++) {
-				Long amount = powders.get(POWDERS[i]);
-				if (amount == null) {
-					continue;
-				}
-				if (!any) {
-					out.add(Line.head("POWDER", ""));
-					any = true;
-				}
-				out.add(Line.row(POWDERS[i], Theme.TEXT, dev.stray.client.mining.CommissionRates.number(amount), POWDER_COLORS[i]));
-			}
-		}
-		if (config.miningForges) {
-			java.util.List<dev.stray.client.mining.MiningInfo.Forge> forges = dev.stray.client.mining.MiningInfo.forges();
-			java.util.List<Line> rows = new java.util.ArrayList<>();
-			long now = System.currentTimeMillis();
-			for (dev.stray.client.mining.MiningInfo.Forge forge : forges) {
-				if (forge.locked()) {
-					continue;
-				}
-				if (forge.empty()) {
-					rows.add(Line.row(forge.slot() + ") Empty", config.mineColorEmpty, "", config.mineColorEmpty));
-					continue;
-				}
-				boolean ready = forge.ready() || forge.readyAt() <= now;
-				int color = ready ? config.mineColorReady : config.mineColorWorking;
-				rows.add(Line.row(forge.slot() + ") " + forge.item(), color,
-					ready ? "Ready" : dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now), color));
-			}
-			if (!rows.isEmpty()) {
-				out.add(Line.head("FORGE", ""));
-				out.addAll(rows);
-			}
-		}
-		if ((config.miningStarCult || config.miningSkyMall) && dwarven) {
-			java.util.List<Line> rows = new java.util.ArrayList<>();
-			if (config.miningStarCult) {
-				long cult = dev.stray.client.mining.MiningInfo.starCult();
-				rows.add(cult < 0
-					? Line.row("Star Cult", config.mineColorReady, "Now (" + dev.stray.client.mining.MiningInfo.time(-cult) + ")", config.mineColorReady)
-					: Line.row("Star Cult", Theme.TEXT, dev.stray.client.mining.MiningInfo.time(cult), config.mineColorWorking));
-			}
-			if (config.miningSkyMall) {
-				String buff = dev.stray.client.mining.MiningInfo.skyMall();
-				String next = dev.stray.client.mining.MiningInfo.time(dev.stray.client.mining.MiningInfo.skyMallEndsIn());
-				rows.add(Line.row("Sky Mall", Theme.TEXT, "next " + next, Theme.MUTED));
-				rows.add(Line.row(buff.isEmpty() ? "Buff not seen today" : buff, buff.isEmpty() ? Theme.MUTED : Theme.ACCENT, "", Theme.MUTED));
-			}
-			out.add(Line.head("EVENTS", ""));
-			out.addAll(rows);
-		}
-		if (config.crystalsHud && (hollows || editor)) {
-			boolean known = dev.stray.client.mining.Crystals.known();
-			out.add(Line.head("CRYSTALS", known ? dev.stray.client.mining.Crystals.have() + "/5" : "?"));
-			for (int i = 0; i < dev.stray.client.mining.Crystals.NAMES.length; i++) {
-				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
-				boolean have = state != dev.stray.client.mining.Crystals.State.MISSING;
-				String mark = !known ? "?" : switch (state) {
-					case PLACED -> "Placed";
-					case FOUND -> "✔ Found";
-					default -> "✖ Missing";
-				};
-				int color = !known ? Theme.MUTED : switch (state) {
-					case PLACED -> config.mineColorPlaced;
-					case FOUND -> config.mineColorFound;
-					default -> config.mineColorMissing;
-				};
-				out.add(Line.row((have ? dev.stray.client.mining.Crystals.COLORS[i] : "§8") + "◆ " + dev.stray.client.mining.Crystals.NAMES[i], Theme.TEXT, mark, color));
-			}
-		}
-		return out;
-	}
-
 
 	private static boolean ratesShown() {
 		return dev.stray.client.config.StrayConfig.get().commissionRates;
 	}
 
-	private static void rateRow(GuiGraphicsExtractor graphics, Font font, float y, String name, String value, String rate) {
-		GuiDraw.small(graphics, font, name, PAD + 2, y, Theme.TEXT);
-		float right = WIDTH - PAD;
-		if (!rate.isEmpty()) {
-			right -= GuiDraw.smallWidth(font, rate);
-			GuiDraw.small(graphics, font, rate, right, y, Theme.MUTED);
-			right -= 5;
-		}
-		GuiDraw.small(graphics, font, value, right - GuiDraw.smallWidth(font, value), y, Theme.ACCENT);
-	}
 
 	private static int progressColor(MiningTracker.Commission commission) {
 		if (commission.done() || commission.fraction() >= 0.999f) {
