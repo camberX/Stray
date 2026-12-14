@@ -15,6 +15,10 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.18", new String[]{
+			"Hotfix: far fewer requests to stray.gay. Players who had no cape, tag or cosmetics aren't looked up again for a day, lookups go out together in one request, and once stray.gay sends who's online only Stray users are looked up.",
+			"Capes and cosmetics look the same as before. A player you saw with nothing who gets a cape shows it as soon as they change it, or press Refresh capes."
+		}),
 		new Entry("1.6.17", new String[]{
 			"Diana (new Combat category): using a Diana spade in the Hub shows where the burrow is from the lava trail, as a box with a beam and a line to it.",
 			"Diana warp: a Warp key that uses the hub warp closest to the burrow when that beats flying, a title when a warp is worth it, Auto warp, and a choice of which warps to use.",

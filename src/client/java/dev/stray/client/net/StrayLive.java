@@ -57,6 +57,13 @@ public final class StrayLive implements WebSocket.Listener {
 	private static volatile int shownUsers = Integer.MIN_VALUE;
 	private static final List<CharSequence> PARTS = new ArrayList<>();
 
+	/**
+	 * Stray users online right now, when stray.gay sends them ("online" in hello, then
+	 * {"type":"online","add":[...],"remove":[...]}). Cape lookups are only made for these.
+	 * Null while the server hasn't sent a list (older server, or not connected).
+	 */
+	private static volatile java.util.Set<java.util.UUID> online;
+
 	private StrayLive() {
 	}
 
@@ -85,6 +92,7 @@ public final class StrayLive implements WebSocket.Listener {
 
 	public static void disconnect() {
 		greeted = false;
+		online = null;
 		helloAt = 0L;
 		lastUsers = -1;
 		shownUsers = Integer.MIN_VALUE;
@@ -314,6 +322,7 @@ public final class StrayLive implements WebSocket.Listener {
 	public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
 		socket = null;
 		greeted = false;
+		online = null;
 		helloAt = 0L;
 		connecting = false;
 		lastUsers = -1;
@@ -326,6 +335,7 @@ public final class StrayLive implements WebSocket.Listener {
 		Stray.LOGGER.debug("Stray live websocket error", error);
 		socket = null;
 		greeted = false;
+		online = null;
 		helloAt = 0L;
 		connecting = false;
 		lastUsers = -1;
@@ -344,6 +354,7 @@ public final class StrayLive implements WebSocket.Listener {
 				case "hello" -> client.execute(() -> onHello(json));
 				case "irc" -> client.execute(() -> onIrc(json));
 				case "users" -> client.execute(() -> onUsers(json));
+				case "online" -> client.execute(() -> onOnline(json));
 				case "history" -> client.execute(() -> onHistory(json));
 				case "error" -> client.execute(() -> onErrorMessage(json));
 				case "cosmetic" -> {
@@ -366,10 +377,68 @@ public final class StrayLive implements WebSocket.Listener {
 
 	private static void onHello(JsonObject json) {
 		greeted = json.has("ok") && json.get("ok").getAsBoolean();
+		if (greeted && json.has("online") && json.get("online").isJsonArray()) {
+			java.util.Set<java.util.UUID> set = java.util.concurrent.ConcurrentHashMap.newKeySet();
+			for (JsonElement element : json.get("online").getAsJsonArray()) {
+				java.util.UUID id = uuidOf(element);
+				if (id != null) {
+					set.add(id);
+				}
+			}
+			online = set;
+			dev.stray.client.visual.ShopCape.onOnlineList();
+		}
 		int n = jsonNumber(json, "users");
 		if (n >= 0) {
 			lastUsers = n;
 		}
+	}
+
+	private static void onOnline(JsonObject json) {
+		java.util.Set<java.util.UUID> set = online;
+		if (set == null) {
+			return;
+		}
+		if (json.has("remove") && json.get("remove").isJsonArray()) {
+			for (JsonElement element : json.get("remove").getAsJsonArray()) {
+				java.util.UUID id = uuidOf(element);
+				if (id != null) {
+					set.remove(id);
+				}
+			}
+		}
+		if (json.has("add") && json.get("add").isJsonArray()) {
+			for (JsonElement element : json.get("add").getAsJsonArray()) {
+				java.util.UUID id = uuidOf(element);
+				if (id != null && set.add(id)) {
+					dev.stray.client.visual.ShopCape.reload(id);
+				}
+			}
+		}
+	}
+
+	private static java.util.UUID uuidOf(JsonElement element) {
+		try {
+			if (element == null || !element.isJsonPrimitive()) {
+				return null;
+			}
+			String raw = element.getAsString().trim();
+			if (raw.length() == 32) {
+				raw = raw.replaceFirst("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})", "$1-$2-$3-$4-$5");
+			}
+			return java.util.UUID.fromString(raw);
+		} catch (IllegalArgumentException exception) {
+			return null;
+		}
+	}
+
+	/** True/false once stray.gay has said who's online; null when it hasn't (look everyone up). */
+	public static Boolean isOnline(java.util.UUID uuid) {
+		java.util.Set<java.util.UUID> set = online;
+		if (set == null || !greeted || !open()) {
+			return null;
+		}
+		return set.contains(uuid);
 	}
 
 	private static void onHistory(JsonObject json) {
