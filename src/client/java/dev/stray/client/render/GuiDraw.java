@@ -617,7 +617,7 @@ public final class GuiDraw {
 	 * their rounded shapes in the colour they pass, so theirs are left as they are.
 	 */
 	private static int menuFade(int color) {
-		return dev.stray.client.ui.PanelMenu.drawing() ? fade(color) : color;
+		return color;
 	}
 
 	private static final Identifier WHITE = Stray.id("textures/gui/white.png");
@@ -1166,10 +1166,6 @@ public final class GuiDraw {
 	}
 
 	public static void text(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, int color, boolean shadow) {
-		if (HudChrome.win98Ink() && value != null) {
-			text(graphics, font, Component.literal(value), x, y, color, shadow);
-			return;
-		}
 		graphics.text(font, value, Math.round(x), Math.round(y), fade(color), shadow);
 	}
 
@@ -1179,38 +1175,12 @@ public final class GuiDraw {
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
-		if (HudChrome.win98Ink()) {
-			graphics.text(font, dev.stray.client.ui.Win98.recolor(Component.literal(value)), 0, 0, fade(dev.stray.client.ui.Win98.ink(color)), false);
-		} else {
-			graphics.text(font, value, 0, 0, fade(color), shadow);
-		}
+		graphics.text(font, value, 0, 0, fade(color), shadow);
 		graphics.pose().popMatrix();
 	}
 
 	public static void text(GuiGraphicsExtractor graphics, Font font, Component value, float x, float y, int color, boolean shadow) {
-		if (HudChrome.win98Ink() && value != null) {
-			// Windows 98 HUD: dark ink on the grey face, no shadow.
-			value = dev.stray.client.ui.Win98.recolor(value);
-			color = dev.stray.client.ui.Win98.ink(color);
-			shadow = false;
-		}
-		if (!shadow && dev.stray.client.ui.Looks.minecraft() && !dev.stray.client.ui.UidMenu.drawing() && MenuFont.isVanilla(value)) {
-			// Minecraft look: the game's font always carries the game's shadow.
-			shadow = true;
-		}
-		if (dev.stray.client.ui.PanelMenu.drawing() && !shadow && (color >>> 24) >= 4) {
-			int family = MenuFont.panelFamily(value);
-			if (family > 0) {
-				// Panels: FreeType at the exact pixel size, every glyph 1:1 on screen pixels.
-				dev.stray.client.ui.UidText.drawMid(graphics, family, value.getString(), x, y + 4.5f, color, panelScale(graphics));
-				return;
-			}
-		}
-		if (dev.stray.client.ui.UidMenu.drawing() && !shadow) {
-			// uid?: onto whole screen pixels, not whole menu units (those blur at 125 %).
-			dev.stray.client.ui.UidLook.drawSnapped(graphics, font, value, x, y, color);
-			return;
-		}
+
 		component(graphics, font, MenuFont.crisp(value, poseScale(graphics)), Math.round(x), Math.round(y), color, shadow);
 	}
 
@@ -1245,11 +1215,6 @@ public final class GuiDraw {
 		if (Math.abs(scale - 1.0f) < 0.001f) {
 			text(graphics, font, value, x, y, color, shadow);
 			return;
-		}
-		if (HudChrome.win98Ink() && value != null) {
-			value = dev.stray.client.ui.Win98.recolor(value);
-			color = dev.stray.client.ui.Win98.ink(color);
-			shadow = false;
 		}
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
@@ -1346,49 +1311,20 @@ public final class GuiDraw {
 		return iconWidth(font, glyph) * scale;
 	}
 
-	private static double panelScale(GuiGraphicsExtractor graphics) {
-		Minecraft client = Minecraft.getInstance();
-		double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		return gui * poseScale(graphics);
-	}
-
 	/** Text width in the current units: Panels' FreeType text while that menu draws, else the font's. */
 	public static float width(Font font, Component value) {
-		if (dev.stray.client.ui.PanelMenu.drawing()) {
-			int family = MenuFont.panelFamily(value);
-			if (family > 0) {
-				Minecraft client = Minecraft.getInstance();
-				double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-				return dev.stray.client.ui.UidText.width(family, value.getString(), gui * dev.stray.client.ui.PanelMenu.scale());
-			}
-		}
 		return font.width(value);
 	}
 
 	public static int menuWidth(Font font, String value) {
-		if (dev.stray.client.ui.PanelMenu.drawing()) {
-			return (int) Math.ceil(width(font, MenuFont.shadow(value)));
-		}
-		if (dev.stray.client.ui.UidMenu.drawing() && value != null && dev.stray.client.ui.UidText.ready()) {
-			int family = MenuFont.uidFamily(MenuFont.shadow(value));
-			if (family > 0) {
-				return (int) Math.ceil(dev.stray.client.ui.UidText.width(family, value));
-			}
-		}
 		return font.width(MenuFont.shadow(value));
 	}
 
 	public static int smallWidth(Font font, String value) {
-		if (dev.stray.client.ui.PanelMenu.drawing()) {
-			return (int) Math.ceil(width(font, MenuFont.shadowSmall(value)));
-		}
 		return font.width(MenuFont.shadowSmall(value));
 	}
 
 	public static int titleWidth(Font font, String value) {
-		if (dev.stray.client.ui.PanelMenu.drawing()) {
-			return (int) Math.ceil(width(font, MenuFont.shadowTitle(value)));
-		}
 		return font.width(MenuFont.shadowTitle(value));
 	}
 

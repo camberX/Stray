@@ -130,115 +130,33 @@ public final class Theme {
 	/** uid? and Expressive repaint every shared colour after Shadow's: the whole UI follows the look. */
 	private static void look() {
 		WINDOW_RADIUS = ShadowLook.WINDOW_R;
-		if (Looks.uid()) {
-			int accent = 0xFF000000 | (StrayConfig.get().uidAccent & 0xFFFFFF);
-			ACCENT = accent;
-			ACCENT_DIM = withAlpha(accent, 0x66);
-			WINDOW = 0xF5171717;
-			WINDOW_SOLID = 0xFF171717;
-			SHEET = 0xFF282828;
-			CARD = 0xFF1F1F1F;
-			CARD_HOVER = 0xFF292929;
-			LINE = UidLook.EDGE;
-			TRACK = 0xFF323232;
-			PANEL = 0xFF232323;
-			HUD_WINDOW = 0xF0171717;
-			HUD_LINE = UidLook.EDGE;
-			HUD_LINE_NEUTRAL = UidLook.EDGE;
-			HUD_TRACK = 0xFF323232;
-			HUD_CARD = 0xFF1F1F1F;
-			HUD_CARD_HOVER = 0xFF292929;
-			HUD_PANEL = 0xFF232323;
-			TEXT = UidLook.LABEL;
-			MUTED = UidLook.VALUE;
-			HEADER = UidLook.LABEL;
-			OFF = 0xFF646464;
-			NAV_PILL = 0xFF282828;
-			SIDEBAR = 0xFF0C0C0C;
-			WINDOW_RADIUS = 0f;
-		} else if (Looks.minecraft()) {
-			// Minecraft: the chat box's black, square corners, the game's formatting colours.
-			ACCENT = MinecraftLook.YELLOW;
-			ACCENT_DIM = withAlpha(0xFFFF55, 0x66);
-			WINDOW = MinecraftLook.BG;
-			WINDOW_SOLID = 0xFF000000;
-			SHEET = 0xE0000000;
-			CARD = 0x18FFFFFF;
-			CARD_HOVER = 0x2CFFFFFF;
-			LINE = MinecraftLook.LINE;
-			TRACK = 0xFF2B2B2B;
-			PANEL = 0x60000000;
-			HUD_WINDOW = withAlpha(0x000000, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 0x8C));
-			HUD_LINE = MinecraftLook.LINE;
-			HUD_LINE_NEUTRAL = MinecraftLook.LINE;
-			HUD_TRACK = 0xFF2B2B2B;
-			HUD_CARD = 0x18FFFFFF;
-			HUD_CARD_HOVER = 0x2CFFFFFF;
-			HUD_PANEL = 0x60000000;
-			TEXT = MinecraftLook.WHITE;
-			MUTED = MinecraftLook.GREY;
-			HEADER = MinecraftLook.YELLOW;
-			OFF = MinecraftLook.DGREY;
-			NAV_PILL = 0x40FFFFFF;
-			SIDEBAR = 0x60000000;
-			WINDOW_RADIUS = 0f;
-		} else if (Looks.signature()) {
-			// Stray: near-black, hairlines, warm off-white text, the chosen accent.
-			int accent = SignatureLook.accent();
-			int hudA = Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 255);
-			ACCENT = accent;
-			ACCENT_DIM = withAlpha(accent, 0x66);
-			WINDOW = withAlpha(SignatureLook.BG, 0xF5);
-			WINDOW_SOLID = SignatureLook.BG;
-			SHEET = SignatureLook.RAISED;
-			CARD = SignatureLook.RAISED;
-			CARD_HOVER = SignatureLook.PICKED;
-			LINE = SignatureLook.LINE;
-			TRACK = SignatureLook.TRACK;
-			PANEL = 0xFF0A0A0A;
-			HUD_WINDOW = withAlpha(SignatureLook.BG, hudA);
-			HUD_LINE = SignatureLook.LINE;
-			HUD_LINE_NEUTRAL = SignatureLook.LINE;
-			HUD_TRACK = SignatureLook.TRACK;
-			HUD_CARD = SignatureLook.RAISED;
-			HUD_CARD_HOVER = SignatureLook.PICKED;
-			HUD_PANEL = 0xFF0A0A0A;
-			TEXT = SignatureLook.TEXT;
-			MUTED = SignatureLook.MUTED;
-			HEADER = SignatureLook.TEXT;
-			OFF = SignatureLook.FAINT;
-			NAV_PILL = SignatureLook.PICKED;
-			SIDEBAR = 0xFF0A0A0A;
-			WINDOW_RADIUS = SignatureLook.WINDOW_R;
-		} else if (Looks.panels()) {
-			// Panels: pure neutral greys (no tint), white for what is on, the theme accent.
-			int accent = PanelLook.accent();
-			int hudA = Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 255);
-			ACCENT = accent;
-			ACCENT_DIM = withAlpha(accent, 0x66);
-			WINDOW = 0xF51C1C1C;
-			WINDOW_SOLID = PanelLook.G1;
-			SHEET = PanelLook.G2;
-			CARD = PanelLook.G2;
-			CARD_HOVER = PanelLook.G3;
-			LINE = PanelLook.EDGE;
-			TRACK = PanelLook.G3;
-			PANEL = PanelLook.G0;
-			HUD_WINDOW = withAlpha(0x1C1C1C, hudA);
-			HUD_LINE = PanelLook.EDGE;
-			HUD_LINE_NEUTRAL = PanelLook.EDGE;
-			HUD_TRACK = PanelLook.G3;
-			HUD_CARD = PanelLook.G2;
-			HUD_CARD_HOVER = PanelLook.G3;
-			HUD_PANEL = PanelLook.G0;
-			TEXT = PanelLook.WHITE;
-			MUTED = PanelLook.GREY;
-			HEADER = PanelLook.WHITE;
-			OFF = PanelLook.DGREY;
-			NAV_PILL = PanelLook.G3;
-			SIDEBAR = PanelLook.G0;
-			WINDOW_RADIUS = PanelLook.RADIUS;
-		}
+		// Stray: near-black, hairlines, warm off-white text, the chosen accent.
+		int accent = SignatureLook.accent();
+		int hudA = Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 255);
+		ACCENT = accent;
+		ACCENT_DIM = withAlpha(accent, 0x66);
+		WINDOW = withAlpha(SignatureLook.BG, 0xF5);
+		WINDOW_SOLID = SignatureLook.BG;
+		SHEET = SignatureLook.RAISED;
+		CARD = SignatureLook.RAISED;
+		CARD_HOVER = SignatureLook.PICKED;
+		LINE = SignatureLook.LINE;
+		TRACK = SignatureLook.TRACK;
+		PANEL = 0xFF0A0A0A;
+		HUD_WINDOW = withAlpha(SignatureLook.BG, hudA);
+		HUD_LINE = SignatureLook.LINE;
+		HUD_LINE_NEUTRAL = SignatureLook.LINE;
+		HUD_TRACK = SignatureLook.TRACK;
+		HUD_CARD = SignatureLook.RAISED;
+		HUD_CARD_HOVER = SignatureLook.PICKED;
+		HUD_PANEL = 0xFF0A0A0A;
+		TEXT = SignatureLook.TEXT;
+		MUTED = SignatureLook.MUTED;
+		HEADER = SignatureLook.TEXT;
+		OFF = SignatureLook.FAINT;
+		NAV_PILL = SignatureLook.PICKED;
+		SIDEBAR = 0xFF0A0A0A;
+		WINDOW_RADIUS = SignatureLook.WINDOW_R;
 		ShadowLook.look();
 	}
 

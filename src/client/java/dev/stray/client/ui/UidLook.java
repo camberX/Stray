@@ -13,6 +13,35 @@ import net.minecraft.network.chat.Component;
  * its own pixels (one unit is one screen pixel at 100 % DPI scale).
  */
 public final class UidLook {
+	public static final String[] DPI_LABELS = {"Auto", "100%", "125%", "150%", "175%", "200%"};
+	private static final float MIN_H = 560f;
+
+	/** The accent, from "Menu color" (green by default). */
+	public static int accent() {
+		return 0xFF000000 | (StrayConfig.get().uidAccent & 0xFFFFFF);
+	}
+
+	/** A keybind as shown on a row: "-" when unbound, else upper case. */
+	public static String keyText(String label) {
+		if (label == null || label.isBlank() || "none".equalsIgnoreCase(label.trim())) {
+			return "-";
+		}
+		return label.toUpperCase(java.util.Locale.ROOT);
+	}
+
+	/**
+	 * The DPI scale: as picked, or "Auto": sized for a 1080p screen, so it scales with the
+	 * window's height in 25 % steps (1440p 125 %, 4K 200 %).
+	 */
+	static double dpiScale() {
+		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		int height = client == null || client.getWindow() == null ? 1080 : client.getWindow().getHeight();
+		int dpi = net.minecraft.util.Mth.clamp(StrayConfig.get().uidDpi, 0, DPI_LABELS.length - 1);
+		double picked = dpi > 0 ? 1.0 + (dpi - 1) * 0.25 : net.minecraft.util.Mth.clamp(Math.round(height / 1080.0 * 4.0) / 4.0, 1.0, 3.0);
+		picked *= MenuScale.option();
+		return Math.min(picked, Math.max(0.5, (height - 16) / MIN_H));
+	}
+
 	public static final int BLACK = 0xFF000000;
 	public static final int EDGE = 0xFF0C0C0C;
 	public static final int FRAME_LIGHT = 0xFF3C3C3C;
@@ -121,13 +150,11 @@ public final class UidLook {
 		} else {
 			draw(graphics, font, value, snap(x), snap(y), 1f, color);
 		}
-		// Rows not drawn in this look still count toward their group's height through their text.
-		UidMenu.extent(y + 11);
 	}
 
 	/** Onto a whole screen pixel: the glyphs are rasterized at this exact scale, so they then land 1:1. */
 	static float snap(float v) {
-		double s = UidMenu.dpiScale();
+		double s = dpiScale();
 		return (float) (Math.round(v * s) / s);
 	}
 
@@ -158,7 +185,7 @@ public final class UidLook {
 	 * whole multiple of the DPI scale (so at 125 % it stays 1:1), centred where 8 px would sit.
 	 */
 	private static float smallScale() {
-		double s = UidMenu.dpiScale();
+		double s = dpiScale();
 		return (float) (Math.max(1, Math.round(s)) / s);
 	}
 
@@ -178,13 +205,13 @@ public final class UidLook {
 		int shade = (color >>> 24) << 24;
 		Component c = MenuFont.uidSmall(value);
 		float k = smallScale();
-		float px = (float) (1.0 / UidMenu.dpiScale());
+		float px = (float) (1.0 / dpiScale());
 		float sx = snap(x);
 		float sy = snap(y + (1f - k) * 4f);
 		for (int dx = -1; dx <= 1; dx++) {
 			for (int dy = -1; dy <= 1; dy++) {
 				if (dx != 0 || dy != 0) {
-					draw(graphics, font, c, sx + dx * px * Math.round(k * UidMenu.dpiScale()), sy + dy * px * Math.round(k * UidMenu.dpiScale()), k, shade);
+					draw(graphics, font, c, sx + dx * px * Math.round(k * dpiScale()), sy + dy * px * Math.round(k * dpiScale()), k, shade);
 				}
 			}
 		}

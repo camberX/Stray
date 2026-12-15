@@ -5,7 +5,6 @@ import dev.stray.client.ui.Looks;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UidLook;
-import dev.stray.client.ui.UidMenu;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -39,7 +38,7 @@ public final class ThemedHotbar {
 		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		// Minecraft: the game's own hotbar, untouched.
-		return config != null && config.themedHotbar && !dev.stray.client.ui.Looks.minecraft() && client.player != null && client.gameMode != null
+		return config != null && config.themedHotbar && client.player != null && client.gameMode != null
 			&& !client.player.isSpectator();
 	}
 
@@ -52,29 +51,24 @@ public final class ThemedHotbar {
 
 	public static void draw(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player) {
 		Theme.refresh();
-		if (Looks.uid()) {
-			uid(graphics, delta, player);
-		} else {
-			panels(graphics, delta, player);
-		}
+		panels(graphics, delta, player);
 	}
 
 	// ------------------------------------------------------------------ Panels
 
 	private static void panels(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player) {
 		Minecraft client = Minecraft.getInstance();
-		// Modern's greys, or the Stray look's near-black and hairlines; both mark with the accent.
-		boolean sig = Looks.signature();
-		int edge = sig ? dev.stray.client.ui.SignatureLook.LINE : dev.stray.client.ui.PanelLook.EDGE;
-		int slotFill = sig ? dev.stray.client.ui.SignatureLook.RAISED : dev.stray.client.ui.PanelLook.G2;
-		int picked = sig ? dev.stray.client.ui.SignatureLook.PICKED : dev.stray.client.ui.PanelLook.G3;
-		int accent = sig ? dev.stray.client.ui.SignatureLook.accent() : dev.stray.client.ui.PanelLook.accent();
+		// The Stray look's near-black and hairlines, marked with the accent.
+		int edge = dev.stray.client.ui.SignatureLook.LINE;
+		int slotFill = dev.stray.client.ui.SignatureLook.RAISED;
+		int picked = dev.stray.client.ui.SignatureLook.PICKED;
+		int accent = dev.stray.client.ui.SignatureLook.accent();
 		float pad = 3f;
 		float w = 9 * PITCH - (PITCH - SLOT) + pad * 2f;
 		float h = SLOT + pad * 2f + 2f;
 		float x = Math.round(graphics.guiWidth() / 2f - w / 2f);
 		float y = graphics.guiHeight() - h - 1f;
-		hotbarPanel(graphics, x, y, w, h, sig);
+		hotbarPanel(graphics, x, y, w, h);
 		float sel = picked(player);
 		for (int i = 0; i < 9; i++) {
 			GuiDraw.roundedFine(graphics, x + pad + i * PITCH, y + pad, SLOT, SLOT, 3f, slotFill);
@@ -101,70 +95,13 @@ public final class ThemedHotbar {
 			GuiDraw.text(graphics, client.font, text, lvx + 1f, ty + 1f, 0xFF000000, false);
 			GuiDraw.text(graphics, client.font, text, lvx, ty, accent, false);
 		}
-		offhand(graphics, delta, player, x, y, w, h, (ox, oy, os) -> hotbarPanel(graphics, ox, oy, os, os, sig));
+		offhand(graphics, delta, player, x, y, w, h, (ox, oy, os) -> hotbarPanel(graphics, ox, oy, os, os));
 	}
 
-	private static void hotbarPanel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean sig) {
-		if (sig) {
-			dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, 0xF0000000);
-		} else {
-			dev.stray.client.ui.PanelLook.panel(graphics, x, y, w, h, 0xF01C1C1C);
-		}
+	private static void hotbarPanel(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
+		dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, 0xF0000000);
 	}
 
-	// ------------------------------------------------------------------ uid?
-
-	private static void uid(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player) {
-		Minecraft client = Minecraft.getInstance();
-		float px = GuiDraw.pixel();
-		float band = px * WatermarkRenderer.uidBandPx();
-		float frame = band * 7f;
-		float barH = 2f * px * WatermarkRenderer.uidBarPx();
-		float pad = 2f * px;
-		float gap = 2f * px;
-		float slot = SLOT;
-		float pitch = slot + gap;
-		float w = frame * 2f + pad * 2f + 9 * slot + 8 * gap;
-		float h = frame * 2f + barH + pad * 2f + slot;
-		float x = Math.round(graphics.guiWidth() / 2f - w / 2f);
-		float y = graphics.guiHeight() - h;
-		float in = UidLook.frameOnly(graphics, x, y, w, h, 0xF0);
-		// The colour strip is the XP bar: colour up to your progress, grey after, lower half darker.
-		float bx = x + in;
-		float bw = w - in * 2f;
-		float p = xp(player);
-		float fill = bw * p;
-		// The whole strip in colour, the part past your progress dimmed so it still reads as the strip.
-		UidLook.rainbow(graphics, bx, y + in, bw, barH / 2f);
-		if (fill < bw) {
-			GuiDraw.fillSmooth(graphics, bx + fill, y + in, bw - fill, barH, 0x99000000);
-		}
-		float sy = y + in + barH + pad;
-		float sx0 = x + in + pad;
-		float sel = picked(player);
-		int selected = player.getInventory().getSelectedSlot();
-		for (int i = 0; i < 9; i++) {
-			UidLook.control(graphics, sx0 + i * pitch, sy, slot, slot, false, false);
-		}
-		float selX = sx0 + sel * pitch;
-		UidLook.control(graphics, selX, sy, slot, slot, false, true);
-		GuiDraw.fillSmooth(graphics, selX + px, sy + slot - 3f * px, slot - 2f * px, 2f * px, UidMenu.accent());
-		itemsAt(graphics, delta, player, sx0 + 1f, sy + 1f, pitch);
-		int level = level(player);
-		if (level > 0) {
-			Component num = MenuFont.shadow(Integer.toString(level));
-			float tw = client.font.width(num);
-			// Just the number, in the gap between hearts and food where vanilla puts the level.
-			float lx = Math.round(graphics.guiWidth() / 2f - tw / 2f);
-			float ty = y - 9f;
-			GuiDraw.text(graphics, client.font, num, lx + px, ty + px, 0xFF000000, false);
-			GuiDraw.text(graphics, client.font, num, lx, ty, UidMenu.accent(), false);
-		}
-		if (selected < 0) {
-			return;
-		}
-		offhand(graphics, delta, player, x, y, w, h, (ox, oy, os) -> UidLook.frameOnly(graphics, ox, oy, os, os, 0xF0));
-	}
 
 	// ------------------------------------------------------------------ shared
 

@@ -39,56 +39,15 @@ public final class ShadowLook {
 
 	/** Text and card colours for the look in use: the screens that read them follow it. */
 	static void look() {
-		if (Looks.uid()) {
-			TEXT = UidLook.LABEL;
-			MUTED = UidLook.VALUE;
-			FAINT = 0xFF646464;
-			LINE = UidLook.EDGE;
-			CARD = 0xFF1F1F1F;
-			CARD_HOVER = 0xFF292929;
-			SELECTED = 0xFF2E2E2E;
-			SELECTED_LINE = 0xFF3C3C3C;
-			FILL = 0xF0171717;
-		} else if (Looks.minecraft()) {
-			TEXT = MinecraftLook.WHITE;
-			MUTED = MinecraftLook.GREY;
-			FAINT = MinecraftLook.DGREY;
-			LINE = MinecraftLook.LINE;
-			CARD = 0x18FFFFFF;
-			CARD_HOVER = 0x2CFFFFFF;
-			SELECTED = 0x40FFFFFF;
-			SELECTED_LINE = MinecraftLook.WHITE;
-			FILL = MinecraftLook.BG;
-		} else if (Looks.signature()) {
-			TEXT = SignatureLook.TEXT;
-			MUTED = SignatureLook.MUTED;
-			FAINT = SignatureLook.FAINT;
-			LINE = SignatureLook.LINE;
-			CARD = SignatureLook.RAISED;
-			CARD_HOVER = SignatureLook.PICKED;
-			SELECTED = SignatureLook.PICKED;
-			SELECTED_LINE = SignatureLook.accent();
-			FILL = Theme.withAlpha(SignatureLook.BG, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.2f, 1f) * 255f));
-		} else if (Looks.panels()) {
-			TEXT = PanelLook.WHITE;
-			MUTED = PanelLook.GREY;
-			FAINT = PanelLook.DGREY;
-			LINE = PanelLook.EDGE;
-			CARD = PanelLook.G2;
-			CARD_HOVER = PanelLook.G3;
-			SELECTED = PanelLook.G3;
-			SELECTED_LINE = PanelLook.accent();
-			FILL = Theme.withAlpha(0x1C1C1C, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.2f, 1f) * 255f));
-		} else {
-			TEXT = 0xFFEEF1F5;
-			MUTED = 0xFF8A94A0;
-			FAINT = 0xFF5A636E;
-			LINE = 0x1CFFFFFF;
-			CARD = 0x0EFFFFFF;
-			CARD_HOVER = 0x1AFFFFFF;
-			SELECTED = 0x22FFFFFF;
-			SELECTED_LINE = 0x30FFFFFF;
-		}
+		TEXT = SignatureLook.TEXT;
+		MUTED = SignatureLook.MUTED;
+		FAINT = SignatureLook.FAINT;
+		LINE = SignatureLook.LINE;
+		CARD = SignatureLook.RAISED;
+		CARD_HOVER = SignatureLook.PICKED;
+		SELECTED = SignatureLook.PICKED;
+		SELECTED_LINE = SignatureLook.accent();
+		FILL = Theme.withAlpha(SignatureLook.BG, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.2f, 1f) * 255f));
 	}
 
 	/** Picks up the opacity setting; {@link Theme#refresh} calls it. */
@@ -116,29 +75,9 @@ public final class ShadowLook {
 		if (w < 2f || h < 2f) {
 			return;
 		}
-		if (Looks.uid() && !UidMenu.drawing()) {
-			UidLook.frame(graphics, x, y, w, h, (fill >>> 24) & 0xFF);
-			return;
-		}
-		if (Looks.signature()) {
-			SignatureLook.panel(graphics, x, y, w, h, fill);
-			return;
-		}
-		if (Looks.panels()) {
-			PanelLook.panel(graphics, x, y, w, h, fill);
-			return;
-		}
-		if (Looks.minecraft()) {
-			MinecraftLook.panel(graphics, x, y, w, h, fill);
-			return;
-		}
-		float r = Math.min(Math.max(2f, radius), Math.min(w, h) * 0.5f);
-		shadow(graphics, x, y, w, h, r, Math.min(w, h) < 40f ? 8 : 12, 0x60);
-		if (frost) {
-			dev.stray.client.render.GuiFrostBlur.blitWindow(graphics, x, y, w, h, r);
-		}
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, fill);
-		GuiDraw.hairline(graphics, x, y, w, h, r, edge());
+		SignatureLook.panel(graphics, x, y, w, h, fill);
+		return;
+
 	}
 
 	/** Texels per GUI unit in the generated shadow textures. */
@@ -292,27 +231,9 @@ public final class ShadowLook {
 		if (w < 1f || h < 1f) {
 			return;
 		}
-		if (Looks.uid() && !UidMenu.drawing()) {
-			UidLook.control(graphics, x, y, w, h, hover, selected);
-			return;
-		}
-		if (Looks.signature()) {
-			SignatureLook.control(graphics, x, y, w, h, hover, selected);
-			return;
-		}
-		if (Looks.panels()) {
-			PanelLook.control(graphics, x, y, w, h, hover, selected);
-			return;
-		}
-		if (Looks.minecraft()) {
-			MinecraftLook.control(graphics, x, y, w, h, hover, selected);
-			return;
-		}
-		float r = Math.min(Math.max(1f, radius), Math.min(w, h) * 0.5f);
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, selected ? SELECTED : hover ? CARD_HOVER : CARD);
-		if (selected) {
-			GuiDraw.hairline(graphics, x, y, w, h, r, SELECTED_LINE);
-		}
+		SignatureLook.control(graphics, x, y, w, h, hover, selected);
+		return;
+
 	}
 
 	/** A pill switch: white with a dark knob when on, a faint track when off; {@code t} fades it. */

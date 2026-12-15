@@ -183,7 +183,7 @@ final class OverlayGl implements Canvas {
 
 	/** Makes the look's face the one text draws and measures with (baked the first time). */
 	private void useFace() {
-		int want = dev.stray.client.ui.Looks.uid() ? 1 : 0;
+		int want = 0;
 		if (want == 1 && !faceTried[1]) {
 			faceTried[1] = true;
 			STBTTPackedchar.Buffer keepChars = chars;
@@ -493,46 +493,8 @@ final class OverlayGl implements Canvas {
 		mode = -1;
 	}
 
-	private static int mixArgb(int a, int b, float t) {
-		int r = Math.round(((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * t);
-		int g = Math.round(((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * t);
-		int bl = Math.round((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
-		return 0xFF000000 | (r << 16) | (g << 8) | bl;
-	}
-
 	@Override
 	public void panel(float x, float y, float w, float h, float radius, int fill, int edge) {
-		if (dev.stray.client.ui.Looks.uid()) {
-			// uid?: square, the watermark's banded grey frame (same greys, same screen-pixel bands)
-			// and the dark inside. One unit here is several screen pixels, so bands are measured in
-			// pixels through the pose.
-			Vector2f o = pose.transformPosition(0f, 0f, new Vector2f());
-			Vector2f one = pose.transformPosition(1f, 0f, new Vector2f());
-			float px = 1f / Math.max(0.0001f, Math.abs(one.x - o.x));
-			float band = px * dev.stray.client.render.WatermarkRenderer.uidBandPx();
-			int[] greys = {0x0A, 0x3C, 0x28, 0x28, 0x28, 0x3C, 0x14};
-			float in = 0f;
-			for (int g : greys) {
-				rounded(x + in, y + in, w - in * 2f, h - in * 2f, 0f, 0.01f, 0f, 0xFF000000 | (g << 16) | (g << 8) | g);
-				in += band;
-			}
-			rounded(x + in, y + in, w - in * 2f, h - in * 2f, 0f, 0.01f, 0f, 0xFF171717);
-			if (dev.stray.client.config.StrayConfig.get().uidBarHud) {
-				// The colour strip, in slices (the overlay has no gradient fill).
-				float iw = w - in * 2f;
-				float barPx = px * dev.stray.client.render.WatermarkRenderer.uidBarPx();
-				int slices = Math.max(8, Math.round(iw / 3f));
-				float sw = iw / slices;
-				for (int i = 0; i < slices; i++) {
-					float t = i / (float) (slices - 1);
-					int c = t < 0.5f ? mixArgb(0xFF37B1DA, 0xFFCC46CD, t * 2f) : mixArgb(0xFFCC46CD, 0xFFCCE335, (t - 0.5f) * 2f);
-					rounded(x + in + i * sw, y + in, sw + px * 0.5f, 2f * barPx, 0f, 0.01f, 0f, c);
-				}
-				// Its lower half darker, as on the watermark.
-				rounded(x + in, y + in + barPx, iw, barPx, 0f, 0.01f, 0f, 0x77000000);
-			}
-			return;
-		}
 		// Shadow's look: a soft shadow under it, the translucent black, a 1 px hairline edge.
 		rounded(x, y + 1.5f, w, h, radius, 10f, 0f, 0x60000000);
 		// No frosted blur behind it out here, so it needs to be more solid to read the same.

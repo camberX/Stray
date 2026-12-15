@@ -89,7 +89,7 @@ public final class SignatureMenu {
 	}
 
 	public static boolean active() {
-		return Looks.signature();
+		return true;
 	}
 
 	/** True while this menu draws, so shared setting widgets switch to the Stray look. */

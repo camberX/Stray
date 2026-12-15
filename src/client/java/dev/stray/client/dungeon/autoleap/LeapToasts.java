@@ -6,7 +6,6 @@ import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UidLook;
-import dev.stray.client.ui.UidMenu;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -145,27 +144,16 @@ public final class LeapToasts {
 		// The free inside of the card: below the uid? strip and inside its bands, else the whole card.
 		float top = y;
 		float bottom = y + H;
-		if (Looks.uid()) {
-			top = y + UidLook.frameTop(graphics, x, y, W, H, 0xF0);
-			bottom = y + H - UidLook.frameInset(graphics);
-		} else {
-			ShadowLook.panel(graphics, x, y, W, H, 10f, Theme.HUD_WINDOW);
-		}
+		ShadowLook.panel(graphics, x, y, W, H, 10f, Theme.HUD_WINDOW);
 		float room = bottom - top;
-		float icon = Math.min(20f, room - (Looks.uid() ? 4f : 10f));
-		float ix = x + (Looks.uid() ? UidLook.frameInset(graphics) + 2f : (H - icon) / 2f);
+		float icon = Math.min(20f, room - 10f);
+		float ix = x + ((H - icon) / 2f);
 		float iy = top + (room - icon) / 2f;
 		PlayerSkin skin = skin(t.who);
-		if (Looks.uid()) {
-			UidLook.control(graphics, ix, iy, icon, icon, false, false);
-			float p = GuiDraw.pixel() / GuiDraw.poseScale(graphics);
-			GuiDraw.fillSmooth(graphics, ix + p, iy + icon - 2f * p, icon - 2f * p, p, t.kind == Kind.OK ? UidMenu.accent() : tone);
-		} else {
-			GuiDraw.roundedFine(graphics, ix, iy, icon, icon, Looks.panels() ? 3f : 0f, Looks.panels() ? dev.stray.client.ui.PanelLook.G2 : Theme.withAlpha(tone, 0x40));
-		}
-		float face = icon - (Looks.uid() ? 5f : 6f);
+		GuiDraw.roundedFine(graphics, ix, iy, icon, icon, 0f, Theme.withAlpha(tone, 0x40));
+		float face = icon - 6f;
 		float fx = ix + (icon - face) / 2f;
-		float fy = iy + (icon - face) / 2f - (Looks.uid() ? 0.5f : 0f);
+		float fy = iy + (icon - face) / 2f;
 		if (skin != null) {
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(fx, fy);
@@ -189,7 +177,7 @@ public final class LeapToasts {
 		Component head = MenuFont.shadowSmall(t.source);
 		GuiDraw.text(graphics, font, head, tx, headY, t.kind == Kind.OK ? muted : tone, false);
 		Component now = MenuFont.shadowSmall("now");
-		float right = x + W - (Looks.uid() ? UidLook.frameInset(graphics) + 4f : 8f);
+		float right = x + W - (8f);
 		GuiDraw.text(graphics, font, now, right - font.width(now), headY, muted, false);
 		String body = t.body;
 		float max = right - tx;
@@ -206,6 +194,6 @@ public final class LeapToasts {
 	private static final float[] BODY_NUDGE = {-1f, 0f};
 
 	private static int look() {
-		return Looks.uid() ? 1 : 0;
+		return 0;
 	}
 }

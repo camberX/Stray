@@ -110,7 +110,7 @@ public final class UidText {
 
 	/** Screen pixels per menu unit. */
 	private static double dpi() {
-		return UidMenu.dpiScale();
+		return UidLook.dpiScale();
 	}
 
 	private static Atlas atlas(int family) {

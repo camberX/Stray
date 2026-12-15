@@ -188,7 +188,7 @@ final class TerminalGui {
 		float py = (height - panelH) * 0.5f;
 		float gx = px + (panelW - gridW) * 0.5f;
 		// uid?'s colour strip takes the top of the inside: half its height down keeps the grid centred.
-		float gy = py + header + pad + (Looks.uid() ? UidLook.stripHeight(graphics) / 2f : 0f);
+		float gy = py + header + pad;
 
 		// Faint dim so the window stands out from the world.
 		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x40000000, open));
@@ -397,26 +397,7 @@ final class TerminalGui {
 
 	/** The window in the theme's own panel: the item tooltip (Minecraft), a grey panel (Modern), the bevelled frame (Skeet). */
 	private static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float s) {
-		if (Looks.minecraft()) {
-			float was = GuiDraw.alphaScale;
-			GuiDraw.alphaScale = was * open;
-			try {
-				dev.stray.client.ui.MinecraftLook.tooltip(graphics, x, y, w, h);
-			} finally {
-				GuiDraw.alphaScale = was;
-			}
-			return;
-		}
-		if (Looks.panels()) {
-			float was = GuiDraw.alphaScale;
-			GuiDraw.alphaScale = was * open;
-			try {
-				dev.stray.client.ui.PanelLook.panel(graphics, x, y, w, h, 0xF51C1C1C);
-			} finally {
-				GuiDraw.alphaScale = was;
-			}
-			return;
-		}
+
 		float was = GuiDraw.alphaScale;
 		GuiDraw.alphaScale = was * open;
 		try {
@@ -428,29 +409,15 @@ final class TerminalGui {
 
 	/** A filled cell or highlight: square in Skeet and Minecraft, small corners in Modern. */
 	private static void shape(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		if (Looks.panels()) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.2f), color);
-		} else {
-			GuiDraw.fillSmooth(graphics, x, y, w, h, color);
-		}
+		GuiDraw.fillSmooth(graphics, x, y, w, h, color);
 	}
 
 	private static void outline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		GuiDraw.hairline(graphics, x, y, w, h, Looks.panels() ? Math.min(r, Math.min(w, h) * 0.2f) : 0f, color);
+		GuiDraw.hairline(graphics, x, y, w, h, 0f, color);
 	}
 
 	/** An empty slot: uid?'s sunken control, an Expressive container tone, Shadow's card. */
 	private static void empty(GuiGraphicsExtractor graphics, float x, float y, float cell, float r, boolean over, float open) {
-		if (Looks.uid()) {
-			float was = GuiDraw.alphaScale;
-			GuiDraw.alphaScale = was * open;
-			try {
-				UidLook.control(graphics, x, y, cell, cell, over, false);
-			} finally {
-				GuiDraw.alphaScale = was;
-			}
-			return;
-		}
 		GuiDraw.roundedFine(graphics, x, y, cell, cell, r, Anim.fade(over ? ShadowLook.CARD_HOVER : ShadowLook.CARD, open));
 	}
 

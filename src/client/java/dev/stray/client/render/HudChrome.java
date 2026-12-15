@@ -14,9 +14,6 @@ public final class HudChrome {
 	}
 
 	public static void beginHud() {
-		if (win98()) {
-			dev.stray.client.ui.Win98.sync();
-		}
 		hudPass = true;
 		element = null;
 	}
@@ -36,16 +33,6 @@ public final class HudChrome {
 	/** False when the element being drawn has its background turned off. */
 	public static boolean background() {
 		return element == null || HudLayout.background(element);
-	}
-
-	/** The Windows 98 look: bevelled grey HUD panels. */
-	public static boolean win98() {
-		return dev.stray.client.ui.Looks.win98();
-	}
-
-	/** HUD text is re-inked dark for the grey Windows 98 face while the HUD draws. */
-	public static boolean win98Ink() {
-		return hudPass && win98() && background();
 	}
 
 	/** HUD text drawn in the Shadow style (Google Sans Flex, no shadow): true while the HUD draws. */
@@ -79,10 +66,6 @@ public final class HudChrome {
 		if (!background()) {
 			return;
 		}
-		if (win98()) {
-			dev.stray.client.ui.Win98.raised(graphics, x, y, w, h);
-			return;
-		}
 		dev.stray.client.ui.ShadowLook.panel(graphics, x, y, w, h, dev.stray.client.ui.ShadowLook.HUD_R, Theme.HUD_WINDOW);
 	}
 
@@ -104,27 +87,10 @@ public final class HudChrome {
 		if (w < 1f || h < 1f) {
 			return;
 		}
-		if (win98()) {
-			dev.stray.client.ui.Win98.raised(graphics, x, y, w, h);
-			return;
-		}
-		if (dev.stray.client.ui.Looks.signature()) {
-			dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, Theme.withAlpha(0, Math.max(0xC8, (fill >>> 24) & 0xFF)));
-			return;
-		}
-		if (dev.stray.client.ui.Looks.panels()) {
-			dev.stray.client.ui.PanelLook.panel(graphics, x, y, w, h, Theme.withAlpha(0x1C1C1C, Math.max(0xC8, (fill >>> 24) & 0xFF)));
-			return;
-		}
-		if (dev.stray.client.ui.Looks.minecraft()) {
-			// Minecraft: the chat box's black, square, like the vanilla scoreboard.
-			GuiDraw.fill(graphics, x, y, w, h, Theme.HUD_WINDOW);
-			return;
-		}
+		dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, Theme.withAlpha(0, Math.max(0xC8, (fill >>> 24) & 0xFF)));
+		return;
+
 		// Skeet: a near-black edge around the dark grey.
-		float p = GuiDraw.pixel() / GuiDraw.poseScale(graphics);
-		GuiDraw.fillSmooth(graphics, x, y, w, h, 0xFF0C0C0C);
-		GuiDraw.fillSmooth(graphics, x + p, y + p, w - 2 * p, h - 2 * p, Theme.withAlpha(0x1A1A1A, Math.max(0xC0, (fill >>> 24) & 0xFF)));
 	}
 
 	/** Progress bars and chips. */
@@ -133,33 +99,7 @@ public final class HudChrome {
 	}
 
 	public static void slot(GuiGraphicsExtractor graphics, float x, float y, float size, boolean selected) {
-		if (dev.stray.client.ui.Looks.signature()) {
-			dev.stray.client.ui.SignatureLook.control(graphics, x, y, size, size, false, selected);
-			return;
-		}
-		if (dev.stray.client.ui.Looks.panels()) {
-			dev.stray.client.ui.PanelLook.control(graphics, x, y, size, size, false, selected);
-			return;
-		}
-		if (win98()) {
-			if (selected) {
-				dev.stray.client.ui.Win98.pressed(graphics, x, y, size, size);
-				GuiDraw.border(graphics, x - 1, y - 1, size + 2, size + 2, dev.stray.client.ui.Win98.NAVY, 1f);
-			} else {
-				dev.stray.client.ui.Win98.sunken(graphics, x, y, size, size, dev.stray.client.ui.Win98.FACE);
-			}
-			return;
-		}
-		if (dev.stray.client.ui.Looks.minecraft()) {
-			GuiDraw.fill(graphics, x, y, size, size, selected ? 0x40FFFFFF : 0x18FFFFFF);
-			if (selected) {
-				dev.stray.client.ui.MinecraftLook.outline(graphics, x, y, size, size, 0xFFFFFFFF);
-			}
-			return;
-		}
-		dev.stray.client.ui.UidLook.control(graphics, x, y, size, size, false, selected);
-		if (selected) {
-			GuiDraw.fillSmooth(graphics, x, y + size - 2 * GuiDraw.pixel(), size, 2 * GuiDraw.pixel(), dev.stray.client.ui.UidMenu.accent());
-		}
+		dev.stray.client.ui.SignatureLook.control(graphics, x, y, size, size, false, selected);
+		return;
 	}
 }

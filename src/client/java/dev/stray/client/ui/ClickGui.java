@@ -58,20 +58,7 @@ public final class ClickGui {
 	static void extract(StrayScreen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Font font = Minecraft.getInstance().font;
 		pointer(mouseX, mouseY);
-		if (UidMenu.active()) {
-			UidMenu.draw(screen, graphics, font, mouseX, mouseY);
-			return;
-		}
-		if (SignatureMenu.active()) {
-			SignatureMenu.draw(screen, graphics, font, mouseX, mouseY);
-			return;
-		}
-		if (Looks.win98()) {
-			Win98Menu.draw(screen, graphics, font, mouseX, mouseY);
-			Win98Menu.drawPicker(screen, graphics, font);
-			return;
-		}
-		PanelMenu.draw(screen, graphics, font, mouseX, mouseY);
+		SignatureMenu.draw(screen, graphics, font, mouseX, mouseY);
 	}
 
 	static boolean searchFocused() {
@@ -223,35 +210,19 @@ public final class ClickGui {
 	}
 
 	static void rightClick(double x, double y) {
-		if (PanelMenu.active()) {
-			PanelMenu.rightClick(x, y);
-			return;
-		}
 		if (SignatureMenu.active()) {
 			SignatureMenu.rightClick(x, y);
 			return;
 		}
-		if (Looks.win98()) {
-			Win98Menu.rightClick(x, y);
-		}
 	}
 
 	static boolean scroll(double x, double y, double wheel) {
-		if (UidMenu.active()) {
-			return UidMenu.scroll(x, y, wheel);
-		}
-		if (SignatureMenu.active()) {
-			return SignatureMenu.scroll(x, y, wheel);
-		}
-		if (Looks.win98()) {
-			return Win98Menu.scroll(x, y, wheel);
-		}
-		return PanelMenu.scroll(x, y, wheel);
+		return SignatureMenu.scroll(x, y, wheel);
 	}
 
 	/** The next row's y: uid? rows have their own heights, the other styles step by a row. */
 	private static float next(float drawn, float y) {
-		return UidMenu.drawing() || PanelMenu.drawing() || SignatureMenu.drawing() ? drawn : y + stride();
+		return SignatureMenu.drawing() ? drawn : y + stride();
 	}
 
 	public static int colorOf(String name) {
@@ -265,51 +236,17 @@ public final class ClickGui {
 		StrayConfig config = StrayConfig.get();
 		// Every Stray menu's size, on top of the window-height sizing (MenuScale).
 		y = screen.clickDropdown(graphics, font, x, y, w, "gui-scale", "GUI scale", MenuScale.LABELS, MenuScale.index(), MenuScale::set);
-		if (Looks.uid()) {
-			y = screen.clickDropdown(graphics, font, x, y, w, "uid-dpi", "DPI scale", UidMenu.DPI_LABELS, config.uidDpi, i -> {
-				StrayConfig.get().uidDpi = i;
+		y = screen.clickSignatureAccent(graphics, font, x, y, w);
+		// The window rising in, the gliding marker, rows coming in, springy switches: all off.
+		y = next(screen.clickToggle(graphics, font, x, y, w, "Reduce motion", config.exReduceMotion, () -> {
+			StrayConfig.get().exReduceMotion = !StrayConfig.get().exReduceMotion;
+			UnloadState.markDirty();
+		}), y);
+		y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-bg", "Main menu background", dev.stray.client.render.TitleBackdrop.BACKGROUNDS,
+			Math.max(0, Math.min(dev.stray.client.render.TitleBackdrop.BACKGROUNDS.length - 1, config.mainMenuBackground)), i -> {
+				StrayConfig.get().mainMenuBackground = i;
 				UnloadState.markDirty();
 			});
-			y = screen.clickUidAccent(graphics, font, x, y, w);
-			y = next(drawChoice(screen, graphics, font, x, y, w, "Rainbow bar on HUD", config.uidBarHud, () -> {
-				StrayConfig.get().uidBarHud = !StrayConfig.get().uidBarHud;
-				UnloadState.markDirty();
-			}), y);
-			y = next(drawChoice(screen, graphics, font, x, y, w, "Rainbow bar on screens", config.uidBarScreens, () -> {
-				StrayConfig.get().uidBarScreens = !StrayConfig.get().uidBarScreens;
-				UnloadState.markDirty();
-			}), y);
-			int ms = config.uidAnimMs;
-			y = screen.clickSlider(graphics, font, x, y, w, "Menu animation", ms == 0 ? "Off" : ms + " ms", ms / 600f, v -> {
-				StrayConfig.get().uidAnimMs = Math.round(v * 600f / 25f) * 25;
-				UnloadState.markDirty();
-			});
-			y = drawButton(screen, graphics, font, x, y, w, "Reset menu layout", UidMenu::resetPosition);
-		} else if (Looks.win98()) {
-			y = next(drawChoice(screen, graphics, font, x, y, w, "Dark mode", config.win98Dark, Win98Menu::toggleDark), y);
-		} else if (Looks.signature()) {
-			y = screen.clickSignatureAccent(graphics, font, x, y, w);
-			// The window rising in, the gliding marker, rows coming in, springy switches: all off.
-			y = next(screen.clickToggle(graphics, font, x, y, w, "Reduce motion", config.exReduceMotion, () -> {
-				StrayConfig.get().exReduceMotion = !StrayConfig.get().exReduceMotion;
-				UnloadState.markDirty();
-			}), y);
-			y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-bg", "Main menu background", dev.stray.client.render.TitleBackdrop.BACKGROUNDS,
-				Math.max(0, Math.min(dev.stray.client.render.TitleBackdrop.BACKGROUNDS.length - 1, config.mainMenuBackground)), i -> {
-					StrayConfig.get().mainMenuBackground = i;
-					UnloadState.markDirty();
-				});
-		} else {
-			if (Looks.panels()) {
-				// The accent is the Accent module's colour; this opens it beside the menu.
-				y = drawButton(screen, graphics, font, x, y, w, "Accent colour", () -> PanelMenu.open("Accent"));
-			}
-			// Modern and Minecraft animate their menu (panels rising, rows fading); this stills it.
-			y = next(screen.clickToggle(graphics, font, x, y, w, "Reduce motion", config.exReduceMotion, () -> {
-				StrayConfig.get().exReduceMotion = !StrayConfig.get().exReduceMotion;
-				UnloadState.markDirty();
-			}), y);
-		}
 		drawButton(screen, graphics, font, x, y, w, "HUD Editor", () -> Minecraft.getInstance().gui.setScreen(new HudEditorScreen()));
 	}
 
@@ -403,7 +340,7 @@ public final class ClickGui {
 		}
 		if (mod.menuStyle) {
 			if (HUD_LOOK.equals(mod.name)) {
-				return stackH(Looks.uid() ? 9 : Looks.panels() ? 5 : Looks.signature() ? 5 : 4);
+				return stackH(5);
 			}
 			return stackH(1);
 		}
@@ -476,17 +413,6 @@ public final class ClickGui {
 		if ((fill & 0xFF000000) != 0) {
 			GuiDraw.roundedFine(graphics, x, y, w, h, r, fill);
 		}
-	}
-
-	private static String fit(Font font, String label, int max) {
-		if (font.width(label) <= max) {
-			return label;
-		}
-		String trimmed = label;
-		while (trimmed.length() > 1 && font.width(trimmed + ".") > max) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		return trimmed + ".";
 	}
 
 	private static boolean contains(double x, double y, float rx, float ry, float rw, float rh) {
@@ -736,10 +662,8 @@ public final class ClickGui {
 			return cached;
 		}
 		List<Mod> all = allModules();
-		if (!Looks.panels()) {
-			// Shadow's accent, opacity and blur don't exist in the other themes; theirs are on Look.
-			all.removeIf(mod -> "Accent".equals(mod.name));
-		}
+		// Shadow's accent, opacity and blur don't exist in the other themes; theirs are on Look.
+		all.removeIf(mod -> "Accent".equals(mod.name));
 		if (dev.stray.Edition.LEGIT) {
 			List<Mod> kept = new ArrayList<>(all.size());
 			for (Mod mod : all) {

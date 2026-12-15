@@ -137,24 +137,15 @@ public final class MenuFont {
 	 * Roboto Flex (Expressive); inside the uid? menu its exact 9 px copies.
 	 */
 	public static int bodyFamily() {
-		if (UidMenu.drawing()) {
-			return 7;
-		}
-		return Looks.uid() ? 13 : 4;
+		return 4;
 	}
 
 	public static int smallFamily() {
-		if (UidMenu.drawing()) {
-			return 9;
-		}
-		return Looks.uid() ? 14 : 5;
+		return 5;
 	}
 
 	public static int titleFamily() {
-		if (UidMenu.drawing()) {
-			return 8;
-		}
-		return Looks.uid() ? 15 : 6;
+		return 6;
 	}
 
 	/** The real bold face for a body family (Shadow, Expressive, uid? HUD), or -1 when it has none. */
@@ -220,7 +211,7 @@ public final class MenuFont {
 	 * and Skeet; Minecraft keeps them as they are.
 	 */
 	public static Component look(Component value) {
-		if (value == null || Looks.minecraft()) {
+		if (value == null) {
 			return value;
 		}
 		net.minecraft.network.chat.FontDescription font = bodyLook().getFont();
@@ -233,23 +224,14 @@ public final class MenuFont {
 	}
 
 	public static Component shadow(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
-			return Component.literal(value == null ? "" : value);
-		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(bodyFamily()));
 	}
 
 	public static Component shadowSmall(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
-			return Component.literal(value == null ? "" : value);
-		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(smallFamily()));
 	}
 
 	public static Component shadowTitle(String value) {
-		if (Looks.minecraft() && !UidMenu.drawing()) {
-			return Component.literal(value == null ? "" : value);
-		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(titleFamily()));
 	}
 

@@ -48,25 +48,8 @@ public final class Looks {
 		return 0;
 	}
 
-	public static boolean minecraft() {
-		return MINECRAFT.equals(current());
-	}
-
-	public static boolean uid() {
-		return UID.equals(current());
-	}
-
-
-	public static boolean win98() {
-		return WIN98.equals(current());
-	}
-
 	public static boolean signature() {
 		return SIGNATURE.equals(current());
-	}
-
-	public static boolean panels() {
-		return PANELS.equals(current());
 	}
 
 	/** Switches everything to this look and saves it. */

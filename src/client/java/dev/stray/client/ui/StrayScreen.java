@@ -288,9 +288,6 @@ public class StrayScreen extends Screen {
 			if (this == LOADOUTS) {
 				return baseRows + 1 + (StrayConfig.get().loadoutSwapTri ? 1 : 0);
 			}
-			if (this == WATERMARK && Looks.uid()) {
-				return baseRows + 1;
-			}
 			if (this == BOX && visualsKind == EntityKind.STAR && !dev.stray.Edition.LEGIT) {
 				return baseRows + 1 + (StrayConfig.get().starVisuals.boxStreamproof ? 5 : 0);
 			}
@@ -832,29 +829,12 @@ public class StrayScreen extends Screen {
 			viewLift = 0f;
 			viewCx = 0f;
 			viewCy = 0f;
-			if (closing && (UidMenu.active() ? UidMenu.faded(this) : SignatureMenu.active() ? SignatureMenu.faded(this) : PanelMenu.active() ? PanelMenu.faded(this) : appear <= 0.02f)) {
+			if (closing && (SignatureMenu.active() ? SignatureMenu.faded(this) : appear <= 0.02f)) {
 				finishClose();
 				return;
 			}
-			if (UidMenu.active()) {
-				// uid? draws in its own pixels: clicks, drags and scrolls map through the same scale.
-				viewScale = UidMenu.unit();
-			} else if (SignatureMenu.active()) {
+			if (SignatureMenu.active()) {
 				viewScale = SignatureMenu.unit();
-			} else if (PanelMenu.active()) {
-				viewScale = PanelMenu.unit();
-			} else if (Looks.win98()) {
-				// Drawn smaller than the GUI scale; input goes through the same view transform.
-				float s = Win98Menu.viewScale();
-				viewScale = s;
-				graphics.pose().pushMatrix();
-				graphics.pose().scale(s, s);
-				try {
-					ClickGui.extract(this, graphics, Math.round(localX(mouseX)), Math.round(localY(mouseY)));
-				} finally {
-					graphics.pose().popMatrix();
-				}
-				return;
 			}
 			ClickGui.extract(this, graphics, mouseX, mouseY);
 			return;
@@ -976,16 +956,10 @@ public class StrayScreen extends Screen {
 	}
 
 	private int ink() {
-		if (Win98Menu.drawing()) {
-			return Win98.TEXT;
-		}
 		return controlCenter() ? ControlChrome.cardText() : Theme.TEXT;
 	}
 
 	private int fade() {
-		if (Win98Menu.drawing()) {
-			return Win98.MUTED;
-		}
 		return controlCenter() ? ControlChrome.cardMuted() : Theme.MUTED;
 	}
 
@@ -1022,9 +996,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float rowH() {
-		if (UidMenu.drawing()) {
-			return 18f;
-		}
 		return controlCenter() ? 20f : ROW;
 	}
 
@@ -3080,9 +3051,6 @@ public class StrayScreen extends Screen {
 		String label,
 		Runnable click
 	) {
-		if (UidMenu.drawing()) {
-			return uidButton(graphics, font, x, y, w, mouseX, mouseY, label, click);
-		}
 		float row = rowH();
 		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
 		if (hovered) {
@@ -3146,9 +3114,6 @@ public class StrayScreen extends Screen {
 			// Stray Legit: ESP only draws what you could see anyway.
 			return y;
 		}
-		if (UidMenu.drawing()) {
-			return uidToggle(graphics, font, x, y, w, mouseX, mouseY, label, value, setter);
-		}
 		float row = rowH();
 		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
 		String animKey = rowAnimKey(label, x, y);
@@ -3211,24 +3176,11 @@ public class StrayScreen extends Screen {
 	}
 
 	private void clickToggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {
-		if (Win98Menu.drawing()) {
-			Win98.checkbox(graphics, x + w - 9, y + (h - 9) / 2f, 9, t > 0.5f, true);
-			return;
-		}
 		if (SignatureMenu.drawing()) {
 			SignatureLook.toggle(graphics, x, y, w, h, t);
 			return;
 		}
-		if (PanelMenu.drawing() && Looks.minecraft()) {
-			// Minecraft: the game's checkbox, square, at the right of the row.
-			float size = Math.max(8f, h + 2f);
-			MinecraftLook.checkbox(graphics, x + w - size, y - 1f, size, t, false);
-			return;
-		}
-		if (PanelMenu.drawing()) {
-			PanelLook.toggle(graphics, x, y, w, h, t);
-			return;
-		}
+
 		SignatureLook.toggle(graphics, x, y, w, h, t);
 	}
 
@@ -3542,9 +3494,6 @@ public class StrayScreen extends Screen {
 	/** Label on the left, a small text field on the right. */
 	private float leapField(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY,
 		String label, String key, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set, String placeholder) {
-		if (UidMenu.drawing()) {
-			return uidField(graphics, font, x, y, w, mouseX, mouseY, label, key, get, set, placeholder);
-		}
 		float row = rowH();
 		boolean focused = key.equals(leapFocus);
 		float labelY = GuiDraw.middle(y, row);
@@ -3579,14 +3528,6 @@ public class StrayScreen extends Screen {
 		boolean placeholder,
 		Runnable focus
 	) {
-		if (UidMenu.drawing()) {
-			// A full-width text box, 20 px, in the label column.
-			UidLook.textbox(graphics, x + 20, y, w - 20, 20);
-			UidLook.text(graphics, font, UidLook.fit(font, shown, w - 30), x + 25, y + 5, placeholder ? UidLook.KEY : focused ? UidMenu.accent() : UidLook.LABEL);
-			hits.add(new Hit(x + 20, y, w - 20, 20, focus));
-			UidMenu.extent(y + 20);
-			return y + 25;
-		}
 		float row = rowH();
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
 		ClickLook.panel(graphics, x, y + 1, w, row - 2, 4, focused || hover ? Theme.CARD_HOVER : Theme.CARD, focused ? Theme.ACCENT : Theme.LINE);
@@ -3605,9 +3546,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float clickButton(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, Runnable action) {
-		if (UidMenu.drawing()) {
-			return uidButton(graphics, font, x, y, w, mouseX, mouseY, label, action);
-		}
 		float row = rowH();
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
 		ClickLook.panel(graphics, x, y + 1, w, row - 2, 4, hover ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
@@ -4046,9 +3984,6 @@ public class StrayScreen extends Screen {
 			}
 			case WATERMARK -> {
 				// Its style is the theme's (Misc > Look).
-				if (Looks.uid()) {
-					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Rainbow bar", config.watermarkUidBar, v -> config.watermarkUidBar = v);
-				}
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "FPS", config.watermarkFps, v -> config.watermarkFps = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ping", config.watermarkPing, v -> config.watermarkPing = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Clock", config.watermarkTime, v -> config.watermarkTime = v);
@@ -4792,17 +4727,6 @@ public class StrayScreen extends Screen {
 		int bindWhich,
 		InputConstants.Key key
 	) {
-		if (UidMenu.drawing()) {
-			// The checkbox with its key inline on the right, the CPS slider under it.
-			float next = uidToggle(graphics, font, x, y, w, mouseX, mouseY, label, enabled, setEnabled);
-			boolean listening = bindListen == bindWhich;
-			String value = "[" + (listening ? "..." : UidMenu.keyText(OdinClicks.keyLabel(key))) + "]";
-			float vw = UidLook.smallWidth(font, value);
-			boolean hovered = GuiDraw.hovered(mouseX, mouseY, x + w - vw - 2, y, vw + 4, 13);
-			UidLook.small(graphics, font, value, x + w - vw, y + 2, listening ? UidLook.KEY_LISTEN : hovered ? UidLook.KEY_HOVER : UidLook.KEY);
-			hits.add(new Hit(x + w - vw - 2, y, vw + 4, 13, () -> bindListen = bindWhich));
-			return uidSlider(graphics, font, x, next, w, label + " CPS", cpsLabel(cps), (cps - 3.0f) / 12.0f, setCps);
-		}
 		float split = Math.min(w * 0.46f, w - 72f);
 		toggle(graphics, font, x, y, split, mouseX, mouseY, label, enabled, setEnabled);
 		slider(graphics, font, x + split + 4, y, Math.max(48f, w - split - 4), "CPS", cpsLabel(cps), (cps - 3.0f) / 12.0f, setCps);
@@ -4868,9 +4792,6 @@ public class StrayScreen extends Screen {
 		int which,
 		InputConstants.Key key
 	) {
-		if (UidMenu.drawing()) {
-			return uidBind(graphics, font, x, y, w, mouseX, mouseY, label, which, key);
-		}
 		float row = rowH();
 		boolean listening = bindListen == which;
 		String inner = listening ? "..." : OdinClicks.keyLabel(key);
@@ -4962,10 +4883,7 @@ public class StrayScreen extends Screen {
 	}
 
 	private float cycle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, java.util.function.Supplier<String> current, Runnable next) {
-		if (UidMenu.drawing()) {
-			return uidCycle(graphics, font, x, y, w, mouseX, mouseY, label, current, next);
-		}
-		if (PanelMenu.drawing() || SignatureMenu.drawing()) {
+		if (SignatureMenu.drawing()) {
 			// Panels and Stray: never a value that steps on click; the choices open as a dropdown. They're
 			// found once, the first time it opens, by stepping through them back to the start.
 			String key = "pcyc/" + fieldScope + "/" + label;
@@ -5026,9 +4944,6 @@ public class StrayScreen extends Screen {
 		int selected,
 		java.util.function.IntConsumer pick
 	) {
-		if (UidMenu.drawing()) {
-			return uidDropdown(graphics, font, x, y, w, mouseX, mouseY, key, label, options, selected, pick);
-		}
 		float row = rowH();
 		boolean open = key.equals(dropdownOpen);
 		float t = dropdownT.getOrDefault(key, 0f);
@@ -5044,9 +4959,6 @@ public class StrayScreen extends Screen {
 			dropdownT.remove(key);
 		} else {
 			dropdownT.put(key, t);
-		}
-		if (Win98Menu.drawing()) {
-			return win98Dropdown(graphics, font, x, y, w, mouseX, mouseY, key, label, options, selected, pick, row, open, t);
 		}
 		if (SignatureMenu.drawing()) {
 			return signatureDropdown(graphics, font, x, y, w, mouseX, mouseY, key, label, options, selected, pick, row, open, t);
@@ -5163,51 +5075,6 @@ public class StrayScreen extends Screen {
 		return bottom + shownH + 2f;
 	}
 
-	private float win98Dropdown(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String key, String label, String[] options, int selected, java.util.function.IntConsumer pick, float row, boolean open, float t) {
-		Win98.text(graphics, font, label, x + 1, y + (row - 8) / 2f, Win98.TEXT);
-		float fw = Math.min(w * 0.55f, Math.max(60f, w - Win98.width(font, label) - 8f));
-		float fx = x + w - fw;
-		float fh = Math.min(row, 14f);
-		float fy = y + (row - fh) / 2f;
-		String value = selected >= 0 && selected < options.length ? options[selected] : "";
-		Win98.combo(graphics, font, fx, fy, fw, fh, value, open);
-		hits.add(new Hit(fx, y, fw, row, () -> dropdownOpen = key.equals(dropdownOpen) ? null : key));
-		float bottom = y + row;
-		if (t <= 0.01f) {
-			dropdownH.remove(key);
-			return bottom;
-		}
-		float itemH = 11f;
-		float listH = options.length * itemH + 2f;
-		float shownH = listH * t;
-		dropdownH.put(key, shownH);
-		GuiDraw.fill(graphics, fx, fy + fh, fw, shownH, Win98.DARK);
-		GuiDraw.fill(graphics, fx + 1, fy + fh, fw - 2, shownH - 1, Win98.WINDOW);
-		for (int i = 0; i < options.length; i++) {
-			float iy = fy + fh + 1f + i * itemH;
-			if (iy + itemH > fy + fh + shownH + 0.5f) {
-				break;
-			}
-			boolean hot = GuiDraw.hovered(mouseX, mouseY, fx, iy, fw, itemH);
-			boolean on = i == selected;
-			if (hot || (on && !hot && mouseY < 0)) {
-				GuiDraw.fill(graphics, fx + 1, iy, fw - 2, itemH, Win98.NAVY);
-			}
-			Win98.text(graphics, font, options[i], fx + 4, iy + 2, hot ? Win98.HILITE_TEXT : Win98.TEXT);
-			int index = i;
-			if (open) {
-				hits.add(new Hit(fx, iy, fw, itemH, () -> {
-					pick.accept(index);
-					dropdownOpen = null;
-					Theme.refresh();
-					UnloadState.markDirty();
-				}));
-			}
-		}
-		return bottom + Math.max(0f, shownH - (row - fh) / 2f);
-	}
-
-
 	/** A small V that turns into a ^ as the dropdown opens. */
 	private static void chevron(GuiGraphicsExtractor graphics, float x, float cy, float w, float open, int color) {
 		float half = w * 0.5f;
@@ -5217,9 +5084,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float chipRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String[] labels, int selected, java.util.function.IntConsumer pick) {
-		if (UidMenu.drawing()) {
-			return uidDropdown(graphics, font, x, y, w, mouseX, mouseY, "chips/" + String.join("|", labels), "", labels, selected, pick);
-		}
 		float cx = x;
 		float rowY = y;
 		for (int i = 0; i < labels.length; i++) {
@@ -5261,9 +5125,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float slider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String valueText, float progress, Consumer<Float> setter) {
-		if (UidMenu.drawing()) {
-			return uidSlider(graphics, font, x, y, w, label, valueText, progress, setter);
-		}
 		float row = rowH();
 		float labelY = GuiDraw.middle(y, row);
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
@@ -5273,18 +5134,8 @@ public class StrayScreen extends Screen {
 		float barW = Math.max(24, w - GuiDraw.menuWidth(font, label) - valueWidth - 16);
 		float barY = y + row * 0.45f;
 		float t = Mth.clamp(progress, 0f, 1f);
-		if (Win98Menu.drawing()) {
-			Win98.trackbar(graphics, barX, y + (row - 10) / 2f, barW, 10, t);
-		} else if (SignatureMenu.drawing()) {
+		if (SignatureMenu.drawing()) {
 			SignatureLook.slider(graphics, barX, y + row * 0.5f, barW, t);
-		} else if (PanelMenu.drawing() && Looks.minecraft()) {
-			// Minecraft: the game's slider, a dark track and a button for the handle.
-			MinecraftLook.slider(graphics, barX, barY - 4f, barW, 10f, t, false);
-		} else if (PanelMenu.drawing()) {
-			// Panels: a hairline track, the accent up to the value, a small white bar for the handle.
-			GuiDraw.fillSmooth(graphics, barX, barY + 0.75f, barW, 1.5f, PanelLook.G3);
-			GuiDraw.fillSmooth(graphics, barX, barY + 0.75f, barW * t, 1.5f, PanelLook.accent());
-			GuiDraw.roundedFine(graphics, barX + (barW - 3f) * t, barY - 2.5f, 3f, 8f, 1f, PanelLook.WHITE);
 		} else if (controlCenter()) {
 			ControlChrome.slider(graphics, barX, barY - 1, barW, 5, t);
 		} else {
@@ -5313,9 +5164,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float colorRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target, Runnable before) {
-		if (UidMenu.drawing()) {
-			return uidColor(graphics, font, x, y, w, mouseX, mouseY, label, rgb, target, before);
-		}
 		float row = rowH();
 		float labelY = GuiDraw.middle(y, row);
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
@@ -5325,13 +5173,8 @@ public class StrayScreen extends Screen {
 		float py = y + (row - ph) / 2f;
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, px - 1, y, pw + 2, row);
 		int swatch = Theme.withAlpha(rgb, Math.round(readOpacity(target) * 255f));
-		if (Win98Menu.drawing()) {
-			Win98.sunken(graphics, px - 2, py - 2, pw + 4, ph + 4, Win98.WINDOW);
-			GuiDraw.fill(graphics, px, py, pw, ph, swatch);
-		} else {
-			GuiDraw.rounded(graphics, px - 1, py - 1, pw + 2, ph + 2, 3, hover ? Theme.ACCENT : Theme.LINE);
-			GuiDraw.rounded(graphics, px, py, pw, ph, 2, swatch);
-		}
+		GuiDraw.rounded(graphics, px - 1, py - 1, pw + 2, ph + 2, 3, hover ? Theme.ACCENT : Theme.LINE);
+		GuiDraw.rounded(graphics, px, py, pw, ph, 2, swatch);
 		boolean fromPage = contentHitMode;
 		hits.add(new Hit(px - 2, y, pw + 4, row, () -> {
 			if (before != null) {
@@ -5353,9 +5196,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float readout(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, boolean on) {
-		if (UidMenu.drawing()) {
-			return uidStat(graphics, font, x, y, w, label, on ? "ON" : "OFF", on ? UidMenu.accent() : UidLook.VALUE);
-		}
 		float labelY = GuiDraw.middle(y, ROW);
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
 		GuiDraw.menu(graphics, font, on ? "ON" : "OFF", x + w - GuiDraw.menuWidth(font, on ? "ON" : "OFF"), labelY, on ? Theme.ACCENT : fade());
@@ -5363,9 +5203,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float statRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String value) {
-		if (UidMenu.drawing()) {
-			return uidStat(graphics, font, x, y, w, label, value, UidMenu.accent());
-		}
 		float labelY = GuiDraw.middle(y, ROW);
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
 		GuiDraw.menu(graphics, font, value, x + w - GuiDraw.menuWidth(font, value), labelY, Theme.ACCENT);
@@ -5373,12 +5210,6 @@ public class StrayScreen extends Screen {
 	}
 
 	private float hint(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String text) {
-		if (UidMenu.drawing()) {
-			// A dim line in the label column, a row of its own.
-			UidLook.text(graphics, font, UidLook.fit(font, text, w - 20), x + 20, y + 1, 0x88FFE08A);
-			UidMenu.extent(y + 12);
-			return y + 17;
-		}
 		GuiDraw.small(graphics, font, text, x + 1, GuiDraw.middle(y, ROW) + 1, Theme.WARN);
 		return y + ROW;
 	}
@@ -5389,25 +5220,11 @@ public class StrayScreen extends Screen {
 		float w = PICKER_W;
 		float h = pickerHeight();
 		hexFieldH = 13f;
-		if (Win98Menu.drawing()) {
-			Win98.raised(graphics, x, y, w, h);
-		} else if (UidMenu.drawing()) {
-			UidLook.panel(graphics, x, y, w, h);
-		} else if (SignatureMenu.drawing()) {
+		if (SignatureMenu.drawing()) {
 			float was = GuiDraw.alphaScale;
 			GuiDraw.alphaScale = was * pickerT;
 			ShadowLook.shadow(graphics, x, y, w, h, SignatureLook.WINDOW_R, 14, 0xB0);
 			SignatureLook.panel(graphics, x, y, w, h, 0xFE000000);
-			GuiDraw.alphaScale = was;
-		} else if (PanelMenu.drawing()) {
-			float was = GuiDraw.alphaScale;
-			GuiDraw.alphaScale = was * pickerT;
-			if (Looks.minecraft()) {
-				MinecraftLook.tooltip(graphics, x, y, w, h);
-			} else {
-				ShadowLook.shadow(graphics, x, y, w, h, PanelLook.RADIUS, 14, 0xB0);
-				PanelLook.panel(graphics, x, y, w, h, 0xFE131313);
-			}
 			GuiDraw.alphaScale = was;
 		} else {
 			GuiDraw.sheet(graphics, x, y, w, h, 8, Anim.fade(Theme.SHEET, pickerT), Anim.fade(Theme.ACCENT, pickerT));
@@ -5523,8 +5340,8 @@ public class StrayScreen extends Screen {
 		float h = pickerHeight();
 		if (StrayConfig.get().clickGui) {
 			// uid? works in its own pixels; Shadow in GUI units.
-			float sw = UidMenu.active() ? width / UidMenu.unit() : PanelMenu.active() ? width / PanelMenu.unit() : width;
-			float sh = UidMenu.active() ? height / UidMenu.unit() : PanelMenu.active() ? height / PanelMenu.unit() : height;
+			float sw = width;
+			float sh = height;
 			float pw = pickerW();
 			float swatchRight = x + pw;
 			float right = swatchRight + 6f;
@@ -5823,13 +5640,7 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 		if (StrayConfig.get().clickGui) {
-			if (UidMenu.active()) {
-				UidMenu.press(lx, ly);
-			} else if (PanelMenu.active()) {
-				PanelMenu.press(lx, ly);
-			} else if (Looks.win98()) {
-				Win98Menu.closePopups();
-			}
+
 			return true;
 		}
 		return super.mouseClicked(event, doubled);
@@ -5837,15 +5648,7 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (MouseButtons.left(event) && StrayConfig.get().clickGui && UidMenu.active() && UidMenu.drag(localX(event.x()), localY(event.y()))) {
-			return true;
-		}
-		if (MouseButtons.left(event) && StrayConfig.get().clickGui && PanelMenu.active() && PanelMenu.drag(localX(event.x()), localY(event.y()))) {
-			return true;
-		}
-		if (MouseButtons.left(event) && StrayConfig.get().clickGui && Looks.win98() && Win98Menu.drag(localX(event.x()), localY(event.y()))) {
-			return true;
-		}
+
 		if (MouseButtons.left(event) && dragging) {
 			windowX = localX(event.x()) - (float) dragOffX;
 			windowY = localY(event.y()) - (float) dragOffY;
@@ -5868,9 +5671,6 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
-		UidMenu.release();
-		PanelMenu.release();
-		Win98Menu.endDrag();
 		if (dragging && moved) {
 			persistMenuPosition();
 		}
@@ -5956,10 +5756,6 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 		// Panels: Escape closes the settings window first, then the menu.
-		if (StrayConfig.get().clickGui && PanelMenu.active() && PanelMenu.windowOpen() && event.isEscape() && bindListen == 0 && focusedField() == null) {
-			PanelMenu.closeWindow();
-			return true;
-		}
 		TextKeys.Field field = bindListen != 0 ? null : focusedField();
 		if (field != null && TextKeys.key(event, field)) {
 			return true;
@@ -6095,11 +5891,6 @@ public class StrayScreen extends Screen {
 	public boolean charTyped(CharacterEvent event) {
 		TextKeys.Field field = bindListen != 0 ? null : focusedField();
 		// Panels: typing anywhere searches (nothing to click first).
-		if (field == null && bindListen == 0 && StrayConfig.get().clickGui && PanelMenu.active() && event.isAllowedChatCharacter()
-			&& !event.codepointAsString().isBlank()) {
-			ClickGui.focusSearch();
-			field = focusedField();
-		}
 		if (field != null) {
 			if (event.isAllowedChatCharacter()) {
 				TextKeys.type(event.codepointAsString(), field);
@@ -6228,7 +6019,7 @@ public class StrayScreen extends Screen {
 			stealFocused = false;
 			commitSteal();
 		}
-		boolean uidFade = StrayConfig.get().clickGui && (UidMenu.active() && StrayConfig.get().uidAnimMs > 0 || PanelMenu.active() || SignatureMenu.active() && !ExMotion.reduced());
+		boolean uidFade = StrayConfig.get().clickGui && SignatureMenu.active() && !ExMotion.reduced();
 		if (!closing && (uidFade || (StrayConfig.get().uiAnimations && appear > 0.04f))) {
 			closing = true;
 			capeFocused = false;
@@ -6315,9 +6106,6 @@ public class StrayScreen extends Screen {
 		float row = rowH();
 		int mouseX = (int) Math.round(ClickGui.pointerX());
 		int mouseY = (int) Math.round(ClickGui.pointerY());
-		if (UidMenu.drawing()) {
-			return uidButton(graphics, font, x, y, w, mouseX, mouseY, label, open);
-		}
 		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
 		float hover = anim("hov-" + rowAnimKey(label, x, y), hovered ? 1f : 0f);
 		if (hover > 0.02f) {
@@ -6370,95 +6158,12 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-
 	// ------------------------------------------------------------------ uid? rows
 	// Sizes and offsets of the menu uid? copies: a checkbox row is 13 px, a slider 25 (10 with no
 	// label), a dropdown 35 (20), a button 28; 5 px between rows. Labels sit 20 px in.
 
-	private float uidToggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter) {
-		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x, y, w, 13);
-		UidLook.checkbox(graphics, x, y + 3, value, hovered, UidMenu.accent(), true);
-		UidLook.text(graphics, font, UidLook.fit(font, label, w - 28), x + 20, y + 1, UidLook.LABEL);
-		hits.add(new Hit(x, y, w, 13, () -> {
-			setter.accept(!value);
-			UnloadState.markDirty();
-		}));
-		UidMenu.extent(y + 13);
-		return y + 18;
-	}
-
-	private float uidSlider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String valueText, float progress, Consumer<Float> setter) {
-		boolean named = label != null && !label.isEmpty();
-		float tx = x + 20;
-		float tw = w - 20;
-		float top = named ? y + 16 : y + 2;
-		if (named) {
-			UidLook.text(graphics, font, UidLook.fit(font, label, tw), tx, y + 1, UidLook.LABEL);
-		}
-		boolean hovered = GuiDraw.hovered(ClickGui.pointerX(), ClickGui.pointerY(), tx - 2, y, tw + 4, top + 8 - y);
-		float t = Mth.clamp(progress, 0f, 1f);
-		UidLook.slider(graphics, tx, top, tw, t, hovered, UidMenu.accent());
-		if (valueText != null && !valueText.isEmpty()) {
-			float fill = (float) Math.floor(t * (tw - 2));
-			float vw = UidLook.smallWidth(font, valueText);
-			UidLook.smallOutlined(graphics, font, valueText, tx + 1 + fill - vw / 2f, top + 2, 0xBBFFFFFF);
-		}
-		hits.add(new Hit(tx - 2, y, tw + 4, top + 8 - y, mx -> setter.accept(Mth.clamp((float) ((mx - tx) / tw), 0f, 1f)), true));
-		float h = named ? 25 : 10;
-		UidMenu.extent(y + h);
-		return y + h + 5;
-	}
-
-	private float uidCombo(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String value, boolean open, Runnable click) {
-		boolean named = label != null && !label.isEmpty();
-		float bx = x + 20;
-		float bw = w - 20;
-		float by = named ? y + 15 : y;
-		if (named) {
-			UidLook.text(graphics, font, UidLook.fit(font, label, bw), bx, y + 1, UidLook.LABEL);
-		}
-		boolean hovered = GuiDraw.hovered(mouseX, mouseY, bx, by, bw, 20);
-		UidLook.combo(graphics, font, bx, by, bw, value, hovered || open);
-		hits.add(new Hit(bx, by, bw, 20, click));
-		float h = named ? 35 : 20;
-		UidMenu.extent(y + h);
-		return y + h + 5;
-	}
-
 	/** Options a stepping row went through when its dropdown was opened, by key. */
 	private final Map<String, String[]> uidCycleOptions = new HashMap<>();
-
-	/**
-	 * A row that steps to its next value, as a real dropdown: opening it steps once through all
-	 * values (and back to the current one) to learn the list; picking one steps forward to it.
-	 * Rows whose value doesn't come back around within 64 steps stay a stepping box.
-	 */
-	private float uidCycle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, java.util.function.Supplier<String> current, Runnable next) {
-		String key = "cyc/" + fieldScope + "/" + label;
-		String value = current.get();
-		String[] options = uidCycleOptions.get(key);
-		if (!key.equals(dropdownOpen) || options == null) {
-			return uidCombo(graphics, font, x, y, w, mouseX, mouseY, label, value, false, () -> {
-				String[] found = uidProbe(current, next);
-				if (found == null) {
-					next.run();
-					UnloadState.markDirty();
-					return;
-				}
-				uidCycleOptions.put(key, found);
-				dropdownOpen = key;
-				UidMenu.popupScroll(0f);
-			});
-		}
-		int selected = java.util.Arrays.asList(options).indexOf(value);
-		return uidDropdown(graphics, font, x, y, w, mouseX, mouseY, key, label, options, selected, index -> {
-			int from = java.util.Arrays.asList(options).indexOf(current.get());
-			int steps = Math.floorMod(index - Math.max(0, from), options.length);
-			for (int i = 0; i < steps; i++) {
-				next.run();
-			}
-		});
-	}
 
 	/** Every value a stepping row goes through, starting at the current one; null when it never comes back. */
 	/**
@@ -6512,138 +6217,6 @@ public class StrayScreen extends Screen {
 			seen.add(value);
 		}
 		return null;
-	}
-
-	private float uidDropdown(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String key, String label, String[] options, int selected, java.util.function.IntConsumer pick) {
-		boolean open = key.equals(dropdownOpen);
-		String value = selected >= 0 && selected < options.length ? options[selected] : "-";
-		float next = uidCombo(graphics, font, x, y, w, mouseX, mouseY, label, value, open, () -> {
-			dropdownOpen = key.equals(dropdownOpen) ? null : key;
-			UidMenu.popupScroll(0f);
-		});
-		if (open) {
-			boolean named = label != null && !label.isEmpty();
-			float bx = x + 20;
-			float bw = w - 20;
-			float py = (named ? y + 15 : y) + 21;
-			UidMenu.defer(() -> {
-				int rows = Math.min(8, options.length);
-				float ph = rows * 20f;
-				float content = options.length * 20f;
-				float scroll = Mth.clamp(UidMenu.popupScroll(), 0f, Math.max(0f, content - ph));
-				UidMenu.popupScroll(scroll);
-				// Anywhere else closes it; the rows on top take their own clicks.
-				hits.add(new Hit(-100000, -100000, 200000, 200000, () -> dropdownOpen = null));
-				UidLook.popup(graphics, bx, py, bw, ph);
-				UidMenu.popup(bx, py, bw, ph);
-				boolean clip = GuiDraw.scissor(graphics, bx, py, bw, ph);
-				try {
-					int mx = (int) Math.round(ClickGui.pointerX());
-					int my = (int) Math.round(ClickGui.pointerY());
-					for (int i = 0; i < options.length; i++) {
-						float ry = py + i * 20f - scroll;
-						if (ry + 20 <= py || ry >= py + ph) {
-							continue;
-						}
-						boolean hot = GuiDraw.hovered(mx, my, bx, ry, bw, 20);
-						UidLook.popupRow(graphics, font, bx, ry, bw, options[i], hot, i == selected, UidMenu.accent());
-						int index = i;
-						float top = Math.max(py, ry);
-						float bottom = Math.min(py + ph, ry + 20);
-						hits.add(new Hit(bx, top, bw, bottom - top, () -> {
-							pick.accept(index);
-							dropdownOpen = null;
-							UidMenu.noPopup();
-							Theme.refresh();
-							UnloadState.markDirty();
-						}));
-					}
-				} finally {
-					if (clip) {
-						GuiDraw.disableScissor(graphics);
-					}
-				}
-				if (content > ph) {
-					UidLook.scrollbar(graphics, bx + bw - 8, py + 1, ph - 2, ph, content, scroll);
-				}
-			});
-		}
-		return next;
-	}
-
-	private float uidColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target, Runnable before) {
-		UidLook.text(graphics, font, UidLook.fit(font, label, w - 48), x + 20, y + 1, UidLook.LABEL);
-		float px = x + w - 17;
-		float py = y + 1;
-		UidLook.swatch(graphics, px, py, rgb);
-		hits.add(new Hit(px - 2, y, 21, 13, () -> {
-			if (before != null) {
-				before.run();
-			}
-			if (target == PickerTarget.SKY) {
-				StrayConfig.get().matchSkyToWorld = false;
-			}
-			if (target == PickerTarget.FOG) {
-				StrayConfig.get().matchFogToWorld = false;
-			}
-			openPicker(target, rgb, px + 17 - PICKER_W, y + 15);
-		}));
-		UidMenu.extent(y + 13);
-		return y + 18;
-	}
-
-	private float uidBind(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int which, InputConstants.Key key) {
-		boolean listening = bindListen == which;
-		String value = "[" + (listening ? "..." : UidMenu.keyText(OdinClicks.keyLabel(key))) + "]";
-		float vw = UidLook.smallWidth(font, value);
-		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x + w - vw - 2, y, vw + 4, 12);
-		UidLook.text(graphics, font, UidLook.fit(font, label, w - vw - 28), x + 20, y + 1, UidLook.LABEL);
-		UidLook.small(graphics, font, value, x + w - vw, y + 1, listening ? UidLook.KEY_LISTEN : hovered ? UidLook.KEY_HOVER : UidLook.KEY);
-		hits.add(new Hit(x, y, w, 12, () -> bindListen = which));
-		UidMenu.extent(y + 12);
-		return y + 17;
-	}
-
-	/** A label with a text box on its right (Textbox::draw), 20 px tall. */
-	private float uidField(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY,
-		String label, String key, java.util.function.Supplier<String> get, java.util.function.Consumer<String> set, String placeholder) {
-		boolean focused = key.equals(leapFocus);
-		float fw = Math.min(120f, (w - 20) * 0.55f);
-		float fx = x + w - fw;
-		UidLook.text(graphics, font, UidLook.fit(font, label, fx - x - 26), x + 20, y + 5, UidLook.LABEL);
-		UidLook.textbox(graphics, fx, y, fw, 20);
-		String value = get.get();
-		boolean empty = value.isEmpty() && !focused;
-		String shown = empty ? placeholder : value + caret(focused);
-		UidLook.text(graphics, font, UidLook.fit(font, shown, fw - 10), fx + 5, y + 5, empty ? UidLook.KEY : focused ? UidMenu.accent() : UidLook.LABEL);
-		hits.add(new Hit(fx, y, fw, 20, () -> {
-			leapFocus = key;
-			leapFieldRef = new TextKeys.Field("leap-" + key, get, set, 16);
-		}));
-		UidMenu.extent(y + 20);
-		return y + 25;
-	}
-
-	/** A label with a value on the right. */
-	private float uidStat(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String value, int color) {
-		float vw = UidLook.width(font, value);
-		UidLook.text(graphics, font, UidLook.fit(font, label, w - vw - 28), x + 20, y + 1, UidLook.LABEL);
-		UidLook.text(graphics, font, value, x + w - vw, y + 1, color);
-		UidMenu.extent(y + 13);
-		return y + 18;
-	}
-
-	private float uidButton(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, Runnable action) {
-		float bx = x + 20;
-		float bw = w - 20;
-		boolean hovered = GuiDraw.hovered(mouseX, mouseY, bx, y, bw, 28);
-		boolean held = hovered && minecraft.mouseHandler.isLeftPressed();
-		UidLook.button(graphics, font, bx, y, bw, 28, label, hovered, held);
-		if (action != null) {
-			hits.add(new Hit(bx, y, bw, 28, action));
-		}
-		UidMenu.extent(y + 28);
-		return y + 33;
 	}
 
 	private final class Hit {
