@@ -172,6 +172,7 @@ public class StrayScreen extends Screen {
 		PEST("Pest ESP", 6),
 		PEST_COOLDOWN("Pest cooldown", 3),
 		PEST_ALERT("Pest alert", 7),
+		POSITION_ALERTS("Position alerts", 5),
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
 		LAG_TRACKER("Lag tracker", 4),
@@ -268,6 +269,9 @@ public class StrayScreen extends Screen {
 		private int fullRows() {
 			if (this == M4_ALL) {
 				return m4Rows();
+			}
+			if (this == POSITION_ALERTS) {
+				return baseRows + 4 * StrayConfig.get().positionAreas.size();
 			}
 			if (this == PEST_ALERT && "pest-sound".equals(dropdownOpen)) {
 				return baseRows + dev.stray.client.farming.PestAlert.SOUND_LABELS.length;
@@ -4108,6 +4112,22 @@ public class StrayScreen extends Screen {
 					y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Empty bag", 14, OdinClicks.parseKey(config.emptyVacuumKey));
 				}
 				bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pest plot", 15, OdinClicks.parseKey(config.pestPlotKey));
+			}
+			case POSITION_ALERTS -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.positionAlertsTitle, v -> config.positionAlertsTitle = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chat message", config.positionAlertsChat, v -> config.positionAlertsChat = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Player name instead of class", config.positionAlertsName, v -> config.positionAlertsName = v);
+				java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> areas = config.positionAreas;
+				for (int i = 0; i < areas.size(); i++) {
+					dev.stray.client.dungeon.PositionAlerts.Area area = areas.get(i);
+					String id = "pos-" + System.identityHashCode(area);
+					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "Position " + (i + 1), id + "-name", () -> area.name, v -> area.name = v, "Name");
+					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  From", id + "-from", () -> area.from, v -> area.from = v, "x y z");
+					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  To", id + "-to", () -> area.to, v -> area.to = v, "x y z");
+					y = clickAction(graphics, font, ix, y, iw, "  Remove " + (area.name.isBlank() ? "position " + (i + 1) : area.name), () -> areas.remove(area));
+				}
+				y = clickAction(graphics, font, ix, y, iw, "+ Add position", () -> areas.add(new dev.stray.client.dungeon.PositionAlerts.Area()));
+				clickAction(graphics, font, ix, y, iw, "Test alert", dev.stray.client.dungeon.PositionAlerts::test);
 			}
 			case PEST_ALERT -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.pestAlertTitle, v -> config.pestAlertTitle = v);

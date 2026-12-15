@@ -594,6 +594,7 @@ public final class ClickGui {
 		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar."),
 		java.util.Map.entry("Hide lobby ID", "Hides the lobby id after the date on the SkyBlock scoreboard, with or without Stray's scoreboard."),
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
+		java.util.Map.entry("Position alerts", "Named areas (from one corner to the other): when a teammate walks into one, a title and/or chat line says \"Mage is at <name>\"."),
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent."),
 		java.util.Map.entry("Keep break progress", "Stops block breaking from restarting when Hypixel re-sends your held tool: the same SkyBlock item counts as unchanged. /stray debug break shows when it acts. Not in Stray Legit."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
@@ -760,6 +761,7 @@ public final class ClickGui {
 		StrayConfig config = StrayConfig.get();
 		List<Mod> mods = new ArrayList<>();
 		mods.add(mod(LEAP, "Dungeons", StrayScreen.Feature.LEAP_MENU, null, () -> config.leapMenuEnabled, v -> config.leapMenuEnabled = v, true, false));
+		mods.add(mod("Position alerts", "Dungeons", StrayScreen.Feature.POSITION_ALERTS, null, () -> config.positionAlerts, v -> config.positionAlerts = v, true, false));
 		mods.add(mod("Lag tracker", "Dungeons", StrayScreen.Feature.LAG_TRACKER, null, () -> config.lagTracker, v -> config.lagTracker = v, true, false));
 		mods.add(mod(TERMINALS, "Dungeons", StrayScreen.Feature.TERMINALS, null, () -> config.terminalGuiEnabled, v -> config.terminalGuiEnabled = v, true, false));
 		mods.add(mod(MAP, "Dungeons", StrayScreen.Feature.DUNGEON_MAP, null, () -> config.dungeonMapEnabled, v -> config.dungeonMapEnabled = v, true, false));

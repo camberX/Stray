@@ -257,6 +257,11 @@ public final class StrayConfig {
 	public boolean miningSkyMall = true;
 	public boolean miningFuel = true;
 	public boolean breakProgress = false;
+	public boolean positionAlerts = false;
+	public boolean positionAlertsTitle = true;
+	public boolean positionAlertsChat = true;
+	public boolean positionAlertsName = false;
+	public java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> positionAreas = new java.util.ArrayList<>();
 	public int mineColorReady = 0xFF55FF55;
 	public int mineColorWorking = 0xFFFFFF55;
 	public int mineColorEmpty = 0xFFAAAAAA;
@@ -1994,6 +1999,10 @@ public final class StrayConfig {
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
+				if (loaded.positionAreas == null) {
+					loaded.positionAreas = new java.util.ArrayList<>();
+				}
+				loaded.positionAreas.removeIf(java.util.Objects::isNull);
 				if (!json.has("miningHuds")) {
 					// Mining HUDs became one module: on if any of them was on.
 					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
