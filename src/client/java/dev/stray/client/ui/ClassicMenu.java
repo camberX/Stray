@@ -17,61 +17,60 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * The classic panel menu: one draggable panel per category with its features listed by name.
- * Left click switches a feature, right click opens its settings in a window over the panels.
+ * The classic window menu: a bar on top with the name, a search box and the open feature's name,
+ * then three columns: categories, the category's features with a switch each, and the settings
+ * of the feature picked.
  */
 final class ClassicMenu {
-	private static final int BG = 0xFF1E1E1E;
+	private static final int TOP = 0xFF1A1A1A;
+	private static final int BODY = 0xFF0D0D0D;
+	private static final int CATS = 0xFF1A1A1A;
+	private static final int FEATS = 0xFF141414;
+	private static final int SETS = 0xFF171717;
+	private static final int SEP = 0xFF2D2D2D;
+	private static final int ROW = 0xFF1E1E1E;
 	private static final int HOVER = 0xFF2A2A2A;
+	private static final int TRACK = 0xFF171717;
 	private static final int TEXT = 0xFFEBEBEB;
-	private static final int WINDOW = 0xFF191919;
-	private static final int ACCENT = 0xFF3A8EF0;
 	private static final int GOLD = 0xFFFFAA00;
+	private static final int ACCENT = 0xFF3A8EF0;
 
-	private static final float PANEL_W = 120f;
-	private static final float PANEL_GAP = 10f;
-	private static final float HEAD = 20f;
-	private static final float ITEM = 20f;
-	private static final float RADIUS = 5f;
-	private static final float BAR_W = 2f;
-	private static final float BAR_M = 2f;
-	private static final float POP_W = 330f;
-	private static final float POP_H = 350f;
-	private static final float POP_HEAD = 30f;
+	private static final float W = 576f;
+	private static final float H = 324f;
+	private static final float BAR = H / 12f;
+	private static final float GAP = 1f;
+	private static final float PAD = 6f;
+	private static final float CAT_W = (W - GAP * 2f) * 0.20f;
+	private static final float FEAT_W = (W - GAP * 2f) * 0.40f;
+	private static final float SET_W = W - GAP * 2f - CAT_W - FEAT_W;
+	private static final float FEAT_X = CAT_W + GAP;
+	private static final float SET_X = FEAT_X + FEAT_W + GAP;
+	private static final float ROW_H = 20f;
+	private static final float SPACE = 10f;
+	private static final float SW_W = 25.8f;
+	private static final float SW_H = 12f;
+	private static final float SW_PAD = 10f;
+	private static final float SEARCH_W = 200f;
+	private static final float SEARCH_H = 20f;
+	private static final float SMOOTH = 3f;
 
 	private static final int[] SEQUENCE = {
 		InputConstants.KEY_UP, InputConstants.KEY_DOWN, InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT, -1, -2
 	};
 	private static int progress;
 
-	/** Panel state for this session: where each sits, whether it's open, how far it's scrolled. */
-	private static final class Panel {
-		final String category;
-		float x;
-		float y;
-		float h;
-		boolean open = true;
-		float scroll;
-		float view;
-
-		Panel(String category) {
-			this.category = category;
-		}
-	}
-
-	private static final Map<String, Panel> panels = new LinkedHashMap<>();
-	private static final List<Panel> order = new ArrayList<>();
+	private static String category;
+	private static String opened;
+	private static float catScroll;
+	private static float catView;
+	private static float featScroll;
+	private static float featView;
+	private static float setScroll;
+	private static float setView;
 	private static final Map<String, Float> drawnHeight = new HashMap<>();
-	private static float laidOutFor = -1f;
-	private static Panel dragged;
-	private static float dragX;
-	private static float dragY;
-	private static ClickGui.Mod popup;
-	private static float popScroll;
-	private static float popView;
-	private static final float[] popBox = new float[4];
-	private static float sw;
-	private static float sh;
+	private static final Map<String, Float> anim = new HashMap<>();
+	private static float gx;
+	private static float gy;
 
 	private ClassicMenu() {
 	}
@@ -84,15 +83,19 @@ final class ClassicMenu {
 	private static void set(boolean on) {
 		StrayConfig.get().classicMenu = on;
 		UnloadState.markDirty();
-		popup = null;
-		dragged = null;
 	}
 
-	/** Menu units per GUI unit: the panels are laid out as on GUI scale 2, whatever the real scale. */
+	/** Menu units per GUI unit: laid out as on GUI scale 2, whatever the real scale, shrunk to fit. */
 	static float unit() {
 		Minecraft client = Minecraft.getInstance();
 		double gui = client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		return (float) (2.0 / Math.max(1.0, gui));
+		float u = (float) (2.0 / Math.max(1.0, gui));
+		if (client != null && client.getWindow() != null) {
+			float sw = client.getWindow().getGuiScaledWidth();
+			float sh = client.getWindow().getGuiScaledHeight();
+			u = Math.min(u, Math.min(sw / (W + 20f), sh / (H + BAR + 20f)));
+		}
+		return u;
 	}
 
 	// ------------------------------------------------------------------ keys
@@ -124,296 +127,319 @@ final class ClassicMenu {
 		return key == want;
 	}
 
-	/** Escape closes the settings window before the menu. */
 	static boolean escape() {
-		if (popup != null) {
-			popup = null;
-			return true;
-		}
 		return false;
+	}
+
+	// ------------------------------------------------------------------ data
+
+	private static Map<String, List<ClickGui.Mod>> byCategory() {
+		Map<String, List<ClickGui.Mod>> out = new LinkedHashMap<>();
+		for (String c : ClickGui.ORDER) {
+			out.put(c, new ArrayList<>());
+		}
+		for (ClickGui.Mod mod : ClickGui.modules()) {
+			List<ClickGui.Mod> list = out.get(mod.column());
+			if (list != null) {
+				list.add(mod);
+			}
+		}
+		out.values().removeIf(List::isEmpty);
+		return out;
+	}
+
+	private static List<ClickGui.Mod> shown(Map<String, List<ClickGui.Mod>> byCategory) {
+		String query = ClickGui.filterText().trim().toLowerCase(Locale.ROOT);
+		if (query.isEmpty()) {
+			List<ClickGui.Mod> list = byCategory.get(category);
+			return list == null ? List.of() : list;
+		}
+		List<ClickGui.Mod> out = new ArrayList<>();
+		for (List<ClickGui.Mod> list : byCategory.values()) {
+			for (ClickGui.Mod mod : list) {
+				if (ClickGui.display(mod.name()).toLowerCase(Locale.ROOT).contains(query)) {
+					out.add(mod);
+				}
+			}
+		}
+		return out;
+	}
+
+	private static ClickGui.Mod find(String name) {
+		if (name == null) {
+			return null;
+		}
+		for (ClickGui.Mod mod : ClickGui.modules()) {
+			if (mod.name().equals(name)) {
+				return mod;
+			}
+		}
+		return null;
 	}
 
 	// ------------------------------------------------------------------ drawing
 
 	static void draw(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		float unit = unit();
-		sw = screen.width / unit;
-		sh = screen.height / unit;
+		float sw = screen.width / unit;
+		float sh = screen.height / unit;
 		int mx = Math.round(mouseX / unit);
 		int my = Math.round(mouseY / unit);
 		ClickGui.pointer(mx, my);
+		gx = Math.round((sw - W) / 2f);
+		gy = Math.round((sh - H + BAR) / 2f);
+		Map<String, List<ClickGui.Mod>> byCategory = byCategory();
+		if (category == null || !byCategory.containsKey(category)) {
+			category = byCategory.isEmpty() ? null : byCategory.keySet().iterator().next();
+		}
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(unit, unit);
 		try {
 			GuiDraw.fill(graphics, 0, 0, sw, sh, 0x66000000);
-			Map<String, List<ClickGui.Mod>> byCategory = byCategory();
-			layout(byCategory, font);
-			for (Panel panel : order) {
-				List<ClickGui.Mod> mods = byCategory.get(panel.category);
-				if (mods != null && !mods.isEmpty()) {
-					panel(screen, graphics, font, mx, my, panel, mods);
-				}
-			}
-			searchBar(screen, graphics, font);
-			brand(graphics, font);
-			normalButton(screen, graphics, font, mx, my);
-			if (popup != null) {
-				popup(screen, graphics, font, mx, my);
-			}
+			GuiDraw.fill(graphics, gx, gy - BAR, W, BAR, TOP);
+			GuiDraw.fill(graphics, gx, gy, W, H, BODY);
+			GuiDraw.fill(graphics, gx, gy, CAT_W, H, CATS);
+			GuiDraw.fill(graphics, gx + FEAT_X, gy, FEAT_W, H, FEATS);
+			GuiDraw.fill(graphics, gx + SET_X, gy, SET_W, H, SETS);
+			GuiDraw.fillSmooth(graphics, gx + FEAT_X - GAP, gy, GAP, H, SEP);
+			GuiDraw.fillSmooth(graphics, gx + SET_X - GAP, gy, GAP, H, SEP);
+			topBar(screen, graphics, font, mx, my);
+			categories(screen, graphics, font, mx, my, byCategory);
+			features(screen, graphics, font, mx, my, shown(byCategory));
+			settings(screen, graphics, font, mx, my);
 			screen.clickPicker(graphics, font);
 		} finally {
 			graphics.pose().popMatrix();
 		}
 	}
 
-	private static Map<String, List<ClickGui.Mod>> byCategory() {
-		String query = ClickGui.filterText().trim().toLowerCase(Locale.ROOT);
-		Map<String, List<ClickGui.Mod>> out = new LinkedHashMap<>();
-		for (String category : ClickGui.ORDER) {
-			out.put(category, new ArrayList<>());
+	private static void topBar(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my) {
+		Component name = bold("Stray");
+		Component version = bold("v" + dev.stray.client.util.Utils.modVersion());
+		float ty = gy - BAR + Math.round(BAR / 2f - font.lineHeight / 2f + 1f);
+		float bx = gx + 0.3f * BAR;
+		GuiDraw.text(graphics, font, name, bx, ty, TEXT, true);
+		GuiDraw.text(graphics, font, version, bx + font.width(name) + 4f, ty, GOLD, true);
+		// The search box, over the features column.
+		float x = gx + FEAT_X + PAD * 2f + 2f;
+		float y = gy - (BAR + SEARCH_H) / 2f;
+		boolean focused = ClickGui.searchFocused();
+		boolean over = hot(mx, my, x, y, SEARCH_W, SEARCH_H);
+		int border = focused ? ACCENT : over ? 0xFF3C3C3C : 0xFF1E1E1E;
+		GuiDraw.roundedFine(graphics, x - 1.2f, y - 1.2f, SEARCH_W + 2.4f, SEARCH_H + 2.4f, 4f, border);
+		GuiDraw.roundedFine(graphics, x, y, SEARCH_W, SEARCH_H, 4f, 0xFF141414);
+		String key = ClickGui.SEARCH_FIELD.key();
+		TextKeys.mark(graphics, key, x, y, SEARCH_W, SEARCH_H);
+		String value = ClickGui.filterText();
+		String text = value.isEmpty() && !focused ? "Search..." : TextKeys.shown(key, value, focused);
+		GuiDraw.text(graphics, font, plain(GuiDraw.ellipsize(font, text, SEARCH_W - 24f, false)), x + 12f, Math.round(y + SEARCH_H / 2f - font.lineHeight / 2f + 1f), TEXT, true);
+		ClickGui.searchBox(x, y, SEARCH_W, SEARCH_H);
+		screen.clickHit(x, y, SEARCH_W, SEARCH_H, ClickGui::focusSearch);
+		// The open feature's name, over the settings column.
+		ClickGui.Mod mod = find(opened);
+		if (mod != null) {
+			centered(graphics, font, plain(ClickGui.display(mod.name())), gx + SET_X + SET_W / 2f, gy - BAR / 2f, TEXT);
 		}
-		for (ClickGui.Mod mod : ClickGui.modules()) {
-			List<ClickGui.Mod> list = out.get(mod.column());
-			if (list == null) {
-				continue;
-			}
-			if (!query.isEmpty() && !ClickGui.display(mod.name()).toLowerCase(Locale.ROOT).contains(query)) {
-				continue;
-			}
-			list.add(mod);
-		}
-		return out;
 	}
 
-	/** Places the panels side by side the first time, each next one under the shortest column. */
-	private static void layout(Map<String, List<ClickGui.Mod>> byCategory, Font font) {
-		float maxH = sh * 0.8f;
-		for (Map.Entry<String, List<ClickGui.Mod>> entry : byCategory.entrySet()) {
-			Panel panel = panels.computeIfAbsent(entry.getKey(), Panel::new);
-			if (!order.contains(panel)) {
-				order.add(panel);
+	private static void categories(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, Map<String, List<ClickGui.Mod>> byCategory) {
+		float buttonsH = (ROW_H + PAD) * 2f;
+		float viewTop = gy;
+		float viewH = H - buttonsH - PAD;
+		float content = 10f + byCategory.size() * (ROW_H + SPACE);
+		catScroll = Mth.clamp(catScroll, 0f, Math.max(0f, content - viewH));
+		catView = glide(catView, catScroll);
+		boolean clip = GuiDraw.scissor(graphics, gx, viewTop, CAT_W, viewH);
+		int mark = screen.clickHitMark();
+		try {
+			float y = viewTop + 10f - catView;
+			for (String c : byCategory.keySet()) {
+				boolean over = hot(mx, my, gx, y, CAT_W, ROW_H) && my < viewTop + viewH;
+				int color = c.equals(category) && ClickGui.filterText().isBlank() ? ACCENT : over ? HOVER : ROW;
+				GuiDraw.roundedFine(graphics, gx + 10f, y, CAT_W - 20f, ROW_H, SMOOTH, color);
+				centered(graphics, font, plain(c), gx + CAT_W / 2f, y + ROW_H / 2f, TEXT);
+				String pick = c;
+				screen.clickHit(gx + 10f, y, CAT_W - 20f, ROW_H, () -> {
+					category = pick;
+					featScroll = 0f;
+					ClickGui.clearSearch();
+				});
+				y += ROW_H + SPACE;
 			}
-			int count = entry.getValue().size();
-			panel.h = Math.min(maxH, HEAD + (panel.open ? count * ITEM : 0f));
+		} finally {
+			screen.clickClipHits(mark, gx, viewTop, CAT_W, viewH);
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
 		}
-		if (laidOutFor == sw) {
+		float by = gy + H - ROW_H - PAD;
+		button(screen, graphics, font, mx, my, gx + PAD, by - ROW_H - PAD, CAT_W - PAD * 2f, "Normal GUI", () -> set(false));
+		button(screen, graphics, font, mx, my, gx + PAD, by, CAT_W - PAD * 2f, "Edit HUD", () -> {
+			Minecraft client = Minecraft.getInstance();
+			if (client != null) {
+				client.gui.setScreen(new HudEditorScreen());
+			}
+		});
+	}
+
+	private static void button(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float w, String label, Runnable click) {
+		float t = fade("btn:" + label, hot(mx, my, x, y, w, ROW_H));
+		GuiDraw.roundedFine(graphics, x - 1.2f, y - 1.2f, w + 2.4f, ROW_H + 2.4f, 4f, PanelLook.lerp(ROW, ACCENT, t));
+		GuiDraw.roundedFine(graphics, x, y, w, ROW_H, 4f, PanelLook.lerp(0xFF232323, HOVER, t));
+		centered(graphics, font, plain(label), x + w / 2f, y + ROW_H / 2f, 0xFFFFFFFF);
+		screen.clickHit(x, y, w, ROW_H, click);
+	}
+
+	private static void features(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, List<ClickGui.Mod> mods) {
+		float x = gx + FEAT_X + PAD * 2f;
+		float w = FEAT_W - PAD * 4f;
+		float viewTop = gy + 10f;
+		float viewH = H - 10f;
+		float content = mods.size() * (ROW_H + SPACE);
+		featScroll = Mth.clamp(featScroll, 0f, Math.max(0f, content - viewH));
+		featView = glide(featView, featScroll);
+		if (mods.isEmpty()) {
+			centered(graphics, font, plain("No matches"), x + w / 2f, viewTop + 10f, 0xFF777777);
 			return;
 		}
-		laidOutFor = sw;
-		int columns = Math.max(1, (int) ((sw - PANEL_GAP) / (PANEL_W + PANEL_GAP)));
-		float[] bottoms = new float[columns];
-		java.util.Arrays.fill(bottoms, 20f);
-		for (String category : ClickGui.ORDER) {
-			Panel panel = panels.get(category);
-			List<ClickGui.Mod> mods = byCategory.get(category);
-			if (panel == null || mods == null || mods.isEmpty()) {
-				continue;
-			}
-			int best = 0;
-			for (int c = 1; c < columns; c++) {
-				if (bottoms[c] < bottoms[best] - 0.5f) {
-					best = c;
+		boolean clip = GuiDraw.scissor(graphics, x, viewTop, w, viewH);
+		int mark = screen.clickHitMark();
+		try {
+			float y = viewTop - featView;
+			float rx = x + 2f;
+			float rw = w - 4f;
+			for (ClickGui.Mod mod : mods) {
+				if (y + ROW_H > viewTop && y < viewTop + viewH) {
+					row(screen, graphics, font, mx, my, mod, rx, y, rw, viewTop, viewH);
 				}
+				y += ROW_H + SPACE;
 			}
-			panel.x = PANEL_GAP + best * (PANEL_W + PANEL_GAP);
-			panel.y = bottoms[best];
-			bottoms[best] += panel.h + PANEL_GAP;
+		} finally {
+			screen.clickClipHits(mark, x, viewTop, w, viewH);
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
 		}
 	}
+
+	private static void row(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, ClickGui.Mod mod, float x, float y, float w, float viewTop, float viewH) {
+		boolean over = hot(mx, my, x, y, w, ROW_H) && my >= viewTop && my < viewTop + viewH;
+		float t = fade("row:" + mod.name(), over);
+		GuiDraw.roundedFine(graphics, x, y, w, ROW_H, SMOOTH, PanelLook.lerp(ROW, HOVER, t));
+		GuiDraw.text(graphics, font, plain(GuiDraw.ellipsize(font, ClickGui.display(mod.name()), w - SW_W - SW_PAD * 3f - 12f, false)), x + 6f, Math.round(y + ROW_H / 2f - font.lineHeight / 2f + 1f), TEXT, true);
+		String name = mod.name();
+		// The row itself opens the settings; the switch, drawn on top, turns the feature on or off.
+		screen.clickHit(x, y, w, ROW_H, () -> open(name));
+		float trackX = x + w - SW_PAD - SW_W;
+		float trackY = y + (ROW_H - SW_H) / 2f;
+		if (!mod.hold()) {
+			boolean on = mod.on().getAsBoolean();
+			float p = fade("sw:" + name, on);
+			GuiDraw.roundedFine(graphics, trackX, trackY, SW_W, SW_H, SMOOTH, PanelLook.lerp(TRACK, ACCENT, p));
+			float r = SW_H / 2f - 1.5f;
+			float travel = SW_W - r * 2f - r * 0.5f;
+			float kx = trackX + r * 0.25f + travel * p;
+			GuiDraw.roundedFine(graphics, kx, trackY + SW_H / 2f - r, r * 2f, r * 2f, SMOOTH - 0.5f, 0xFFFFFFFF);
+			screen.clickHit(trackX, trackY, SW_W, SW_H, () -> ClickGui.toggle(mod));
+		}
+		if (ClickGui.moduleHasSettings(mod)) {
+			float cx = trackX - SW_PAD;
+			float cy = y + ROW_H / 2f;
+			for (int i = -1; i <= 1; i++) {
+				GuiDraw.roundedFine(graphics, cx - 1.5f, cy + i * 5f - 1.5f, 3f, 3f, 1.5f, 0xFFFFFFFF);
+			}
+		}
+	}
+
+	private static void settings(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my) {
+		ClickGui.Mod mod = find(opened);
+		if (mod == null) {
+			return;
+		}
+		float x = gx + SET_X + PAD * 2f;
+		float w = SET_W - PAD * 4f;
+		float viewTop = gy;
+		float viewH = H;
+		boolean clip = GuiDraw.scissor(graphics, x, viewTop, w, viewH);
+		int mark = screen.clickHitMark();
+		try {
+			float y = viewTop + 15f - setView - 8.5f;
+			y = wrap(graphics, font, ClickGui.description(mod), x, y, w) + 8.5f;
+			float top = y;
+			if (!ClickGui.moduleHasSettings(mod)) {
+				GuiDraw.text(graphics, font, plain("No settings for this feature"), x, y, 0xFF8C8C8C, true);
+			} else {
+				ClickGui.drawModuleSettings(screen, graphics, font, mx, my, mod, x, y, w);
+				drawnHeight.put(mod.name(), screen.clickHitsBottom(mark, top) - top + (top - (viewTop - setView)));
+			}
+		} finally {
+			screen.clickClipHits(mark, x, viewTop, w, viewH);
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
+		}
+		float content = Math.max(drawnHeight.getOrDefault(mod.name(), 0f), ClickGui.moduleHasSettings(mod) ? ClickGui.moduleSettingsHeight(screen, mod) : 0f) + 20f;
+		setScroll = Mth.clamp(setScroll, 0f, Math.max(0f, content - viewH));
+		setView = glide(setView, setScroll);
+	}
+
+	private static void open(String name) {
+		if (!name.equals(opened)) {
+			opened = name;
+			setScroll = 0f;
+			setView = 0f;
+		}
+	}
+
+	// ------------------------------------------------------------------ input
+
+	static void rightClick(double x, double y) {
+	}
+
+	static boolean scroll(double x, double y, double wheel) {
+		if (y < gy || y > gy + H) {
+			return false;
+		}
+		float d = (float) -wheel * 24f;
+		if (x >= gx && x < gx + CAT_W) {
+			catScroll += d;
+		} else if (x >= gx + FEAT_X && x < gx + FEAT_X + FEAT_W) {
+			featScroll += d;
+		} else if (x >= gx + SET_X && x < gx + W) {
+			setScroll += d;
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	static boolean drag(double x, double y) {
+		return false;
+	}
+
+	static void release() {
+	}
+
+	// ------------------------------------------------------------------ helpers
 
 	private static boolean hot(double mx, double my, float x, float y, float w, float h) {
 		return mx >= x && my >= y && mx < x + w && my < y + h;
 	}
 
-	private static boolean scrollable(Panel panel, int count) {
-		return panel.open && count * ITEM > panel.h - HEAD;
+	private static float glide(float view, float target) {
+		float next = view + (target - view) * 0.35f;
+		return Math.abs(target - next) < 0.1f ? target : next;
 	}
 
-	private static float maxScroll(Panel panel, int count) {
-		return panel.open ? Math.max(0f, count * ITEM - (panel.h - HEAD)) : 0f;
-	}
-
-	private static void panel(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, Panel panel, List<ClickGui.Mod> mods) {
-		float x = panel.x;
-		float y = panel.y;
-		float h = panel.h;
-		GuiDraw.roundedFine(graphics, x, y, PANEL_W, h, RADIUS, BG);
-		centered(graphics, font, bold(panel.category), x + PANEL_W / 2f, y + HEAD / 2f, TEXT);
-		if (popup == null) {
-			// The header: drag to move, right click to fold (handled in rightClick).
-			screen.clickHit(x, y, PANEL_W, HEAD, () -> {
-				dragged = panel;
-				dragX = (float) ClickGui.pointerX() - panel.x;
-				dragY = (float) ClickGui.pointerY() - panel.y;
-				order.remove(panel);
-				order.add(panel);
-			});
+	/** A 0..1 value easing towards on/off, for hovers and switches. */
+	private static float fade(String key, boolean on) {
+		float v = anim.getOrDefault(key, on ? 1f : 0f);
+		v += ((on ? 1f : 0f) - v) * 0.2f;
+		if (Math.abs(v - (on ? 1f : 0f)) < 0.01f) {
+			v = on ? 1f : 0f;
 		}
-		if (!panel.open) {
-			return;
-		}
-		panel.scroll = Mth.clamp(panel.scroll, 0f, maxScroll(panel, mods.size()));
-		panel.view += (panel.scroll - panel.view) * 0.35f;
-		if (Math.abs(panel.scroll - panel.view) < 0.1f) {
-			panel.view = panel.scroll;
-		}
-		boolean bar = scrollable(panel, mods.size());
-		float itemW = bar ? PANEL_W - BAR_W - BAR_M * 2f : PANEL_W;
-		float top = y + HEAD;
-		float bottom = y + h;
-		boolean clip = GuiDraw.scissor(graphics, x, top, PANEL_W, h - HEAD);
-		try {
-			float iy = top - panel.view;
-			for (int i = 0; i < mods.size(); i++) {
-				ClickGui.Mod mod = mods.get(i);
-				boolean last = i == mods.size() - 1;
-				if (iy + ITEM > top && iy < bottom) {
-					if (popup == null && hot(mx, my, x, Math.max(iy, top), itemW, Math.min(iy + ITEM, bottom) - Math.max(iy, top))) {
-						if (last) {
-							GuiDraw.fill(graphics, x, iy, itemW, ITEM - 10f, HOVER);
-							GuiDraw.roundedFine(graphics, x, iy, itemW, ITEM, RADIUS, HOVER);
-						} else {
-							GuiDraw.fill(graphics, x, iy, itemW, ITEM, HOVER);
-						}
-					}
-					boolean on = !mod.hold() && mod.on().getAsBoolean();
-					String name = ClickGui.display(mod.name());
-					Component label = on ? bold(name) : plain(name);
-					centered(graphics, font, label, x + PANEL_W / 2f, iy + ITEM / 2f, on ? ACCENT : TEXT);
-					if (popup == null) {
-						float hy = Math.max(iy, top);
-						float hh = Math.min(iy + ITEM, bottom) - hy;
-						if (hh > 0f) {
-							screen.clickHit(x, hy, itemW, hh, () -> {
-								if (mod.hold()) {
-									open(mod);
-								} else {
-									ClickGui.toggle(mod);
-								}
-							});
-						}
-					}
-				}
-				iy += ITEM;
-			}
-		} finally {
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
-		}
-		if (bar) {
-			float trackY = top + BAR_M;
-			float trackH = h - HEAD - BAR_M * 2f;
-			float content = mods.size() * ITEM;
-			float handle = Mth.clamp((h - HEAD) / content * trackH, 20f, trackH);
-			float max = maxScroll(panel, mods.size());
-			float ratio = max > 0f ? panel.view / max : 0f;
-			GuiDraw.roundedFine(graphics, x + PANEL_W - BAR_W - BAR_M, trackY + ratio * (trackH - handle), BAR_W, handle, BAR_W / 2f, ACCENT);
-		}
-	}
-
-	private static void searchBar(StrayScreen screen, GuiGraphicsExtractor graphics, Font font) {
-		float w = 120f;
-		float h = 30f;
-		float x = sw / 2f - w / 2f;
-		float y = sh * 0.9f - h / 2f;
-		boolean focused = ClickGui.searchFocused();
-		GuiDraw.roundedFine(graphics, x - 1f, y - 1f, w + 2f, h + 2f, RADIUS, focused ? ACCENT : 0xFF3C3C3C);
-		GuiDraw.roundedFine(graphics, x, y, w, h, RADIUS, WINDOW);
-		String key = ClickGui.SEARCH_FIELD.key();
-		TextKeys.mark(graphics, key, x, y, w, h);
-		String value = ClickGui.filterText();
-		boolean empty = value.isEmpty() && !focused;
-		String shown = empty ? "Search" : TextKeys.shown(key, value, focused);
-		Component text = MenuFont.shadow(GuiDraw.ellipsize(font, shown, w - 12f, false));
-		GuiDraw.text(graphics, font, text, x + 6f, Math.round(y + h / 2f - font.lineHeight / 2f + 1f), empty ? 0xFF8C8C8C : TEXT, false);
-		ClickGui.searchBox(x, y, w, h);
-		if (popup == null) {
-			screen.clickHit(x, y, w, h, ClickGui::focusSearch);
-		}
-	}
-
-	private static void brand(GuiGraphicsExtractor graphics, Font font) {
-		Component name = bold("Stray");
-		Component version = bold("v" + dev.stray.client.util.Utils.modVersion());
-		float total = font.width(name) + 4f + font.width(version);
-		float x = sw - total - 2f;
-		float y = sh - font.lineHeight - 1f;
-		GuiDraw.text(graphics, font, name, x, y, TEXT, true);
-		GuiDraw.text(graphics, font, version, x + font.width(name) + 4f, y, GOLD, true);
-	}
-
-	private static void normalButton(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my) {
-		Component label = plain("Normal GUI");
-		float w = font.width(label) + 16f;
-		float h = ITEM;
-		float x = 6f;
-		float y = sh - h - 6f;
-		boolean over = popup == null && hot(mx, my, x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, y, w, h, RADIUS, over ? HOVER : BG);
-		centered(graphics, font, label, x + w / 2f, y + h / 2f, over ? ACCENT : TEXT);
-		if (popup == null) {
-			screen.clickHit(x, y, w, h, () -> set(false));
-		}
-	}
-
-	// ------------------------------------------------------------------ settings window
-
-	private static void open(ClickGui.Mod mod) {
-		popup = mod;
-		popScroll = 0f;
-		popView = 0f;
-		ClickGui.blurSearch();
-	}
-
-	private static void popup(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my) {
-		ClickGui.Mod mod = popup;
-		float x = Math.round((sw - POP_W) / 2f);
-		float y = Math.round((sh - POP_H) / 2f);
-		// A click anywhere outside the window closes it; inside, nothing under it reacts.
-		screen.clickHit(-10000f, -10000f, 30000f, 30000f, () -> popup = null);
-		screen.clickHit(x, y, POP_W, POP_H, () -> {
-		});
-		GuiDraw.roundedFine(graphics, x, y, POP_W, POP_H, RADIUS, WINDOW);
-		GuiDraw.roundedFine(graphics, x, y, POP_W, POP_HEAD, RADIUS, ACCENT);
-		GuiDraw.fill(graphics, x, y + 10f, POP_W, POP_HEAD - 10f, ACCENT);
-		centered(graphics, font, bold(ClickGui.display(mod.name())), x + POP_W / 2f, y + POP_HEAD / 2f, TEXT);
-		float descY = y + 35f;
-		float sy = wrap(graphics, font, ClickGui.description(mod), x + 5f, descY, POP_W - 10f);
-		sy = Math.max(sy, descY) + 5f;
-		float viewH = y + POP_H - 5f - sy;
-		popBox[0] = x;
-		popBox[1] = sy;
-		popBox[2] = POP_W;
-		popBox[3] = viewH;
-		if (!ClickGui.moduleHasSettings(mod)) {
-			GuiDraw.text(graphics, font, plain("No settings for this feature"), x + 5f, sy + 4f, 0xFF8C8C8C, false);
-			return;
-		}
-		float content = Math.max(ClickGui.moduleSettingsHeight(screen, mod), drawnHeight.getOrDefault(mod.name(), 0f));
-		popScroll = Mth.clamp(popScroll, 0f, Math.max(0f, content - viewH));
-		popView += (popScroll - popView) * 0.35f;
-		if (Math.abs(popScroll - popView) < 0.1f) {
-			popView = popScroll;
-		}
-		boolean clip = GuiDraw.scissor(graphics, x + 5f, sy, POP_W - 10f, viewH);
-		int mark = screen.clickHitMark();
-		try {
-			float top = sy - popView;
-			ClickGui.drawModuleSettings(screen, graphics, font, mx, my, mod, x + 5f, top, POP_W - 10f - (content > viewH ? 6f : 0f));
-			drawnHeight.put(mod.name(), screen.clickHitsBottom(mark, top) - top);
-		} finally {
-			screen.clickClipHits(mark, x + 5f, sy, POP_W - 10f, viewH);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
-		}
-		if (content > viewH) {
-			float trackH = viewH - 4f;
-			float handle = Mth.clamp(viewH / content * trackH, 20f, trackH);
-			float ratio = popView / Math.max(1f, content - viewH);
-			GuiDraw.roundedFine(graphics, x + POP_W - 6f, sy + 2f + ratio * (trackH - handle), BAR_W, handle, BAR_W / 2f, ACCENT);
-		}
+		anim.put(key, v);
+		return v;
 	}
 
 	/** Word-wrapped text; returns the y under it. */
@@ -442,79 +468,6 @@ final class ClassicMenu {
 		return y;
 	}
 
-	// ------------------------------------------------------------------ input
-
-	static void rightClick(double x, double y) {
-		if (popup != null) {
-			return;
-		}
-		for (int i = order.size() - 1; i >= 0; i--) {
-			Panel panel = order.get(i);
-			if (panel.h <= 0f || !hot(x, y, panel.x, panel.y, PANEL_W, panel.h)) {
-				continue;
-			}
-			if (hot(x, y, panel.x, panel.y, PANEL_W, HEAD)) {
-				panel.open = !panel.open;
-				panel.scroll = 0f;
-				panel.view = 0f;
-				return;
-			}
-			if (!panel.open) {
-				return;
-			}
-			List<ClickGui.Mod> mods = byCategory().get(panel.category);
-			if (mods == null) {
-				return;
-			}
-			int index = (int) Math.floor((y - panel.y - HEAD + panel.view) / ITEM);
-			if (index >= 0 && index < mods.size()) {
-				open(mods.get(index));
-			}
-			return;
-		}
-	}
-
-	static boolean scroll(double x, double y, double wheel) {
-		if (popup != null) {
-			if (hot(x, y, popBox[0], popBox[1], popBox[2], popBox[3])) {
-				popScroll -= (float) wheel * 20f;
-			}
-			return true;
-		}
-		Map<String, List<ClickGui.Mod>> byCategory = null;
-		for (int i = order.size() - 1; i >= 0; i--) {
-			Panel panel = order.get(i);
-			if (!panel.open || !hot(x, y, panel.x, panel.y, PANEL_W, panel.h)) {
-				continue;
-			}
-			if (byCategory == null) {
-				byCategory = byCategory();
-			}
-			List<ClickGui.Mod> mods = byCategory.get(panel.category);
-			if (mods == null || mods.isEmpty()) {
-				continue;
-			}
-			panel.scroll = Mth.clamp(panel.scroll - (float) wheel * 20f, 0f, maxScroll(panel, mods.size()));
-			return true;
-		}
-		return false;
-	}
-
-	static boolean drag(double x, double y) {
-		if (dragged == null) {
-			return false;
-		}
-		dragged.x = (float) x - dragX;
-		dragged.y = (float) y - dragY;
-		return true;
-	}
-
-	static void release() {
-		dragged = null;
-	}
-
-	// ------------------------------------------------------------------ text
-
 	private static Component plain(String text) {
 		return MenuFont.shadow(text);
 	}
@@ -525,6 +478,6 @@ final class ClassicMenu {
 
 	private static void centered(GuiGraphicsExtractor graphics, Font font, Component text, float cx, float cy, int color) {
 		float w = font.width(text);
-		GuiDraw.text(graphics, font, text, Math.round(cx - w / 2f), Math.round(cy - font.lineHeight / 2f + 1f), color, false);
+		GuiDraw.text(graphics, font, text, Math.round(cx - w / 2f), Math.round(cy - font.lineHeight / 2f + 1f), color, true);
 	}
 }
