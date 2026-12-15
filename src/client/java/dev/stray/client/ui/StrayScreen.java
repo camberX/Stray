@@ -5891,7 +5891,7 @@ public class StrayScreen extends Screen {
 			nickFocused = false;
 			return true;
 		}
-		if (event.key() == InputConstants.KEY_F && event.hasControlDown()) {
+		if (event.key() == InputConstants.KEY_F && event.hasControlDownWithQuirk()) {
 			if (StrayConfig.get().clickGui) {
 				ClickGui.focusSearch();
 				return true;

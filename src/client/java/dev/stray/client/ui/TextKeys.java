@@ -70,7 +70,10 @@ public final class TextKeys {
 		}
 		if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE) {
 			String value = field.value();
-			if (isSelected(field.key()) || event.key() == InputConstants.KEY_DELETE && event.hasControlDown()) {
+			// Ctrl+Delete, or Cmd+Backspace on macOS (where the Cmd check differs from Ctrl), clears the text.
+			boolean clearAll = event.key() == InputConstants.KEY_DELETE && event.hasControlDown()
+				|| event.key() == InputConstants.KEY_BACKSPACE && event.hasControlDownWithQuirk() && !event.hasControlDown();
+			if (isSelected(field.key()) || clearAll) {
 				field.set().accept("");
 			} else if (event.hasControlDown() || event.hasAltDown()) {
 				field.set().accept(dropWord(value));

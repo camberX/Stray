@@ -1044,7 +1044,7 @@ public class EditorScreen extends Screen {
 			int which = MouseButtons.left(event) ? 0 : MouseButtons.right(event) ? 1 : MouseButtons.middle(event) ? 2 : -1;
 			if (which >= 0) {
 				WorldEditor.cursor(mx / Math.max(1, width), my / Math.max(1, height));
-				WorldEditor.viewportPress(which, event.hasControlDown(), event.hasShiftDown());
+				WorldEditor.viewportPress(which, event.hasControlDownWithQuirk(), event.hasShiftDown());
 			}
 			return true;
 		}
@@ -1119,15 +1119,15 @@ public class EditorScreen extends Screen {
 			onClose();
 			return true;
 		}
-		if (event.key() == InputConstants.KEY_N && !event.hasControlDown()) {
+		if (event.key() == InputConstants.KEY_N && !event.hasControlDownWithQuirk()) {
 			panelOpen = !panelOpen;
 			return true;
 		}
-		if (event.hasControlDown() && event.key() == InputConstants.KEY_F) {
+		if (event.hasControlDownWithQuirk() && event.key() == InputConstants.KEY_F) {
 			searchFocused = true;
 			return true;
 		}
-		WorldEditor.key(event.key(), event.hasControlDown(), event.hasShiftDown(), event.hasAltDown());
+		WorldEditor.key(event.key(), event.hasControlDownWithQuirk(), event.hasShiftDown(), event.hasAltDown());
 		// Movement keys and the rest need nothing here: Freecam reads them directly.
 		return true;
 	}
