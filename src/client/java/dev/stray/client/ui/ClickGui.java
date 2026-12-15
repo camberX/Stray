@@ -58,6 +58,10 @@ public final class ClickGui {
 	static void extract(StrayScreen screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Font font = Minecraft.getInstance().font;
 		pointer(mouseX, mouseY);
+		if (ClassicMenu.active()) {
+			ClassicMenu.draw(screen, graphics, font, mouseX, mouseY);
+			return;
+		}
 		SignatureMenu.draw(screen, graphics, font, mouseX, mouseY);
 	}
 
@@ -210,6 +214,10 @@ public final class ClickGui {
 	}
 
 	static void rightClick(double x, double y) {
+		if (ClassicMenu.active()) {
+			ClassicMenu.rightClick(x, y);
+			return;
+		}
 		if (SignatureMenu.active()) {
 			SignatureMenu.rightClick(x, y);
 			return;
@@ -217,6 +225,9 @@ public final class ClickGui {
 	}
 
 	static boolean scroll(double x, double y, double wheel) {
+		if (ClassicMenu.active()) {
+			return ClassicMenu.scroll(x, y, wheel);
+		}
 		return SignatureMenu.scroll(x, y, wheel);
 	}
 

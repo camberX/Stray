@@ -833,7 +833,9 @@ public class StrayScreen extends Screen {
 				finishClose();
 				return;
 			}
-			if (SignatureMenu.active()) {
+			if (ClassicMenu.active()) {
+				viewScale = ClassicMenu.unit();
+			} else if (SignatureMenu.active()) {
 				viewScale = SignatureMenu.unit();
 			}
 			ClickGui.extract(this, graphics, mouseX, mouseY);
@@ -5648,6 +5650,9 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (MouseButtons.left(event) && StrayConfig.get().clickGui && ClassicMenu.active() && ClassicMenu.drag(localX(event.x()), localY(event.y()))) {
+			return true;
+		}
 
 		if (MouseButtons.left(event) && dragging) {
 			windowX = localX(event.x()) - (float) dragOffX;
@@ -5671,6 +5676,7 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		ClassicMenu.release();
 		if (dragging && moved) {
 			persistMenuPosition();
 		}
@@ -5726,6 +5732,14 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (StrayConfig.get().clickGui) {
+			ClassicMenu.key(event.key());
+			if (ClassicMenu.active() && focusedField() == null && bindListen == 0) {
+				if (event.isEscape() && ClassicMenu.escape()) {
+					return true;
+				}
+			}
+		}
 		if (hexFocused) {
 			if (event.isEscape()) {
 				hexFocused = false;
