@@ -67,8 +67,8 @@ public final class BreakProgress {
 		}
 		int percent = Math.round(progress * 100f);
 		int color = progress < 0.5f ? 0xFFFFFF55 : progress < 0.9f ? 0xFFFFAA00 : 0xFF55FF55;
-		// Just off the face you're looking at, so the number sits on the block.
-		Vec3 at = Vec3.atCenterOf(pos).add(hit.getDirection().getUnitVec3().scale(0.52));
+		// In the middle of the block, drawn without the depth check so it shows through the block itself.
+		Vec3 at = Vec3.atCenterOf(pos);
 		Gizmos.billboardText(percent + "%", at, TextGizmo.Style.forColorAndCentered(color).withScale(0.55f)).setAlwaysOnTop();
 	}
 }
