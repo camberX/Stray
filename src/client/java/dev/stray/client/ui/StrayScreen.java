@@ -172,7 +172,7 @@ public class StrayScreen extends Screen {
 		PEST("Pest ESP", 6),
 		PEST_COOLDOWN("Pest cooldown", 3),
 		PEST_ALERT("Pest alert", 7),
-		POSITION_ALERTS("Position alerts", 5),
+		POSITION_ALERTS("Position alerts", 9),
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
 		LAG_TRACKER("Lag tracker", 4),
@@ -4117,6 +4117,12 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.positionAlertsTitle, v -> config.positionAlertsTitle = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chat message", config.positionAlertsChat, v -> config.positionAlertsChat = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Player name instead of class", config.positionAlertsName, v -> config.positionAlertsName = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show areas", config.positionAreasShow, v -> config.positionAreasShow = v);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style",
+					() -> dev.stray.client.dungeon.PositionAlerts.STYLES[Math.floorMod(config.positionAreasStyle, 3)],
+					() -> config.positionAreasStyle = Math.floorMod(config.positionAreasStyle + 1, 3));
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Colour", "positionAreaColor");
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Light up when occupied", config.positionAreasLight, v -> config.positionAreasLight = v);
 				java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> areas = config.positionAreas;
 				for (int i = 0; i < areas.size(); i++) {
 					dev.stray.client.dungeon.PositionAlerts.Area area = areas.get(i);

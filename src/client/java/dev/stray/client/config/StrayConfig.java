@@ -261,6 +261,10 @@ public final class StrayConfig {
 	public boolean positionAlertsTitle = true;
 	public boolean positionAlertsChat = true;
 	public boolean positionAlertsName = false;
+	public boolean positionAreasShow = true;
+	public int positionAreasStyle = 2;
+	public int positionAreaColor = 0x80FFFF55;
+	public boolean positionAreasLight = true;
 	public java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> positionAreas = new java.util.ArrayList<>();
 	public int mineColorReady = 0xFF55FF55;
 	public int mineColorWorking = 0xFFFFFF55;

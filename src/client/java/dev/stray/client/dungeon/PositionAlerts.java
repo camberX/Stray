@@ -27,6 +27,57 @@ public final class PositionAlerts {
 	private PositionAlerts() {
 	}
 
+	public static final String[] STYLES = {"Outline", "Filled", "Outline + fill"};
+
+	public static void init() {
+		net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.BEFORE_GIZMOS.register(context -> draw());
+	}
+
+	/** Whether a teammate is in area i right now. */
+	private static boolean occupied(int index) {
+		String tail = "|" + index;
+		for (String key : INSIDE) {
+			if (key.endsWith(tail)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The areas drawn in the world (never through walls), brighter while someone is inside. */
+	private static void draw() {
+		StrayConfig config = StrayConfig.get();
+		Minecraft client = Minecraft.getInstance();
+		if (!config.positionAlerts || !config.positionAreasShow || client.player == null || !SkyblockLocation.inDungeon) {
+			return;
+		}
+		List<Area> areas = config.positionAreas;
+		int argb = config.positionAreaColor;
+		int rgb = argb & 0xFFFFFF;
+		int alpha = argb >>> 24;
+		for (int i = 0; i < areas.size(); i++) {
+			Area area = areas.get(i);
+			double[] a = parse(area.from);
+			double[] b = parse(area.to);
+			if (a == null || b == null) {
+				continue;
+			}
+			net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
+				Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]),
+				Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, Math.max(a[2], b[2]) + 1);
+			boolean lit = config.positionAreasLight && occupied(i);
+			int line = ((lit ? 0xFF : Math.max(0x60, alpha)) << 24) | rgb;
+			int fill = ((lit ? Math.min(0xA0, alpha * 2 + 0x30) : alpha / 2) << 24) | rgb;
+			float width = lit ? 3f : 2f;
+			net.minecraft.gizmos.GizmoStyle style = switch (Math.floorMod(config.positionAreasStyle, STYLES.length)) {
+				case 0 -> net.minecraft.gizmos.GizmoStyle.stroke(line, width);
+				case 1 -> net.minecraft.gizmos.GizmoStyle.fill(fill);
+				default -> net.minecraft.gizmos.GizmoStyle.strokeAndFill(line, width, fill);
+			};
+			net.minecraft.gizmos.Gizmos.cuboid(box, style);
+		}
+	}
+
 	/** "x y z" (commas or spaces) into three numbers, or null. */
 	static double[] parse(String text) {
 		if (text == null) {
