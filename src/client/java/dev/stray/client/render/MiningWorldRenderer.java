@@ -41,8 +41,10 @@ public final class MiningWorldRenderer {
 			if (blocks.isEmpty()) {
 				continue;
 			}
-			boolean through = GemstoneTracker.fromCommission(gem) ? config.titaniumEspThroughWalls : config.gemstoneEspThroughWalls;
-			drawBlocks("gem:" + gem.name(), blocks, gem.rgb, 0.32f, through);
+			boolean commission = GemstoneTracker.fromCommission(gem);
+			boolean through = commission ? config.titaniumEspThroughWalls : config.gemstoneEspThroughWalls;
+			float opacity = commission ? config.titaniumEspOpacity : config.gemstoneEspOpacity;
+			drawBlocks("gem:" + gem.name(), blocks, gem.rgb, StrayConfig.clamp(opacity, 0.05f, 0.9f), through);
 		}
 	}
 

@@ -161,7 +161,7 @@ public class StrayScreen extends Screen {
 		MINING("Mining HUDs", 23),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 5),
-		GEMSTONE("Gemstone ESP", 2 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
+		GEMSTONE("Gemstone ESP", 3 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
 		CRYSTAL("CH waypoints", 5),
 		ROUTE("Route miner", 3),
 		CH_MAP("CH map", 1),
@@ -4608,6 +4608,7 @@ public class StrayScreen extends Screen {
 			case GEMSTONE -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.gemstoneEspThroughWalls, v -> config.gemstoneEspThroughWalls = v);
 				y = slider(graphics, font, ix, y, iw, "Range", config.gemstoneEspRange + "m", (config.gemstoneEspRange - 8) / 56f, v -> config.gemstoneEspRange = StrayConfig.clamp(8 + Math.round(v * 56f), 8, 64));
+				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.gemstoneEspOpacity * 100f) + "%", (config.gemstoneEspOpacity - 0.05f) / 0.85f, v -> config.gemstoneEspOpacity = StrayConfig.clamp(0.05f + Math.round(v * 85f) / 100f, 0.05f, 0.9f));
 				for (dev.stray.client.mining.GemstoneTracker.Gem gem : dev.stray.client.mining.GemstoneTracker.Gem.values()) {
 					int bit = gem.bit();
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, gem.label, (config.gemstoneEspGems & bit) != 0, v -> config.gemstoneEspGems = v ? config.gemstoneEspGems | bit : config.gemstoneEspGems & ~bit);

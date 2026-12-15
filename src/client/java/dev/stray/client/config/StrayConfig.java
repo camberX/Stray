@@ -406,6 +406,7 @@ public final class StrayConfig {
 	/** Bit per {@code GemstoneTracker.Gem}; all twelve by default. */
 	public int gemstoneEspGems = 0xFFF;
 	public int gemstoneEspRange = 32;
+	public float gemstoneEspOpacity = 0.32f;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;
 	public boolean chestEspThroughWalls = false;
@@ -1532,6 +1533,7 @@ public final class StrayConfig {
 				}
 				loaded.gemstoneEspRange = clamp(loaded.gemstoneEspRange <= 0 ? 32 : loaded.gemstoneEspRange, 8, 64);
 				loaded.gemstoneEspGems &= 0xFFF;
+				loaded.gemstoneEspOpacity = json.has("gemstoneEspOpacity") ? clamp(loaded.gemstoneEspOpacity, 0.05f, 0.9f) : 0.32f;
 				loaded.titaniumEspRange = clamp(loaded.titaniumEspRange <= 0 ? 48 : loaded.titaniumEspRange, 24, 80);
 				loaded.titaniumEspRgb = loaded.titaniumEspRgb & 0xFFFFFF;
 				if (loaded.titaniumEspRgb == 0) {
