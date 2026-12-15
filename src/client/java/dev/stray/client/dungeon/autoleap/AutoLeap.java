@@ -257,7 +257,50 @@ public final class AutoLeap {
 	private static void leapToSection(int stage, boolean auto) {
 		int at = F7Phase.stageAt(Minecraft.getInstance().player);
 		if (at != 0 && at <= stage && stage >= 1 && stage <= 4) {
-			leap("s" + stage, auto);
+			String id = "s" + stage;
+			String area = auto ? config(id, true).waitArea : "";
+			if (area != null && !area.isBlank() && enabled(id, true) && matches(id, true)) {
+				// Wait for position: hold the leap until the target stands in that area.
+				waitId = id;
+				waitArea = area.trim();
+				waitUntil = System.currentTimeMillis() + WAIT_MS;
+				return;
+			}
+			leap(id, auto);
+		}
+	}
+
+	private static final long WAIT_MS = 20_000L;
+	private static String waitId;
+	private static String waitArea;
+	private static long waitUntil;
+
+	/** The teammate a section leap would go to, if loaded near you. */
+	private static DungeonParty.Member waitTarget(String id) {
+		LeapTargetConfig target = config(id, true);
+		for (DungeonParty.Member member : DungeonParty.others()) {
+			if (StrayConfig.get().leapMode == 1 ? member.name.equalsIgnoreCase(target.name == null ? "" : target.name.trim())
+				: member.clazz == classAt(target.clazz)) {
+				return member;
+			}
+		}
+		return null;
+	}
+
+	private static void tickWait() {
+		if (waitId == null) {
+			return;
+		}
+		if (System.currentTimeMillis() > waitUntil || !F7Phase.inPhase(F7Phase.Phase.P3)) {
+			waitId = null;
+			return;
+		}
+		DungeonParty.Member member = waitTarget(waitId);
+		if (member != null && member.entity != null && !member.dead
+			&& dev.stray.client.dungeon.PositionAlerts.isIn(waitArea, member.entity.position())) {
+			String id = waitId;
+			waitId = null;
+			leap(id, true);
 		}
 	}
 
@@ -301,8 +344,10 @@ public final class AutoLeap {
 		followOwnClass();
 		StrayConfig config = StrayConfig.get();
 		if (!config.autoLeap || client.player == null || !F7Phase.inF7Boss()) {
+			waitId = null;
 			return;
 		}
+		tickWait();
 		// P4: once at about 5% Necron health.
 		if (!p4Leaped && enabled("p4", true) && matches("p4", true)) {
 			for (LerpingBossEvent event : ((BossHealthOverlayAccessor) client.gui.hud.getBossOverlay()).stray$events().values()) {
@@ -327,6 +372,7 @@ public final class AutoLeap {
 	}
 
 	private static void reset() {
+		waitId = null;
 		crystalCount = 0;
 		crushCount = 0;
 		p4Leaped = false;

@@ -3408,7 +3408,7 @@ public class StrayScreen extends Screen {
 				}
 			}
 			boolean p3 = auto ? config.autoLeapP3 : config.fastLeapP3;
-			rows += 1 + (p3 ? 4 + (auto ? 1 : 0) : 0);
+			rows += 1 + (p3 ? 4 + (auto ? 1 + 4 : 0) : 0);
 			return rows + 3;
 		}
 		return 1;
@@ -3490,6 +3490,23 @@ public class StrayScreen extends Screen {
 				}
 				for (int s = 1; s <= 4; s++) {
 					y = leapTargetRow(graphics, font, ix + 8, y, iw - 8, mouseX, mouseY, "Section " + s, "s" + s, auto);
+					if (auto) {
+						dev.stray.client.config.LeapTargetConfig target = dev.stray.client.dungeon.autoleap.AutoLeap.config("s" + s, true);
+						y = cycle(graphics, font, ix + 16, y, iw - 16, mouseX, mouseY, "Wait for position", () -> {
+							String area = target.waitArea == null ? "" : target.waitArea;
+							return area.isBlank() ? "Off" : area;
+						}, () -> {
+							java.util.List<String> names = dev.stray.client.dungeon.PositionAlerts.areaNames();
+							String now = target.waitArea == null ? "" : target.waitArea;
+							int at = -1;
+							for (int i = 0; i < names.size(); i++) {
+								if (names.get(i).equalsIgnoreCase(now)) {
+									at = i;
+								}
+							}
+							target.waitArea = at + 1 < names.size() ? names.get(at + 1) : "";
+						});
+					}
 				}
 			}
 			y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "Preset", "preset",

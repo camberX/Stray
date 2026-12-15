@@ -33,6 +33,26 @@ public final class PositionAlerts {
 		net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents.BEFORE_GIZMOS.register(context -> draw());
 	}
 
+	public static List<String> areaNames() {
+		List<String> out = new java.util.ArrayList<>();
+		for (Area area : StrayConfig.get().positionAreas) {
+			if (!area.name.isBlank() && !out.contains(area.name.trim())) {
+				out.add(area.name.trim());
+			}
+		}
+		return out;
+	}
+
+	/** Whether this player is inside the area with that name (false if there's no such area). */
+	public static boolean isIn(String areaName, Vec3 at) {
+		for (Area area : StrayConfig.get().positionAreas) {
+			if (area.name.trim().equalsIgnoreCase(areaName.trim()) && inside(area, at)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Whether a teammate is in area i right now. */
 	private static boolean occupied(int index) {
 		String tail = "|" + index;
