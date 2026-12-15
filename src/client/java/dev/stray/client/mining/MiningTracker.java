@@ -496,6 +496,12 @@ public final class MiningTracker {
 	private record AbilityLine(String name, int seconds, boolean ready) {
 	}
 
+	public static List<Commission> commissions() {
+		synchronized (LOCK) {
+			return commissions;
+		}
+	}
+
 	public static boolean hasTitaniumCommission() {
 		return titaniumFilter().active();
 	}
@@ -510,7 +516,7 @@ public final class MiningTracker {
 
 	private static boolean needed(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (config.miningHudOn() || config.titaniumEsp) {
+		if (config.miningHudOn() || config.titaniumEsp || config.gemstoneEsp) {
 			return true;
 		}
 		return client.gui.screen() instanceof StrayScreen;

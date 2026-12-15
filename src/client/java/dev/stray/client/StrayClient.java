@@ -622,6 +622,7 @@ public final class StrayClient implements ClientModInitializer {
 			RawmatsTracker.tick(client);
 			MiningTracker.tick(client);
 			TitaniumTracker.get().tick(client);
+			dev.stray.client.mining.GemstoneTracker.get().tick(client);
 			ChestEsp.get().tick(client);
 			PestEsp.tick(client);
 			CrystalHollows.tick(client);
@@ -717,6 +718,7 @@ public final class StrayClient implements ClientModInitializer {
 			ConnectionPing.reset();
 			MiningTracker.reset();
 			TitaniumTracker.get().clear();
+			dev.stray.client.mining.GemstoneTracker.get().clear();
 			ChestEsp.get().clear();
 			PestEsp.reset();
 			PestCooldown.reset();

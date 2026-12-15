@@ -1,6 +1,7 @@
 package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.mining.GemstoneTracker;
 import dev.stray.client.mining.TitaniumTracker;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,19 @@ public final class MiningWorldRenderer {
 			return;
 		}
 		drawTitanium(StrayConfig.get());
+		drawGemstones(StrayConfig.get());
+	}
+
+	private static void drawGemstones(StrayConfig config) {
+		GemstoneTracker tracker = GemstoneTracker.get();
+		for (GemstoneTracker.Gem gem : GemstoneTracker.Gem.values()) {
+			List<BlockPos> blocks = tracker.snapshot(gem);
+			if (blocks.isEmpty()) {
+				continue;
+			}
+			boolean through = GemstoneTracker.fromCommission(gem) ? config.titaniumEspThroughWalls : config.gemstoneEspThroughWalls;
+			drawBlocks("gem:" + gem.name(), blocks, gem.rgb, 0.32f, through);
+		}
 	}
 
 	private static void drawTitanium(StrayConfig config) {
@@ -43,9 +57,13 @@ public final class MiningWorldRenderer {
 		boolean through = config.titaniumEspThroughWalls;
 		int rgb = config.titaniumEspRgb & 0xFFFFFF;
 		float opacity = StrayConfig.clamp(config.titaniumEspOpacity, 0.08f, 0.85f);
+		drawBlocks("titanium", blocks, rgb, opacity, through);
+	}
+
+	private static void drawBlocks(String key, List<BlockPos> blocks, int rgb, float opacity, boolean through) {
 		int fill = (Math.round(opacity * 255f) << 24) | rgb;
 		int line = (Math.round(Math.min(1f, opacity + 0.45f) * 255f) << 24) | rgb;
-		Mesh mesh = mesh(blocks);
+		Mesh mesh = mesh(key, blocks);
 		GizmoStyle fillStyle = GizmoStyle.fill(fill);
 		for (Face face : mesh.faces) {
 			GizmoProperties properties = Gizmos.rect(face.from, face.to, face.dir, fillStyle);
@@ -65,10 +83,10 @@ public final class MiningWorldRenderer {
 	 * Gizmos are immediate-mode and must be re-emitted every frame, but the greedy
 	 * mesh only depends on the block set, which changes at most once per tick.
 	 */
-	private static Mesh mesh(List<BlockPos> blocks) {
-		Mesh cached = lastMesh;
-		if (cached != null && (blocks == lastBlocks || blocks.equals(lastBlocks))) {
-			return cached;
+	private static Mesh mesh(String key, List<BlockPos> blocks) {
+		Object[] cached = MESHES.get(key);
+		if (cached != null && (blocks == cached[0] || blocks.equals(cached[0]))) {
+			return (Mesh) cached[1];
 		}
 		Set<Long> occupied = new HashSet<>(blocks.size() * 2);
 		for (BlockPos pos : blocks) {
@@ -92,13 +110,11 @@ public final class MiningWorldRenderer {
 			}
 		}
 		Mesh made = new Mesh(List.copyOf(faces), List.copyOf(edges));
-		lastBlocks = blocks;
-		lastMesh = made;
+		MESHES.put(key, new Object[] {blocks, made});
 		return made;
 	}
 
-	private static List<BlockPos> lastBlocks;
-	private static Mesh lastMesh;
+	private static final java.util.Map<String, Object[]> MESHES = new java.util.HashMap<>();
 
 	/**
 	 * Greedy-mesh exposed faces so neighboring polished diorite fills as one

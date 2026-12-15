@@ -160,7 +160,8 @@ public class StrayScreen extends Screen {
 		RAWMATS("Raw mats", 2),
 		MINING("Mining HUDs", 23),
 		COMMISSIONS("Commissions", 5),
-		TITANIUM("Titanium ESP", 4),
+		TITANIUM("Commission ESP", 5),
+		GEMSTONE("Gemstone ESP", 2 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
 		CRYSTAL("CH waypoints", 5),
 		ROUTE("Route miner", 3),
 		CH_MAP("CH map", 1),
@@ -253,7 +254,7 @@ public class StrayScreen extends Screen {
 		/** Rows Stray Legit leaves out: Through walls, the vacuum keybind, auto loadout. */
 		private int legitHidden() {
 			return switch (this) {
-				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
+				case FILL, MOB, STAR, CHEST, TITANIUM, GEMSTONE, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case DIANA -> 3;
@@ -527,7 +528,8 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Slot highlight", Tab.MENUS, "Menus"),
 		new SearchEntry("Mining HUDs", Tab.MINING, "Mining"),
 		new SearchEntry("Crystals", Tab.MINING, "Mining"),
-		new SearchEntry("Titanium ESP", Tab.MINING, "Mining"),
+		new SearchEntry("Commission ESP", Tab.MINING, "Mining"),
+		new SearchEntry("Gemstone ESP", Tab.MINING, "Mining"),
 		new SearchEntry("All areas", Tab.MINING, "Mining"),
 		new SearchEntry("Commissions", Tab.MINING, "Mining"),
 		new SearchEntry("Pickaxe ability", Tab.MINING, "Mining"),
@@ -2382,7 +2384,7 @@ public class StrayScreen extends Screen {
 			case MINING -> {
 				float 				y = featureCard(graphics, font, left, top, col, cardHeight(9), "Mining");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mining HUD", config.miningHudEnabled, v -> config.miningHudEnabled = v, Feature.MINING);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Titanium ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commission ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH waypoints", config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, Feature.CRYSTAL);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Route miner", config.routeMiner, v -> config.routeMiner = v, Feature.ROUTE);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powder Mining", config.powderMiningEnabled, v -> config.powderMiningEnabled = v, Feature.CHEST);
@@ -2655,7 +2657,7 @@ public class StrayScreen extends Screen {
 			case MINING -> {
 				float y = sectionLabel(graphics, font, left, top, "Dwarven mines");
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Mining HUD", config.miningHudEnabled, v -> config.miningHudEnabled = v, Feature.MINING);
-				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Titanium ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
+				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Commission ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
 				drawMiningLive(graphics, font, right, top, col, rx, iw);
 			}
 			case HOLLOWS -> {
@@ -4598,9 +4600,18 @@ public class StrayScreen extends Screen {
 			}
 			case TITANIUM -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "All areas", config.titaniumEspAll, v -> config.titaniumEspAll = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gemstone commissions", config.commissionEspGems, v -> config.commissionEspGems = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.titaniumEspThroughWalls, v -> config.titaniumEspThroughWalls = v);
 				y = slider(graphics, font, ix, y, iw, "Range", config.titaniumEspRange + "m", (config.titaniumEspRange - 24) / 56f, v -> config.titaniumEspRange = StrayConfig.clamp(24 + Math.round(v * 56f), 24, 80));
 				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.titaniumEspRgb, PickerTarget.TITANIUM);
+			}
+			case GEMSTONE -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.gemstoneEspThroughWalls, v -> config.gemstoneEspThroughWalls = v);
+				y = slider(graphics, font, ix, y, iw, "Range", config.gemstoneEspRange + "m", (config.gemstoneEspRange - 8) / 56f, v -> config.gemstoneEspRange = StrayConfig.clamp(8 + Math.round(v * 56f), 8, 64));
+				for (dev.stray.client.mining.GemstoneTracker.Gem gem : dev.stray.client.mining.GemstoneTracker.Gem.values()) {
+					int bit = gem.bit();
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, gem.label, (config.gemstoneEspGems & bit) != 0, v -> config.gemstoneEspGems = v ? config.gemstoneEspGems | bit : config.gemstoneEspGems & ~bit);
+				}
 			}
 			case CRYSTAL -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Find in chat", config.crystalHollowsFindChat, v -> config.crystalHollowsFindChat = v);

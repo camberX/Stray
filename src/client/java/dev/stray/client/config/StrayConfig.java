@@ -399,6 +399,13 @@ public final class StrayConfig {
 	public boolean titaniumEsp = false;
 	public boolean titaniumEspThroughWalls = false;
 	public boolean titaniumEspAll = false;
+	/** Commission ESP: also show the gemstones an unfinished "… Gemstone Collector" commission needs. */
+	public boolean commissionEspGems = true;
+	public boolean gemstoneEsp = false;
+	public boolean gemstoneEspThroughWalls = false;
+	/** Bit per {@code GemstoneTracker.Gem}; all twelve by default. */
+	public int gemstoneEspGems = 0xFFF;
+	public int gemstoneEspRange = 32;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;
 	public boolean chestEspThroughWalls = false;
@@ -1523,6 +1530,8 @@ public final class StrayConfig {
 				if (loaded.blockOutlineRgb == 0) {
 					loaded.blockOutlineRgb = 0x2FB5FF;
 				}
+				loaded.gemstoneEspRange = clamp(loaded.gemstoneEspRange <= 0 ? 32 : loaded.gemstoneEspRange, 8, 64);
+				loaded.gemstoneEspGems &= 0xFFF;
 				loaded.titaniumEspRange = clamp(loaded.titaniumEspRange <= 0 ? 48 : loaded.titaniumEspRange, 24, 80);
 				loaded.titaniumEspRgb = loaded.titaniumEspRgb & 0xFFFFFF;
 				if (loaded.titaniumEspRgb == 0) {
@@ -2138,6 +2147,7 @@ public final class StrayConfig {
 		pestEspThroughWalls = false;
 		crystalHollowsThroughWalls = false;
 		titaniumEspThroughWalls = false;
+		gemstoneEspThroughWalls = false;
 		chestEspThroughWalls = false;
 		playerFillThroughWalls = false;
 		nametagThroughWalls = false;
