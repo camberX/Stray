@@ -66,6 +66,18 @@ public final class AutoRag {
 		return names;
 	}
 
+	/** Auto Crit: equip wardrobe set {@code set} through the same menu job as Auto Rag. */
+	public static void queueWardrobe(String owner, int set) {
+		Pets.owner = owner;
+		Pets.queue(WARDROBE + set);
+	}
+
+	/** Auto Crit: equip loadout {@code number} through the same menu job as Auto Rag. */
+	public static void queueLoadout(String owner, int number) {
+		Pets.owner = owner;
+		Pets.queue(LOADOUT + number);
+	}
+
 	private static boolean loadoutMode() {
 		StrayConfig config = StrayConfig.get();
 		return config.autoRagMode == 1 && config.autoRagLoadout > 0;
@@ -128,7 +140,14 @@ public final class AutoRag {
 			reset();
 		}
 		if (player == null || !StrayConfig.get().autoRag) {
-			reset();
+			step = Step.IDLE;
+			hadRelic = false;
+			started = false;
+			listening = false;
+			ticks = 0;
+			if (player == null || !StrayConfig.get().autoCrit) {
+				Pets.clear();
+			}
 			return;
 		}
 		if (listening && step != Step.BLOCK) {
@@ -221,6 +240,7 @@ public final class AutoRag {
 		listening = false;
 		ticks = 0;
 		clickMark = dev.stray.client.net.ServerTicks.seen();
+		Pets.owner = "Auto Rag";
 		Pets.queue("Golden Dragon");
 		// The armor swap right after, still during the cast's countdown (wardrobe mode).
 		int set = StrayConfig.get().autoRagWardrobe;
@@ -282,6 +302,7 @@ public final class AutoRag {
 			listening = false;
 			// Loadout mode: the loadout brings its own pet (and armor) back.
 			if (loadoutMode()) {
+				Pets.owner = "Auto Rag";
 				Pets.queue(LOADOUT + StrayConfig.get().autoRagLoadout);
 			} else {
 				Pets.queue("Ender Dragon");
@@ -291,7 +312,7 @@ public final class AutoRag {
 
 	/** Tick start, also with a screen open (after Gui.tick): the pet swaps. */
 	public static void screenStep(Minecraft client) {
-		if (client.player == null || !StrayConfig.get().autoRag) {
+		if (client.player == null || !StrayConfig.get().autoRag && !StrayConfig.get().autoCrit) {
 			Pets.clear();
 			return;
 		}
@@ -359,6 +380,8 @@ public final class AutoRag {
 		private enum PStep { IDLE, OPEN, WAIT, SCAN, CLOSE }
 
 		private static final ArrayDeque<String> QUEUE = new ArrayDeque<>();
+		/** The feature named in this job's chat messages. */
+		static String owner = "Auto Rag";
 		private static PStep pstep = PStep.IDLE;
 		private static String target;
 		private static int waited;
@@ -464,7 +487,7 @@ public final class AutoRag {
 								scanLoadouts(client, player);
 							}
 						} else if (over(OPEN_TIMEOUT, OPEN_CAP)) {
-							message(wardrobe() ? "§cAuto Rag: the wardrobe didn't open." : "§cAuto Rag: the loadouts menu didn't open.");
+							message(wardrobe() ? "§c" + Pets.owner + ": the wardrobe didn't open." : "§c" + Pets.owner + ": the loadouts menu didn't open.");
 							pstep = PStep.IDLE;
 						}
 						return;
@@ -477,7 +500,7 @@ public final class AutoRag {
 						turned = false;
 						scan(client, player, menu);
 					} else if (over(OPEN_TIMEOUT, OPEN_CAP)) {
-						message("§cAuto Rag: the pets menu didn't open.");
+						message("§c" + Pets.owner + ": the pets menu didn't open.");
 						pstep = PStep.IDLE;
 					}
 				}
@@ -571,7 +594,7 @@ public final class AutoRag {
 			if (next < 0 && !over(MISSING_WAIT, MISSING_CAP)) {
 				return;
 			}
-			message("§cAuto Rag: no " + target + " in your pets menu.");
+			message("§c" + Pets.owner + ": no " + target + " in your pets menu.");
 			player.closeContainer();
 			pstep = PStep.IDLE;
 		}
@@ -625,7 +648,7 @@ public final class AutoRag {
 					return;
 				}
 				if (turn == null || pages >= MAX_PAGES) {
-					message("§cAuto Rag: loadout " + number + " isn't there.");
+					message("§c" + Pets.owner + ": loadout " + number + " isn't there.");
 					player.closeContainer();
 					pstep = PStep.IDLE;
 					return;
@@ -639,7 +662,7 @@ public final class AutoRag {
 				if (!over(MISSING_WAIT, MISSING_CAP)) {
 					return;
 				}
-				message("§cAuto Rag: loadout " + number + " isn't there.");
+				message("§c" + Pets.owner + ": loadout " + number + " isn't there.");
 				player.closeContainer();
 				pstep = PStep.IDLE;
 				return;
@@ -700,7 +723,7 @@ public final class AutoRag {
 					return;
 				}
 				if (turn == null || pages >= MAX_PAGES) {
-					message("§cAuto Rag: wardrobe set " + set + " isn't there.");
+					message("§c" + Pets.owner + ": wardrobe set " + set + " isn't there.");
 					player.closeContainer();
 					pstep = PStep.IDLE;
 					return;
@@ -715,7 +738,7 @@ public final class AutoRag {
 					continue;
 				}
 				if (armor.locked()) {
-					message("§cAuto Rag: wardrobe set " + set + " is locked.");
+					message("§c" + Pets.owner + ": wardrobe set " + set + " is locked.");
 				} else if (!armor.selected()) {
 					// Not already worn (clicking a worn set takes it off).
 					OdinClicks.guiClick(id, armor.slot(), 0, ContainerInput.PICKUP);
@@ -730,7 +753,7 @@ public final class AutoRag {
 			if (!over(MISSING_WAIT, MISSING_CAP)) {
 				return;
 			}
-			message("§cAuto Rag: wardrobe set " + set + " isn't there.");
+			message("§c" + Pets.owner + ": wardrobe set " + set + " isn't there.");
 			player.closeContainer();
 			pstep = PStep.IDLE;
 		}

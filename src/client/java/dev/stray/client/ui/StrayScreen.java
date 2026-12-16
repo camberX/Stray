@@ -195,6 +195,7 @@ public class StrayScreen extends Screen {
 		SCOREBOARD("Scoreboard", 1),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
+		AUTO_CRIT("Auto crit", 1),
 		FAST_LEAP("Fast leap", 1),
 		AUTO_HOTBAR("Auto hotbar", 8),
 		SMOOTH_HOTBAR("Smooth hotbar", 1),
@@ -300,6 +301,9 @@ public class StrayScreen extends Screen {
 			}
 			if (this == AUTO_RAG) {
 				return 2 + ("ragmode".equals(dropdownOpen) ? 2 : 0) + ("ragwardrobe".equals(dropdownOpen) ? 19 : 0) + ("ragloadout".equals(dropdownOpen) ? 13 : 0);
+			}
+			if (this == AUTO_CRIT) {
+				return 2 + ("critmode".equals(dropdownOpen) ? 2 : 0) + ("critwardrobe".equals(dropdownOpen) ? 19 : 0) + ("critloadout".equals(dropdownOpen) ? 13 : 0);
 			}
 			if (this == AUTO_LEAP || this == FAST_LEAP) {
 				return leapRows(this == AUTO_LEAP);
@@ -4292,6 +4296,19 @@ public class StrayScreen extends Screen {
 					} else {
 						dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "ragwardrobe", "Wardrobe set", dev.stray.client.dungeon.autoleap.AutoRag.WARDROBE_SETS,
 							config.autoRagWardrobe, i -> config.autoRagWardrobe = i);
+					}
+				}
+			}
+			case AUTO_CRIT -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "critmode", "Swap with", dev.stray.client.dungeon.autoleap.AutoRag.MODES,
+						config.autoCritMode, i -> config.autoCritMode = i);
+					if (config.autoCritMode == 1) {
+						dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "critloadout", "Loadout", dev.stray.client.dungeon.autoleap.AutoRag.LOADOUTS,
+							config.autoCritLoadout, i -> config.autoCritLoadout = i);
+					} else {
+						dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "critwardrobe", "Monster Hunter set", dev.stray.client.dungeon.autoleap.AutoRag.WARDROBE_SETS,
+							config.autoCritWardrobe, i -> config.autoCritWardrobe = i);
 					}
 				}
 			}

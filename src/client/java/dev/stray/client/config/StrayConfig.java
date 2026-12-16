@@ -850,6 +850,14 @@ public final class StrayConfig {
 	public int autoRagMode = 0;
 	/** Auto rag: loadout to equip after CASTING (loadout mode), 0 = off. */
 	public int autoRagLoadout = 0;
+	/** Auto Crit (full edition): M7 P2, after a Death Bow shot, armor swap then a wither blade. */
+	public boolean autoCrit = false;
+	/** Auto Crit: 0 = wardrobe set, 1 = loadout. */
+	public int autoCritMode = 0;
+	/** Auto Crit: Monster Hunter wardrobe set, 0 = off. */
+	public int autoCritWardrobe = 0;
+	/** Auto Crit: loadout (loadout mode), 0 = off. */
+	public int autoCritLoadout = 0;
 	public boolean fastLeap = false;
 	/** 0 = by class, 1 = by player name. */
 	public int leapMode = 0;

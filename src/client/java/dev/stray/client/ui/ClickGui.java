@@ -282,6 +282,7 @@ public final class ClickGui {
 	static final String AUTO_LEAP = "Auto leap";
 	static final String FAST_LEAP = "Fast leap";
 	static final String AUTO_RAG = "Auto rag";
+	static final String AUTO_CRIT = "Auto crit";
 	static final String MAP = "Dungeon map";
 
 	/** CS2 knives (local build): pick the knife, finish, seed and wear. */
@@ -496,6 +497,7 @@ public final class ClickGui {
 		java.util.Map.entry("Held item", "A shader on the item in your hand."),
 		java.util.Map.entry("Block outline", "A glowing outline on the block you look at."),
 		java.util.Map.entry("Auto clicker", "Clicks for you while you hold the bind."),
+		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, equips your Monster Hunter wardrobe set (or loadout), then swaps to a wither blade in your hotbar 1 tick later."),
 		java.util.Map.entry(AUTO_RAG, "M7 P5: after placing your relic, swaps to your Ragnarock and casts it once your crosshair is free, with Golden Dragon and your wardrobe set during the cast and Ender Dragon after, or your loadout after. Hotbar keys and scrolling are ignored until it says CASTING."),
 		java.util.Map.entry("Party stats", "Shows a stats card when someone joins from the party finder."),
 		java.util.Map.entry("Auto leap", "F7/M7: leaps to the teammate you pick when a boss moment happens (crushes, P3 sections, I4, relic...). Silent menu, every step at tick start. Ported from quoi by jcnlk, used with permission."),
@@ -652,7 +654,7 @@ public final class ClickGui {
 	/** Modules Stray Legit leaves out: they automate input or are the loadouts / wardrobe menus. */
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
-		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag"
+		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit"
 	);
 
 	/**
@@ -711,6 +713,7 @@ public final class ClickGui {
 		mods.add(mod(AUTO_LEAP, "Dungeons", StrayScreen.Feature.AUTO_LEAP, null, () -> config.autoLeap, v -> config.autoLeap = v, true, false));
 		mods.add(mod(FAST_LEAP, "Dungeons", StrayScreen.Feature.FAST_LEAP, null, () -> config.fastLeap, v -> config.fastLeap = v, true, false));
 		mods.add(mod(AUTO_RAG, "Dungeons", StrayScreen.Feature.AUTO_RAG, null, () -> config.autoRag, v -> config.autoRag = v, true, false));
+		mods.add(mod(AUTO_CRIT, "Dungeons", StrayScreen.Feature.AUTO_CRIT, null, () -> config.autoCrit, v -> config.autoCrit = v, true, false));
 		mods.add(group("Star mobs", "Dungeons",
 			part("Glow", StrayScreen.Feature.STAR, EntityKind.STAR, () -> config.starVisuals.glowEnabled, v -> {
 				config.starVisuals.glowEnabled = v;

@@ -1,0 +1,122 @@
+package dev.stray.client.dungeon.autoleap;
+
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.item.ItemIds;
+import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.net.SlotGuard;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
+
+import java.util.Set;
+
+/**
+ * Auto Crit (full edition), M7 P2 only: when you let go of a drawn Death Bow, equips your Monster
+ * Hunter wardrobe set (or loadout) and one tick later swaps to a wither blade in your hotbar.
+ */
+public final class AutoCrit {
+	private static final String DEATH_BOW = "DEATH_BOW";
+	private static final Set<String> WITHER_BLADES = Set.of("HYPERION", "ASTRAEA", "SCYLLA", "VALKYRIE", "NECRON_BLADE");
+	/** Give up on the blade swap if a menu or another swap blocks it this long. */
+	private static final int SWAP_CAP = 40;
+
+	/** The Death Bow was being drawn at the last tick start. */
+	private static boolean drawing;
+	/** Ticks until the blade swap: -1 = none pending. */
+	private static int swapIn = -1;
+	private static int waited;
+	private static ClientLevel lastLevel;
+
+	private AutoCrit() {
+	}
+
+	/** handleKeybinds HEAD (tick start, before vanilla reads the hotbar keys and use key). */
+	public static void beforeKeybinds(Minecraft client) {
+		LocalPlayer player = client.player;
+		if (client.level != lastLevel) {
+			lastLevel = client.level;
+			reset();
+		}
+		if (player == null || !StrayConfig.get().autoCrit || !active()) {
+			reset();
+			return;
+		}
+		boolean nowDrawing = player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem()));
+		// Drawn last tick, not now, still holding it: the use key was let go last tick (the shot).
+		if (drawing && !nowDrawing && DEATH_BOW.equals(ItemIds.skyblockId(player.getMainHandItem()))) {
+			released();
+		}
+		drawing = nowDrawing;
+		if (swapIn > 0) {
+			swapIn--;
+		} else if (swapIn == 0) {
+			swapBlade(client, player);
+		}
+	}
+
+	private static boolean active() {
+		return DevMode.on() || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(F7Phase.Phase.P2);
+	}
+
+	private static void released() {
+		StrayConfig config = StrayConfig.get();
+		if (config.autoCritMode == 1) {
+			if (config.autoCritLoadout > 0) {
+				AutoRag.queueLoadout("Auto Crit", config.autoCritLoadout);
+			}
+		} else if (config.autoCritWardrobe > 0) {
+			AutoRag.queueWardrobe("Auto Crit", config.autoCritWardrobe);
+		}
+		// The armor job opens its menu this tick: the blade one tick after.
+		swapIn = 1;
+		waited = 0;
+	}
+
+	private static void swapBlade(Minecraft client, LocalPlayer player) {
+		int slot = bladeSlot(player);
+		if (slot < 0) {
+			message("§cAuto Crit: no wither blade in your hotbar.");
+			swapIn = -1;
+			return;
+		}
+		if (player.getInventory().getSelectedSlot() == slot) {
+			swapIn = -1;
+			return;
+		}
+		// A menu is open, or another feature is mid swap: wait (a little).
+		if (client.gui.screen() != null || LeapRunner.busy() || !SlotGuard.canSwap()) {
+			if (++waited > SWAP_CAP) {
+				swapIn = -1;
+			}
+			return;
+		}
+		player.getInventory().setSelectedSlot(slot);
+		SlotGuard.markSwapped();
+		swapIn = -1;
+	}
+
+	private static int bladeSlot(LocalPlayer player) {
+		for (int i = 0; i < 9; i++) {
+			String id = ItemIds.skyblockId(player.getInventory().getItem(i));
+			if (id != null && WITHER_BLADES.contains(id)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static void reset() {
+		drawing = false;
+		swapIn = -1;
+		waited = 0;
+	}
+
+	private static void message(String text) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+		}
+	}
+}
