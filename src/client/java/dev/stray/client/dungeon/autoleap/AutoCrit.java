@@ -55,7 +55,7 @@ public final class AutoCrit {
 	}
 
 	private static boolean active() {
-		return DevMode.on() || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(F7Phase.Phase.P2);
+		return DevMode.on() || StrayConfig.get().autoCritAnywhere || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(F7Phase.Phase.P2);
 	}
 
 	private static void released(Minecraft client, LocalPlayer player) {

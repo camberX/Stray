@@ -858,6 +858,8 @@ public final class StrayConfig {
 	public int autoCritWardrobe = 0;
 	/** Auto Crit: loadout (loadout mode), 0 = off. */
 	public int autoCritLoadout = 0;
+	/** Auto Crit debug: works anywhere, not only in M7 P2. */
+	public boolean autoCritAnywhere = false;
 	public boolean fastLeap = false;
 	/** 0 = by class, 1 = by player name. */
 	public int leapMode = 0;
