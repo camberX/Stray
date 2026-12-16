@@ -407,6 +407,9 @@ public final class StrayConfig {
 	public int gemstoneEspGems = 0xFFF;
 	public int gemstoneEspRange = 32;
 	public float gemstoneEspOpacity = 0.32f;
+	/** 0 fill + outline, 1 fill, 2 outline. */
+	public int gemstoneEspStyle = 0;
+	public int titaniumEspStyle = 0;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;
 	public boolean chestEspThroughWalls = false;
