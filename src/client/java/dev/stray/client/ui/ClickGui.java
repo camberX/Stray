@@ -497,7 +497,7 @@ public final class ClickGui {
 		java.util.Map.entry("Held item", "A shader on the item in your hand."),
 		java.util.Map.entry("Block outline", "A glowing outline on the block you look at."),
 		java.util.Map.entry("Auto clicker", "Clicks for you while you hold the bind."),
-		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, equips your Monster Hunter wardrobe set (or loadout), and swaps to a wither blade in your hotbar in the same tick."),
+		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, swaps to a wither blade in your hotbar, then 1 tick later equips your Monster Hunter wardrobe set (or loadout)."),
 		java.util.Map.entry(AUTO_RAG, "M7 P5: after placing your relic, swaps to your Ragnarock and casts it once your crosshair is free, with Golden Dragon and your wardrobe set during the cast and Ender Dragon after, or your loadout after. Hotbar keys and scrolling are ignored until it says CASTING."),
 		java.util.Map.entry("Party stats", "Shows a stats card when someone joins from the party finder."),
 		java.util.Map.entry("Auto leap", "F7/M7: leaps to the teammate you pick when a boss moment happens (crushes, P3 sections, I4, relic...). Silent menu, every step at tick start. Ported from quoi by jcnlk, used with permission."),

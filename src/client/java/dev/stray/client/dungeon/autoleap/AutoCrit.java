@@ -13,8 +13,8 @@ import net.minecraft.network.chat.Component;
 import java.util.Set;
 
 /**
- * Auto Crit (full edition), M7 P2 only: when you let go of a drawn Death Bow, equips your Monster
- * Hunter wardrobe set (or loadout) and swaps to a wither blade in your hotbar, in the same tick.
+ * Auto Crit (full edition), M7 P2 only: when you let go of a drawn Death Bow,
+ * swaps to a wither blade in your hotbar, then one tick later equips your Monster Hunter wardrobe set (or loadout).
  */
 public final class AutoCrit {
 	private static final String DEATH_BOW = "DEATH_BOW";
@@ -27,6 +27,8 @@ public final class AutoCrit {
 	/** 0 = blade swap pending (retried while blocked), -1 = none. */
 	private static int swapIn = -1;
 	private static int waited;
+	/** The blade went on last tick: the armor command goes out this tick. */
+	private static boolean armorNext;
 	private static ClientLevel lastLevel;
 
 	private AutoCrit() {
@@ -45,7 +47,9 @@ public final class AutoCrit {
 		}
 		boolean nowDrawing = player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem()));
 		// Drawn last tick, not now, still holding it: the use key was let go last tick (the shot).
-		if (drawing && !nowDrawing && DEATH_BOW.equals(ItemIds.skyblockId(player.getMainHandItem()))) {
+		if (armorNext) {
+			armor(client);
+		} else if (drawing && !nowDrawing && DEATH_BOW.equals(ItemIds.skyblockId(player.getMainHandItem()))) {
 			released(client, player);
 		}
 		drawing = nowDrawing;
@@ -59,11 +63,16 @@ public final class AutoCrit {
 	}
 
 	private static void released(Minecraft client, LocalPlayer player) {
-		// The blade first (its slot packet goes out later this tick), then the armor command,
-		// sent right now instead of at the next tick start: both in the same tick.
+		// The blade now, the armor command at the next tick start.
 		swapIn = 0;
 		waited = 0;
 		swapBlade(client, player);
+		armorNext = true;
+	}
+
+	/** One tick after the blade: queue the armor job and send its command right away. */
+	private static void armor(Minecraft client) {
+		armorNext = false;
 		StrayConfig config = StrayConfig.get();
 		if (config.autoCritMode == 1) {
 			if (config.autoCritLoadout > 0) {
@@ -112,6 +121,7 @@ public final class AutoCrit {
 		drawing = false;
 		swapIn = -1;
 		waited = 0;
+		armorNext = false;
 	}
 
 	private static void message(String text) {
