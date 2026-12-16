@@ -14,7 +14,7 @@ import java.util.Set;
 
 /**
  * Auto Crit (full edition), M7 P2 only: when you let go of a drawn Death Bow, equips your Monster
- * Hunter wardrobe set (or loadout) and one tick later swaps to a wither blade in your hotbar.
+ * Hunter wardrobe set (or loadout) and swaps to a wither blade in your hotbar, in the same tick.
  */
 public final class AutoCrit {
 	private static final String DEATH_BOW = "DEATH_BOW";
@@ -24,7 +24,7 @@ public final class AutoCrit {
 
 	/** The Death Bow was being drawn at the last tick start. */
 	private static boolean drawing;
-	/** Ticks until the blade swap: -1 = none pending. */
+	/** 0 = blade swap pending (retried while blocked), -1 = none. */
 	private static int swapIn = -1;
 	private static int waited;
 	private static ClientLevel lastLevel;
@@ -46,12 +46,10 @@ public final class AutoCrit {
 		boolean nowDrawing = player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem()));
 		// Drawn last tick, not now, still holding it: the use key was let go last tick (the shot).
 		if (drawing && !nowDrawing && DEATH_BOW.equals(ItemIds.skyblockId(player.getMainHandItem()))) {
-			released();
+			released(client, player);
 		}
 		drawing = nowDrawing;
-		if (swapIn > 0) {
-			swapIn--;
-		} else if (swapIn == 0) {
+		if (swapIn == 0) {
 			swapBlade(client, player);
 		}
 	}
@@ -60,7 +58,12 @@ public final class AutoCrit {
 		return DevMode.on() || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(F7Phase.Phase.P2);
 	}
 
-	private static void released() {
+	private static void released(Minecraft client, LocalPlayer player) {
+		// The blade first (its slot packet goes out later this tick), then the armor command,
+		// sent right now instead of at the next tick start: both in the same tick.
+		swapIn = 0;
+		waited = 0;
+		swapBlade(client, player);
 		StrayConfig config = StrayConfig.get();
 		if (config.autoCritMode == 1) {
 			if (config.autoCritLoadout > 0) {
@@ -69,9 +72,7 @@ public final class AutoCrit {
 		} else if (config.autoCritWardrobe > 0) {
 			AutoRag.queueWardrobe("Auto Crit", config.autoCritWardrobe);
 		}
-		// The armor job opens its menu this tick: the blade one tick after.
-		swapIn = 1;
-		waited = 0;
+		AutoRag.screenStep(client);
 	}
 
 	private static void swapBlade(Minecraft client, LocalPlayer player) {
