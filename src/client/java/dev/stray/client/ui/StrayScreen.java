@@ -149,6 +149,7 @@ public class StrayScreen extends Screen {
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
+		BREAK_PROGRESS("Break progress", 1),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts menu", 12),
@@ -4314,6 +4315,7 @@ public class StrayScreen extends Screen {
 					}
 				}
 			}
+			case BREAK_PROGRESS -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ticks HUD (3/9)", config.breakTicksHud, v -> config.breakTicksHud = v, Feature.BREAK_PROGRESS);
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
 			case SCOREBOARD -> {

@@ -258,6 +258,8 @@ public final class StrayConfig {
 	public boolean miningSkyMall = true;
 	public boolean miningFuel = true;
 	public boolean breakProgress = false;
+	/** Break progress: HUD with ticks broken / ticks the block takes at your Mining Speed. */
+	public boolean breakTicksHud = false;
 	public boolean positionAlerts = false;
 	public boolean positionAlertsTitle = true;
 	public boolean positionAlertsChat = true;
@@ -925,6 +927,7 @@ public final class StrayConfig {
 	public HudSlot slotP3Start = new HudSlot();
 	public HudSlot slotForgeCraft = new HudSlot();
 	public HudSlot slotFuel = new HudSlot();
+	public HudSlot slotBreakTicks = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
@@ -2030,6 +2033,7 @@ public final class StrayConfig {
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
+				loaded.slotBreakTicks = hudSlot(loaded.slotBreakTicks);
 				if (loaded.positionAreas == null) {
 					loaded.positionAreas = new java.util.ArrayList<>();
 				}

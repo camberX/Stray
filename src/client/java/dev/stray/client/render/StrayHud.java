@@ -119,6 +119,7 @@ public final class StrayHud {
 		RawmatsHudRenderer.extract(graphics, delta);
 		ForgeCraftHud.extract(graphics, delta);
 		FuelHud.extract(graphics);
+		BreakTicksHud.extract(graphics);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
