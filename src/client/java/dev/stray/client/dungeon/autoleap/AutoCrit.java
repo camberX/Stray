@@ -29,6 +29,8 @@ public final class AutoCrit {
 	private static int waited;
 	/** The blade went on last tick: the armor command goes out this tick. */
 	private static boolean armorNext;
+	/** No-delay mode: a drawn Death Bow is being let go right now. */
+	private static boolean releasing;
 	private static ClientLevel lastLevel;
 
 	private AutoCrit() {
@@ -56,6 +58,35 @@ public final class AutoCrit {
 		if (swapIn == 0) {
 			swapBlade(client, player);
 		}
+	}
+
+	/** releaseUsingItem HEAD: still drawing here. */
+	public static void beforeRelease(net.minecraft.world.entity.player.Player player) {
+		releasing = StrayConfig.get().autoCrit && StrayConfig.get().autoCritNoDelay && player == Minecraft.getInstance().player
+			&& player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem())) && active();
+	}
+
+	/**
+	 * releaseUsingItem RETURN (no-delay mode): the release just went out. The blade slot goes
+	 * out right behind it, then the armor command, all before anything else this tick.
+	 */
+	public static void afterRelease(net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode) {
+		if (!releasing) {
+			return;
+		}
+		releasing = false;
+		Minecraft client = Minecraft.getInstance();
+		LocalPlayer player = client.player;
+		if (player == null) {
+			return;
+		}
+		// Seen here: the tick-start check must not fire again for this shot.
+		drawing = false;
+		swapIn = 0;
+		waited = 0;
+		swapBlade(client, player);
+		((dev.stray.client.mixin.MultiPlayerGameModeInvoker) gameMode).stray$ensureHasSentCarriedItem();
+		armor(client);
 	}
 
 	private static boolean active() {
@@ -122,6 +153,7 @@ public final class AutoCrit {
 		swapIn = -1;
 		waited = 0;
 		armorNext = false;
+		releasing = false;
 	}
 
 	private static void message(String text) {

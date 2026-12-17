@@ -303,7 +303,7 @@ public class StrayScreen extends Screen {
 				return 2 + ("ragmode".equals(dropdownOpen) ? 2 : 0) + ("ragwardrobe".equals(dropdownOpen) ? 19 : 0) + ("ragloadout".equals(dropdownOpen) ? 13 : 0);
 			}
 			if (this == AUTO_CRIT) {
-				return 3 + ("critmode".equals(dropdownOpen) ? 2 : 0) + ("critwardrobe".equals(dropdownOpen) ? 19 : 0) + ("critloadout".equals(dropdownOpen) ? 13 : 0);
+				return 4 + ("critmode".equals(dropdownOpen) ? 2 : 0) + ("critwardrobe".equals(dropdownOpen) ? 19 : 0) + ("critloadout".equals(dropdownOpen) ? 13 : 0);
 			}
 			if (this == AUTO_LEAP || this == FAST_LEAP) {
 				return leapRows(this == AUTO_LEAP);
@@ -4301,6 +4301,7 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_CRIT -> {
 				if (!dev.stray.Edition.LEGIT) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "No tick delays", config.autoCritNoDelay, v -> config.autoCritNoDelay = v, Feature.AUTO_CRIT);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Debug: work anywhere", config.autoCritAnywhere, v -> config.autoCritAnywhere = v, Feature.AUTO_CRIT);
 					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "critmode", "Swap with", dev.stray.client.dungeon.autoleap.AutoRag.MODES,
 						config.autoCritMode, i -> config.autoCritMode = i);

@@ -46,6 +46,21 @@ public class MultiPlayerGameModeMixin {
 		dev.stray.client.visual.combat.HitFlash.onAttack(target);
 	}
 
+	/** Auto Crit (no tick delays): the Death Bow shot leaves right here. */
+	@Inject(method = "releaseUsingItem", at = @At("HEAD"))
+	private void stray$critBeforeRelease(Player player, CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.autoleap.AutoCrit.beforeRelease(player);
+		}
+	}
+
+	@Inject(method = "releaseUsingItem", at = @At("RETURN"))
+	private void stray$critAfterRelease(Player player, CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.autoleap.AutoCrit.afterRelease((MultiPlayerGameMode) (Object) this);
+		}
+	}
+
 	@Inject(method = "useItem", at = @At("HEAD"))
 	private void stray$slayerDagger(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
 		dev.stray.client.slayer.SlayerBosses.onUse(player.getItemInHand(hand));

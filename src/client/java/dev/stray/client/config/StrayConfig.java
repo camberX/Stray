@@ -860,6 +860,8 @@ public final class StrayConfig {
 	public int autoCritLoadout = 0;
 	/** Auto Crit debug: works anywhere, not only in M7 P2. */
 	public boolean autoCritAnywhere = false;
+	/** Auto Crit: blade and armor command right as the shot is let go, no tick waits. */
+	public boolean autoCritNoDelay = false;
 	public boolean fastLeap = false;
 	/** 0 = by class, 1 = by player name. */
 	public int leapMode = 0;
