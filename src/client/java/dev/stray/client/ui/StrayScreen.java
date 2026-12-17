@@ -274,7 +274,7 @@ public class StrayScreen extends Screen {
 				return m4Rows();
 			}
 			if (this == POSITION_ALERTS) {
-				return baseRows + 4 * StrayConfig.get().positionAreas.size();
+				return baseRows + 6 * StrayConfig.get().positionAreas.size();
 			}
 			if (this == PEST_ALERT && "pest-sound".equals(dropdownOpen)) {
 				return baseRows + dev.stray.client.farming.PestAlert.SOUND_LABELS.length;
@@ -3563,6 +3563,16 @@ public class StrayScreen extends Screen {
 		return y + row;
 	}
 
+	/** Position alerts: the block you're standing in, as "x y z" (unchanged when not in a world). */
+	private static String myPosition(String current) {
+		net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+		if (player == null) {
+			return current;
+		}
+		net.minecraft.core.BlockPos pos = player.blockPosition();
+		return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+	}
+
 	private void drawSlayerFields(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float ix, float y, float iw, Feature feature) {
 		dev.stray.client.config.SlayerSettings s = StrayConfig.get().slayer;
 		switch (feature) {
@@ -4090,7 +4100,9 @@ public class StrayScreen extends Screen {
 					String id = "pos-" + System.identityHashCode(area);
 					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "Position " + (i + 1), id + "-name", () -> area.name, v -> area.name = v, "Name");
 					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  From", id + "-from", () -> area.from, v -> area.from = v, "x y z");
+					y = clickAction(graphics, font, ix, y, iw, "  Set From to my position", () -> area.from = myPosition(area.from));
 					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  To", id + "-to", () -> area.to, v -> area.to = v, "x y z");
+					y = clickAction(graphics, font, ix, y, iw, "  Set To to my position", () -> area.to = myPosition(area.to));
 					y = clickAction(graphics, font, ix, y, iw, "  Remove " + (area.name.isBlank() ? "position " + (i + 1) : area.name), () -> areas.remove(area));
 				}
 				y = clickAction(graphics, font, ix, y, iw, "+ Add position", () -> areas.add(new dev.stray.client.dungeon.PositionAlerts.Area()));
