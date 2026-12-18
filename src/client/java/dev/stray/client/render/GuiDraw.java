@@ -1225,7 +1225,14 @@ public final class GuiDraw {
 
 	// Stray draws all its own text in one font: Google Sans Flex (MenuFont.shadow*), body, small and title.
 
+	/** While set, {@link #menu} hands its text and x here instead of drawing (the menu's settings search). */
+	public static java.util.function.BiConsumer<String, Float> recorder;
+
 	public static void menu(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, int color) {
+		if (recorder != null) {
+			recorder.accept(value, x);
+			return;
+		}
 		// Inside the Expressive menu any shared row text is Roboto Flex at its size, never the
 		// game-unit font (which would come out tiny at the menu's pixel scale).
 		if ((color >>> 24) >= 8) {

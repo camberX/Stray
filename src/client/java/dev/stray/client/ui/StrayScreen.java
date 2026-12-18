@@ -666,6 +666,9 @@ public class StrayScreen extends Screen {
 	};
 
 	private final List<Hit> hits = new ArrayList<>();
+	/** Each module's setting names, for the menu search ("opacity" finds Gemstone ESP). */
+	private static final java.util.Map<Feature, List<String>> SETTING_LABELS = new java.util.EnumMap<>(Feature.class);
+	private static long settingLabelsAt;
 	private final Map<String, Float> anims = new HashMap<>();
 	private Tab tab = Tab.WORLD;
 	private PickerTarget pickerTarget;
@@ -832,6 +835,7 @@ public class StrayScreen extends Screen {
 		if (StrayConfig.get().clickGui) {
 			tickAnim();
 			hits.clear();
+			collectSettingLabels(graphics);
 			viewScale = 1f;
 			viewLift = 0f;
 			viewCx = 0f;
@@ -3738,6 +3742,78 @@ public class StrayScreen extends Screen {
 		}
 		return rows;
 	}
+
+	/** The setting names {@code feature}'s panel shows (filled while the menu search has text). */
+	static List<String> settingLabels(Feature feature) {
+		List<String> labels = feature == null ? null : SETTING_LABELS.get(feature);
+		return labels == null ? List.of() : labels;
+	}
+
+	/**
+	 * While searching: runs every module's settings panel once without drawing (clipped away,
+	 * mouse far off, row text recorded instead of drawn) and keeps the label column's text.
+	 * Refreshed every few seconds, since rows come and go with other settings.
+	 */
+	private void collectSettingLabels(GuiGraphicsExtractor graphics) {
+		long now = System.currentTimeMillis();
+		if (ClickGui.filterText().isBlank() || !SETTING_LABELS.isEmpty() && now - settingLabelsAt < 3000L) {
+			return;
+		}
+		settingLabelsAt = now;
+		int hitCount = hits.size();
+		EntityKind kind = visualsKind;
+		String scope = fieldScope;
+		String dropdown = dropdownOpen;
+		float labelX = 0f;
+		graphics.enableScissor(-20, -20, -19, -19);
+		try {
+			dropdownOpen = null;
+			collectedThisPass.clear();
+			for (ClickGui.Mod mod : ClickGui.modules()) {
+				collectLabels(graphics, mod.feature(), mod.kind(), labelX);
+				for (ClickGui.Part part : mod.parts()) {
+					collectLabels(graphics, part.feature(), part.kind(), labelX);
+				}
+			}
+		} finally {
+			GuiDraw.recorder = null;
+			graphics.disableScissor();
+			visualsKind = kind;
+			fieldScope = scope;
+			dropdownOpen = dropdown;
+			while (hits.size() > hitCount) {
+				hits.remove(hits.size() - 1);
+			}
+		}
+	}
+
+	private void collectLabels(GuiGraphicsExtractor graphics, Feature feature, EntityKind kind, float labelX) {
+		// A feature can belong to more than one module: once per pass.
+		if (feature == null || !collectedThisPass.add(feature)) {
+			return;
+		}
+		List<String> labels = new ArrayList<>();
+		GuiDraw.recorder = (text, x) -> {
+			String label = text == null ? "" : text.trim();
+			// The label column, indented sub-rows included; values sit on the right.
+			if (x <= labelX + 24f && label.length() > 1 && !labels.contains(label)) {
+				labels.add(label);
+			}
+		};
+		if (kind != null) {
+			visualsKind = kind;
+		}
+		fieldScope = "";
+		try {
+			drawFeatureFields(graphics, font, -100000, -100000, labelX, 0f, 220f, feature);
+		} catch (RuntimeException ignored) {
+			// A panel that can't run without its screen state: no labels for it.
+		}
+		GuiDraw.recorder = null;
+		SETTING_LABELS.put(feature, List.copyOf(labels));
+	}
+
+	private final java.util.Set<Feature> collectedThisPass = java.util.EnumSet.noneOf(Feature.class);
 
 	private void drawFeatureFields(
 		GuiGraphicsExtractor graphics,

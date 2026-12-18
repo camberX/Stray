@@ -25,12 +25,20 @@ final class MenuItems {
 		String query = search.trim().toLowerCase(Locale.ROOT);
 		List<Item> out = new ArrayList<>();
 		if (!query.isEmpty()) {
+			List<Item> bySetting = new ArrayList<>();
 			for (ClickGui.Mod mod : ClickGui.modules()) {
 				String name = ClickGui.display(mod.name());
 				if (name.toLowerCase(Locale.ROOT).contains(query)) {
 					out.add(modItem(mod, label(mod.column())));
+					continue;
+				}
+				// No name match: one of its settings, e.g. "opacity" finds Gemstone ESP.
+				String setting = settingMatch(mod, query);
+				if (setting != null) {
+					bySetting.add(modItem(mod, setting));
 				}
 			}
+			out.addAll(bySetting);
 			return out;
 		}
 		if (PINNED.equals(category)) {
@@ -108,6 +116,26 @@ final class MenuItems {
 			}
 		}
 		return out;
+	}
+
+	/** The first setting of {@code mod} (or of its parts) whose name contains {@code query}. */
+	private static String settingMatch(ClickGui.Mod mod, String query) {
+		String found = settingMatch(mod.feature(), query);
+		for (ClickGui.Part part : mod.parts()) {
+			if (found == null) {
+				found = settingMatch(part.feature(), query);
+			}
+		}
+		return found;
+	}
+
+	private static String settingMatch(StrayScreen.Feature feature, String query) {
+		for (String label : StrayScreen.settingLabels(feature)) {
+			if (label.toLowerCase(Locale.ROOT).contains(query)) {
+				return label;
+			}
+		}
+		return null;
 	}
 
 	private static Item modItem(ClickGui.Mod mod, String chip) {

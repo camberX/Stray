@@ -267,8 +267,11 @@ public final class SignatureMenu {
 		} else {
 			String shown = GuiDraw.ellipsize(font, query, fx + fw - 8f - tx, false);
 			GuiDraw.menu(graphics, font, shown, tx, fieldTextY, SignatureLook.TEXT);
-			if (focused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
-				GuiDraw.fillSmooth(graphics, tx + GuiDraw.menuWidth(font, shown) + 1f, fy + 4f, 1f, FIELD_H - 8f, SignatureLook.accent());
+			if (focused && (System.currentTimeMillis() / 500L) % 2L == 0L && !TextKeys.isSelected(ClickGui.SEARCH_FIELD.key())) {
+				// At the caret (arrow keys move it); at the end when the text is cut short.
+				int at = TextKeys.caret(ClickGui.SEARCH_FIELD.key(), query);
+				String before = shown.equals(query) ? query.substring(0, at) : shown;
+				GuiDraw.fillSmooth(graphics, tx + GuiDraw.menuWidth(font, before) + 1f, fy + 4f, 1f, FIELD_H - 8f, SignatureLook.accent());
 			}
 		}
 		ClickGui.searchBox(fx, fy, fw, FIELD_H);
