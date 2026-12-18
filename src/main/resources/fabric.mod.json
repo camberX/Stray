@@ -42,5 +42,9 @@
 		"minecraft": "${minecraft}",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"breaks": {
+		"adm": "*",
+		"engineerclient": "*"
 	}
 }

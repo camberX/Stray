@@ -5,5 +5,9 @@
   "description": "Empty mod so mods that depend on Stray resolve; the loader swaps in the real Stray.",
   "custom": {
     "stray-loader:stub": true
+  },
+  "breaks": {
+    "adm": "*",
+    "engineerclient": "*"
   }
 }
