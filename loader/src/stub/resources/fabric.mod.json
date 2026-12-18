@@ -6,6 +6,9 @@
   "custom": {
     "stray-loader:stub": true
   },
+  "depends": {
+    "fabric-api": "*"
+  },
   "breaks": {
     "adm": "*",
     "engineerclient": "*"
