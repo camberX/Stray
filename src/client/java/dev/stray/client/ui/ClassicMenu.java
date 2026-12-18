@@ -85,11 +85,10 @@ final class ClassicMenu {
 		UnloadState.markDirty();
 	}
 
-	/** Menu units per GUI unit: laid out as on GUI scale 2, whatever the real scale, shrunk to fit. */
+	/** Menu units per GUI unit: the same window-based size and GUI scale option as the other menus, shrunk to fit. */
 	static float unit() {
 		Minecraft client = Minecraft.getInstance();
-		double gui = client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		float u = (float) (2.0 / Math.max(1.0, gui));
+		float u = MenuScale.unit();
 		if (client != null && client.getWindow() != null) {
 			float sw = client.getWindow().getGuiScaledWidth();
 			float sh = client.getWindow().getGuiScaledHeight();
@@ -194,6 +193,7 @@ final class ClassicMenu {
 		}
 		graphics.pose().pushMatrix();
 		graphics.pose().scale(unit, unit);
+		MenuFont.interBody = true;
 		try {
 			GuiDraw.fill(graphics, 0, 0, sw, sh, 0x66000000);
 			GuiDraw.fill(graphics, gx, gy - BAR, W, BAR, TOP);
@@ -209,6 +209,7 @@ final class ClassicMenu {
 			settings(screen, graphics, font, mx, my);
 			screen.clickPicker(graphics, font);
 		} finally {
+			MenuFont.interBody = false;
 			graphics.pose().popMatrix();
 		}
 	}
@@ -469,11 +470,11 @@ final class ClassicMenu {
 	}
 
 	private static Component plain(String text) {
-		return MenuFont.shadow(text);
+		return MenuFont.inter(text);
 	}
 
 	private static Component bold(String text) {
-		return MenuFont.shadow(text).copy().withStyle(s -> s.withBold(true));
+		return MenuFont.inter(text).copy().withStyle(s -> s.withBold(true));
 	}
 
 	private static void centered(GuiGraphicsExtractor graphics, Font font, Component text, float cx, float cy, int color) {

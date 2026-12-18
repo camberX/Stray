@@ -34,7 +34,7 @@ public final class MenuFont {
 	 * smoothing, so a glyph is only crisp when its texels match screen pixels:
 	 * pick the copy for the current GUI scale.
 	 */
-	private static final Style[][] HYPR_SCALED = new Style[19][6];
+	private static final Style[][] HYPR_SCALED = new Style[20][6];
 	/** uid?'s fonts rasterized at 100 % to 300 % in quarters (uid_d100 ... uid_d300). */
 	private static final Style[][] UID_EXACT = new Style[2][9];
 	/** Every scaled copy (and the base icon font) mapped to its family, for {@link #crisp}. */
@@ -42,7 +42,7 @@ public final class MenuFont {
 
 	static {
 		String[] names = {"hypr", "hypr_small", "hypr_title", "nl_icon", "shadow", "shadow_small", "shadow_title", "uid", "uid_bold", "uid_small",
-			null, null, null, "uidh", "uidh_small", "uidh_title", "shadow_bold", null, "uidh_bold"};
+			null, null, null, "uidh", "uidh_small", "uidh_title", "shadow_bold", null, "uidh_bold", "inter"};
 		// The nulls are Expressive's old families (removed); the slots stay so the numbers after them do.
 		for (int f = 0; f < names.length; f++) {
 			if (names[f] == null) {
@@ -223,8 +223,19 @@ public final class MenuFont {
 		return realBold(out);
 	}
 
+	/** While set, body text (shared setting rows included) is drawn in Inter. */
+	public static boolean interBody;
+
 	public static Component shadow(String value) {
+		if (interBody) {
+			return inter(value);
+		}
 		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(bodyFamily()));
+	}
+
+	/** Text in Inter (inter_1 ... inter_6, picked for the real scale like the other TTF fonts). */
+	public static Component inter(String value) {
+		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(19));
 	}
 
 	public static Component shadowSmall(String value) {
