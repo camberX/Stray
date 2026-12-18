@@ -15,6 +15,22 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.19", new String[]{
+			"Storage overlay (Menus): opening storage, an ender chest page or a backpack shows every page at once in one window. The open page works like the normal menu and clicking another page opens it.",
+			"Themed boss bar (HUD): boss bars in Stray's style, in your accent colour or the boss's own.",
+			"Gemstone ESP (Mining): each gemstone on its own with a range, real block shapes, fill/outline styles, opacity, and separate colours for visible and behind walls. Gems are cached per lobby, so it's light to run.",
+			"Commission ESP also shows the gemstones your Crystal Hollows commissions ask for.",
+			"Mining HUD: one compact panel with powders, forges (on every mining island), Star Cult, Sky Mall and colours per state. Drill fuel, Crystals (NEU style) and a new Pickaxe ability timer are their own HUD elements.",
+			"Break progress (Mining): how far the block you're mining is broken, in its middle, plus a ticks HUD (3/9) from your mining speed.",
+			"Position alerts (Dungeons): name an area and get a title or chat message when a teammate enters it, with the area drawn in the world. Set corners to your position, or use /posalert.",
+			"Auto Leap: P3 sections can wait for a teammate to reach a position.",
+			"Auto crit (Dungeons): in M7 P2, a Death Bow shot swaps to your wither blade and your Monster Hunter wardrobe or loadout.",
+			"Waypoints: every waypoint uses the Waypoints module's style. /stray waypoints load with a built-in Crystal Hollows Ruby route.",
+			"Menu search finds modules by their setting names too. Text fields have a caret you move with the arrow keys, Home and End.",
+			"Wardrobe and loadout swaps no longer flash Hypixel's resent menu.",
+			"macOS: Cmd works for the menu and editor shortcuts. The cosmetics preview sits inside its box at every menu size.",
+			"Stray won't load next to adm or engineerclient."
+		}),
 		new Entry("1.6.18", new String[]{
 			"Hotfix: far fewer requests to stray.gay. Players who had no cape, tag or cosmetics aren't looked up again for a day, lookups go out together in one request, and once stray.gay sends who's online only Stray users are looked up.",
 			"Capes and cosmetics look the same as before. A player you saw with nothing who gets a cape shows it as soon as they change it, or press Refresh capes."
