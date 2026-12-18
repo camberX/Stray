@@ -3771,8 +3771,11 @@ public class StrayScreen extends Screen {
 			collectedThisPass.clear();
 			for (ClickGui.Mod mod : ClickGui.modules()) {
 				collectLabels(graphics, mod.feature(), mod.kind(), labelX);
-				for (ClickGui.Part part : mod.parts()) {
-					collectLabels(graphics, part.feature(), part.kind(), labelX);
+				// Plain modules have no parts (null), only groups do.
+				if (mod.parts() != null) {
+					for (ClickGui.Part part : mod.parts()) {
+						collectLabels(graphics, part.feature(), part.kind(), labelX);
+					}
 				}
 			}
 		} finally {

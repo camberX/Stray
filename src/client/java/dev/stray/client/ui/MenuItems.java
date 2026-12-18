@@ -121,7 +121,7 @@ final class MenuItems {
 	/** The first setting of {@code mod} (or of its parts) whose name contains {@code query}. */
 	private static String settingMatch(ClickGui.Mod mod, String query) {
 		String found = settingMatch(mod.feature(), query);
-		for (ClickGui.Part part : mod.parts()) {
+		for (ClickGui.Part part : mod.parts() == null ? List.<ClickGui.Part>of() : mod.parts()) {
 			if (found == null) {
 				found = settingMatch(part.feature(), query);
 			}
