@@ -9,6 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import it.unimi.dsi.fastutil.longs.Long2ByteMap;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -65,19 +69,29 @@ public final class GemstoneTracker {
 	private static final Map<Block, Gem> BY_BLOCK = new IdentityHashMap<>();
 	private static final GemstoneTracker INSTANCE = new GemstoneTracker();
 
-	/** Chunk column → (packed block position → gem ordinal) found there on the last read. */
-	private final Map<Long, Map<Long, Integer>> chunks = new HashMap<>();
+	/**
+	 * Cache: chunk column → (packed block position → gem ordinal) for every gemstone in it, whatever
+	 * is turned on. A column is read once when it loads; block updates keep it current after that.
+	 * Changing which gems or how far only filters this again, without reading any chunk.
+	 */
+	private final Map<Long, Long2ByteOpenHashMap> chunks = new HashMap<>();
+	/** Columns already read (and loaded since); a column that loads again is read again. */
+	private final LongOpenHashSet scanned = new LongOpenHashSet();
 	@SuppressWarnings("unchecked")
 	private List<BlockPos>[] view = new List[GEMS.length];
 	/** Per gem: how far it is shown (0 = not shown). */
 	private final int[] want = new int[GEMS.length];
 	private final ArrayDeque<Long> queue = new ArrayDeque<>();
 	private boolean dirty;
+	private boolean showing;
 	private int tick;
 	private int lastRadius;
+	private BlockPos lastOrigin = BlockPos.ZERO;
 
 	private GemstoneTracker() {
 		clearView();
+		// A column that (re)loads may hold other blocks than when it was read: read it again.
+		ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> scanned.remove(chunkKey(chunk.getPos().x(), chunk.getPos().z())));
 	}
 
 	public static GemstoneTracker get() {
@@ -148,101 +162,115 @@ public final class GemstoneTracker {
 	}
 
 	public void tick(Minecraft client) {
-		boolean changed = (tick++ % 10 == 0) && updateWant();
+		if ((tick++ % 10 == 0) && updateWant()) {
+			dirty = true;
+		}
 		int radius = 0;
 		for (int r : want) {
 			radius = Math.max(radius, r);
 		}
 		if (radius == 0 || client.player == null || client.level == null) {
-			if (!chunks.isEmpty() || !queue.isEmpty()) {
-				clear();
+			// Nothing shown: keep the cache for later, just hide everything.
+			queue.clear();
+			lastRadius = 0;
+			if (showing) {
+				clearView();
+				showing = false;
 			}
 			return;
 		}
-		if (changed || radius != lastRadius) {
-			// What is shown changed: start over so nothing stale stays.
-			chunks.clear();
+		if (radius != lastRadius) {
+			lastRadius = radius;
 			queue.clear();
 			dirty = true;
-			lastRadius = radius;
 		}
 		BlockPos origin = client.player.blockPosition();
-		if (queue.isEmpty()) {
-			startSweep(origin, radius);
+		if (origin.distSqr(lastOrigin) >= 9) {
+			dirty = true;
 		}
 		ClientLevel level = client.level;
+		if (queue.isEmpty() && tick % 5 == 0) {
+			queueUnread(level, origin, radius);
+		}
 		for (int i = 0; i < CHUNKS_PER_TICK && !queue.isEmpty(); i++) {
 			long key = queue.poll();
 			int cx = chunkX(key);
 			int cz = chunkZ(key);
-			if (!level.hasChunk(cx, cz)) {
-				if (chunks.remove(key) != null) {
-					dirty = true;
-				}
+			if (scanned.contains(key) || !level.hasChunk(cx, cz)) {
 				continue;
 			}
-			Map<Long, Integer> found = new HashMap<>();
-			scanChunk(level.getChunk(cx, cz), origin, radius, found);
-			Map<Long, Integer> old = found.isEmpty() ? chunks.remove(key) : chunks.put(key, found);
+			Long2ByteOpenHashMap found = new Long2ByteOpenHashMap();
+			scanChunk(level.getChunk(cx, cz), found);
+			scanned.add(key);
+			Long2ByteOpenHashMap old = found.isEmpty() ? chunks.remove(key) : chunks.put(key, found);
 			if (old == null ? !found.isEmpty() : !old.equals(found)) {
 				dirty = true;
 			}
 		}
 		if (dirty && tick % 4 == 0) {
-			rebuildView(origin);
+			rebuildView(origin, radius);
+			lastOrigin = origin;
+			showing = true;
 			dirty = false;
 		}
 	}
 
-	/** Queues every chunk column in range, nearest first, and forgets columns now out of range. */
-	private void startSweep(BlockPos origin, int radius) {
+	/** Queues the loaded chunk columns in range that are not in the cache yet, nearest first. */
+	private void queueUnread(ClientLevel level, BlockPos origin, int radius) {
 		int ocx = origin.getX() >> 4;
 		int ocz = origin.getZ() >> 4;
 		int reach = (radius >> 4) + 1;
 		List<long[]> order = new ArrayList<>();
 		for (int dx = -reach; dx <= reach; dx++) {
 			for (int dz = -reach; dz <= reach; dz++) {
-				order.add(new long[] {chunkKey(ocx + dx, ocz + dz), (long) dx * dx + (long) dz * dz});
+				long key = chunkKey(ocx + dx, ocz + dz);
+				if (!scanned.contains(key) && level.hasChunk(ocx + dx, ocz + dz)) {
+					order.add(new long[] {key, (long) dx * dx + (long) dz * dz});
+				}
 			}
 		}
 		order.sort(Comparator.comparingLong(entry -> entry[1]));
 		for (long[] entry : order) {
 			queue.add(entry[0]);
 		}
-		if (chunks.keySet().removeIf(key -> Math.abs(chunkX(key) - ocx) > reach || Math.abs(chunkZ(key) - ocz) > reach)) {
-			dirty = true;
-		}
 	}
 
-	/** A block changed (broken, placed or regrown): update it right away instead of at the next sweep. */
+	/** A block changed (broken, placed or regrown): update the cache right away. */
 	public void onBlockChanged(BlockPos pos, BlockState state) {
-		if (lastRadius == 0) {
-			return;
-		}
 		long key = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+		if (!scanned.contains(key)) {
+			return; // read in full when it is needed
+		}
 		Gem gem = gem(state);
 		long packed = pos.asLong();
-		Map<Long, Integer> inChunk = chunks.get(key);
-		if (gem == null || want[gem.ordinal()] == 0) {
-			if (inChunk != null && inChunk.remove(packed) != null) {
-				dirty = true;
+		Long2ByteOpenHashMap inChunk = chunks.get(key);
+		if (gem == null) {
+			if (inChunk != null && inChunk.containsKey(packed)) {
+				int before = inChunk.remove(packed);
+				if (want[before] > 0) {
+					dirty = true;
+				}
 			}
 			return;
 		}
 		if (inChunk == null) {
-			inChunk = new HashMap<>();
+			inChunk = new Long2ByteOpenHashMap();
 			chunks.put(key, inChunk);
 		}
-		Integer before = inChunk.put(packed, gem.ordinal());
-		if (before == null || before != gem.ordinal()) {
+		boolean had = inChunk.containsKey(packed);
+		int before = inChunk.put(packed, (byte) gem.ordinal());
+		if ((!had || before != gem.ordinal()) && (want[gem.ordinal()] > 0 || (had && want[before] > 0))) {
 			dirty = true;
 		}
 	}
 
+	/** World or lobby changed: the cache belongs to the old one. */
 	public void clear() {
 		chunks.clear();
+		scanned.clear();
 		queue.clear();
 		dirty = false;
+		showing = false;
 		lastRadius = 0;
 		clearView();
 	}
@@ -264,19 +292,31 @@ public final class GemstoneTracker {
 		return !(config.gemstoneEsp && (config.gemstoneEspGems & gem.bit()) != 0);
 	}
 
-	private void rebuildView(BlockPos origin) {
+	private void rebuildView(BlockPos origin, int radius) {
+		int ocx = origin.getX() >> 4;
+		int ocz = origin.getZ() >> 4;
+		int reach = (radius >> 4) + 1;
 		List<long[]> all = new ArrayList<>();
-		for (Map<Long, Integer> inChunk : chunks.values()) {
-			for (Map.Entry<Long, Integer> entry : inChunk.entrySet()) {
-				int gem = entry.getValue();
-				int r = want[gem];
-				long packed = entry.getKey();
-				long dx = BlockPos.getX(packed) - origin.getX();
-				long dy = BlockPos.getY(packed) - origin.getY();
-				long dz = BlockPos.getZ(packed) - origin.getZ();
-				long d = dx * dx + dy * dy + dz * dz;
-				if (r > 0 && d <= (long) r * r) {
-					all.add(new long[] {packed, gem, d});
+		for (int cdx = -reach; cdx <= reach; cdx++) {
+			for (int cdz = -reach; cdz <= reach; cdz++) {
+				Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(ocx + cdx, ocz + cdz));
+				if (inChunk == null) {
+					continue;
+				}
+				for (Long2ByteMap.Entry entry : inChunk.long2ByteEntrySet()) {
+					int gem = entry.getByteValue();
+					int r = want[gem];
+					if (r == 0) {
+						continue;
+					}
+					long packed = entry.getLongKey();
+					long dx = BlockPos.getX(packed) - origin.getX();
+					long dy = BlockPos.getY(packed) - origin.getY();
+					long dz = BlockPos.getZ(packed) - origin.getZ();
+					long d = dx * dx + dy * dy + dz * dz;
+					if (d <= (long) r * r) {
+						all.add(new long[] {packed, gem, d});
+					}
 				}
 			}
 		}
@@ -302,49 +342,29 @@ public final class GemstoneTracker {
 		view = next;
 	}
 
-	private void scanChunk(LevelChunk chunk, BlockPos origin, int radius, Map<Long, Integer> out) {
+	/** Every gemstone in the column, whatever is turned on, so the cache serves any setting. */
+	private void scanChunk(LevelChunk chunk, Long2ByteOpenHashMap out) {
 		LevelChunkSection[] sections = chunk.getSections();
 		int minSectionY = chunk.getMinSectionY();
 		int baseX = chunk.getPos().getMinBlockX();
 		int baseZ = chunk.getPos().getMinBlockZ();
-		int minY = origin.getY() - radius;
-		int maxY = origin.getY() + radius;
 		for (int index = 0; index < sections.length; index++) {
 			LevelChunkSection section = sections[index];
+			if (section == null || section.hasOnlyAir() || !section.maybeHas(state -> gem(state) != null)) {
+				continue;
+			}
 			int baseY = (minSectionY + index) << 4;
-			if (baseY + 15 < minY || baseY > maxY) {
-				continue;
-			}
-			if (section == null || section.hasOnlyAir() || !section.maybeHas(this::wanted)) {
-				continue;
-			}
 			for (int ly = 0; ly < 16; ly++) {
-				int y = baseY + ly;
 				for (int lz = 0; lz < 16; lz++) {
-					int z = baseZ + lz;
 					for (int lx = 0; lx < 16; lx++) {
 						Gem gem = gem(section.getBlockState(lx, ly, lz));
-						if (gem == null) {
-							continue;
+						if (gem != null) {
+							out.put(BlockPos.asLong(baseX + lx, baseY + ly, baseZ + lz), (byte) gem.ordinal());
 						}
-						int r = want[gem.ordinal()];
-						int x = baseX + lx;
-						long dx = x - origin.getX();
-						long dy = y - origin.getY();
-						long dz = z - origin.getZ();
-						if (r == 0 || dx * dx + dy * dy + dz * dz > (long) r * r) {
-							continue;
-						}
-						out.put(BlockPos.asLong(x, y, z), gem.ordinal());
 					}
 				}
 			}
 		}
-	}
-
-	private boolean wanted(BlockState state) {
-		Gem gem = gem(state);
-		return gem != null && want[gem.ordinal()] > 0;
 	}
 
 	private static long chunkKey(int x, int z) {
