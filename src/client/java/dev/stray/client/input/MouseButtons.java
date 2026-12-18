@@ -30,15 +30,24 @@ public final class MouseButtons {
 	 * SDL numbering (left 1, right 3); 26.2 events are already GLFW.
 	 */
 	public static int containerButton(MouseButtonEvent event) {
+		return event == null ? 0 : glfw(event.button());
+	}
+
+	/** A raw button number from a mouse event in GLFW numbering (0 left, 1 right, 2 middle) on every version. */
+	public static int glfw(int raw) {
 		//? if >=26.3 {
-		if (left(event)) {
+		if (raw == InputConstants.MOUSE_BUTTON_LEFT) {
 			return 0;
 		}
-		if (right(event)) {
+		if (raw == InputConstants.MOUSE_BUTTON_RIGHT) {
 			return 1;
 		}
-		//?}
-		return event == null ? 0 : event.button();
+		if (raw == InputConstants.MOUSE_BUTTON_MIDDLE) {
+			return 2;
+		}
+		return raw - 1;
+		//?} else {
+		/*return raw;*///?}
 	}
 
 	/** Whether a mouse button (GLFW numbering: 0 left, 1 right, 2 middle) is held right now. */

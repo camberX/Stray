@@ -72,7 +72,7 @@ public class AbstractContainerScreenMixin {
 			return;
 		}
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
-			if (event.button() == 0) {
+			if (dev.stray.client.input.MouseButtons.left(event)) {
 				dev.stray.client.dungeon.terminal.TerminalSession.mouseDragged(event.x(), event.y());
 			}
 			cir.setReturnValue(true);

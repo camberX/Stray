@@ -42,7 +42,7 @@ final class TerminalSimScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (event.button() == 0) {
+		if (dev.stray.client.input.MouseButtons.left(event)) {
 			TerminalSession.mouseDragged(event.x(), event.y());
 		}
 		return true;

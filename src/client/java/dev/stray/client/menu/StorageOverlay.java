@@ -52,7 +52,15 @@ public final class StorageOverlay {
 
 	/** Debug line in the game log, for working out why the overlay misbehaves on someone's setup. */
 	public static void debug(String message, Object... args) {
-		dev.stray.Stray.LOGGER.info("[Storage overlay] " + message, args);
+		StringBuilder out = new StringBuilder("[Storage overlay] ");
+		int from = 0;
+		int arg = 0;
+		for (int at = message.indexOf("{}"); at >= 0; at = message.indexOf("{}", from)) {
+			out.append(message, from, at).append(arg < args.length ? String.valueOf(args[arg++]) : "{}");
+			from = at + 2;
+		}
+		out.append(message.substring(from));
+		dev.stray.Stray.LOGGER.info(out.toString());
 	}
 
 	/** Whether a title looks like a storage menu at all (for logging why one was not taken over). */
@@ -398,12 +406,12 @@ public final class StorageOverlay {
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event, boolean doubled) {
 		double mx = event.x();
 		double my = event.y();
-		int button = event.button();
-		if (button > 2) {
+		int button = dev.stray.client.input.MouseButtons.containerButton(event);
+		if (button < 0 || button > 2) {
 			debug("press at {},{} ignored: button {}", mx, my, button);
 			return true;
 		}
-		boolean shift = (event.modifiers() & 1) != 0;
+		boolean shift = event.hasShiftDown();
 		Slot slot = slotAt(screen, mx, my);
 		debug("press at {},{} button {} shift {} doubled {} -> slot {} | view {},{} {}x{} scroll {}", Math.round(mx), Math.round(my), button, shift, doubled,
 			slot == null ? "none" : slot.index + (slot.container instanceof Inventory ? " (inventory " + slot.getContainerSlot() + ")" : ""),
@@ -464,7 +472,7 @@ public final class StorageOverlay {
 			}
 		}
 		if (client.options.keyDrop.matches(event)) {
-			click(screen, slot, (event.modifiers() & 2) != 0 ? 1 : 0, ContainerInput.THROW);
+			click(screen, slot, event.hasControlDown() ? 1 : 0, ContainerInput.THROW);
 			return true;
 		}
 		return false;
