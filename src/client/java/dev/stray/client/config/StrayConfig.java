@@ -411,6 +411,12 @@ public final class StrayConfig {
 	public float gemstoneEspOpacity = 0.32f;
 	/** 0 fill + outline, 1 fill, 2 outline. */
 	public int gemstoneEspStyle = 0;
+	/** Gemstone ESP: visible blocks in their gem's own colour (else {@link #gemstoneEspVisibleColor}). */
+	public boolean gemstoneEspGemColors = true;
+	/** Gemstone ESP: colour of blocks you can see (when gem colours are off). */
+	public int gemstoneEspVisibleColor = 0xFF55FF55;
+	/** Gemstone ESP: colour of blocks behind walls (through walls on). Visible blocks draw over it. */
+	public int gemstoneEspHiddenColor = 0xFFFF5555;
 	public int titaniumEspStyle = 0;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;

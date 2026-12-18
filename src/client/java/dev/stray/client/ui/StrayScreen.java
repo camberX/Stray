@@ -162,7 +162,7 @@ public class StrayScreen extends Screen {
 		MINING("Mining HUDs", 23),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 6),
-		GEMSTONE("Gemstone ESP", 4 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
+		GEMSTONE("Gemstone ESP", 7 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
 		CRYSTAL("CH waypoints", 5),
 		ROUTE("Route miner", 3),
 		CH_MAP("CH map", 1),
@@ -256,7 +256,8 @@ public class StrayScreen extends Screen {
 		/** Rows Stray Legit leaves out: Through walls, the vacuum keybind, auto loadout. */
 		private int legitHidden() {
 			return switch (this) {
-				case FILL, MOB, STAR, CHEST, TITANIUM, GEMSTONE, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
+				case FILL, MOB, STAR, CHEST, TITANIUM, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
+				case GEMSTONE -> 2;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case DIANA -> 3;
@@ -4723,6 +4724,11 @@ public class StrayScreen extends Screen {
 				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.gemstoneEspStyle), () -> config.gemstoneEspStyle = dev.stray.client.render.MiningWorldRenderer.nextStyle(config.gemstoneEspStyle));
 				y = slider(graphics, font, ix, y, iw, "Range", config.gemstoneEspRange + "m", (config.gemstoneEspRange - 8) / 56f, v -> config.gemstoneEspRange = StrayConfig.clamp(8 + Math.round(v * 56f), 8, 64));
 				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.gemstoneEspOpacity * 100f) + "%", (config.gemstoneEspOpacity - 0.05f) / 0.85f, v -> config.gemstoneEspOpacity = StrayConfig.clamp(0.05f + Math.round(v * 85f) / 100f, 0.05f, 0.9f));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gem colours when visible", config.gemstoneEspGemColors, v -> config.gemstoneEspGemColors = v);
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Visible colour", "gemstoneEspVisibleColor");
+				if (!dev.stray.Edition.LEGIT) {
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Behind walls colour", "gemstoneEspHiddenColor");
+				}
 				for (dev.stray.client.mining.GemstoneTracker.Gem gem : dev.stray.client.mining.GemstoneTracker.Gem.values()) {
 					int bit = gem.bit();
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, gem.label, (config.gemstoneEspGems & bit) != 0, v -> config.gemstoneEspGems = v ? config.gemstoneEspGems | bit : config.gemstoneEspGems & ~bit);

@@ -61,10 +61,74 @@ public final class MiningWorldRenderer {
 			}
 			boolean commission = GemstoneTracker.fromCommission(gem);
 			boolean through = commission ? config.titaniumEspThroughWalls : config.gemstoneEspThroughWalls;
-			float opacity = commission ? config.titaniumEspOpacity : config.gemstoneEspOpacity;
+			float opacity = StrayConfig.clamp(commission ? config.titaniumEspOpacity : config.gemstoneEspOpacity, 0.05f, 0.9f);
 			int style = commission ? config.titaniumEspStyle : config.gemstoneEspStyle;
-			drawBlocks("gem:" + gem.name(), blocks, gem.rgb, StrayConfig.clamp(opacity, 0.05f, 0.9f), through, style);
+			String key = "gem:" + gem.name();
+			if (commission) {
+				drawBlocks(key, blocks, gem.rgb, opacity, through, style);
+				continue;
+			}
+			int visibleRgb = config.gemstoneEspGemColors ? gem.rgb : config.gemstoneEspVisibleColor & 0xFFFFFF;
+			if (!through) {
+				drawBlocks(key, blocks, visibleRgb, opacity, false, style);
+				continue;
+			}
+			// Behind walls in its own colour first, then the blocks you can see over it (also on
+			// top, so the hidden colour never tints them).
+			Split split = split(key, blocks);
+			if (!split.hidden().isEmpty()) {
+				drawBlocks(key + ":hidden", split.hidden(), config.gemstoneEspHiddenColor & 0xFFFFFF, opacity, true, style);
+			} else {
+				MESHES.remove(key + ":hidden");
+			}
+			if (!split.visible().isEmpty()) {
+				drawBlocks(key + ":visible", split.visible(), visibleRgb, opacity, true, style);
+			} else {
+				MESHES.remove(key + ":visible");
+			}
 		}
+	}
+
+	/** Blocks you can see from where you are, and the rest. */
+	private record Split(List<BlockPos> visible, List<BlockPos> hidden, long madeNs, List<BlockPos> from) {
+	}
+
+	private static final java.util.Map<String, Split> SPLITS = new java.util.HashMap<>();
+	/** Line-of-sight is checked again this often (and whenever the blocks change). */
+	private static final long SPLIT_REFRESH_NS = 150_000_000L;
+
+	private static Split split(String key, List<BlockPos> blocks) {
+		long now = System.nanoTime();
+		Split cached = SPLITS.get(key);
+		if (cached != null && cached.from() == blocks && now - cached.madeNs() < SPLIT_REFRESH_NS) {
+			return cached;
+		}
+		Minecraft client = Minecraft.getInstance();
+		java.util.Set<BlockPos> set = new java.util.HashSet<>(blocks);
+		net.minecraft.world.phys.Vec3 eye = client.player.getEyePosition();
+		List<BlockPos> visible = new java.util.ArrayList<>();
+		List<BlockPos> hidden = new java.util.ArrayList<>();
+		for (BlockPos pos : blocks) {
+			(seen(client, eye, pos, set) ? visible : hidden).add(pos);
+		}
+		Split made = new Split(visible, hidden, now, blocks);
+		SPLITS.put(key, made);
+		return made;
+	}
+
+	/**
+	 * A clear line from your eye to the block's centre, or one that first meets another block of
+	 * the same vein (gemstone is glass: you see through it to this one).
+	 */
+	private static boolean seen(Minecraft client, net.minecraft.world.phys.Vec3 eye, BlockPos pos, java.util.Set<BlockPos> vein) {
+		net.minecraft.world.phys.Vec3 center = net.minecraft.world.phys.Vec3.atCenterOf(pos);
+		net.minecraft.world.phys.BlockHitResult hit = client.level.clip(new net.minecraft.world.level.ClipContext(eye, center,
+			net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, client.player));
+		if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+			return true;
+		}
+		BlockPos at = hit.getBlockPos();
+		return at.equals(pos) || vein.contains(at);
 	}
 
 	private static void drawTitanium(StrayConfig config) {
