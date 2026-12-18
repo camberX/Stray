@@ -61,6 +61,7 @@ public final class HudLayout {
 		P3_START("P3 start timer"),
 		FORGE_CRAFT("Forge planner"),
 		FUEL("Drill fuel"),
+		CRYSTALS("Crystals"),
 		BREAK_TICKS("Break ticks"),
 		AUTO_HOTBAR("Auto hotbar"),
 		M4_TIMER("M4 timer"),
@@ -461,6 +462,7 @@ public final class HudLayout {
 			case P3_START -> config.p3StartTimer;
 			case FORGE_CRAFT -> config.forgeOn();
 			case FUEL -> config.fuelOn();
+			case CRYSTALS -> config.crystalsOn();
 			case BREAK_TICKS -> config.breakProgress && config.breakTicksHud;
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
@@ -545,6 +547,7 @@ public final class HudLayout {
 			case P3_START -> config.slotP3Start;
 			case FORGE_CRAFT -> config.slotForgeCraft;
 			case FUEL -> config.slotFuel;
+			case CRYSTALS -> config.slotCrystals;
 			case BREAK_TICKS -> config.slotBreakTicks;
 			case AUTO_HOTBAR -> config.slotAutoHotbar;
 			case M4_TIMER -> config.slotM4Timer;
@@ -629,6 +632,7 @@ public final class HudLayout {
 			case P3_START -> guiH * 0.5f - 24f;
 			case FORGE_CRAFT -> guiH * 0.25f;
 			case FUEL -> guiH * 0.5f + 44f;
+			case CRYSTALS -> guiH * 0.55f;
 			case BREAK_TICKS -> guiH * 0.5f + 12f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultY(id, guiH);
@@ -704,6 +708,7 @@ public final class HudLayout {
 			case P3_START -> dev.stray.client.dungeon.P3StartTimer.width(font) * scale;
 			case FORGE_CRAFT -> ForgeCraftHud.drawWidth() * scale;
 			case FUEL -> FuelHud.width() * scale;
+			case CRYSTALS -> CrystalHud.width() * scale;
 			case BREAK_TICKS -> BreakTicksHud.width(font) * scale;
 			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.width(id, font) * scale;
@@ -742,6 +747,7 @@ public final class HudLayout {
 			case P3_START -> dev.stray.client.dungeon.P3StartTimer.height() * scale;
 			case FORGE_CRAFT -> ForgeCraftHud.drawHeight() * scale;
 			case FUEL -> FuelHud.height() * scale;
+			case CRYSTALS -> CrystalHud.height() * scale;
 			case BREAK_TICKS -> BreakTicksHud.height() * scale;
 			case AUTO_HOTBAR -> 9f * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.height(id) * scale;

@@ -927,6 +927,7 @@ public final class StrayConfig {
 	public HudSlot slotP3Start = new HudSlot();
 	public HudSlot slotForgeCraft = new HudSlot();
 	public HudSlot slotFuel = new HudSlot();
+	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotBreakTicks = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
@@ -2033,6 +2034,7 @@ public final class StrayConfig {
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
+				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				loaded.slotBreakTicks = hudSlot(loaded.slotBreakTicks);
 				if (loaded.positionAreas == null) {
 					loaded.positionAreas = new java.util.ArrayList<>();
@@ -2299,6 +2301,10 @@ public final class StrayConfig {
 	/** One of the looks (Minecraft, Modern = "panels", Skeet = "uid"); anything else, the removed Shadow and Expressive included, is Minecraft. */
 	public boolean fuelOn() {
 		return miningHuds && miningFuel;
+	}
+
+	public boolean crystalsOn() {
+		return miningHuds && crystalsHud;
 	}
 
 	public boolean miningHudOn() {

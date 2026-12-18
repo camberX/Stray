@@ -274,25 +274,6 @@ public final class MiningHudRenderer {
 			}
 		}
 
-		if (config.crystalsHud && hollows) {
-			// NEU's layout: one "Jade: Placed / Collected / Missing" line per crystal.
-			boolean known = dev.stray.client.mining.Crystals.known();
-			for (int i = 0; i < dev.stray.client.mining.Crystals.NAMES.length; i++) {
-				dev.stray.client.mining.Crystals.State state = dev.stray.client.mining.Crystals.state(i);
-				String word = !known ? "?" : switch (state) {
-					case PLACED -> "Placed";
-					case FOUND -> "Collected";
-					default -> "Missing";
-				};
-				int color = !known ? Theme.MUTED : switch (state) {
-					case PLACED -> config.mineColorPlaced;
-					case FOUND -> config.mineColorFound;
-					default -> config.mineColorMissing;
-				};
-				Row row = Row.of(List.of(new Seg(dev.stray.client.mining.Crystals.NAMES[i] + ": ", Theme.TEXT), new Seg(word, color)), List.of());
-				out.add(divider && i == 0 ? row.first() : row);
-			}
-		}
 		return out;
 	}
 

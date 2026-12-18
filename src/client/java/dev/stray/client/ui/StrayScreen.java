@@ -4129,7 +4129,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge slots", config.miningForges, v -> config.miningForges = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals", config.crystalsHud, v -> config.crystalsHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals HUD", config.crystalsHud, v -> config.crystalsHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drill fuel HUD", config.miningFuel, v -> config.miningFuel = v);
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Ready colour", "mineColorReady");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Working colour", "mineColorWorking");
