@@ -61,6 +61,7 @@
 		"StreamproofMixin",
 		"SecretHitboxOutlineMixin",
 		"FastLeapClickMixin",
+		"StorageOverlayInputMixin",
 		"SubmitTextNamesMixin",
 		"ChatLineNamesMixin",
 		"HudLobbyIdMixin",

@@ -346,6 +346,22 @@ public final class StorageOverlay {
 		client.gameMode.handleContainerInput(screen.getMenu().containerId, slot == null ? -999 : slot.index, button, type, client.player);
 	}
 
+	private static long lastClickAt;
+	private static int lastClickButton = -1;
+	private static double lastClickX, lastClickY;
+
+	/** A mouse press from the input handler; works out double clicks itself. */
+	public static void click(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
+		long now = System.currentTimeMillis();
+		boolean doubled = event.button() == lastClickButton && now - lastClickAt < 250
+			&& Math.abs(event.x() - lastClickX) < 4 && Math.abs(event.y() - lastClickY) < 4;
+		lastClickAt = now;
+		lastClickButton = event.button();
+		lastClickX = event.x();
+		lastClickY = event.y();
+		mouseClicked(screen, event, doubled);
+	}
+
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event, boolean doubled) {
 		double mx = event.x();
 		double my = event.y();

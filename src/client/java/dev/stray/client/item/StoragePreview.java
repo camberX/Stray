@@ -48,7 +48,7 @@ import java.util.stream.Stream;
  */
 public final class StoragePreview {
 	private static final Pattern ECHEST = Pattern.compile(
-		"ender\\s*chests?\\s*(?:page\\s*)?\\(?\\s*(\\d+)\\s*(?:/\\s*\\d+)?\\s*\\)?",
+		"ender\\s*chests?\\s*(?:\u2726\\s*)?(?:page\\s*)?\\(?\\s*(\\d+)\\s*(?:/\\s*\\d+)?\\s*\\)?",
 		Pattern.CASE_INSENSITIVE
 	);
 	private static final Pattern BACKPACK = Pattern.compile(
