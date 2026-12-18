@@ -161,7 +161,7 @@ public class StrayScreen extends Screen {
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 2),
-		MINING("Mining HUDs", 23),
+		MINING("Mining HUDs", 24),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 6),
 		GEMSTONE("Gemstone ESP", 7 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
@@ -4136,6 +4136,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals HUD", config.crystalsHud, v -> config.crystalsHud = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pickaxe ability timer", config.pickaxeAbilityHud, v -> config.pickaxeAbilityHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drill fuel HUD", config.miningFuel, v -> config.miningFuel = v);
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Ready colour", "mineColorReady");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Working colour", "mineColorWorking");

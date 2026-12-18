@@ -73,6 +73,9 @@ public final class MiningTracker {
 	private static long cooldownUntil;
 	private static long cooldownTotal = BASE_SECONDS * 1000L;
 	private static long cooldownStarted;
+	/** The ability running right now (cast, not expired yet), or "" when none. */
+	private static String activeName = "";
+	private static long activeStarted;
 	private static String trackedArea = "";
 	private static boolean sawArea;
 	private static String alertName = "";
@@ -131,6 +134,18 @@ public final class MiningTracker {
 		}
 		String key = text.toLowerCase(Locale.ROOT);
 		if (key.contains("has expired")) {
+			String expired = abilityIn(text);
+			synchronized (LOCK) {
+				if (!activeName.isEmpty() && (expired == null || expired.equals(activeName))) {
+					// Learn how long this ability lasts, for the countdown next time.
+					int seconds = Math.round((System.currentTimeMillis() - activeStarted) / 1000f);
+					if (seconds >= 2 && seconds <= 90) {
+						StrayConfig.get().pickaxeAbilityDurations.put(activeName, seconds);
+						dev.stray.client.config.UnloadState.markDirty();
+					}
+					activeName = "";
+				}
+			}
 			return;
 		}
 		int mentioned = key.contains("cooldown") ? clockSeconds(text) : -1;
@@ -149,6 +164,10 @@ public final class MiningTracker {
 		}
 		if (key.contains("you used") && key.contains("pickaxe ability")) {
 			startCooldown(name);
+			synchronized (LOCK) {
+				activeName = name;
+				activeStarted = System.currentTimeMillis();
+			}
 		}
 	}
 
@@ -159,6 +178,7 @@ public final class MiningTracker {
 			ahead.clear();
 			alertName = "";
 			alertUntil = 0L;
+			activeName = "";
 		}
 		parseTick = Integer.MIN_VALUE;
 		snapTick = Integer.MIN_VALUE;
@@ -203,6 +223,27 @@ public final class MiningTracker {
 		snapTick = tick;
 		snapCache = snap;
 		return snap;
+	}
+
+	/** The ability's running time: name, seconds left (or -1 while its length is not known yet) and seconds since cast; null when none runs. */
+	public static Active active() {
+		synchronized (LOCK) {
+			if (activeName.isEmpty()) {
+				return null;
+			}
+			long now = System.currentTimeMillis();
+			float since = (now - activeStarted) / 1000f;
+			Integer length = StrayConfig.get().pickaxeAbilityDurations.get(activeName);
+			if (since > 90f || length != null && since > length + 5f) {
+				activeName = ""; // missed the "expired" line
+				return null;
+			}
+			float left = length == null ? -1f : Math.max(0f, length - since);
+			return new Active(activeName, left, since, length == null ? 0 : length);
+		}
+	}
+
+	public record Active(String name, float left, float since, int length) {
 	}
 
 	public static boolean inMiningIsland() {

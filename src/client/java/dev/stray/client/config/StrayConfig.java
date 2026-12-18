@@ -252,6 +252,10 @@ public final class StrayConfig {
 	public boolean miningHuds = false;
 	/** Crystal overlay: which Crystal Hollows crystals you have. */
 	public boolean crystalsHud = true;
+	public boolean pickaxeAbilityHud = false;
+	/** Seconds each pickaxe ability lasts, learned from its "expired" message. */
+	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+	public HudSlot slotPickaxeAbility = new HudSlot();
 	public boolean miningPowders = true;
 	public boolean miningForges = true;
 	public boolean miningStarCult = true;
@@ -2045,6 +2049,10 @@ public final class StrayConfig {
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
+				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
+				if (loaded.pickaxeAbilityDurations == null) {
+					loaded.pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+				}
 				loaded.slotBreakTicks = hudSlot(loaded.slotBreakTicks);
 				if (loaded.positionAreas == null) {
 					loaded.positionAreas = new java.util.ArrayList<>();
@@ -2311,6 +2319,10 @@ public final class StrayConfig {
 	/** One of the looks (Minecraft, Modern = "panels", Skeet = "uid"); anything else, the removed Shadow and Expressive included, is Minecraft. */
 	public boolean fuelOn() {
 		return miningHuds && miningFuel;
+	}
+
+	public boolean pickaxeAbilityOn() {
+		return miningHuds && pickaxeAbilityHud;
 	}
 
 	public boolean crystalsOn() {

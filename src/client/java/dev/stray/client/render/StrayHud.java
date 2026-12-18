@@ -120,6 +120,7 @@ public final class StrayHud {
 		ForgeCraftHud.extract(graphics, delta);
 		FuelHud.extract(graphics);
 		CrystalHud.extract(graphics);
+		PickaxeAbilityHud.extract(graphics);
 		BreakTicksHud.extract(graphics);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
