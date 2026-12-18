@@ -50,6 +50,32 @@ public final class StorageOverlay {
 	private StorageOverlay() {
 	}
 
+	/** Debug line in the game log, for working out why the overlay misbehaves on someone's setup. */
+	public static void debug(String message, Object... args) {
+		dev.stray.Stray.LOGGER.info("[Storage overlay] " + message, args);
+	}
+
+	/** Whether a title looks like a storage menu at all (for logging why one was not taken over). */
+	private static boolean storageLike(String title) {
+		String lower = title.toLowerCase(java.util.Locale.ROOT);
+		return lower.contains("ender chest") || lower.contains("backpack") || lower.contains("storage");
+	}
+
+	/** Why a storage-looking container is or isn't taken over, as one log line. */
+	public static String why(AbstractContainerScreen<?> screen) {
+		String title = screen.getTitle().getString();
+		StringBuilder raw = new StringBuilder();
+		for (char c : title.toCharArray()) {
+			raw.append(c < 0x20 || c > 0x7E ? String.format("\\u%04x", (int) c) : String.valueOf(c));
+		}
+		return "title='" + raw + "' class=" + screen.getClass().getName() + " enabled=" + StrayConfig.get().storageOverlay
+			+ " inSkyblock=" + SkyblockLocation.inSkyblock + " chestScreen=" + (screen instanceof ContainerScreen)
+			+ " overview=" + StoragePreview.isOverview(title) + " page=" + StoragePreview.pageOfTitle(title)
+			+ " slots=" + screen.getMenu().slots.size() + " handled=" + handles(screen);
+	}
+
+	private static Object lastSeen;
+
 	/** Whether this container is a storage menu the overlay takes over. */
 	public static boolean handles(AbstractContainerScreen<?> screen) {
 		if (!StrayConfig.get().storageOverlay || !SkyblockLocation.inSkyblock || !(screen instanceof ContainerScreen)) {
@@ -167,7 +193,8 @@ public final class StorageOverlay {
 			readOverview(screen);
 		}
 		int active = activePage(screen);
-		if (screen != lastScreen) {
+		boolean fresh = screen != lastScreen;
+		if (fresh) {
 			if (lastScreen == null) {
 				centerOn = active;
 			}
@@ -175,6 +202,11 @@ public final class StorageOverlay {
 		}
 		layout(screen.width, screen.height);
 		List<Integer> list = pages(active);
+		if (fresh) {
+			debug("showing: {} | active page {} | pages {} | screen {}x{} guiScale {} | window {},{} {}x{} view {},{} {}x{} cols {} | inventory at {},{}",
+				why(screen), active, list, screen.width, screen.height, client.getWindow().getGuiScale(),
+				winX, winY, winW, winH, viewX, viewY, viewW, viewH, columns, invX, invY);
+		}
 
 		graphics.fill(0, 0, screen.width, screen.height, 0x90000000);
 		GuiDraw.panel(graphics, winX, winY, winW, winH, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
@@ -343,6 +375,7 @@ public final class StorageOverlay {
 		if (client.gameMode == null || client.player == null) {
 			return;
 		}
+		debug("click: container {} slot {} button {} {}", screen.getMenu().containerId, slot == null ? -999 : slot.index, button, type);
 		client.gameMode.handleContainerInput(screen.getMenu().containerId, slot == null ? -999 : slot.index, button, type, client.player);
 	}
 
@@ -367,10 +400,14 @@ public final class StorageOverlay {
 		double my = event.y();
 		int button = event.button();
 		if (button > 2) {
+			debug("press at {},{} ignored: button {}", mx, my, button);
 			return true;
 		}
 		boolean shift = (event.modifiers() & 1) != 0;
 		Slot slot = slotAt(screen, mx, my);
+		debug("press at {},{} button {} shift {} doubled {} -> slot {} | view {},{} {}x{} scroll {}", Math.round(mx), Math.round(my), button, shift, doubled,
+			slot == null ? "none" : slot.index + (slot.container instanceof Inventory ? " (inventory " + slot.getContainerSlot() + ")" : ""),
+			viewX, viewY, viewW, viewH, Math.round(scroll));
 		if (slot != null) {
 			if (button == 2) {
 				click(screen, slot, 2, ContainerInput.CLONE);
@@ -391,7 +428,11 @@ public final class StorageOverlay {
 			});
 			if (target[0] >= 0 && Minecraft.getInstance().player != null) {
 				int page = target[0];
-				Minecraft.getInstance().player.connection.sendCommand(page < 9 ? "enderchest " + (page + 1) : "backpack " + (page - 8));
+				String command = page < 9 ? "enderchest " + (page + 1) : "backpack " + (page - 8);
+				debug("page {} clicked: sending /{}", page, command);
+				Minecraft.getInstance().player.connection.sendCommand(command);
+			} else {
+				debug("press inside the pages but on no page (pages {})", pages(active));
 			}
 			return true;
 		}
@@ -431,6 +472,13 @@ public final class StorageOverlay {
 
 	/** Notices the storage menu closing for good (not just switching page), to re-centre next time. */
 	public static void tick(Minecraft client) {
+		Object current = client.gui.screen();
+		if (current != lastSeen) {
+			lastSeen = current;
+			if (current instanceof AbstractContainerScreen<?> container && storageLike(container.getTitle().getString()) && !handles(container)) {
+				debug("not taken over: {}", why(container));
+			}
+		}
 		if (lastScreen != null && !(client.gui.screen() instanceof AbstractContainerScreen<?> open && handles(open))) {
 			lastScreen = null;
 		}

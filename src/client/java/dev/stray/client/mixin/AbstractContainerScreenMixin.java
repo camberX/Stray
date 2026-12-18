@@ -125,6 +125,8 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$sackRecipeClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+			// Normally the mouse handler takes the click first; reaching this means it didn't.
+			dev.stray.client.menu.StorageOverlay.debug("press reached the screen instead of the mouse handler");
 			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseClicked((AbstractContainerScreen<?>) (Object) this, event, doubled));
 			return;
 		}

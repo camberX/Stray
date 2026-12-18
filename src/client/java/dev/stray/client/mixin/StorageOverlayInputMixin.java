@@ -24,6 +24,9 @@ public abstract class StorageOverlayInputMixin {
 			return;
 		}
 		if (handle != client.getWindow().handle()) {
+			if (action == 1) {
+				StorageOverlay.debug("press skipped: event window {} is not the game window {}", handle, client.getWindow().handle());
+			}
 			return;
 		}
 		ci.cancel();
