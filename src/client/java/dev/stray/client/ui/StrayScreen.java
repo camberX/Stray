@@ -1316,7 +1316,7 @@ public class StrayScreen extends Screen {
 		boolean hoverSearch = GuiDraw.hovered(mouseX, mouseY, mobFieldX, mobFieldY, mobFieldW, 14);
 		ClickLook.panel(graphics, mobFieldX, mobFieldY, mobFieldW, 14, 5, mobSearchFocused || hoverSearch ? Theme.CARD_HOVER : Theme.PANEL, mobSearchFocused ? Theme.ACCENT : Theme.LINE);
 		markIf(mobSearchFocused, graphics, mobFieldX, mobFieldY, mobFieldW, 14);
-		String shown = mobQuery.isEmpty() && !mobSearchFocused ? "Search mobs..." : mobQuery + caret(mobSearchFocused);
+		String shown = mobQuery.isEmpty() && !mobSearchFocused ? "Search mobs..." : caretText(mobQuery, mobSearchFocused);
 		GuiDraw.menu(graphics, font, clip(font, shown, (int) mobFieldW - 10), mobFieldX + 5, GuiDraw.middle(mobFieldY, 14), mobQuery.isEmpty() && !mobSearchFocused ? fade() : ink());
 		hits.add(new Hit(mobFieldX, mobFieldY, mobFieldW, 14, () -> {
 			mobSearchFocused = true;
@@ -1494,7 +1494,7 @@ public class StrayScreen extends Screen {
 		markIf(nickFocused, graphics, rx, y, iw, 16);
 		NickHider.suppress();
 		String raw = config.nick == null ? "" : config.nick;
-		String shown = raw.isEmpty() && !nickFocused ? "Nick  (&6Name)" : raw + caret(nickFocused);
+		String shown = raw.isEmpty() && !nickFocused ? "Nick  (&6Name)" : caretText(raw, nickFocused);
 		GuiDraw.menu(graphics, font, clip(font, shown, (int) iw - 12), rx + 5, GuiDraw.middle(y, 16), raw.isEmpty() && !nickFocused ? Theme.MUTED : Theme.TEXT);
 		NickHider.resume();
 		hits.add(new Hit(rx, y, iw, 16, () -> {
@@ -1530,7 +1530,7 @@ public class StrayScreen extends Screen {
 		ClickLook.panel(graphics, rx, y, iw, ROW, 5, stealFocused || hoverSteal ? Theme.CARD_HOVER : Theme.CARD, stealFocused ? Theme.ACCENT : Theme.LINE);
 		markIf(stealFocused, graphics, rx, y, iw, ROW);
 		NickHider.suppress();
-		String stealShown = stealDraft.isEmpty() && !stealFocused ? "Username, Enter to steal" : stealDraft + caret(stealFocused);
+		String stealShown = stealDraft.isEmpty() && !stealFocused ? "Username, Enter to steal" : caretText(stealDraft, stealFocused);
 		GuiDraw.menu(graphics, font, clip(font, stealShown, (int) iw - 12), rx + 5, GuiDraw.middle(y, ROW), stealDraft.isEmpty() && !stealFocused ? Theme.MUTED : Theme.TEXT);
 		NickHider.resume();
 		hits.add(new Hit(rx, y, iw, ROW, () -> {
@@ -1611,7 +1611,7 @@ public class StrayScreen extends Screen {
 		ClickLook.panel(graphics, rx, y, iw, ROW, 4, capeFocused || hoverField ? Theme.CARD_HOVER : Theme.CARD, capeFocused ? Theme.ACCENT : Theme.LINE);
 		markIf(capeFocused, graphics, rx, y, iw, ROW);
 		NickHider.suppress();
-		String shown = capeUrlDraft.isEmpty() && !capeFocused ? "https://...png" : capeUrlDraft + caret(capeFocused);
+		String shown = capeUrlDraft.isEmpty() && !capeFocused ? "https://...png" : caretText(capeUrlDraft, capeFocused);
 		GuiDraw.menu(graphics, font, clip(font, shown, (int) iw - 10), rx + 5, GuiDraw.middle(y, ROW), capeUrlDraft.isEmpty() && !capeFocused ? Theme.MUTED : Theme.TEXT);
 		NickHider.resume();
 		hits.add(new Hit(rx, y, iw, ROW, () -> {
@@ -1896,7 +1896,7 @@ public class StrayScreen extends Screen {
 		ControlChrome.search(graphics, searchX, y, searchW, 22);
 		markIf(searchOpen, graphics, searchX, y, searchW, 22);
 		GuiDraw.icon(graphics, font, MenuFont.SEARCH, searchX + 8, GuiDraw.middle(y, 22), ControlChrome.muted());
-		String shown = searchQuery.isEmpty() ? "Search" : searchQuery + caret(searchOpen);
+		String shown = searchQuery.isEmpty() ? "Search" : caretText(searchQuery, searchOpen);
 		GuiDraw.menu(graphics, font, clip(font, shown, (int) searchW - 28), searchX + 22, GuiDraw.middle(y, 22), searchQuery.isEmpty() ? ControlChrome.muted() : ControlChrome.text());
 		hits.add(new Hit(searchX, y, searchW, 22, () -> {
 			searchOpen = true;
@@ -1979,7 +1979,7 @@ public class StrayScreen extends Screen {
 		if (searchT > 0.08f) {
 			ClickLook.panel(graphics, searchFieldX, y, searchFieldW, 14, 5, Theme.CARD_HOVER, Theme.ACCENT);
 			markIf(searchOpen, graphics, searchFieldX, y, searchFieldW, 14);
-			String shown = searchQuery.isEmpty() ? "Search settings..." : searchQuery + caret(searchOpen);
+			String shown = searchQuery.isEmpty() ? "Search settings..." : caretText(searchQuery, searchOpen);
 			int color = searchQuery.isEmpty() ? Theme.MUTED : Theme.TEXT;
 			GuiDraw.menu(graphics, font, clip(font, shown, (int) searchFieldW - 10), searchFieldX + 6, labelY, color);
 			hits.add(new Hit(searchFieldX, y, searchFieldW, 14, () -> searchOpen = true));
@@ -3074,7 +3074,7 @@ public class StrayScreen extends Screen {
 		float row = rowH();
 		boolean focused = pestAlertFocus == focusId;
 		String shown = value == null ? "" : value;
-		String text = (shown.isEmpty() ? label : label + "  " + shown) + caret(focused);
+		String text = shown.isEmpty() ? label + caret(focused) : label + "  " + caretText(shown, focused);
 		clickField(graphics, font, x, y, w, mouseX, mouseY, text, focused, shown.isEmpty() && !focused, () -> pestAlertFocus = focusId);
 		if (!pestAlertLive) {
 			pestAlertX = x;
@@ -3278,7 +3278,7 @@ public class StrayScreen extends Screen {
 	private void drawNickFields(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w) {
 		StrayConfig config = StrayConfig.get();
 		String raw = config.nick == null ? "" : config.nick;
-		String shown = raw.isEmpty() && !nickFocused ? "Nick" : raw + caret(nickFocused);
+		String shown = raw.isEmpty() && !nickFocused ? "Nick" : caretText(raw, nickFocused);
 		y = clickField(graphics, font, x, y, w, mouseX, mouseY, shown, nickFocused, raw.isEmpty() && !nickFocused, () -> {
 			nickFocused = true;
 			stealFocused = false;
@@ -3290,7 +3290,7 @@ public class StrayScreen extends Screen {
 		if (!stealFocused) {
 			stealDraft = NickSteal.target();
 		}
-		String stealShown = stealDraft.isEmpty() && !stealFocused ? "Steal name" : stealDraft + caret(stealFocused);
+		String stealShown = stealDraft.isEmpty() && !stealFocused ? "Steal name" : caretText(stealDraft, stealFocused);
 		y = clickField(graphics, font, x, y, w, mouseX, mouseY, stealShown, stealFocused, stealDraft.isEmpty() && !stealFocused, () -> {
 			stealFocused = true;
 			nickFocused = false;
@@ -3325,7 +3325,7 @@ public class StrayScreen extends Screen {
 				capeUrlDraft = "";
 			}
 		}
-		String shown = capeUrlDraft.isEmpty() && !capeFocused ? "https://...png" : capeUrlDraft + caret(capeFocused);
+		String shown = capeUrlDraft.isEmpty() && !capeFocused ? "https://...png" : caretText(capeUrlDraft, capeFocused);
 		y = clickField(graphics, font, x, y, w, mouseX, mouseY, shown, capeFocused, capeUrlDraft.isEmpty() && !capeFocused, () -> {
 			capeFocused = true;
 			nickFocused = false;
@@ -3513,7 +3513,7 @@ public class StrayScreen extends Screen {
 		ClickLook.panel(graphics, fx, y + 1, fw, row - 2, 4, focused || hover ? Theme.CARD_HOVER : Theme.CARD, focused ? Theme.ACCENT : Theme.LINE);
 		String value = get.get();
 		boolean empty = value.isEmpty() && !focused;
-		String shown = empty ? placeholder : value + caret(focused);
+		String shown = empty ? placeholder : caretText(value, focused);
 		GuiDraw.menu(graphics, font, clip(font, shown, (int) fw - 8), fx + 4, labelY, empty ? fade() : ink());
 		hits.add(new Hit(fx, y, fw, row, () -> {
 			leapFocus = key;
@@ -5338,7 +5338,7 @@ public class StrayScreen extends Screen {
 		boolean hexHover = StrayConfig.get().clickGui && GuiDraw.hovered(ClickGui.pointerX(), ClickGui.pointerY(), svX, fieldY, fieldW, fieldH);
 		ClickLook.panel(graphics, svX, fieldY, fieldW, fieldH, 4, hexFocused || hexHover ? Theme.CARD_HOVER : Theme.CARD, hexFocused ? Theme.ACCENT : Theme.LINE);
 		markIf(hexFocused, graphics, svX, fieldY, fieldW, fieldH);
-		String hexShown = hexFocused ? "#" + hexDraft + (!TextKeys.isSelected(hexField.key()) && (System.currentTimeMillis() / 500L) % 2L == 0L ? "|" : "") : hex(current);
+		String hexShown = hexFocused ? "#" + ((System.currentTimeMillis() / 500L) % 2L == 0L ? TextKeys.withCaret(hexField, hexDraft) : hexDraft) : hex(current);
 		GuiDraw.menu(graphics, font, hexShown, svX + 4, GuiDraw.middle(fieldY, fieldH), hexFocused ? Theme.TEXT : Theme.MUTED);
 		hits.add(new Hit(svX, fieldY, fieldW, fieldH, () -> {
 			hexFocused = true;
@@ -5959,6 +5959,15 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 		return super.charTyped(event);
+	}
+
+	/** The focused field's text with the caret where it is (moved with the arrow keys). */
+	private String caretText(String value, boolean focused) {
+		if (!focused) {
+			return value;
+		}
+		TextKeys.Field field = focusedField();
+		return field == null ? value + "|" : TextKeys.withCaret(field, value);
 	}
 
 	/** The text caret, hidden while the field's whole text is selected. */

@@ -1702,6 +1702,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	public boolean keyPressed(KeyEvent event) {
 		int key = event.key();
 		if (focus >= 0) {
+			// Casino fields type at the end (amounts show grouped): no caret to move.
+			if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_HOME || key == InputConstants.KEY_END) {
+				return true;
+			}
 			if (dev.stray.client.ui.TextKeys.key(event, field(focus))) {
 				return true;
 			}

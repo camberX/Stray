@@ -413,7 +413,7 @@ public final class SignatureMenu {
 			SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
 			String q = ClickGui.mobQuery();
 			boolean empty = q.isEmpty() && !focused;
-			String shown = empty ? "Find mobs" : q + (focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? "|" : "");
+			String shown = empty ? "Find mobs" : focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? TextKeys.withCaret(ClickGui.MOB_SEARCH_FIELD, q) : q;
 			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, shown, fw - GAP * 2f, false), fx + GAP, menuY(font, fy, FIELD_H), empty ? SignatureLook.FAINT : SignatureLook.TEXT);
 			ClickGui.mobSearchBox(fx, fy, fw, FIELD_H);
 			screen.clickHit(fx, fy, fw, FIELD_H, ClickGui::focusMobSearch);
@@ -664,7 +664,7 @@ public final class SignatureMenu {
 		SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
 		String typed = ClickGui.configName();
 		boolean empty = typed.isEmpty() && !focused;
-		String shown = empty ? (renaming ? "New name" : "New config name") : typed + (focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? "|" : "");
+		String shown = empty ? (renaming ? "New name" : "New config name") : focused && (System.currentTimeMillis() / 500L) % 2L == 0L ? TextKeys.withCaret(ClickGui.CONFIG_FIELD, typed) : typed;
 		GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, shown, fw - GAP * 2f, false), fx + GAP, menuY(font, fy, FIELD_H), empty ? SignatureLook.FAINT : SignatureLook.TEXT);
 		screen.clickHit(fx, fy, fw, FIELD_H, ClickGui::focusConfig);
 		button(screen, graphics, font, mx, my, bx, fy, bw, FIELD_H, action, true, () -> selectConfig(ClickGui.commitConfig()));

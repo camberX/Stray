@@ -261,7 +261,7 @@ public class ProfileViewerScreen extends Screen {
 		}
 		GuiDraw.icon(graphics, font, MenuFont.SEARCH, x + 7, GuiDraw.middle(windowY + 7, 18) - 1, StageUi.FAINT);
 		boolean selected = queryFocused && !query.isBlank() && TextKeys.isSelected(queryField.key());
-		String shown = query.isBlank() ? "Search player" : query + (queryFocused && !selected && (System.currentTimeMillis() / 500) % 2 == 0 ? "_" : "");
+		String shown = query.isBlank() ? "Search player" : queryFocused && !selected && (System.currentTimeMillis() / 500) % 2 == 0 ? TextKeys.withCaret(queryField, query) : query;
 		String clipped = clip(font, shown, fieldW - 30);
 		float textY = GuiDraw.middle(windowY + 7, 18);
 		if (selected) {

@@ -852,7 +852,7 @@ public class EditorScreen extends Screen {
 		GuiDraw.circle(graphics, x + 7, y + h / 2f - 0.5f, 1.5f, dev.stray.client.ui.SignatureLook.RAISED);
 		GuiDraw.stroke(graphics, x + 8.5f, y + h / 2f + 1, x + 10.5f, y + h / 2f + 3, 1f, DIM);
 		boolean caret = searchFocused && !TextKeys.isSelected(SEARCH_KEY) && (System.currentTimeMillis() / 530) % 2 == 0;
-		String text = search.isEmpty() && !searchFocused ? "Search blocks  Ctrl F" : search + (caret ? "|" : "");
+		String text = search.isEmpty() && !searchFocused ? "Search blocks  Ctrl F" : caret ? TextKeys.withCaret(searchField, search) : search;
 		txt(graphics, font, clip(font, text, (int) w - 18), x + 14, GuiDraw.middle(y, h), search.isEmpty() && !searchFocused ? FAINT : TEXT);
 		addHit(x, y, w, h, () -> searchFocused = true);
 	}

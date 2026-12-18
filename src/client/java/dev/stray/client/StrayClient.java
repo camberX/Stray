@@ -289,9 +289,12 @@ public final class StrayClient implements ClientModInitializer {
 				dispatcher.register(ClientCommands.literal("m" + floor).executes(context -> joinInstance("MASTER_CATACOMBS_FLOOR_" + name)));
 			}
 			dispatcher.register(dev.stray.client.item.ForgeCraftCommands.command());
+			dispatcher.register(dev.stray.client.dungeon.PositionAlertCommands.command("posalert"));
 			var root = ClientCommands.literal("stray").executes(context -> openScreen());
 			// /stray hud: move and resize the HUD elements (the HUD editor).
 			root.then(ClientCommands.literal("hud").executes(context -> openHudEditor()));
+			// /stray posalert: the same as /posalert (Position alerts areas).
+			root.then(dev.stray.client.dungeon.PositionAlertCommands.command("posalert"));
 			// /stray beam: shows the Salvation beam now, to see how it looks.
 			root.then(ClientCommands.literal("beam").executes(context -> {
 				if (!dev.stray.client.visual.combat.SalvationBeam.show()) {

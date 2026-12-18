@@ -11,10 +11,11 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
- * Editing keys for Stray's hand-drawn text fields. They type at the end and have no caret,
- * so the only selection is the whole text: Ctrl+A selects it, and the next key acts on it
- * (typing or pasting replaces it, Backspace clears it). Ctrl+C / Ctrl+X copy the whole text,
- * Ctrl+V pastes, and Ctrl+Backspace deletes the last word. The shortcuts use vanilla's
+ * Editing keys for Stray's hand-drawn text fields. The focused field has a caret: Left / Right
+ * move it (Ctrl or Alt by word), Home / End jump to the ends, typing and pasting insert at it,
+ * Backspace / Delete remove around it. The only selection is the whole text: Ctrl+A selects it,
+ * and the next key acts on it (typing or pasting replaces it, Backspace clears it). Ctrl+C /
+ * Ctrl+X copy the whole text, Ctrl+V pastes, and Ctrl+Backspace deletes the word before the caret. The shortcuts use vanilla's
  * isSelectAll / isCopy / ... checks, so they follow the keyboard layout (and Cmd on macOS).
  */
 public final class TextKeys {
@@ -22,6 +23,10 @@ public final class TextKeys {
 
 	/** Key of the field whose whole text is selected, or null. */
 	private static String selected;
+	/** Field the caret belongs to; any other field's caret is at its end. */
+	private static String caretKey;
+	/** Caret position (chars from the start) in {@link #caretKey}. */
+	private static int caretPos;
 
 	private TextKeys() {
 	}
@@ -70,23 +75,79 @@ public final class TextKeys {
 		}
 		if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE) {
 			String value = field.value();
+			int at = caret(field.key(), value);
 			// Ctrl+Delete, or Cmd+Backspace on macOS (where the Cmd check differs from Ctrl), clears the text.
 			boolean clearAll = event.key() == InputConstants.KEY_DELETE && event.hasControlDown()
 				|| event.key() == InputConstants.KEY_BACKSPACE && event.hasControlDownWithQuirk() && !event.hasControlDown();
 			if (isSelected(field.key()) || clearAll) {
 				field.set().accept("");
-			} else if (event.hasControlDown() || event.hasAltDown()) {
-				field.set().accept(dropWord(value));
-			} else if (event.key() == InputConstants.KEY_BACKSPACE && !value.isEmpty()) {
-				field.set().accept(value.substring(0, value.offsetByCodePoints(value.length(), -1)));
+				moveCaret(field.key(), 0);
+			} else if (event.key() == InputConstants.KEY_BACKSPACE && at > 0) {
+				int from = event.hasControlDown() || event.hasAltDown() ? wordLeft(value, at) : value.offsetByCodePoints(at, -1);
+				field.set().accept(value.substring(0, from) + value.substring(at));
+				moveCaret(field.key(), from);
+			} else if (event.key() == InputConstants.KEY_DELETE && at < value.length()) {
+				int to = event.hasAltDown() ? wordRight(value, at) : value.offsetByCodePoints(at, 1);
+				field.set().accept(value.substring(0, at) + value.substring(to));
+				moveCaret(field.key(), at);
 			}
 			selected = null;
+			return true;
+		}
+		int arrow = event.key();
+		if (arrow == InputConstants.KEY_LEFT || arrow == InputConstants.KEY_RIGHT || arrow == InputConstants.KEY_HOME || arrow == InputConstants.KEY_END) {
+			String value = field.value();
+			int at = caret(field.key(), value);
+			boolean word = event.hasControlDown() || event.hasAltDown();
+			if (isSelected(field.key())) {
+				// Left / Home from a full selection go to the start, Right / End to the end.
+				at = arrow == InputConstants.KEY_LEFT || arrow == InputConstants.KEY_HOME ? 0 : value.length();
+			} else if (arrow == InputConstants.KEY_HOME || arrow == InputConstants.KEY_LEFT && event.hasControlDownWithQuirk() && !event.hasControlDown()) {
+				at = 0;
+			} else if (arrow == InputConstants.KEY_END || arrow == InputConstants.KEY_RIGHT && event.hasControlDownWithQuirk() && !event.hasControlDown()) {
+				at = value.length();
+			} else if (arrow == InputConstants.KEY_LEFT) {
+				at = at <= 0 ? 0 : word ? wordLeft(value, at) : value.offsetByCodePoints(at, -1);
+			} else {
+				at = at >= value.length() ? value.length() : word ? wordRight(value, at) : value.offsetByCodePoints(at, 1);
+			}
+			selected = null;
+			moveCaret(field.key(), at);
 			return true;
 		}
 		if (movesCaret(event.key())) {
 			selected = null;
 		}
 		return false;
+	}
+
+	/** Where the caret is in {@code key}'s text: its end unless it was moved there. */
+	public static int caret(String key, String value) {
+		String text = value == null ? "" : value;
+		if (key == null || !key.equals(caretKey)) {
+			return text.length();
+		}
+		int at = Math.max(0, Math.min(caretPos, text.length()));
+		// Never between the two halves of a surrogate pair.
+		if (at > 0 && at < text.length() && Character.isLowSurrogate(text.charAt(at)) && Character.isHighSurrogate(text.charAt(at - 1))) {
+			at--;
+		}
+		return at;
+	}
+
+	private static void moveCaret(String key, int at) {
+		caretKey = key;
+		caretPos = at;
+	}
+
+	/** The field's text with "|" at the caret (nothing while the whole text is selected). */
+	public static String withCaret(Field field, String value) {
+		String text = value == null ? "" : value;
+		if (field == null || isSelected(field.key())) {
+			return text;
+		}
+		int at = caret(field.key(), text);
+		return text.substring(0, at) + "|" + text.substring(at);
 	}
 
 	/** Typed characters: replaces the text when it is all selected, otherwise appends. */
@@ -169,6 +230,7 @@ public final class TextKeys {
 	/** Forget the selection, e.g. when focus moves. */
 	public static void clear() {
 		selected = null;
+		caretKey = null;
 	}
 
 	/**
@@ -185,24 +247,35 @@ public final class TextKeys {
 	/** The text a field shows: the caret only while focused and nothing is selected. */
 	public static String shown(String key, String value, boolean focused) {
 		String text = value == null ? "" : value;
-		return focused && !isSelected(key) ? text + "|" : text;
+		if (!focused || isSelected(key)) {
+			return text;
+		}
+		int at = caret(key, text);
+		return text.substring(0, at) + "|" + text.substring(at);
 	}
 
 	private static void insert(Field field, String raw) {
 		String add = field.clean().apply(raw);
-		String base = isSelected(field.key()) ? "" : field.value();
+		boolean replace = isSelected(field.key());
+		String base = replace ? "" : field.value();
+		int at = replace ? 0 : caret(field.key(), base);
 		selected = null;
 		if (add == null || add.isEmpty()) {
 			if (!base.equals(field.value())) {
 				field.set().accept(base);
+				moveCaret(field.key(), 0);
 			}
 			return;
 		}
-		String next = base + add;
-		if (next.length() > field.max()) {
-			next = next.substring(0, Math.max(base.length(), field.max()));
+		int room = Math.max(0, field.max() - base.length());
+		if (add.length() > room) {
+			add = add.substring(0, room);
+			if (!add.isEmpty() && Character.isHighSurrogate(add.charAt(add.length() - 1))) {
+				add = add.substring(0, add.length() - 1);
+			}
 		}
-		field.set().accept(next);
+		field.set().accept(base.substring(0, at) + add + base.substring(at));
+		moveCaret(field.key(), at + add.length());
 	}
 
 	private static void copy(Minecraft client, String value) {
@@ -211,15 +284,28 @@ public final class TextKeys {
 		}
 	}
 
-	private static String dropWord(String value) {
-		int end = value.length();
+	/** Start of the word before {@code at} (skipping spaces first). */
+	private static int wordLeft(String value, int at) {
+		int end = at;
 		while (end > 0 && Character.isWhitespace(value.charAt(end - 1))) {
 			end--;
 		}
 		while (end > 0 && !Character.isWhitespace(value.charAt(end - 1))) {
 			end--;
 		}
-		return value.substring(0, end);
+		return end;
+	}
+
+	/** End of the word after {@code at} (skipping spaces first). */
+	private static int wordRight(String value, int at) {
+		int end = at;
+		while (end < value.length() && Character.isWhitespace(value.charAt(end))) {
+			end++;
+		}
+		while (end < value.length() && !Character.isWhitespace(value.charAt(end))) {
+			end++;
+		}
+		return end;
 	}
 
 	/** Line breaks and other control characters are dropped; tabs become spaces. */
