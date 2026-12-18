@@ -201,7 +201,7 @@ jobs:
         src = open("src/client/java/dev/stray/client/ui/ReleaseNotes.java", encoding="utf-8").read()
         m = re.search(r'new Entry\("([^"]+)", new String\[\]\{(.*?)\}\)', src, re.S)
         lines = [json.loads('"' + l + '"') for l in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(2))]
-        open("notes.md", "w", encoding="utf-8").write("\n".join("- " + l for l in lines) + "\n\nDownloads: https://stray.gay\n")
+        open("notes.md", "w", encoding="utf-8").write("\n".join("- " + l for l in lines) + "\n\nRequires: Minecraft 26.3 or 26.2, Fabric Loader 0.19.5 or newer, Fabric API and Java 25.\n\nDownloads: https://stray.gay\n")
         PY
         if [ "$LEGIT_ONLY" = "true" ]; then
           FILES="$(ls artifacts/stray-legit-*/*.jar) $(ls loader/build/libs/stray-legit-loader-*.jar)"
