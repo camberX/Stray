@@ -84,6 +84,12 @@ public class WardrobeScreen extends Screen {
 		if (screen instanceof WardrobeScreen || screen instanceof LoadoutsScreen) {
 			return screen;
 		}
+		// A resend to drop (after a swap): close it as the packet arrives, also with the custom
+		// menu off, never later at tick end.
+		if (screen instanceof AbstractContainerScreen<?> resent && !skipCustomThisOpen
+			&& WardrobeMenus.matches(resent.getMenu(), resent.getTitle()) && shouldDiscardIncoming()) {
+			return discardIncoming(resent);
+		}
 		if (!(screen instanceof AbstractContainerScreen<?> chest)
 			|| !WardrobeMenus.enabled()
 			|| !WardrobeMenus.matches(chest.getMenu(), chest.getTitle())) {
