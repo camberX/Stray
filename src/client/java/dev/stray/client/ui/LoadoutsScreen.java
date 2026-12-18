@@ -763,6 +763,14 @@ public class LoadoutsScreen extends Screen {
 		suppressUntil = System.nanoTime() + SUPPRESS_NS;
 	}
 
+	/**
+	 * Another feature just clicked a set in this menu and closed it (Auto rag / Auto crit):
+	 * drop Hypixel's late resend of the menu for a while, the same way picking one here does.
+	 */
+	public static void blockReopen() {
+		suppressReopen();
+	}
+
 	private static Screen discardIncoming(AbstractContainerScreen<?> chest) {
 		if (silentFlush) {
 			silentFlush = false;

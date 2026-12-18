@@ -450,6 +450,10 @@ public final class AutoRag {
 		}
 
 		static void queue(String pet) {
+			// Already being done (a second Death Bow shot right after the first): once is enough.
+			if (pstep != PStep.IDLE && pet.equals(target)) {
+				return;
+			}
 			QUEUE.remove(pet);
 			QUEUE.add(pet);
 		}
@@ -554,6 +558,12 @@ public final class AutoRag {
 			// Your own menu is open, or a leap is running: wait.
 			if (client.gui.screen() != null || LeapRunner.busy()) {
 				return;
+			}
+			// This open is wanted: lift the reopen block a previous swap left behind.
+			if (wardrobe()) {
+				dev.stray.client.ui.WardrobeScreen.allowReopen();
+			} else if (loadout()) {
+				dev.stray.client.ui.LoadoutsScreen.allowReopen();
 			}
 			player.connection.sendCommand(wardrobe() ? "wardrobe" : loadout() ? "loadouts" : "pets");
 			pstep = PStep.WAIT;
@@ -675,8 +685,11 @@ public final class AutoRag {
 				return;
 			}
 			OdinClicks.guiClick(id, piece.slot(), 0, ContainerInput.PICKUP);
-			pstep = PStep.CLOSE;
-			restart();
+			// Like the loadouts menu does: close right after the click, and drop the menu
+			// Hypixel sends again a moment later, so it doesn't pop open a second time.
+			player.closeContainer();
+			dev.stray.client.ui.LoadoutsScreen.blockReopen();
+			pstep = PStep.IDLE;
 		}
 
 		/** The menu this job works in, if it's open. */
@@ -742,8 +755,10 @@ public final class AutoRag {
 				} else if (!armor.selected()) {
 					// Not already worn (clicking a worn set takes it off).
 					OdinClicks.guiClick(id, armor.slot(), 0, ContainerInput.PICKUP);
-					pstep = PStep.CLOSE;
-					restart();
+					// Close right away and drop Hypixel's late resend, like the wardrobe menu does.
+					player.closeContainer();
+					dev.stray.client.ui.WardrobeScreen.blockReopen();
+					pstep = PStep.IDLE;
 					return;
 				}
 				player.closeContainer();
