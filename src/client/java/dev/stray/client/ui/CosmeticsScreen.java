@@ -155,7 +155,21 @@ public final class CosmeticsScreen extends SubScreen {
 		Quaternionf camera = new Quaternionf().rotateX(pitch * Mth.DEG_TO_RAD);
 		pose.mul(camera);
 		Vector3f offset = new Vector3f(0f, state.boundingBoxHeight / 2f + 0.0625f, 0f);
-		graphics.entity(state, scale, offset, pose, camera, x0, y0, x1, y1);
+		// The 3D preview is placed in plain screen coordinates and ignores the GUI transform,
+		// but this screen is drawn scaled to Stray's menu size: put the box (and the model's
+		// size) through that transform first, or the model lands somewhere else, too big or small.
+		org.joml.Matrix3x2f m = graphics.pose();
+		org.joml.Vector2f a = m.transformPosition(x0, y0, new org.joml.Vector2f());
+		org.joml.Vector2f b = m.transformPosition(x1, y1, new org.joml.Vector2f());
+		float k = (float) Math.sqrt(Math.abs(m.m00() * m.m11() - m.m01() * m.m10()));
+		int sx0 = Math.round(Math.min(a.x, b.x));
+		int sy0 = Math.round(Math.min(a.y, b.y));
+		int sx1 = Math.round(Math.max(a.x, b.x));
+		int sy1 = Math.round(Math.max(a.y, b.y));
+		if (sx1 <= sx0 || sy1 <= sy0) {
+			return;
+		}
+		graphics.entity(state, Math.max(1, Math.round(scale * k)), offset, pose, camera, sx0, sy0, sx1, sy1);
 	}
 
 	// ------------------------------------------------------------------ cards
