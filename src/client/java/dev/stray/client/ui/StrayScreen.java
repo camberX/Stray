@@ -150,6 +150,8 @@ public class StrayScreen extends Screen {
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
 		BREAK_PROGRESS("Break progress", 1),
+		STORAGE_OVERLAY("Storage overlay", 1),
+		THEMED_BOSS_BAR("Themed boss bar", 1),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts menu", 12),
@@ -4407,6 +4409,9 @@ public class StrayScreen extends Screen {
 					}
 				}
 			}
+			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
+			case STORAGE_OVERLAY -> y = slider(graphics, font, ix, y, iw, "Columns", String.valueOf(config.storageOverlayColumns), (config.storageOverlayColumns - 1) / 5f,
+				v -> config.storageOverlayColumns = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 5));
 			case BREAK_PROGRESS -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ticks HUD (3/9)", config.breakTicksHud, v -> config.breakTicksHud = v, Feature.BREAK_PROGRESS);
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);

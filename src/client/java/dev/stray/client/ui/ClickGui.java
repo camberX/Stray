@@ -559,6 +559,8 @@ public final class ClickGui {
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
+		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
+		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
@@ -815,6 +817,7 @@ public final class ClickGui {
 		mods.add(mod("Custom title", "HUD", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
 		mods.add(mod("Scoreboard", "HUD", StrayScreen.Feature.SCOREBOARD, null, () -> config.hudScoreboard, v -> config.hudScoreboard = v, true, false));
 		mods.add(mod("Hide lobby ID", "HUD", null, null, () -> config.hideLobbyId, v -> config.hideLobbyId = v, true, false));
+		mods.add(mod("Themed boss bar", "HUD", StrayScreen.Feature.THEMED_BOSS_BAR, null, () -> config.themedBossBar, v -> config.themedBossBar = v, true, false));
 		mods.add(mod("Hide boss bar", "HUD", null, null, () -> config.hideBossBar, v -> config.hideBossBar = v, true, false));
 
 		mods.add(mod("Themed chat", "Chat", null, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
@@ -827,6 +830,7 @@ public final class ClickGui {
 		mods.add(mod("Loadouts", "Menus", StrayScreen.Feature.LOADOUTS, null, () -> config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, true, false));
 		mods.add(mod("Wardrobe", "Menus", StrayScreen.Feature.WARDROBE, null, () -> config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, true, false));
 		mods.add(mod("Profile viewer", "Menus", null, null, () -> config.profileViewerEnabled, v -> config.profileViewerEnabled = v, true, false));
+		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
 		mods.add(mod("Themed GUIs", "Menus", null, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
 		mods.add(mod("No cursor reset", "Menus", null, null, () -> config.noCursorReset, v -> config.noCursorReset = v, true, true));

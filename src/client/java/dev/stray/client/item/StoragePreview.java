@@ -111,7 +111,7 @@ public final class StoragePreview {
 		if (client == null || client.player == null) {
 			return;
 		}
-		if (!StrayConfig.get().storagePreviewEnabled) {
+		if (!StrayConfig.get().storagePreviewEnabled && !StrayConfig.get().storageOverlay) {
 			return;
 		}
 		if (client.gui.screen() instanceof AbstractContainerScreen<?> container) {
@@ -315,6 +315,25 @@ public final class StoragePreview {
 			}
 			graphics.itemDecorations(font, stack, ix, iy);
 		}
+	}
+
+	/** A page's last seen contents without Hypixel's top button row, or null if never opened. */
+	public static List<ItemStack> contents(int index) {
+		Page page = index < 0 || index >= PAGES ? null : pages[index];
+		if (page == null || page.items.size() <= 9) {
+			return null;
+		}
+		return page.items.subList(9, page.items.size());
+	}
+
+	/** Storage page (0-8 ender chest, 9-26 backpack) a container title is, or -1. */
+	public static int pageOfTitle(String title) {
+		return pageFromText(title);
+	}
+
+	/** Whether a container title is the /storage overview. */
+	public static boolean isOverview(String title) {
+		return storageMenu(title);
 	}
 
 	private static int filled(Page page, int start) {

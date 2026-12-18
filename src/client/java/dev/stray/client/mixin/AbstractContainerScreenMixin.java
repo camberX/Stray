@@ -36,6 +36,11 @@ public class AbstractContainerScreenMixin {
 			// Auto Harp: click notes on time, checked every frame.
 			dev.stray.client.menu.AutoHarp.frame();
 		}
+		if (dev.stray.client.menu.StorageOverlay.handles(screen)) {
+			dev.stray.client.menu.StorageOverlay.render(screen, graphics, mouseX, mouseY);
+			ci.cancel();
+			return;
+		}
 		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu(screen)) {
 			dev.stray.client.dungeon.LeapMenu.updateLeapMenu();
 			dev.stray.client.dungeon.LeapMenuView.render(graphics, screen.width, screen.height);
@@ -50,6 +55,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
 			dev.stray.client.dungeon.terminal.TerminalSession.mouseReleased();
 			cir.setReturnValue(true);
@@ -58,6 +67,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalDrag(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
 			if (event.button() == 0) {
 				dev.stray.client.dungeon.terminal.TerminalSession.mouseDragged(event.x(), event.y());
@@ -92,6 +105,11 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void stray$bookCombineEnter(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)
+			&& dev.stray.client.menu.StorageOverlay.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)
 			&& dev.stray.client.dungeon.terminal.TerminalSession.keyPressed(event)) {
 			cir.setReturnValue(true);
@@ -106,6 +124,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$sackRecipeClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseClicked((AbstractContainerScreen<?>) (Object) this, event, doubled));
+			return;
+		}
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
 			dev.stray.client.dungeon.terminal.TerminalSession.mouseClicked(event.x(), event.y());
 			cir.setReturnValue(true);
@@ -160,6 +182,13 @@ public class AbstractContainerScreenMixin {
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
+		}
+	}
+
+	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
+	private void stray$storageScroll(double x, double y, double scrollX, double scrollY, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseScrolled(scrollY));
 		}
 	}
 }

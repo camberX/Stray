@@ -753,6 +753,8 @@ public final class StrayConfig {
 	public boolean profileViewerEnabled = false;
 	public boolean storagePreviewEnabled = false;
 	public boolean storagePreviewHoldShift = false;
+	public boolean storageOverlay = false;
+	public int storageOverlayColumns = 3;
 	public boolean themedGuisEnabled = false;
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;
@@ -847,6 +849,8 @@ public final class StrayConfig {
 	public boolean hideLobbyId = false;
 	/** Hides the boss bar at the top of the screen except in a dungeon boss fight. */
 	public boolean hideBossBar = false;
+	public boolean themedBossBar = false;
+	public boolean themedBossBarBossColor = false;
 	/** Shows every other player under a made-up name (client side). */
 	public boolean hideOtherNames = false;
 	/** Auto Leap (full edition): leaps on F7 events. Fast Leap: left click the leap to leap. */

@@ -614,6 +614,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.slayer.SlayerFx.tick(client);
 			ItemStorage.tick(client);
 			StoragePreview.tick(client);
+			dev.stray.client.menu.StorageOverlay.tick(client);
 			if (!dev.stray.Edition.LEGIT) { LoadoutsScreen.tickSwap(client); }
 			if (!dev.stray.Edition.LEGIT) { WardrobeScreen.tickSwap(client); }
 			NoCursorReset.tick(client);
