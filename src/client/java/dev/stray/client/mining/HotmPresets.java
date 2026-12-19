@@ -62,10 +62,7 @@ public final class HotmPresets {
 	private static boolean actedThisLeg;
 	private static int actions;
 	/** Level we expect once the server answers our upgrade clicks, per perk. */
-	private static final Map<String, Integer> expected = new HashMap<>();
-	private static final Map<String, Integer> expectedAge = new HashMap<>();
 	private static final Map<String, Integer> tries = new HashMap<>();
-	private static final Map<String, String> lastState = new HashMap<>();
 	private static String status = "";
 
 	private static boolean naming;
@@ -240,6 +237,7 @@ public final class HotmPresets {
 
 	private static void applyStep(Minecraft client, AbstractContainerMenu menu) {
 		List<Perk> page = perks(menu);
+		boolean waiting = false;
 		// Lower tiers sit lower in the menu: work bottom up so a perk's neighbour is unlocked first.
 		for (int i = page.size() - 1; i >= 0; i--) {
 			Perk perk = page.get(i);
@@ -253,16 +251,29 @@ public final class HotmPresets {
 			if (wantLevel < 0) {
 				continue; // locked in the preset: nothing to do
 			}
-			trackAnswer(perk);
-			Integer unlocking = unlockSent.get(perk.name);
-			if (unlocking != null) {
-				if (!perk.unlocked && client.player.tickCount - unlocking < 20) {
-					continue; // unlock sent, waiting for the menu to show it: don't click it twice
-				}
-				unlockSent.remove(perk.name);
-				if (!perk.unlocked) {
-					tries.merge(perk.name, 1, Integer::sum);
-					continue;
+			int now = client.player.tickCount;
+			String state = state(perk);
+			Sent sent = inFlight.get(perk.name);
+			if (sent != null) {
+				if (!state.equals(sent.before)) {
+					inFlight.remove(perk.name); // the menu shows the change: answered
+					tries.remove(perk.name);
+					if (sent.shift && perk.level - sent.level > 10) {
+						noShift.add(perk.name); // never risk another oversized shift-click
+					}
+				} else if (now - sent.tick < ANSWER_TICKS) {
+					waiting = true;
+					continue; // one click at a time per perk: wait for the menu before clicking it again
+				} else {
+					inFlight.remove(perk.name);
+					if (sent.shift) {
+						noShift.add(perk.name); // 10 at once didn't go through: one at a time from here
+					} else if (!throttledSince(sent.tick)) {
+						tries.merge(perk.name, 1, Integer::sum);
+					}
+					if (tries.getOrDefault(perk.name, 0) >= MAX_TRIES) {
+						continue;
+					}
 				}
 			}
 			if (perk.unlocked) {
@@ -273,39 +284,37 @@ public final class HotmPresets {
 					blocked.add(perk.name);
 					continue; // needs a neighbour (or a HOTM tier) first; picked up on a later pass
 				}
-				click(client, menu, perk, 0, "unlock");
-				unlockSent.put(perk.name, client.player.tickCount);
+				click(client, menu, perk, 0, "unlock", ContainerInput.PICKUP, state, false);
 				wait = UNLOCK_DELAY + slow;
 				return;
 			}
-			int level = Math.max(perk.level, expected.getOrDefault(perk.name, 0));
+			int level = perk.level;
 			if (level < wantLevel && perk.upgradable) {
 				// Shift-click upgrades 10 levels at once, when 10 or more are left to go.
 				boolean ten = wantLevel - level >= 10 && !noShift.contains(perk.name);
-				click(client, menu, perk, 0, ten ? "upgrade x10" : "upgrade", ten ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
-				if (ten) {
-					shifted.add(perk.name);
-				}
-				expected.put(perk.name, level + (ten ? 10 : 1));
-				expectedAge.put(perk.name, 0);
+				click(client, menu, perk, 0, ten ? "upgrade x10" : "upgrade", ten ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP, state, ten);
 				wait = UPGRADE_DELAY + slow;
 				return;
 			}
 			if (perk.enabled != null && !"?".equals(wantEnabled) && perk.enabled != "1".equals(wantEnabled)
-				&& (level >= wantLevel || !perk.upgradable) && !expected.containsKey(perk.name)) {
+				&& (level >= wantLevel || !perk.upgradable)) {
 				boolean wantOn = "1".equals(wantEnabled);
 				if (perk.ability && !wantOn) {
 					continue; // selecting another ability deselects this one
 				}
-				click(client, menu, perk, perk.toggleButton, "toggle");
-				wait = UPGRADE_DELAY + slow + 4; // let the server answer before reading the state again
+				click(client, menu, perk, perk.toggleButton, "toggle", ContainerInput.PICKUP, state, false);
+				wait = UPGRADE_DELAY + slow;
 				return;
 			}
+		}
+		if (waiting) {
+			wait = 1; // a click on this page is still unanswered: don't scroll away yet
+			return;
 		}
 		if (scroll(client, menu)) {
 			return;
 		}
-		if (legs >= 1 && !actedThisLeg && unlockSent.isEmpty()) {
+		if (legs >= 1 && !actedThisLeg && inFlight.isEmpty()) {
 			finish(report(menu));
 			return;
 		}
@@ -314,53 +323,31 @@ public final class HotmPresets {
 		down = !down;
 	}
 
-	/** Counts clicks the server never answered, so a perk we can't afford is skipped. */
-	private static void trackAnswer(Perk perk) {
-		String state = perk.unlocked + "/" + perk.level + "/" + perk.enabled;
-		String before = lastState.put(perk.name, state);
-		Integer want = expected.get(perk.name);
-		if (want != null) {
-			if (perk.level >= want) {
-				shifted.remove(perk.name);
-				expected.remove(perk.name);
-				expectedAge.remove(perk.name);
-				tries.remove(perk.name);
-			} else {
-				int age = expectedAge.merge(perk.name, 1, Integer::sum);
-				if (age > 8) {
-					expected.remove(perk.name);
-					expectedAge.remove(perk.name);
-					if (shifted.remove(perk.name)) {
-						noShift.add(perk.name); // 10 at once didn't go through: one at a time from here
-					} else {
-						tries.merge(perk.name, 1, Integer::sum);
-					}
-				}
-			}
-		} else if (before != null && before.equals(state) && pendingClick.equals(perk.name)) {
-			tries.merge(perk.name, 1, Integer::sum);
-		}
-		if (before != null && !before.equals(state)) {
-			tries.remove(perk.name);
-		}
+	/** A click waiting for the menu to show its result. */
+	private record Sent(String before, int level, int tick, boolean shift) {
 	}
 
-	private static String pendingClick = "";
+	private static final Map<String, Sent> inFlight = new HashMap<>();
+	/** Ticks to wait for the menu to answer a click before trying that perk again. */
+	private static final int ANSWER_TICKS = 40;
+	private static int throttledTick = Integer.MIN_VALUE;
 
-	private static final java.util.Set<String> shifted = new java.util.HashSet<>();
+	private static String state(Perk perk) {
+		return perk.unlocked + "/" + perk.level + "/" + perk.enabled;
+	}
+
+	private static boolean throttledSince(int tick) {
+		return throttledTick != Integer.MIN_VALUE && throttledTick >= tick - 2;
+	}
+
+
 	/** Preset perks still locked because they need another perk or HOTM tier first. */
 	private static final java.util.Set<String> blocked = new java.util.LinkedHashSet<>();
-	/** Perks we sent an unlock for, with the tick it was sent. */
-	private static final Map<String, Integer> unlockSent = new HashMap<>();
 	private static final java.util.Set<String> noShift = new java.util.HashSet<>();
 
-	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what) {
-		click(client, menu, perk, button, what, ContainerInput.PICKUP);
-	}
-
-	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what, ContainerInput type) {
+	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what, ContainerInput type, String before, boolean shift) {
 		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, type, client.player);
-		pendingClick = perk.name;
+		inFlight.put(perk.name, new Sent(before, perk.level, client.player.tickCount, shift));
 		actions++;
 		actedThisLeg = true;
 		status = "Applying " + presetName + ": " + what + " " + perk.name;
@@ -374,7 +361,6 @@ public final class HotmPresets {
 		}
 		pageBefore = page(menu);
 		pageWait = 0;
-		pendingClick = "";
 		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
 		wait = UPGRADE_DELAY + slow;
 		return true;
@@ -401,15 +387,11 @@ public final class HotmPresets {
 		mode = next;
 		presetName = name;
 		collected.clear();
-		expected.clear();
-		expectedAge.clear();
 		tries.clear();
-		lastState.clear();
-		shifted.clear();
 		noShift.clear();
-		unlockSent.clear();
+		inFlight.clear();
+		throttledTick = Integer.MIN_VALUE;
 		blocked.clear();
-		pendingClick = "";
 		wait = 0;
 		slow = 0;
 		pageBefore = null;
@@ -644,11 +626,9 @@ public final class HotmPresets {
 		}
 		slow = Math.min(20, slow + 4);
 		wait = Math.max(wait, 40); // back off for 2 seconds, then carry on slower
-		// The click that got throttled did nothing: forget what we expected from it.
-		expected.clear();
-		expectedAge.clear();
-		shifted.clear();
-		unlockSent.clear();
+		// Clicks in flight may have been dropped: they time out without counting as a failed try.
+		Minecraft client = Minecraft.getInstance();
+		throttledTick = client.player == null ? 0 : client.player.tickCount;
 		status = "Throttled: slowing down (+" + slow + " ticks)";
 	}
 
