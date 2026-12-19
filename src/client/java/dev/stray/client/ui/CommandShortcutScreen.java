@@ -26,6 +26,12 @@ public class CommandShortcutScreen extends SubScreen {
 	protected float body(float x, float y, float w) {
 		StrayConfig config = StrayConfig.get();
 		CommandShortcuts.normalize(config);
+		// The on/off switch lives here too: opened from /stray shortcuts it was easy to miss.
+		y = toggleRow("Enabled", config.commandShortcutsEnabled, x, y, w, v -> {
+			config.commandShortcutsEnabled = v;
+			config.save();
+			CommandShortcuts.sync();
+		});
 		y = toggleRow("Pass arguments", config.commandShortcutsPassArgs, x, y, w, v -> {
 			config.commandShortcutsPassArgs = v;
 			config.save();

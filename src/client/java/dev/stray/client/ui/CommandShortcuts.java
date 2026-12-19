@@ -170,6 +170,9 @@ public final class CommandShortcuts {
 		row.alias = alias;
 		row.command = command;
 		config.commandShortcuts.add(row);
+		if (config.commandShortcuts.size() == 1) {
+			config.commandShortcutsEnabled = true; // first shortcut: turn the feature on
+		}
 		config.save();
 		sync();
 		return true;
