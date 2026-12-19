@@ -143,7 +143,7 @@ public final class MiningInfo {
 				String time = colon > 0 ? rest.substring(colon + 1).trim() : "";
 				boolean ready = time.toLowerCase(Locale.ROOT).contains("ready");
 				long left = ready ? 0L : durationMs(time);
-				foundForges.add(new Forge(slot, item, now + left, ready || left == 0L && !time.isEmpty(), false, false));
+				foundForges.add(new Forge(slot, item, readyAt(slot, item, time, now, left), ready || left == 0L && !time.isEmpty(), false, false));
 			}
 		}
 		synchronized (MiningInfo.class) {
@@ -227,6 +227,55 @@ public final class MiningInfo {
 
 	private static long skyblockDay(long time) {
 		return Math.floorDiv(time - YEAR_0, DAY_MS);
+	}
+
+	/**
+	 * The tab list only shows coarse times ("2h 3m"), so the real finish time is somewhere in
+	 * [left, left + one unit). Keep the finish time we already have while the tab agrees with it,
+	 * so the timer counts down in real time, and only move it when the tab rules it out.
+	 */
+	private static long readyAt(int slot, String item, String time, long now, long left) {
+		long previous = 0L;
+		synchronized (MiningInfo.class) {
+			for (Forge forge : forges) {
+				if (forge.slot() == slot && forge.item().equals(item) && !forge.empty() && !forge.locked()) {
+					previous = forge.readyAt();
+				}
+			}
+		}
+		if (left <= 0L) {
+			return now;
+		}
+		long unit = unitMs(time);
+		if (previous <= 0L) {
+			return now + left + unit / 2; // middle of what the tab allows
+		}
+		long remain = previous - now;
+		if (remain < left) {
+			return now + left; // tab says later than we thought
+		}
+		if (remain >= left + unit) {
+			return now + left + unit - 1000L; // tab says sooner
+		}
+		return previous;
+	}
+
+	/** Smallest unit the tab's time shows (1s, 1m, 1h or 1d). */
+	private static long unitMs(String time) {
+		String lower = time.toLowerCase(Locale.ROOT);
+		if (lower.matches(".*\\d+\\s*s\\b.*")) {
+			return 1000L;
+		}
+		if (lower.matches(".*\\d+\\s*m\\b.*")) {
+			return 60_000L;
+		}
+		if (lower.matches(".*\\d+\\s*h\\b.*")) {
+			return 3_600_000L;
+		}
+		if (lower.matches(".*\\d+\\s*d\\b.*")) {
+			return 86_400_000L;
+		}
+		return 1000L;
 	}
 
 	public static String time(long ms) {
