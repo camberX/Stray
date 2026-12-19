@@ -557,6 +557,8 @@ public final class ClickGui {
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
 		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you. Right-click a preset to re-read the tree into it."),
 		java.util.Map.entry("Worm alert", "Scatha farming in the Crystal Hollows: a title and sound when the 30 second worm spawn cooldown is over and you can get the next worm."),
+		java.util.Map.entry("Shortcuts", "Your own short commands: /alias runs any command you set. Also /stray shortcuts."),
+		java.util.Map.entry("Command keys", "Bind a key or mouse button to run a command. Also /stray keys."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
@@ -860,6 +862,8 @@ public final class ClickGui {
 		mods.add(mod("Auto clicker", "Player", StrayScreen.Feature.AUTO_CLICKER, null, () -> config.autoClickerEnabled, v -> config.autoClickerEnabled = v, true, false));
 
 		mods.add(hold("Accent", "Client", StrayScreen.Feature.ACCENT));
+		mods.add(hold("Shortcuts", "Client", StrayScreen.Feature.SHORTCUTS));
+		mods.add(hold("Command keys", "Client", StrayScreen.Feature.COMMAND_KEYS));
 		mods.add(new Mod(HUD_LOOK, "Client", null, null, () -> true, v -> { }, false, false, true, true, null));
 		mods.add(mod("Main menu", "Client", null, null, () -> config.strayMainMenu, v -> config.strayMainMenu = v, true, false));
 		mods.add(mod("Button textures", "Client", null, null, () -> config.strayButtons, v -> config.strayButtons = v, true, false));

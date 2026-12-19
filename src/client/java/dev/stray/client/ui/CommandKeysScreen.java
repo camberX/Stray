@@ -42,14 +42,6 @@ public class CommandKeysScreen extends SubScreen {
 	protected float body(float x, float y, float w) {
 		StrayConfig config = StrayConfig.get();
 
-		// The on/off switch lives here too: opened from /stray keys it was easy to miss.
-		y = toggleRow("Enabled", config.commandKeysEnabled, x, y, w, v -> {
-			config.commandKeysEnabled = v;
-			config.save();
-			CommandKeys.syncEdge();
-		});
-		y = divider(x, y, w);
-
 		List<StrayConfig.CommandKey> rows = config.commandKeys;
 		y = section("Binds", x, y);
 		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
@@ -116,12 +108,7 @@ public class CommandKeysScreen extends SubScreen {
 			error = "That's the maximum of " + CommandKeys.MAX + ".";
 			return;
 		}
-		boolean first = StrayConfig.get().commandKeys.isEmpty();
 		if (CommandKeys.upsert(key, command.get(), editing)) {
-			if (first) {
-				StrayConfig.get().commandKeysEnabled = true; // first bind: turn the feature on
-				StrayConfig.get().save();
-			}
 			clearFields();
 		}
 	}

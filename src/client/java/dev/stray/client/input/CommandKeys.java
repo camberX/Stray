@@ -27,7 +27,7 @@ public final class CommandKeys {
 
 	public static void tick(Minecraft client, boolean ignore) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.commandKeysEnabled || config.commandKeys == null || config.commandKeys.isEmpty()) {
+		if (config.commandKeys == null || config.commandKeys.isEmpty()) {
 			HELD.clear();
 			return;
 		}

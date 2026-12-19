@@ -79,13 +79,7 @@ final class MenuItems {
 				out.add(new Item("bind:" + which, ClickGui.BIND_LABEL[i], null, chip, () -> screen.clickListenBind(which), null));
 			}
 			StrayConfig config = StrayConfig.get();
-			out.add(new Item("keys:shortcuts", "Shortcuts", config.commandShortcutsEnabled, null, () -> {
-				StrayConfig current = StrayConfig.get();
-				current.commandShortcutsEnabled = !current.commandShortcutsEnabled;
-				CommandShortcuts.sync();
-				UnloadState.markDirty();
-			}, null));
-			if (config.commandShortcutsEnabled) {
+			{
 				out.add(new Item("keys:args", "Pass arguments", config.commandShortcutsPassArgs, null, () -> {
 					StrayConfig current = StrayConfig.get();
 					current.commandShortcutsPassArgs = !current.commandShortcutsPassArgs;
@@ -94,12 +88,7 @@ final class MenuItems {
 				out.add(new Item("keys:edit", "Edit shortcuts", null, "Open", () ->
 					Minecraft.getInstance().gui.setScreen(new CommandShortcutScreen(screen)), null));
 			}
-			out.add(new Item("keys:commandkeys", "Command keys", config.commandKeysEnabled, null, () -> {
-				StrayConfig current = StrayConfig.get();
-				current.commandKeysEnabled = !current.commandKeysEnabled;
-				UnloadState.markDirty();
-			}, null));
-			if (config.commandKeysEnabled) {
+			{
 				int count = config.commandKeys == null ? 0 : config.commandKeys.size();
 				out.add(new Item("keys:commandkeys:edit", "Edit command keys", null, count == 0 ? "Open" : count + (count == 1 ? " key" : " keys"), () ->
 					Minecraft.getInstance().gui.setScreen(new CommandKeysScreen(screen)), null));

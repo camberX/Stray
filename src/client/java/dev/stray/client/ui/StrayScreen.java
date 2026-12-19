@@ -232,6 +232,8 @@ public class StrayScreen extends Screen {
 		NICK("Nick hider", 2),
 		CAPE("Cape", 5),
 		COSMETICS("Cosmetics", 2),
+		SHORTCUTS("Shortcuts", 2),
+		COMMAND_KEYS("Command keys", 2),
 		SKIN("Client skin", 4),
 		SLAYER_HUD("Slayer HUD", 5),
 		SLAYER_PROFIT("Profit tracker", 5),
@@ -2599,7 +2601,7 @@ public class StrayScreen extends Screen {
 				GuiDraw.menu(graphics, font, "/autoclicker add left", rx, y + 44, ink());
 				GuiDraw.menu(graphics, font, dev.stray.client.EditionGate.slotHint() + " equips and closes", rx, y + 58, fade());
 				float shortcutsY = chatY + commandsH + 8;
-				float shortcutsH = cardHeight(config.commandShortcutsEnabled ? 1 : 0);
+				float shortcutsH = cardHeight(1);
 				y = featureCard(
 					graphics,
 					font,
@@ -2608,17 +2610,14 @@ public class StrayScreen extends Screen {
 					col,
 					shortcutsH,
 					"Shortcuts",
-					config.commandShortcutsEnabled,
-					v -> {
-						config.commandShortcutsEnabled = v;
-						CommandShortcuts.sync();
-					},
+					null,
+					null,
 					mouseX,
 					mouseY,
 					"Edit",
 					() -> minecraft.gui.setScreen(new CommandShortcutScreen(this))
 				);
-				if (config.commandShortcutsEnabled) {
+				{
 					toggle(
 						graphics,
 						font,
@@ -2640,16 +2639,16 @@ public class StrayScreen extends Screen {
 					right,
 					keysY,
 					col,
-					cardHeight(config.commandKeysEnabled ? 1 : 0),
+					cardHeight(1),
 					"Command keys",
-					config.commandKeysEnabled,
-					v -> config.commandKeysEnabled = v,
+					null,
+					null,
 					mouseX,
 					mouseY,
 					"Edit",
 					() -> minecraft.gui.setScreen(new CommandKeysScreen(this))
 				);
-				if (config.commandKeysEnabled) {
+				{
 					GuiDraw.menu(graphics, font, keyCount == 0 ? "No keys yet: Edit to add one" : keyCount + (keyCount == 1 ? " key" : " keys") + " set", rx, GuiDraw.middle(y, ROW), fade());
 				}
 			}
@@ -4843,6 +4842,15 @@ public class StrayScreen extends Screen {
 				MenuScale.set(index);
 			});
 			case NICK -> drawNickFields(graphics, font, mouseX, mouseY, ix, y, iw);
+			case SHORTCUTS -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit shortcuts", () -> minecraft.gui.setScreen(new CommandShortcutScreen(minecraft.gui.screen())));
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pass arguments", config.commandShortcutsPassArgs, v -> config.commandShortcutsPassArgs = v);
+			}
+			case COMMAND_KEYS -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit command keys", () -> minecraft.gui.setScreen(new CommandKeysScreen(minecraft.gui.screen())));
+				int keyCount = config.commandKeys == null ? 0 : config.commandKeys.size();
+				hint(graphics, font, ix, y, iw, keyCount == 0 ? "No keys yet" : keyCount + (keyCount == 1 ? " key" : " keys") + " set · /stray keys");
+			}
 			case COSMETICS -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Open cosmetics", () -> minecraft.gui.setScreen(new CosmeticsScreen(minecraft.gui.screen())));
 				hint(graphics, font, ix, y, iw, "Skin, cape, wings, chest · live for Stray users");

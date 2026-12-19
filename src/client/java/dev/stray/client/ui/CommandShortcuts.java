@@ -79,7 +79,7 @@ public final class CommandShortcuts {
 	private static Set<String> desiredAliases() {
 		Set<String> names = new HashSet<>();
 		StrayConfig config = StrayConfig.get();
-		if (!config.commandShortcutsEnabled || config.commandShortcuts == null) {
+		if (config.commandShortcuts == null) {
 			return names;
 		}
 		for (StrayConfig.CommandShortcut row : config.commandShortcuts) {
@@ -99,9 +99,6 @@ public final class CommandShortcuts {
 			return false;
 		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.commandShortcutsEnabled) {
-			return false;
-		}
 		String message = raw == null ? "" : raw.trim();
 		if (message.startsWith("/")) {
 			message = message.substring(1).trim();
@@ -170,9 +167,6 @@ public final class CommandShortcuts {
 		row.alias = alias;
 		row.command = command;
 		config.commandShortcuts.add(row);
-		if (config.commandShortcuts.size() == 1) {
-			config.commandShortcutsEnabled = true; // first shortcut: turn the feature on
-		}
 		config.save();
 		sync();
 		return true;
@@ -252,9 +246,6 @@ public final class CommandShortcuts {
 			return 0;
 		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.commandShortcutsEnabled) {
-			return 0;
-		}
 		StrayConfig.CommandShortcut match = find(config, alias);
 		if (match == null) {
 			return 0;
