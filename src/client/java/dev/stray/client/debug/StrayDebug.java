@@ -25,7 +25,7 @@ import java.util.Set;
 
 /** Session debug flags toggled with {@code /stray debug <flag>}. */
 public final class StrayDebug {
-	private static final Set<String> KNOWN = dev.stray.Edition.LEGIT ? Set.of("composter", "pest", "break") : Set.of("composter", "pest", "break", "autohotbar");
+	private static final Set<String> KNOWN = dev.stray.Edition.LEGIT ? Set.of("composter", "pest") : Set.of("composter", "pest", "autohotbar");
 	private static final int[] COMPOSTER_SLOTS = {2, 7};
 	private static final Map<String, Boolean> FLAGS = new LinkedHashMap<>();
 	private static String lastComposterDump = "";
@@ -84,11 +84,6 @@ public final class StrayDebug {
 			tell(next
 				? "Auto hotbar debug says in chat when a message matches a trigger (and what it does), or almost matches one."
 				: "Auto hotbar debug is off.");
-		}
-		if ("break".equals(flag)) {
-			tell(next
-				? "Break debug says in chat when a block break would restart because Hypixel re-sent your tool, and whether Keep break progress kept it."
-				: "Break debug is off.");
 		}
 		if (next && "composter".equals(flag)) {
 			lastComposterDump = "";

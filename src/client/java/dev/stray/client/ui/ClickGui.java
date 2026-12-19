@@ -535,7 +535,6 @@ public final class ClickGui {
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Position alerts", "Named areas (from one corner to the other): when a teammate walks into one, a title and/or chat line says \"Mage is at <name>\". /posalert add in, add at, add here, remove, list and clear manage them from chat."),
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent. Ticks HUD: how many ticks you've been breaking it out of how many it takes at your Mining Speed, like 3/9."),
-		java.util.Map.entry("Keep break progress", "Stops block breaking from restarting when Hypixel re-sends your held tool: the same SkyBlock item counts as unchanged. /stray debug break shows when it acts. Not in Stray Legit."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
 		java.util.Map.entry("Gemstone ESP", "Highlights the gemstones you pick, each in its own colour."),
@@ -730,9 +729,6 @@ public final class ClickGui {
 
 		// Every mining HUD in one module; each still has its own toggle in its settings.
 		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
-		if (!dev.stray.Edition.LEGIT) {
-			mods.add(mod("Keep break progress", "Mining", null, null, () -> config.keepBreakProgress, v -> config.keepBreakProgress = v, true, false));
-		}
 		mods.add(mod("Break progress", "Mining", StrayScreen.Feature.BREAK_PROGRESS, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
