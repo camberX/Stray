@@ -537,6 +537,7 @@ public final class ClickGui {
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent. Ticks HUD: how many ticks you've been breaking it out of how many it takes at your Mining Speed, like 3/9."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
+		java.util.Map.entry("Corpse ESP", "Glacite Mineshafts: boxes and labels on every Lapis, Tungsten, Umber and Vanguard corpse, by type; greyed out once you loot it."),
 		java.util.Map.entry("Gemstone ESP", "Highlights the gemstones you pick, each in its own colour."),
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
 		java.util.Map.entry("Compact chest chat", "The boxed Chest Lockpicked / Loot Chest Collected message as one line (\"Chest Lockpicked! +97 Gemstone Powder\"), every reward in its hover."),
@@ -731,6 +732,7 @@ public final class ClickGui {
 		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
 		mods.add(mod("Break progress", "Mining", StrayScreen.Feature.BREAK_PROGRESS, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
+		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));

@@ -179,6 +179,14 @@ public final class SkyblockLocation {
 		return crystalName(area) || crystalName(poi);
 	}
 
+	/** In a Glacite Mineshaft (tab list "Area: Mineshaft"). */
+	public static boolean inMineshaft() {
+		if (!inSkyblock) {
+			return false;
+		}
+		return area != null && area.toLowerCase(java.util.Locale.ROOT).contains("mineshaft");
+	}
+
 	public static boolean inMinesOfDivan() {
 		if (!inSkyblock) {
 			return false;

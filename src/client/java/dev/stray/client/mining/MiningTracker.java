@@ -284,7 +284,8 @@ public final class MiningTracker {
 		if (live.ready) {
 			boolean freshCast;
 			synchronized (LOCK) {
-				freshCast = cooldownStarted > 0L && now - cooldownStarted < 4000L;
+				// the tab widget can still say "Available" for a moment after a cast
+				freshCast = cooldownStarted > 0L && now - cooldownStarted < 2000L;
 			}
 			if (!freshCast) {
 				markReady(live.name == null ? ability : live.name, true);
@@ -292,14 +293,8 @@ public final class MiningTracker {
 			return;
 		}
 		if (live.seconds >= 0) {
-			boolean stale;
-			synchronized (LOCK) {
-				long remain = Math.max(0L, cooldownUntil - now);
-				stale = cooldownStarted > 0L && now - cooldownStarted < 4000L && live.seconds * 1000L + 3000L < remain;
-			}
-			if (!stale) {
-				applyRemaining(live.name == null ? ability : live.name, live.seconds);
-			}
+			// the tab list's countdown is the source of truth
+			applyRemaining(live.name == null ? ability : live.name, live.seconds);
 		} else if (live.name != null) {
 			synchronized (LOCK) {
 				ability = live.name;
@@ -406,7 +401,8 @@ public final class MiningTracker {
 				ability = name;
 			}
 			long end = now + seconds * 1000L;
-			boolean replace = abilityReady || cooldownUntil <= now || end + 2000L < cooldownUntil || end > cooldownUntil + 2500L;
+			// tab shows whole seconds: only correct when we're more than a second off
+			boolean replace = abilityReady || cooldownUntil <= now || Math.abs(end - cooldownUntil) > 1000L;
 			abilityReady = false;
 			if (!replace) {
 				return;
@@ -557,7 +553,7 @@ public final class MiningTracker {
 
 	private static boolean needed(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (config.miningHudOn() || config.titaniumEsp || config.gemstoneEsp) {
+		if (config.miningHudOn() || config.pickaxeAbilityOn() || config.titaniumEsp || config.gemstoneEsp) {
 			return true;
 		}
 		return client.gui.screen() instanceof StrayScreen;

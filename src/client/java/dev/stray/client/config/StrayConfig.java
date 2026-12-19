@@ -404,6 +404,10 @@ public final class StrayConfig {
 	public boolean metalDetectorToolTitle = false;
 	public boolean titaniumEsp = false;
 	public boolean titaniumEspThroughWalls = false;
+	/** Corpse ESP (Glacite Mineshafts). */
+	public boolean corpseEsp = false;
+	public boolean corpseEspThroughWalls = true;
+	public boolean corpseEspHideLooted = false;
 	public boolean titaniumEspAll = false;
 	/** Commission ESP: also show the gemstones an unfinished "… Gemstone Collector" commission needs. */
 	public boolean commissionEspGems = true;
@@ -2195,6 +2199,7 @@ public final class StrayConfig {
 		pestEspThroughWalls = false;
 		crystalHollowsThroughWalls = false;
 		titaniumEspThroughWalls = false;
+		corpseEspThroughWalls = false;
 		gemstoneEspThroughWalls = false;
 		chestEspThroughWalls = false;
 		playerFillThroughWalls = false;

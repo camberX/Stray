@@ -211,6 +211,7 @@ public final class StrayClient implements ClientModInitializer {
 		dev.stray.client.visual.combat.SalvationBeam.init();
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.combat.Trajectories.init(); }
 		MiningWorldRenderer.init();
+		dev.stray.client.mining.CorpseEsp.init();
 		ChestEspRenderer.init();
 		PestEspRenderer.init();
 		dev.stray.client.slayer.SlayerWorld.init();
@@ -244,6 +245,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
@@ -556,6 +558,7 @@ public final class StrayClient implements ClientModInitializer {
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.BreakTicks::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			// Dungeon map (read only).

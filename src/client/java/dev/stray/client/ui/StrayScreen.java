@@ -164,6 +164,7 @@ public class StrayScreen extends Screen {
 		MINING("Mining HUDs", 24),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 6),
+		CORPSE_ESP("Corpse ESP", 2),
 		GEMSTONE("Gemstone ESP", 7 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
 		CRYSTAL("CH waypoints", 5),
 		ROUTE("Route miner", 3),
@@ -4715,6 +4716,12 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Allow end columns", config.autoDnaAllowEnds, v -> config.autoDnaAllowEnds = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block close", config.autoDnaBlockClose, v -> config.autoDnaBlockClose = v);
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Middle click", config.autoDnaMiddleClick, v -> config.autoDnaMiddleClick = v);
+				}
+			}
+			case CORPSE_ESP -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide looted", config.corpseEspHideLooted, v -> config.corpseEspHideLooted = v);
+				if (!dev.stray.Edition.LEGIT) {
+					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.corpseEspThroughWalls, v -> config.corpseEspThroughWalls = v);
 				}
 			}
 			case TITANIUM -> {
