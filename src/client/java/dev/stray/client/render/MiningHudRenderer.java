@@ -112,8 +112,15 @@ public final class MiningHudRenderer {
 
 	// ------------------------------------------------------------------ compact rows
 
-	private record Seg(String text, int color) {
+	private record Seg(String text, int color, net.minecraft.world.item.ItemStack icon) {
+		Seg(String text, int color) {
+			this(text, color, null);
+		}
 	}
+
+	/** Size of an item icon drawn in a row, and the gap after it. */
+	private static final float ICON = 8f;
+	private static final float ICON_GAP = 1.5f;
 
 	/** One line: coloured text on the left and right, an optional bar filling the gap between them. */
 	private record Row(List<Seg> left, List<Seg> right, float fraction, int barColor, boolean divider) {
@@ -137,7 +144,7 @@ public final class MiningHudRenderer {
 	private static float width(Font font, List<Seg> segs) {
 		float w = 0;
 		for (Seg seg : segs) {
-			w += GuiDraw.smallWidth(font, seg.text());
+			w += seg.icon() != null ? ICON + ICON_GAP : GuiDraw.smallWidth(font, seg.text());
 		}
 		return w;
 	}
@@ -147,6 +154,18 @@ public final class MiningHudRenderer {
 		for (Seg seg : segs) {
 			if (x >= end) {
 				break;
+			}
+			if (seg.icon() != null) {
+				net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
+				if (player != null && end - x >= ICON) {
+					graphics.pose().pushMatrix();
+					graphics.pose().translate(x, y - 1f);
+					graphics.pose().scale(ICON / 16f, ICON / 16f);
+					graphics.item(player, seg.icon(), 0, 0, 57 + seg.color());
+					graphics.pose().popMatrix();
+				}
+				x += ICON + ICON_GAP;
+				continue;
 			}
 			String text = GuiDraw.smallWidth(font, seg.text()) > end - x ? clip(font, seg.text(), end - x) : seg.text();
 			GuiDraw.small(graphics, font, text, x, y, seg.color());
@@ -167,7 +186,11 @@ public final class MiningHudRenderer {
 
 	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
 	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
-	private static final String[] POWDER_SHORT = {"M ", "G ", "Gl "};
+	/** Each powder's dye: lime for Mithril, pink for Gemstone, light blue for Glacite. */
+	private static final net.minecraft.world.item.ItemStack[] POWDER_ICONS = {
+		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.LIME)),
+		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.PINK)),
+		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE))};
 
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
@@ -215,7 +238,7 @@ public final class MiningHudRenderer {
 				if (!segs.isEmpty()) {
 					segs.add(new Seg("  ", Theme.MUTED));
 				}
-				segs.add(new Seg(POWDER_SHORT[i], Theme.MUTED));
+				segs.add(new Seg("", POWDER_COLORS[i], POWDER_ICONS[i]));
 				segs.add(new Seg(compact(amount), POWDER_COLORS[i]));
 			}
 			if (!segs.isEmpty()) {
