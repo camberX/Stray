@@ -67,6 +67,7 @@
 		"SecretHitboxOutlineMixin",
 		"FastLeapClickMixin",
 		"StorageOverlayInputMixin",
+		"StorageOverlayCharMixin",
 		"SubmitTextNamesMixin",
 		"ChatLineNamesMixin",
 		"HudLobbyIdMixin",

@@ -255,6 +255,8 @@ public final class StrayConfig {
 	public boolean pickaxeAbilityHud = false;
 	/** Seconds each pickaxe ability lasts, learned from its "expired" message. */
 	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+	/** Custom storage page names (page index 0-8 ender chest, 9-26 backpack). */
+	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
 	public HudSlot slotPickaxeAbility = new HudSlot();
 	public boolean miningPowders = true;
 	public boolean miningForges = true;
@@ -2050,6 +2052,9 @@ public final class StrayConfig {
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
+				if (loaded.storageNames == null) {
+					loaded.storageNames = new java.util.LinkedHashMap<>();
+				}
 				if (loaded.pickaxeAbilityDurations == null) {
 					loaded.pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
 				}

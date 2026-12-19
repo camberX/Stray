@@ -134,8 +134,63 @@ public final class StorageOverlay {
 			|| stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).matches(".*\\b(locked|empty)\\b.*");
 	}
 
-	private static String name(int page) {
+	private static String defaultName(int page) {
 		return page < 9 ? "Ender Chest " + (page + 1) : "Backpack " + (page - 8);
+	}
+
+	private static String name(int page) {
+		String custom = StrayConfig.get().storageNames.get(Integer.toString(page));
+		return custom == null || custom.isBlank() ? defaultName(page) : custom;
+	}
+
+	/** Page whose name is being edited, or -1. */
+	private static int renaming = -1;
+	private static String draft = "";
+	private static final dev.stray.client.ui.TextKeys.Field NAME_FIELD = new dev.stray.client.ui.TextKeys.Field(
+		"storage-name", () -> draft, value -> draft = value, 32);
+
+	private static void startRename(int page) {
+		renaming = page;
+		draft = name(page);
+		dev.stray.client.ui.TextKeys.clear();
+	}
+
+	private static void finishRename(boolean save) {
+		if (renaming < 0) {
+			return;
+		}
+		if (save) {
+			String value = draft.strip();
+			if (value.isEmpty() || value.equals(defaultName(renaming))) {
+				StrayConfig.get().storageNames.remove(Integer.toString(renaming));
+			} else {
+				StrayConfig.get().storageNames.put(Integer.toString(renaming), value);
+			}
+			StrayConfig.get().save();
+		}
+		renaming = -1;
+		draft = "";
+		dev.stray.client.ui.TextKeys.clear();
+	}
+
+	/** Typed text while renaming a page. */
+	public static boolean charTyped(String typed) {
+		if (renaming < 0) {
+			return false;
+		}
+		dev.stray.client.ui.TextKeys.type(typed, NAME_FIELD);
+		return true;
+	}
+
+	private static String fit(Font font, String text, int width) {
+		if (GuiDraw.smallWidth(font, text) <= width) {
+			return text;
+		}
+		String cut = text;
+		while (!cut.isEmpty() && GuiDraw.smallWidth(font, cut + "...") > width) {
+			cut = cut.substring(0, cut.length() - 1);
+		}
+		return cut + "...";
 	}
 
 	/** Rows of slots a page shows. */
@@ -257,7 +312,22 @@ public final class StorageOverlay {
 			boolean over = inView(mouseX, mouseY) && in(mouseX, mouseY, x, y, PAGE_W, h);
 			int line = isActive ? Theme.ACCENT : over ? Theme.withAlpha(Theme.ACCENT, 0x80) : Theme.HUD_LINE;
 			GuiDraw.panel(graphics, x, y, PAGE_W, h, 4, over && !isActive ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, line);
-			GuiDraw.small(graphics, font, name(page), x + PAD, y + 3, isActive ? Theme.ACCENT : Theme.TEXT);
+			if (page == renaming) {
+				GuiDraw.panel(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, 2, Theme.HUD_WINDOW, Theme.ACCENT);
+				dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
+				String shown = dev.stray.client.ui.TextKeys.shown(NAME_FIELD.key(), draft, true);
+				int room = PAGE_W - PAD * 2;
+				while (shown.length() > 1 && GuiDraw.smallWidth(font, shown) > room) {
+					shown = shown.substring(1); // keep the end (where typing happens) in view
+				}
+				GuiDraw.small(graphics, font, shown, x + PAD, y + 3, Theme.TEXT);
+			} else {
+				boolean overName = inView(mouseX, mouseY) && in(mouseX, mouseY, x, y, PAGE_W, HEAD);
+				GuiDraw.small(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 3, isActive ? Theme.ACCENT : Theme.TEXT);
+				if (overName) {
+					GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, Theme.MUTED);
+				}
+			}
 			if (rows == 0) {
 				GuiDraw.small(graphics, font, "Click to load", x + PAD, y + HEAD + 1, Theme.MUTED);
 				return;
@@ -412,6 +482,22 @@ public final class StorageOverlay {
 			return true;
 		}
 		boolean shift = event.hasShiftDown();
+		if (renaming >= 0) {
+			finishRename(true);
+		}
+		if (button == 1 && inView(mx, my)) {
+			int active0 = activePage(screen);
+			int[] header = {-1};
+			eachPage(pages(active0), active0, screen.getMenu(), (page, x, y, rows) -> {
+				if (in(mx, my, x, y, PAGE_W, HEAD)) {
+					header[0] = page;
+				}
+			});
+			if (header[0] >= 0) {
+				startRename(header[0]);
+				return true;
+			}
+		}
 		Slot slot = slotAt(screen, mx, my);
 		debug("press at {},{} button {} shift {} doubled {} -> slot {} | view {},{} {}x{} scroll {}", Math.round(mx), Math.round(my), button, shift, doubled,
 			slot == null ? "none" : slot.index + (slot.container instanceof Inventory ? " (inventory " + slot.getContainerSlot() + ")" : ""),
@@ -458,6 +544,16 @@ public final class StorageOverlay {
 
 	/** Number keys swap with the hotbar and Q drops, for the slot under the mouse. */
 	public static boolean keyPressed(AbstractContainerScreen<?> screen, KeyEvent event) {
+		if (renaming >= 0) {
+			if (event.isEscape()) {
+				finishRename(false);
+			} else if (event.isConfirmation()) {
+				finishRename(true);
+			} else {
+				dev.stray.client.ui.TextKeys.key(event, NAME_FIELD);
+			}
+			return true; // nothing else (closing, hotbar keys) while typing a name
+		}
 		Minecraft client = Minecraft.getInstance();
 		double mx = client.mouseHandler.getScaledXPos(client.getWindow());
 		double my = client.mouseHandler.getScaledYPos(client.getWindow());
@@ -489,6 +585,7 @@ public final class StorageOverlay {
 		}
 		if (lastScreen != null && !(client.gui.screen() instanceof AbstractContainerScreen<?> open && handles(open))) {
 			lastScreen = null;
+			finishRename(true);
 		}
 	}
 }

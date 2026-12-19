@@ -560,7 +560,7 @@ public final class ClickGui {
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
-		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage."),
+		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
