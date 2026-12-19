@@ -187,10 +187,21 @@ public final class MiningHudRenderer {
 	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
 	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
 	/** Each powder's dye: lime for Mithril, pink for Gemstone, light blue for Glacite. */
-	private static final net.minecraft.world.item.ItemStack[] POWDER_ICONS = {
-		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.LIME)),
-		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.PINK)),
-		new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(net.minecraft.world.item.DyeColor.LIGHT_BLUE))};
+	private static final net.minecraft.world.item.DyeColor[] POWDER_DYES = {
+		net.minecraft.world.item.DyeColor.LIME, net.minecraft.world.item.DyeColor.PINK, net.minecraft.world.item.DyeColor.LIGHT_BLUE};
+	/** Made on first draw: item stacks can't be built while the mod starts (components aren't bound yet). */
+	private static net.minecraft.world.item.ItemStack[] powderIcons;
+
+	private static net.minecraft.world.item.ItemStack powderIcon(int i) {
+		if (powderIcons == null) {
+			net.minecraft.world.item.ItemStack[] icons = new net.minecraft.world.item.ItemStack[POWDER_DYES.length];
+			for (int d = 0; d < icons.length; d++) {
+				icons[d] = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DYE.pick(POWDER_DYES[d]));
+			}
+			powderIcons = icons;
+		}
+		return powderIcons[i];
+	}
 
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
@@ -238,7 +249,7 @@ public final class MiningHudRenderer {
 				if (!segs.isEmpty()) {
 					segs.add(new Seg("  ", Theme.MUTED));
 				}
-				segs.add(new Seg("", POWDER_COLORS[i], POWDER_ICONS[i]));
+				segs.add(new Seg("", POWDER_COLORS[i], powderIcon(i)));
 				segs.add(new Seg(compact(amount), POWDER_COLORS[i]));
 			}
 			if (!segs.isEmpty()) {
