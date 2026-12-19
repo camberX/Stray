@@ -44,7 +44,7 @@ public final class HotmPresets {
 	private static final int PROBE_TICKS = 40;
 	/** Clicks on one perk that may go unanswered before it is skipped (no powder, no tokens). */
 	private static final int MAX_TRIES = 3;
-	private static final int PANEL_W = 120;
+	private static final int PANEL_W = 170;
 	private static final int ROW = 14;
 
 	private enum Mode { IDLE, SAVE, APPLY }
@@ -504,8 +504,9 @@ public final class HotmPresets {
 		float x = at[0];
 		float y = at[1];
 		Map<String, Map<String, String>> presets = StrayConfig.get().hotmPresets;
-		int rows = mode != Mode.IDLE ? 2 : presets.size() + 1;
-		float h = 18 + rows * (ROW + 2) + 4;
+		List<String> statusLines = mode != Mode.IDLE ? wrap(font, status, PANEL_W - 12) : List.of();
+		int rows = mode != Mode.IDLE ? 1 : presets.size() + 1;
+		float h = 18 + rows * (ROW + 2) + statusLines.size() * 10 + (mode == Mode.IDLE && !presets.isEmpty() ? 11 : 0) + 4;
 		GuiDraw.panel(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
 		GuiDraw.small(graphics, font, "HOTM presets", x + 6, y + 5, Theme.ACCENT);
 		boolean overTitle = mouseX >= x && mouseX < x + PANEL_W && mouseY >= y && mouseY < y + 15;
@@ -513,10 +514,17 @@ public final class HotmPresets {
 		float ry = y + 17;
 		float rw = PANEL_W - 12;
 		if (mode != Mode.IDLE) {
-			GuiDraw.small(graphics, font, fit(font, status, (int) rw), x + 6, ry + 3, Theme.TEXT);
-			ry += ROW + 2;
+			for (String line : statusLines) {
+				GuiDraw.small(graphics, font, line, x + 6, ry + 1, Theme.TEXT);
+				ry += 10;
+			}
+			ry += 2;
 			button(graphics, font, x + 6, ry, rw, "Stop", mouseX, mouseY, () -> stop("Stopped."));
 			return;
+		}
+		if (!presets.isEmpty()) {
+			GuiDraw.small(graphics, font, "Click: apply \u00b7 Right-click: re-read", x + 6, ry, Theme.MUTED);
+			ry += 11;
 		}
 		for (String name : new ArrayList<>(presets.keySet())) {
 			button(graphics, font, x + 6, ry, rw - ROW - 2, name, mouseX, mouseY, () -> start(Mode.APPLY, name), () -> start(Mode.SAVE, name));
@@ -550,6 +558,32 @@ public final class HotmPresets {
 		GuiDraw.panel(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
 		String shown = fit(font, label, (int) w - 6);
 		GuiDraw.small(graphics, font, shown, x + (w - GuiDraw.smallWidth(font, shown)) / 2f, y + 3, Theme.TEXT);
+	}
+
+	/** Word-wraps {@code text} to {@code width}, at most 3 lines. */
+	private static List<String> wrap(Font font, String text, int width) {
+		List<String> lines = new ArrayList<>();
+		StringBuilder line = new StringBuilder();
+		for (String word : text.split(" ")) {
+			String next = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && GuiDraw.smallWidth(font, next) > width) {
+				lines.add(line.toString());
+				line = new StringBuilder(word);
+			} else {
+				line = new StringBuilder(next);
+			}
+		}
+		if (!line.isEmpty()) {
+			lines.add(line.toString());
+		}
+		if (lines.size() > 3) {
+			lines = new ArrayList<>(lines.subList(0, 3));
+			lines.set(2, fit(font, lines.get(2) + " ...", width));
+		}
+		for (int i = 0; i < lines.size(); i++) {
+			lines.set(i, fit(font, lines.get(i), width));
+		}
+		return lines;
 	}
 
 	private static String fit(Font font, String text, int width) {
