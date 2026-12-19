@@ -555,7 +555,7 @@ public final class ClickGui {
 		java.util.Map.entry("Hide tree blocks", "Hides the floating blocks when you break a tree on Galatea or in Torrhus Canyon."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
-		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you."),
+		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you. Right-click a preset to re-read the tree into it."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),

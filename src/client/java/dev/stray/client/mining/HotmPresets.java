@@ -38,10 +38,10 @@ public final class HotmPresets {
 	private static final Pattern LEVEL = Pattern.compile("^Level (\\d+)");
 	private static final Pattern LOCKED = Pattern.compile("^(Requires .*|Click to unlock!|.*Mountain!)$");
 	/** Ticks to wait after unlocking a perk, and after an upgrade or toggle. */
-	private static final int UNLOCK_DELAY = 10;
-	private static final int UPGRADE_DELAY = 4;
-	/** Extra ticks on every click after Hypixel says the menu was throttled. */
-	private static int slow;
+	private static final int UNLOCK_DELAY = 5;
+	private static final int UPGRADE_DELAY = 2;
+	/** Ticks between throttle checks (open the Chest item, go back). */
+	private static final int PROBE_TICKS = 40;
 	/** Clicks on one perk that may go unanswered before it is skipped (no powder, no tokens). */
 	private static final int MAX_TRIES = 3;
 	private static final int PANEL_W = 120;
@@ -187,6 +187,11 @@ public final class HotmPresets {
 		if (mode == Mode.IDLE) {
 			return;
 		}
+		if (probing && client.player != null && client.gameMode != null
+			&& client.gui.screen() instanceof AbstractContainerScreen<?> any) {
+			probe(client, any);
+			return;
+		}
 		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !handles(screen) || client.player == null || client.gameMode == null) {
 			stop("Stopped: the HOTM menu was closed.");
 			return;
@@ -285,7 +290,7 @@ public final class HotmPresets {
 					continue; // needs a neighbour (or a HOTM tier) first; picked up on a later pass
 				}
 				click(client, menu, perk, 0, "unlock", ContainerInput.PICKUP, state, false);
-				wait = UNLOCK_DELAY + slow;
+				wait = UNLOCK_DELAY;
 				return;
 			}
 			int level = perk.level;
@@ -293,7 +298,7 @@ public final class HotmPresets {
 				// Shift-click upgrades 10 levels at once, when 10 or more are left to go.
 				boolean ten = wantLevel - level >= 10 && !noShift.contains(perk.name);
 				click(client, menu, perk, 0, ten ? "upgrade x10" : "upgrade", ten ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP, state, ten);
-				wait = UPGRADE_DELAY + slow;
+				wait = UPGRADE_DELAY;
 				return;
 			}
 			if (perk.enabled != null && !"?".equals(wantEnabled) && perk.enabled != "1".equals(wantEnabled)
@@ -303,7 +308,7 @@ public final class HotmPresets {
 					continue; // selecting another ability deselects this one
 				}
 				click(client, menu, perk, perk.toggleButton, "toggle", ContainerInput.PICKUP, state, false);
-				wait = UPGRADE_DELAY + slow;
+				wait = UPGRADE_DELAY;
 				return;
 			}
 		}
@@ -362,7 +367,7 @@ public final class HotmPresets {
 		pageBefore = page(menu);
 		pageWait = 0;
 		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
-		wait = UPGRADE_DELAY + slow;
+		wait = UPGRADE_DELAY;
 		return true;
 	}
 
@@ -391,9 +396,10 @@ public final class HotmPresets {
 		noShift.clear();
 		inFlight.clear();
 		throttledTick = Integer.MIN_VALUE;
+		probing = false;
+		returning = false;
 		blocked.clear();
 		wait = 0;
-		slow = 0;
 		pageBefore = null;
 		legs = 0;
 		actions = 0;
@@ -474,7 +480,8 @@ public final class HotmPresets {
 		return true;
 	}
 
-	private record Button(float x, float y, float w, float h, Runnable action) {
+	/** {@code right} runs on right-click (null: same as left). */
+	private record Button(float x, float y, float w, float h, Runnable action, Runnable right) {
 		boolean over(double mx, double my) {
 			return mx >= x && mx < x + w && my >= y && my < y + h;
 		}
@@ -512,7 +519,7 @@ public final class HotmPresets {
 			return;
 		}
 		for (String name : new ArrayList<>(presets.keySet())) {
-			button(graphics, font, x + 6, ry, rw - ROW - 2, name, mouseX, mouseY, () -> start(Mode.APPLY, name));
+			button(graphics, font, x + 6, ry, rw - ROW - 2, name, mouseX, mouseY, () -> start(Mode.APPLY, name), () -> start(Mode.SAVE, name));
 			button(graphics, font, x + 6 + rw - ROW, ry, ROW, "\u2715", mouseX, mouseY, () -> {
 				StrayConfig.get().hotmPresets.remove(name);
 				StrayConfig.get().save();
@@ -533,7 +540,11 @@ public final class HotmPresets {
 	}
 
 	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action) {
-		Button button = new Button(x, y, w, ROW, action);
+		button(graphics, font, x, y, w, label, mouseX, mouseY, action, null);
+	}
+
+	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action, Runnable right) {
+		Button button = new Button(x, y, w, ROW, action, right);
 		BUTTONS.add(button);
 		boolean over = button.over(mouseX, mouseY);
 		GuiDraw.panel(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
@@ -569,7 +580,7 @@ public final class HotmPresets {
 				if (naming) {
 					endNaming(false);
 				}
-				button.action.run();
+				(button.right != null && dev.stray.client.input.MouseButtons.right(event) ? button.right : button.action).run();
 				return true;
 			}
 		}
@@ -619,17 +630,77 @@ public final class HotmPresets {
 		return true;
 	}
 
+	private static boolean probing;
+	private static boolean returning;
+	private static int probeTick;
+
+	/**
+	 * While throttled: every 2 seconds click the HOTM menu's Chest item. If a new menu opens, the
+	 * throttle is over: click its back arrow and carry on once the HOTM menu is back.
+	 */
+	private static void probe(Minecraft client, AbstractContainerScreen<?> screen) {
+		AbstractContainerMenu menu = screen.getMenu();
+		boolean onHotm = Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
+		int now = client.player.tickCount;
+		if (onHotm && returning) {
+			probing = false;
+			returning = false;
+			pageBefore = null;
+			wait = 2;
+			status = "Applying " + presetName + "...";
+			return;
+		}
+		if (now - probeTick < PROBE_TICKS) {
+			return;
+		}
+		probeTick = now;
+		if (onHotm) {
+			Slot chest = itemSlot(menu, net.minecraft.world.item.Items.CHEST);
+			if (chest == null) {
+				probing = false; // nothing to test with: just carry on after the pause
+				return;
+			}
+			client.gameMode.handleContainerInput(menu.containerId, chest.index, 0, ContainerInput.PICKUP, client.player);
+			status = "Throttled: checking every 2s...";
+		} else {
+			Slot back = named(menu, "Go Back");
+			if (back == null) {
+				back = itemSlot(menu, net.minecraft.world.item.Items.ARROW);
+			}
+			if (back == null) {
+				stop("Stopped: couldn't find the way back to the HOTM menu.");
+				return;
+			}
+			client.gameMode.handleContainerInput(menu.containerId, back.index, 0, ContainerInput.PICKUP, client.player);
+			returning = true;
+			status = "Not throttled anymore: going back...";
+		}
+	}
+
+	private static Slot itemSlot(AbstractContainerMenu menu, net.minecraft.world.item.Item item) {
+		int end = Math.max(0, menu.slots.size() - 36);
+		for (int i = 0; i < end; i++) {
+			if (menu.slots.get(i).getItem().is(item)) {
+				return menu.slots.get(i);
+			}
+		}
+		return null;
+	}
+
 	/** Hypixel: "This menu has been throttled! Please slow down..." */
 	public static void onChat(String plain) {
 		if (mode == Mode.IDLE || plain == null || !plain.contains("This menu has been throttled")) {
 			return;
 		}
-		slow = Math.min(20, slow + 4);
-		wait = Math.max(wait, 40); // back off for 2 seconds, then carry on slower
 		// Clicks in flight may have been dropped: they time out without counting as a failed try.
 		Minecraft client = Minecraft.getInstance();
 		throttledTick = client.player == null ? 0 : client.player.tickCount;
-		status = "Throttled: slowing down (+" + slow + " ticks)";
+		if (!probing) {
+			probing = true;
+			returning = false;
+			probeTick = throttledTick; // first check in 2 seconds
+		}
+		status = "Throttled: checking every 2s...";
 	}
 
 	public static boolean charTyped(String typed) {
