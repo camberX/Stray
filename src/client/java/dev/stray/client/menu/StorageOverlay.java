@@ -153,6 +153,10 @@ public final class StorageOverlay {
 		renaming = page;
 		draft = name(page);
 		dev.stray.client.ui.TextKeys.clear();
+		//? if >=26.3 {
+		// SDL only sends typed characters while text input is started.
+		Minecraft.getInstance().textInputManager().startTextInput(NAME_FIELD);
+		//?}
 	}
 
 	private static void finishRename(boolean save) {
@@ -171,6 +175,9 @@ public final class StorageOverlay {
 		renaming = -1;
 		draft = "";
 		dev.stray.client.ui.TextKeys.clear();
+		//? if >=26.3 {
+		Minecraft.getInstance().textInputManager().stopTextInput(NAME_FIELD);
+		//?}
 	}
 
 	/** Typed text while renaming a page. */
