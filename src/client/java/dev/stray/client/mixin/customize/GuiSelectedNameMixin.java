@@ -24,7 +24,7 @@ public class GuiSelectedNameMixin {
 	 * The "did the held item change" check compares names; without the dye mark, so an animated
 	 * dye cycling its mark colour does not keep re-showing the item name.
 	 */
-	@WrapOperation(method = "tick", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;getHoverName()Lnet/minecraft/network/chat/Component;"))
+	@WrapOperation(method = "tick()V", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;getHoverName()Lnet/minecraft/network/chat/Component;"))
 	private Component stray$heldNameTick(ItemStack stack, Operation<Component> original) {
 		Component custom = CustomItems.customName(stack);
 		return custom != null ? custom : original.call(stack);

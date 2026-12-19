@@ -58,6 +58,8 @@ loom {
 		register("smokeTest") {
 			client()
 			vmArg("-Dstray.smokeTest=true")
+			// Fail on any mixin hook that does not attach, optional ones included.
+			vmArg("-Dmixin.debug.countInjections=true")
 		}
 	}
 }

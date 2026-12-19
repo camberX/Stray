@@ -15,8 +15,9 @@ for MC in "${VERSIONS[@]}"; do
 	mkdir -p "$RUN"
 	rm -f "$RUN/smoke-test-result.txt"
 	rm -rf "$RUN/crash-reports" "$RUN/logs/latest.log"
-	# Skip the first-launch accessibility screen and keep the window small.
-	[ -f "$RUN/options.txt" ] || printf 'onboardAccessibility:false\nnarrator:0\nsoundCategory_master:0.0\n' > "$RUN/options.txt"
+	rm -rf "$RUN/saves"
+	# Skip the first-launch accessibility screen; small render distance for software rendering.
+	printf 'onboardAccessibility:false\nnarrator:0\nsoundCategory_master:0.0\nrenderDistance:2\nsimulationDistance:5\n' > "$RUN/options.txt"
 	echo "== smoke test: Minecraft $MC"
 	timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew ":$MC:runSmokeTest" --console=plain -q > "$RUN/smoke-test.log" 2>&1
 	CODE=$?

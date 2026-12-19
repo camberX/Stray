@@ -45,13 +45,20 @@ final class HyskyAuth {
 		return token != null && !token.isBlank() && System.currentTimeMillis() < expiresAt - 60_000L;
 	}
 
+	/** When the last attempt started; a failed attempt waits a minute before the next. */
+	private static long lastAttempt;
+
 	static void refreshIfNeeded() {
-		if (ready() || refreshing) {
+		long now = System.currentTimeMillis();
+		if (ready() || refreshing || now - lastAttempt < 60_000L) {
 			return;
 		}
 		refreshing = true;
+		lastAttempt = now;
 		Minecraft client = Minecraft.getInstance();
-		((MinecraftAccessor) client).stray$profileKeys().prepareKeyPair().thenAccept(optional -> {
+		// Async: when the key pair is already cached the future is complete, and a plain
+		// thenAccept would run the request below on the game thread (up to a 20 s freeze).
+		((MinecraftAccessor) client).stray$profileKeys().prepareKeyPair().thenAcceptAsync(optional -> {
 			try {
 				if (optional.isEmpty() || optional.get().publicKey().data().hasExpired()) {
 					return;
@@ -99,7 +106,7 @@ final class HyskyAuth {
 			} finally {
 				refreshing = false;
 			}
-		}).exceptionally(error -> {
+		}, net.minecraft.util.Util.nonCriticalIoPool()).exceptionally(error -> {
 			refreshing = false;
 			Stray.LOGGER.warn("Crystal Hollows auth failed", error);
 			return null;

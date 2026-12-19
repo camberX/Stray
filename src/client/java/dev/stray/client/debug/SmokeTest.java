@@ -19,12 +19,15 @@ import java.util.stream.Stream;
  * {@code -Dstray.smokeTest=true}, it waits for the game to finish loading, initializes every Stray
  * class (so a static initializer that crashes later, like one building an ItemStack too early,
  * fails here instead), opens the Stray menu and the HUD editor (which draws every HUD element
- * with sample data) for a few frames each, then writes {@code smoke-test-result.txt} in the run
+ * with sample data) for a few frames each, joins a test world for ten seconds (ticks, HUDs, world
+ * rendering, the inventory screen), then writes {@code smoke-test-result.txt} in the run
  * folder and quits. A crash on the way leaves no "OK" result, so the test fails.
  */
 public final class SmokeTest {
 	private static final int SETTLE_TICKS = 40;
 	private static final int SCREEN_TICKS = 40;
+	private static final int WORLD_TICKS = 200;
+	private static final int WORLD_TIMEOUT_TICKS = 20 * 120;
 
 	private static int stage;
 	private static int ticks;
@@ -80,10 +83,46 @@ public final class SmokeTest {
 			if (++ticks < SCREEN_TICKS) {
 				return;
 			}
+			Stray.LOGGER.info("[Smoke test] HUD editor drawn, creating a test world");
+			client.gui.setScreen(null);
+			createWorld(client);
+			stage = 3;
+			ticks = 0;
+		} else if (stage == 3) {
+			// Wait for the world, then let it run (ticks, HUDs, world rendering) for a while.
+			if (client.level == null || client.player == null) {
+				if (++ticks > WORLD_TIMEOUT_TICKS) {
+					fail("joining the test world", new IllegalStateException("no world after " + ticks + " ticks"));
+					finish(client);
+					stage = 5;
+				}
+				return;
+			}
+			Stray.LOGGER.info("[Smoke test] in the test world");
+			stage = 4;
+			ticks = 0;
+		} else if (stage == 4) {
+			ticks++;
+			if (ticks == WORLD_TICKS / 2) {
+				client.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player));
+			}
+			if (ticks < WORLD_TICKS) {
+				return;
+			}
 			client.gui.setScreen(null);
 			finish(client);
-			stage = 3;
+			stage = 5;
 		}
+	}
+
+	private static void createWorld(Minecraft client) {
+		String name = "stray-smoke-" + System.currentTimeMillis();
+		net.minecraft.world.level.LevelSettings settings = new net.minecraft.world.level.LevelSettings(name,
+			net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT,
+			true, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+		client.createWorldOpenFlows().createFreshLevel(name, settings,
+			net.minecraft.world.level.levelgen.WorldOptions.testWorldWithRandomSeed(),
+			net.minecraft.world.level.levelgen.presets.WorldPresets::createTestWorldDimensions, null);
 	}
 
 	/** Loads and initializes every class in the Stray jar except mixins (which can't be loaded directly). */
