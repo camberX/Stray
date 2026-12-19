@@ -38,8 +38,10 @@ public final class HotmPresets {
 	private static final Pattern LEVEL = Pattern.compile("^Level (\\d+)");
 	private static final Pattern LOCKED = Pattern.compile("^(Requires .*|Click to unlock!|.*Mountain!)$");
 	/** Ticks to wait after unlocking a perk, and after an upgrade or toggle. */
-	private static final int UNLOCK_DELAY = 5;
-	private static final int UPGRADE_DELAY = 2;
+	private static final int UNLOCK_DELAY = 10;
+	private static final int UPGRADE_DELAY = 4;
+	/** Extra ticks on every click after Hypixel says the menu was throttled. */
+	private static int slow;
 	/** Clicks on one perk that may go unanswered before it is skipped (no powder, no tokens). */
 	private static final int MAX_TRIES = 3;
 	private static final int PANEL_W = 120;
@@ -75,7 +77,7 @@ public final class HotmPresets {
 
 	/** One perk as the menu shows it. */
 	record Perk(String name, Slot slot, boolean unlocked, int level, Boolean enabled, boolean upgradable,
-				int toggleButton, boolean ability) {
+				int toggleButton, boolean ability, boolean canUnlock) {
 		String saved() {
 			return (unlocked ? level : -1) + ":" + (enabled == null ? "?" : enabled ? "1" : "0");
 		}
@@ -155,9 +157,10 @@ public final class HotmPresets {
 			return null; // not a perk
 		}
 		if (locked) {
-			return new Perk(name, slot, false, 0, null, false, toggle, ability);
+			// Only "Click to unlock!" can be unlocked now; "Requires <perk>" needs that perk first.
+			return new Perk(name, slot, false, 0, null, false, toggle, ability, last.equals("Click to unlock!"));
 		}
-		return new Perk(name, slot, true, Math.max(level, 0), enabled, cost, toggle, ability);
+		return new Perk(name, slot, true, Math.max(level, 0), enabled, cost, toggle, ability, false);
 	}
 
 	private static Slot named(AbstractContainerMenu menu, String name) {
@@ -262,10 +265,17 @@ public final class HotmPresets {
 					continue;
 				}
 			}
+			if (perk.unlocked) {
+				blocked.remove(perk.name);
+			}
 			if (!perk.unlocked) {
+				if (!perk.canUnlock) {
+					blocked.add(perk.name);
+					continue; // needs a neighbour (or a HOTM tier) first; picked up on a later pass
+				}
 				click(client, menu, perk, 0, "unlock");
 				unlockSent.put(perk.name, client.player.tickCount);
-				wait = UNLOCK_DELAY;
+				wait = UNLOCK_DELAY + slow;
 				return;
 			}
 			int level = Math.max(perk.level, expected.getOrDefault(perk.name, 0));
@@ -278,7 +288,7 @@ public final class HotmPresets {
 				}
 				expected.put(perk.name, level + (ten ? 10 : 1));
 				expectedAge.put(perk.name, 0);
-				wait = UPGRADE_DELAY;
+				wait = UPGRADE_DELAY + slow;
 				return;
 			}
 			if (perk.enabled != null && !"?".equals(wantEnabled) && perk.enabled != "1".equals(wantEnabled)
@@ -288,7 +298,7 @@ public final class HotmPresets {
 					continue; // selecting another ability deselects this one
 				}
 				click(client, menu, perk, perk.toggleButton, "toggle");
-				wait = UPGRADE_DELAY + 4; // let the server answer before reading the state again
+				wait = UPGRADE_DELAY + slow + 4; // let the server answer before reading the state again
 				return;
 			}
 		}
@@ -338,6 +348,8 @@ public final class HotmPresets {
 	private static String pendingClick = "";
 
 	private static final java.util.Set<String> shifted = new java.util.HashSet<>();
+	/** Preset perks still locked because they need another perk or HOTM tier first. */
+	private static final java.util.Set<String> blocked = new java.util.LinkedHashSet<>();
 	/** Perks we sent an unlock for, with the tick it was sent. */
 	private static final Map<String, Integer> unlockSent = new HashMap<>();
 	private static final java.util.Set<String> noShift = new java.util.HashSet<>();
@@ -364,7 +376,7 @@ public final class HotmPresets {
 		pageWait = 0;
 		pendingClick = "";
 		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
-		wait = UPGRADE_DELAY;
+		wait = UPGRADE_DELAY + slow;
 		return true;
 	}
 
@@ -376,6 +388,9 @@ public final class HotmPresets {
 			}
 		}
 		String text = "Applied §f" + presetName + "§7 (" + actions + " clicks).";
+		if (!blocked.isEmpty()) {
+			text += " §e" + blocked.size() + " perk" + (blocked.size() == 1 ? "" : "s") + " can't be unlocked yet (" + String.join(", ", blocked) + ").";
+		}
 		if (skipped > 0) {
 			text += " §e" + skipped + " perk" + (skipped == 1 ? "" : "s") + " couldn't be changed (not enough powder or tokens?).";
 		}
@@ -393,8 +408,10 @@ public final class HotmPresets {
 		shifted.clear();
 		noShift.clear();
 		unlockSent.clear();
+		blocked.clear();
 		pendingClick = "";
 		wait = 0;
+		slow = 0;
 		pageBefore = null;
 		legs = 0;
 		actions = 0;
@@ -618,6 +635,21 @@ public final class HotmPresets {
 			TextKeys.key(event, NAME_FIELD);
 		}
 		return true;
+	}
+
+	/** Hypixel: "This menu has been throttled! Please slow down..." */
+	public static void onChat(String plain) {
+		if (mode == Mode.IDLE || plain == null || !plain.contains("This menu has been throttled")) {
+			return;
+		}
+		slow = Math.min(20, slow + 4);
+		wait = Math.max(wait, 40); // back off for 2 seconds, then carry on slower
+		// The click that got throttled did nothing: forget what we expected from it.
+		expected.clear();
+		expectedAge.clear();
+		shifted.clear();
+		unlockSent.clear();
+		status = "Throttled: slowing down (+" + slow + " ticks)";
 	}
 
 	public static boolean charTyped(String typed) {
