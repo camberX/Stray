@@ -251,8 +251,20 @@ public final class HotmPresets {
 				continue; // locked in the preset: nothing to do
 			}
 			trackAnswer(perk);
+			Integer unlocking = unlockSent.get(perk.name);
+			if (unlocking != null) {
+				if (!perk.unlocked && client.player.tickCount - unlocking < 20) {
+					continue; // unlock sent, waiting for the menu to show it: don't click it twice
+				}
+				unlockSent.remove(perk.name);
+				if (!perk.unlocked) {
+					tries.merge(perk.name, 1, Integer::sum);
+					continue;
+				}
+			}
 			if (!perk.unlocked) {
 				click(client, menu, perk, 0, "unlock");
+				unlockSent.put(perk.name, client.player.tickCount);
 				wait = UNLOCK_DELAY;
 				return;
 			}
@@ -283,7 +295,7 @@ public final class HotmPresets {
 		if (scroll(client, menu)) {
 			return;
 		}
-		if (legs >= 1 && !actedThisLeg) {
+		if (legs >= 1 && !actedThisLeg && unlockSent.isEmpty()) {
 			finish(report(menu));
 			return;
 		}
@@ -326,6 +338,8 @@ public final class HotmPresets {
 	private static String pendingClick = "";
 
 	private static final java.util.Set<String> shifted = new java.util.HashSet<>();
+	/** Perks we sent an unlock for, with the tick it was sent. */
+	private static final Map<String, Integer> unlockSent = new HashMap<>();
 	private static final java.util.Set<String> noShift = new java.util.HashSet<>();
 
 	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what) {
@@ -378,6 +392,7 @@ public final class HotmPresets {
 		lastState.clear();
 		shifted.clear();
 		noShift.clear();
+		unlockSent.clear();
 		pendingClick = "";
 		wait = 0;
 		pageBefore = null;
