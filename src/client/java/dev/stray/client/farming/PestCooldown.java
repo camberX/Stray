@@ -484,9 +484,7 @@ public final class PestCooldown {
 			StrayConfig config = StrayConfig.get();
 			String title = config.pestCooldownAlert == null || config.pestCooldownAlert.isBlank() ? "Swap armor" : config.pestCooldownAlert;
 			String subtitle = config.pestCooldownAlertSub == null || config.pestCooldownAlertSub.isBlank() ? "5s left" : config.pestCooldownAlertSub;
-			client.gui.hud.setTimes(8, 50, 12);
-			client.gui.hud.setTitle(Component.literal(title).withColor(0xFF5A4A));
-			client.gui.hud.setSubtitle(Component.literal(subtitle));
+			dev.stray.client.hud.StrayTitle.show(Component.literal(title).withColor(0xFF5A4A), Component.literal(subtitle), 70 * 50);
 		}
 		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 0.7f, 0.9f));
 	}

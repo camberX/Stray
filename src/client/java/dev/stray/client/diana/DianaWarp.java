@@ -47,10 +47,7 @@ public final class DianaWarp {
 		update();
 		StrayConfig config = StrayConfig.get();
 		if (warp != null && config.dianaWarpTitle) {
-			Minecraft client = Minecraft.getInstance();
-			client.gui.hud.setTimes(0, 25, 5);
-			client.gui.hud.setTitle(Component.literal("§d" + labelOf(warp)));
-			client.gui.hud.setSubtitle(Component.literal("§7Warp is closer to the burrow"));
+			dev.stray.client.hud.StrayTitle.show("§d" + labelOf(warp), "§7Warp is closer to the burrow", 30 * 50);
 		}
 		autoPending = !dev.stray.Edition.LEGIT && config.dianaAutoWarp && warp != null;
 	}

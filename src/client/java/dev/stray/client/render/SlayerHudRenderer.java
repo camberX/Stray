@@ -134,7 +134,6 @@ public final class SlayerHudRenderer {
 		}
 		boolean editing = editor();
 		if (client.gui.screen() != null && !editing) {
-			drawAlert(graphics, client.font);
 			return;
 		}
 		Font font = client.font;
@@ -145,9 +144,6 @@ public final class SlayerHudRenderer {
 			}
 			HudLayout.apply(graphics, font, id, () -> draw(graphics, font, id));
 			HudChrome.element(null);
-		}
-		if (!editing) {
-			drawAlert(graphics, font);
 		}
 	}
 
@@ -383,22 +379,6 @@ public final class SlayerHudRenderer {
 	}
 
 	// ---------------------------------------------------------------- alert banner
-
-	private static void drawAlert(GuiGraphicsExtractor graphics, Font font) {
-		SlayerAlerts.Title title = SlayerAlerts.currentTitle();
-		if (title == null) {
-			return;
-		}
-		float scale = 2f;
-		Component text = Component.literal(title.text());
-		float tw = font.width(text) * scale;
-		float w = tw + 24f;
-		float h = font.lineHeight * scale + 14f;
-		float x = (graphics.guiWidth() - w) * 0.5f;
-		float y = graphics.guiHeight() * 0.28f - h * 0.5f;
-		HudChrome.panel(graphics, x, y, w, h, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, title.color());
-		GuiDraw.text(graphics, font, text, x + 12f, y + 7f, scale, title.color(), true);
-	}
 
 	// ---------------------------------------------------------------- formatting
 

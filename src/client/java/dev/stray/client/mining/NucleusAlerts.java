@@ -160,8 +160,7 @@ public final class NucleusAlerts {
 		if (client.gui == null) {
 			return;
 		}
-		client.gui.hud.setTimes(5, 45, 10);
-		client.gui.hud.setTitle(Component.literal(main).withColor(color & 0xFFFFFF));
-		client.gui.hud.setSubtitle(sub == null || sub.isEmpty() ? Component.empty() : Component.literal(sub));
+		dev.stray.client.hud.StrayTitle.show(Component.literal(main).withColor(color & 0xFFFFFF),
+			sub == null || sub.isEmpty() ? Component.empty() : Component.literal(sub), 60 * 50);
 	}
 }

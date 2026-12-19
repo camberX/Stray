@@ -54,12 +54,7 @@ public final class PestAlert {
 		Matcher plot = PLOT.matcher(plain);
 		String where = plot.find() ? plot.group(1).trim() : "";
 		if (config.pestAlertTitle) {
-			Minecraft client = Minecraft.getInstance();
-			if (client.gui != null) {
-				client.gui.hud.setTimes(5, 40, 10);
-				client.gui.hud.setSubtitle(Component.literal(where.isEmpty() ? "" : "§7in Plot §f" + where));
-				client.gui.hud.setTitle(Component.literal("§c" + (count == 1 ? "Pest" : count + " Pests") + " spawned!"));
-			}
+			dev.stray.client.hud.StrayTitle.show("§c" + (count == 1 ? "Pest" : count + " Pests") + " spawned!", where.isEmpty() ? "" : "§7in Plot §f" + where, 55 * 50);
 		}
 		if (config.pestAlertSound) {
 			repeatsLeft = Math.max(1, Math.min(5, config.pestAlertRepeat));

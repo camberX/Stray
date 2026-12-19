@@ -39,9 +39,7 @@ public final class M4Titles {
 		}
 		own = true;
 		try {
-			client.gui.hud.setTimes(0, Math.max(1, M4.config().titleDurationTicks), 5);
-			client.gui.hud.setSubtitle(Component.empty());
-			client.gui.hud.setTitle(Component.literal(text));
+			dev.stray.client.hud.StrayTitle.show(Component.literal(text), Component.empty(), (Math.max(1, M4.config().titleDurationTicks) + 5) * 50);
 		} finally {
 			own = false;
 		}

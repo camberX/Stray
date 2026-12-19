@@ -149,9 +149,7 @@ public final class CustomTitle {
 		if (client.gui == null) {
 			return;
 		}
-		client.gui.hud.setTimes(10, 70, 20);
-		client.gui.hud.setSubtitle(Component.empty());
-		client.gui.hud.setTitle(parse(title));
+		dev.stray.client.hud.StrayTitle.show(parse(title), Component.empty(), 100 * 50);
 	}
 
 	private static String needle(String trigger) {

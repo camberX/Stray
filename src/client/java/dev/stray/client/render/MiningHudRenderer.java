@@ -57,9 +57,6 @@ public final class MiningHudRenderer {
 		}
 		drawScatha(graphics, client.font);
 		MiningTracker.Snapshot snap = MiningTracker.snapshot();
-		if (snap.alertT() > 0f) {
-			drawAlert(graphics, client.font, graphics.guiWidth(), graphics.guiHeight(), snap);
-		}
 		StrayConfig config = StrayConfig.get();
 		if (!config.miningHudOn()) {
 			return;
@@ -292,24 +289,6 @@ public final class MiningHudRenderer {
 		}
 		HudChrome.panel(graphics, 0, 0, width, height, 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
 		GuiDraw.small(graphics, font, text, PAD + 1, PAD, color);
-		graphics.pose().popMatrix();
-	}
-
-	private static void drawAlert(GuiGraphicsExtractor graphics, Font font, int guiW, int guiH, MiningTracker.Snapshot snap) {
-		float t = snap.alertT();
-		float fade = t > 0.75f ? 1f : t / 0.75f;
-		Component title = alertLine("READY");
-		Component name = alertLine(snap.alertName());
-		float w = Math.max(132, GuiDraw.hudWidth(font, name) + 24);
-		float h = 36;
-		float x = (guiW - w) * 0.5f;
-		float y = guiH * 0.28f;
-		int pane = Anim.fade(Theme.HUD_WINDOW, fade);
-		int accent = Anim.fade(Theme.ACCENT, fade);
-		graphics.pose().pushMatrix();
-		HudChrome.rounded(graphics, x, y, w, h, 6, pane);
-		GuiDraw.hud(graphics, font, title, x + (w - GuiDraw.hudWidth(font, title)) * 0.5f, y + 6, accent);
-		GuiDraw.hud(graphics, font, name, x + (w - GuiDraw.hudWidth(font, name)) * 0.5f, y + 18, accent);
 		graphics.pose().popMatrix();
 	}
 

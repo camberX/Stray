@@ -42,7 +42,7 @@ public final class SlayerAlerts {
 
 	/** Shows the alert panel for a number of ticks. */
 	public static void title(String text, int rgb, int ticks) {
-		title = new Title(text, 0xFF000000 | rgb, System.currentTimeMillis() + ticks * 50L);
+		dev.stray.client.hud.StrayTitle.show(text, rgb, ticks * 50);
 	}
 
 	public static Title currentTitle() {

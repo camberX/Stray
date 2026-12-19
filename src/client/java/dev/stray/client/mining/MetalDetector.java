@@ -422,9 +422,7 @@ public final class MetalDetector {
 		if (client.gui == null) {
 			return;
 		}
-		client.gui.hud.setTimes(5, 40, 8);
-		client.gui.hud.setTitle(Component.literal(title));
-		client.gui.hud.setSubtitle(subtitle == null || subtitle.isEmpty() ? Component.empty() : Component.literal(subtitle));
+		dev.stray.client.hud.StrayTitle.show(title, subtitle == null ? "" : subtitle, 53 * 50);
 	}
 
 	private static boolean holdingDetector(LocalPlayer player) {

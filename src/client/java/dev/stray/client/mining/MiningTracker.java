@@ -430,6 +430,7 @@ public final class MiningTracker {
 			if (alert && !wasReady && StrayConfig.get().miningAbilityAlert) {
 				alertName = ability;
 				alertUntil = System.currentTimeMillis() + ALERT_MS;
+				dev.stray.client.hud.StrayTitle.show("§b§lREADY", "§f" + ability, (int) ALERT_MS);
 			}
 		}
 		snapTick = Integer.MIN_VALUE;

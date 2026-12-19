@@ -163,9 +163,7 @@ public final class PositionAlerts {
 		Component line = Component.literal(who).withColor(rgb).append(Component.literal(" is at ").withColor(0xFFFFFF))
 			.append(Component.literal(place).withColor(0xFFFF55));
 		if (config.positionAlertsTitle) {
-			client.gui.hud.setTimes(0, 30, 8);
-			client.gui.hud.setSubtitle(Component.empty());
-			client.gui.hud.setTitle(line);
+			dev.stray.client.hud.StrayTitle.show(line, Component.empty(), 38 * 50);
 		}
 		if (config.positionAlertsChat && client.player != null) {
 			client.player.sendSystemMessage(Component.literal("§bStray §7» ").append(line));
