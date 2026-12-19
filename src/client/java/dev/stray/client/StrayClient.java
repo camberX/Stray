@@ -559,6 +559,7 @@ public final class StrayClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.BreakTicks::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
+		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.HotmPresets::tick); }
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			// Dungeon map (read only).

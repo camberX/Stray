@@ -105,6 +105,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void stray$bookCombineEnter(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)
 			&& dev.stray.client.menu.StorageOverlay.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
@@ -124,6 +128,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$sackRecipeClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
 			// Normally the mouse handler takes the click first; reaching this means it didn't.
 			dev.stray.client.menu.StorageOverlay.debug("press reached the screen instead of the mouse handler");
@@ -182,6 +190,9 @@ public class AbstractContainerScreenMixin {
 	private void stray$containerOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
+		}
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
 		}

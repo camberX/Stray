@@ -257,6 +257,10 @@ public final class StrayConfig {
 	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
 	/** Custom storage page names (page index 0-8 ender chest, 9-26 backpack). */
 	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
+	/** Auto HOTM tree: buttons beside the HOTM menu that save and click in perk presets. */
+	public boolean autoHotm = false;
+	/** HOTM presets: name -> perk -> "level:enabled" (level -1 = locked, enabled 1/0/?). */
+	public java.util.Map<String, java.util.Map<String, String>> hotmPresets = new java.util.LinkedHashMap<>();
 	public HudSlot slotPickaxeAbility = new HudSlot();
 	public boolean miningPowders = true;
 	public boolean miningForges = true;
@@ -2058,6 +2062,10 @@ public final class StrayConfig {
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				loaded.slotPowders = hudSlot(loaded.slotPowders);
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
+				if (loaded.hotmPresets == null) {
+					loaded.hotmPresets = new java.util.LinkedHashMap<>();
+				}
+				loaded.hotmPresets.values().removeIf(java.util.Objects::isNull);
 				if (loaded.storageNames == null) {
 					loaded.storageNames = new java.util.LinkedHashMap<>();
 				}

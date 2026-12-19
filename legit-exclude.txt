@@ -74,3 +74,5 @@ mixin: StreamproofMixin
 mixin: OverlayWindowEventMixin
 # Auto Harp (plays the harp for you)
 dev/stray/client/menu/AutoHarp*.class
+# Auto HOTM tree (clicks perk presets into the HOTM menu)
+dev/stray/client/mining/HotmPresets*.class

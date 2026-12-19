@@ -1,0 +1,554 @@
+package dev.stray.client.mining;
+
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.mixin.AbstractContainerScreenAccessor;
+import dev.stray.client.render.GuiDraw;
+import dev.stray.client.ui.TextKeys;
+import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ItemLore;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Auto HOTM tree: saves the perks of your Heart of the Mountain tree as named presets and
+ * clicks a preset back in (unlock, upgrade, enable/disable), from buttons beside the HOTM menu.
+ * Perks are read from the menu itself, scrolling through every page of the tree.
+ */
+public final class HotmPresets {
+	private static final String TITLE = "Heart of the Mountain";
+	private static final Pattern LEVEL = Pattern.compile("^Level (\\d+)");
+	private static final Pattern LOCKED = Pattern.compile("^(Requires .*|Click to unlock!|.*Mountain!)$");
+	/** Ticks to wait after unlocking a perk, and after an upgrade or toggle. */
+	private static final int UNLOCK_DELAY = 5;
+	private static final int UPGRADE_DELAY = 2;
+	/** Clicks on one perk that may go unanswered before it is skipped (no powder, no tokens). */
+	private static final int MAX_TRIES = 3;
+	private static final int PANEL_W = 120;
+	private static final int ROW = 14;
+
+	private enum Mode { IDLE, SAVE, APPLY }
+
+	private static Mode mode = Mode.IDLE;
+	private static String presetName = "";
+	private static Map<String, String> target = Map.of();
+	private static final Map<String, Perk> collected = new LinkedHashMap<>();
+	private static int wait;
+	/** Waiting for the page to change after a scroll click. */
+	private static String pageBefore;
+	private static int pageWait;
+	private static boolean down = true;
+	private static int legs;
+	private static boolean actedThisLeg;
+	private static int actions;
+	/** Level we expect once the server answers our upgrade clicks, per perk. */
+	private static final Map<String, Integer> expected = new HashMap<>();
+	private static final Map<String, Integer> expectedAge = new HashMap<>();
+	private static final Map<String, Integer> tries = new HashMap<>();
+	private static final Map<String, String> lastState = new HashMap<>();
+	private static String status = "";
+
+	private static boolean naming;
+	private static String draft = "";
+	private static final TextKeys.Field NAME_FIELD = new TextKeys.Field("hotm-preset", () -> draft, value -> draft = value, 24);
+
+	private HotmPresets() {
+	}
+
+	/** One perk as the menu shows it. */
+	record Perk(String name, Slot slot, boolean unlocked, int level, Boolean enabled, boolean upgradable,
+				int toggleButton, boolean ability) {
+		String saved() {
+			return (unlocked ? level : -1) + ":" + (enabled == null ? "?" : enabled ? "1" : "0");
+		}
+	}
+
+	public static boolean handles(AbstractContainerScreen<?> screen) {
+		return StrayConfig.get().autoHotm && screen != null
+			&& Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
+	}
+
+	// ------------------------------------------------------------------ reading
+
+	private static List<Perk> perks(AbstractContainerMenu menu) {
+		List<Perk> out = new ArrayList<>();
+		int end = Math.max(0, menu.slots.size() - 36);
+		for (int i = 0; i < end; i++) {
+			Perk perk = perk(menu.slots.get(i));
+			if (perk != null) {
+				out.add(perk);
+			}
+		}
+		return out;
+	}
+
+	private static Perk perk(Slot slot) {
+		ItemStack stack = slot.getItem();
+		if (stack.isEmpty()) {
+			return null;
+		}
+		String name = Text.strip(stack.getHoverName().getString()).trim();
+		if (name.isEmpty() || name.contains("Heart of the Mountain") || name.startsWith("Tier ")
+			|| name.startsWith("Scroll ") || name.equals("Go Back") || name.equals("Close")) {
+			return null;
+		}
+		ItemLore lore = stack.get(DataComponents.LORE);
+		if (lore == null || lore.lines().isEmpty()) {
+			return null;
+		}
+		List<String> lines = new ArrayList<>();
+		for (Component line : lore.lines()) {
+			lines.add(Text.strip(line.getString()).trim());
+		}
+		int level = -1;
+		for (String line : lines) {
+			Matcher matcher = LEVEL.matcher(line);
+			if (matcher.find()) {
+				level = Integer.parseInt(matcher.group(1));
+				break;
+			}
+		}
+		String last = lines.get(lines.size() - 1);
+		boolean locked = LOCKED.matcher(last).matches();
+		Boolean enabled = null;
+		int toggle = 1;
+		boolean ability = false;
+		boolean cost = false;
+		for (String line : lines) {
+			String key = line.toUpperCase(java.util.Locale.ROOT);
+			if (key.equals("ENABLED") || key.equals("SELECTED")) {
+				enabled = true;
+				ability |= key.equals("SELECTED");
+			} else if (key.equals("DISABLED")) {
+				enabled = false;
+			} else if (key.equals("CLICK TO SELECT!")) {
+				enabled = false;
+				ability = true;
+				toggle = 0;
+			}
+			if (key.contains("TO ENABLE") || key.contains("TO DISABLE")) {
+				toggle = key.startsWith("RIGHT") ? 1 : 0;
+			}
+			if (key.equals("COST")) {
+				cost = true;
+			}
+		}
+		if (level < 0 && !locked && enabled == null) {
+			return null; // not a perk
+		}
+		if (locked) {
+			return new Perk(name, slot, false, 0, null, false, toggle, ability);
+		}
+		return new Perk(name, slot, true, Math.max(level, 0), enabled, cost, toggle, ability);
+	}
+
+	private static Slot named(AbstractContainerMenu menu, String name) {
+		int end = Math.max(0, menu.slots.size() - 36);
+		for (int i = 0; i < end; i++) {
+			ItemStack stack = menu.slots.get(i).getItem();
+			if (!stack.isEmpty() && Text.strip(stack.getHoverName().getString()).trim().equals(name)) {
+				return menu.slots.get(i);
+			}
+		}
+		return null;
+	}
+
+	private static String page(AbstractContainerMenu menu) {
+		StringBuilder out = new StringBuilder();
+		int end = Math.max(0, menu.slots.size() - 36);
+		for (int i = 0; i < end; i++) {
+			ItemStack stack = menu.slots.get(i).getItem();
+			out.append(stack.isEmpty() ? "" : stack.getHoverName().getString()).append('|');
+		}
+		return out.toString();
+	}
+
+	// ------------------------------------------------------------------ running
+
+	public static void tick(Minecraft client) {
+		if (mode == Mode.IDLE) {
+			return;
+		}
+		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !handles(screen) || client.player == null || client.gameMode == null) {
+			stop("Stopped: the HOTM menu was closed.");
+			return;
+		}
+		AbstractContainerMenu menu = screen.getMenu();
+		if (wait > 0) {
+			wait--;
+			return;
+		}
+		if (pageBefore != null) {
+			// Waiting for the next page after scrolling.
+			if (page(menu).equals(pageBefore) && ++pageWait < 20) {
+				return;
+			}
+			pageBefore = null;
+			wait = 2; // let the rest of the page arrive
+			return;
+		}
+		if (mode == Mode.SAVE) {
+			saveStep(client, menu);
+		} else {
+			applyStep(client, menu);
+		}
+	}
+
+	private static void saveStep(Minecraft client, AbstractContainerMenu menu) {
+		for (Perk perk : perks(menu)) {
+			collected.put(perk.name, perk);
+		}
+		status = "Reading tree... " + collected.size() + " perks";
+		if (scroll(client, menu)) {
+			return;
+		}
+		if (legs >= 1) {
+			Map<String, String> preset = new LinkedHashMap<>();
+			for (Perk perk : collected.values()) {
+				preset.put(perk.name, perk.saved());
+			}
+			StrayConfig.get().hotmPresets.put(presetName, preset);
+			StrayConfig.get().save();
+			long unlocked = collected.values().stream().filter(Perk::unlocked).count();
+			finish("Saved preset §f" + presetName + "§7 (" + unlocked + " perks).");
+			return;
+		}
+		legs++;
+		down = !down;
+	}
+
+	private static void applyStep(Minecraft client, AbstractContainerMenu menu) {
+		List<Perk> page = perks(menu);
+		// Lower tiers sit lower in the menu: work bottom up so a perk's neighbour is unlocked first.
+		for (int i = page.size() - 1; i >= 0; i--) {
+			Perk perk = page.get(i);
+			String want = target.get(perk.name);
+			if (want == null || tries.getOrDefault(perk.name, 0) >= MAX_TRIES) {
+				continue;
+			}
+			String[] parts = want.split(":");
+			int wantLevel = parse(parts[0]);
+			String wantEnabled = parts.length > 1 ? parts[1] : "?";
+			if (wantLevel < 0) {
+				continue; // locked in the preset: nothing to do
+			}
+			trackAnswer(perk);
+			if (!perk.unlocked) {
+				click(client, menu, perk, 0, "unlock");
+				wait = UNLOCK_DELAY;
+				return;
+			}
+			int level = Math.max(perk.level, expected.getOrDefault(perk.name, 0));
+			if (level < wantLevel && perk.upgradable) {
+				click(client, menu, perk, 0, "upgrade");
+				expected.put(perk.name, level + 1);
+				expectedAge.put(perk.name, 0);
+				wait = UPGRADE_DELAY;
+				return;
+			}
+			if (perk.enabled != null && !"?".equals(wantEnabled) && perk.enabled != "1".equals(wantEnabled)
+				&& (level >= wantLevel || !perk.upgradable) && !expected.containsKey(perk.name)) {
+				boolean wantOn = "1".equals(wantEnabled);
+				if (perk.ability && !wantOn) {
+					continue; // selecting another ability deselects this one
+				}
+				click(client, menu, perk, perk.toggleButton, "toggle");
+				wait = UPGRADE_DELAY + 4; // let the server answer before reading the state again
+				return;
+			}
+		}
+		if (scroll(client, menu)) {
+			return;
+		}
+		if (legs >= 1 && !actedThisLeg) {
+			finish(report(menu));
+			return;
+		}
+		legs++;
+		actedThisLeg = false;
+		down = !down;
+	}
+
+	/** Counts clicks the server never answered, so a perk we can't afford is skipped. */
+	private static void trackAnswer(Perk perk) {
+		String state = perk.unlocked + "/" + perk.level + "/" + perk.enabled;
+		String before = lastState.put(perk.name, state);
+		Integer want = expected.get(perk.name);
+		if (want != null) {
+			if (perk.level >= want) {
+				expected.remove(perk.name);
+				expectedAge.remove(perk.name);
+				tries.remove(perk.name);
+			} else {
+				int age = expectedAge.merge(perk.name, 1, Integer::sum);
+				if (age > 8) {
+					expected.remove(perk.name);
+					expectedAge.remove(perk.name);
+					tries.merge(perk.name, 1, Integer::sum);
+				}
+			}
+		} else if (before != null && before.equals(state) && pendingClick.equals(perk.name)) {
+			tries.merge(perk.name, 1, Integer::sum);
+		}
+		if (before != null && !before.equals(state)) {
+			tries.remove(perk.name);
+		}
+	}
+
+	private static String pendingClick = "";
+
+	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what) {
+		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, ContainerInput.PICKUP, client.player);
+		pendingClick = perk.name;
+		actions++;
+		actedThisLeg = true;
+		status = "Applying " + presetName + ": " + what + " " + perk.name;
+	}
+
+	/** Scrolls one page in the current direction. False at the end of the tree. */
+	private static boolean scroll(Minecraft client, AbstractContainerMenu menu) {
+		Slot arrow = named(menu, down ? "Scroll Down" : "Scroll Up");
+		if (arrow == null) {
+			return false;
+		}
+		pageBefore = page(menu);
+		pageWait = 0;
+		pendingClick = "";
+		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
+		wait = UPGRADE_DELAY;
+		return true;
+	}
+
+	private static String report(AbstractContainerMenu menu) {
+		int skipped = 0;
+		for (Map.Entry<String, Integer> entry : tries.entrySet()) {
+			if (entry.getValue() >= MAX_TRIES) {
+				skipped++;
+			}
+		}
+		String text = "Applied §f" + presetName + "§7 (" + actions + " clicks).";
+		if (skipped > 0) {
+			text += " §e" + skipped + " perk" + (skipped == 1 ? "" : "s") + " couldn't be changed (not enough powder or tokens?).";
+		}
+		return text;
+	}
+
+	private static void start(Mode next, String name) {
+		mode = next;
+		presetName = name;
+		collected.clear();
+		expected.clear();
+		expectedAge.clear();
+		tries.clear();
+		lastState.clear();
+		pendingClick = "";
+		wait = 0;
+		pageBefore = null;
+		legs = 0;
+		actions = 0;
+		actedThisLeg = false;
+		down = true;
+		status = next == Mode.SAVE ? "Reading tree..." : "Applying " + name + "...";
+		if (next == Mode.APPLY) {
+			target = new HashMap<>(StrayConfig.get().hotmPresets.getOrDefault(name, Map.of()));
+		}
+	}
+
+	private static void finish(String message) {
+		mode = Mode.IDLE;
+		status = "";
+		chat(message);
+	}
+
+	private static void stop(String message) {
+		if (mode != Mode.IDLE) {
+			finish(message);
+		}
+	}
+
+	private static int parse(String value) {
+		try {
+			return Integer.parseInt(value.trim());
+		} catch (NumberFormatException exception) {
+			return -1;
+		}
+	}
+
+	private static void chat(String message) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player != null) {
+			client.player.sendSystemMessage(Component.literal("§bStray §8» §7" + message));
+		}
+	}
+
+	// ------------------------------------------------------------------ panel
+
+	private static int[] panel(AbstractContainerScreen<?> screen) {
+		AbstractContainerScreenAccessor access = (AbstractContainerScreenAccessor) screen;
+		int left = access.stray$leftPos();
+		int x = left - PANEL_W - 6;
+		if (x < 4) {
+			x = left + access.stray$imageWidth() + 6;
+		}
+		return new int[] {x, access.stray$topPos()};
+	}
+
+	private record Button(float x, float y, float w, float h, Runnable action) {
+		boolean over(double mx, double my) {
+			return mx >= x && mx < x + w && my >= y && my < y + h;
+		}
+	}
+
+	private static final List<Button> BUTTONS = new ArrayList<>();
+
+	public static void extract(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+		BUTTONS.clear();
+		if (!handles(screen)) {
+			if (naming) {
+				endNaming(false);
+			}
+			return;
+		}
+		Font font = Minecraft.getInstance().font;
+		int[] at = panel(screen);
+		float x = at[0];
+		float y = at[1];
+		Map<String, Map<String, String>> presets = StrayConfig.get().hotmPresets;
+		int rows = mode != Mode.IDLE ? 2 : presets.size() + 1;
+		float h = 18 + rows * (ROW + 2) + 4;
+		GuiDraw.panel(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.small(graphics, font, "HOTM presets", x + 6, y + 5, Theme.ACCENT);
+		float ry = y + 17;
+		float rw = PANEL_W - 12;
+		if (mode != Mode.IDLE) {
+			GuiDraw.small(graphics, font, fit(font, status, (int) rw), x + 6, ry + 3, Theme.TEXT);
+			ry += ROW + 2;
+			button(graphics, font, x + 6, ry, rw, "Stop", mouseX, mouseY, () -> stop("Stopped."));
+			return;
+		}
+		for (String name : new ArrayList<>(presets.keySet())) {
+			button(graphics, font, x + 6, ry, rw - ROW - 2, name, mouseX, mouseY, () -> start(Mode.APPLY, name));
+			button(graphics, font, x + 6 + rw - ROW, ry, ROW, "\u2715", mouseX, mouseY, () -> {
+				StrayConfig.get().hotmPresets.remove(name);
+				StrayConfig.get().save();
+			});
+			ry += ROW + 2;
+		}
+		if (naming) {
+			GuiDraw.panel(graphics, x + 6, ry, rw, ROW, 3, Theme.HUD_CARD, Theme.ACCENT);
+			TextKeys.mark(graphics, NAME_FIELD.key(), x + 8, ry + 1, rw - 4, ROW - 2);
+			String shown = TextKeys.shown(NAME_FIELD.key(), draft, true);
+			if (draft.isEmpty()) {
+				GuiDraw.small(graphics, font, "Name, then Enter", x + 9, ry + 3, Theme.MUTED);
+			}
+			GuiDraw.small(graphics, font, fit(font, shown, (int) rw - 6), x + 9, ry + 3, Theme.TEXT);
+		} else {
+			button(graphics, font, x + 6, ry, rw, "+ Save current tree", mouseX, mouseY, HotmPresets::startNaming);
+		}
+	}
+
+	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action) {
+		Button button = new Button(x, y, w, ROW, action);
+		BUTTONS.add(button);
+		boolean over = button.over(mouseX, mouseY);
+		GuiDraw.panel(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
+		String shown = fit(font, label, (int) w - 6);
+		GuiDraw.small(graphics, font, shown, x + (w - GuiDraw.smallWidth(font, shown)) / 2f, y + 3, Theme.TEXT);
+	}
+
+	private static String fit(Font font, String text, int width) {
+		if (GuiDraw.smallWidth(font, text) <= width) {
+			return text;
+		}
+		String cut = text;
+		while (!cut.isEmpty() && GuiDraw.smallWidth(font, cut + "...") > width) {
+			cut = cut.substring(0, cut.length() - 1);
+		}
+		return cut + "...";
+	}
+
+	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
+		if (!handles(screen)) {
+			return false;
+		}
+		for (Button button : List.copyOf(BUTTONS)) {
+			if (button.over(event.x(), event.y())) {
+				if (naming) {
+					endNaming(false);
+				}
+				button.action.run();
+				return true;
+			}
+		}
+		if (naming) {
+			endNaming(true);
+		}
+		// No clicking the tree by hand while a preset is being read or applied.
+		return mode != Mode.IDLE;
+	}
+
+	private static void startNaming() {
+		naming = true;
+		draft = "";
+		TextKeys.clear();
+		//? if >=26.3 {
+		Minecraft.getInstance().textInputManager().startTextInput(NAME_FIELD);
+		//?}
+	}
+
+	private static void endNaming(boolean save) {
+		if (!naming) {
+			return;
+		}
+		naming = false;
+		String name = draft.strip();
+		draft = "";
+		TextKeys.clear();
+		//? if >=26.3 {
+		Minecraft.getInstance().textInputManager().stopTextInput(NAME_FIELD);
+		//?}
+		if (save && !name.isEmpty()) {
+			start(Mode.SAVE, name);
+		}
+	}
+
+	public static boolean keyPressed(AbstractContainerScreen<?> screen, KeyEvent event) {
+		if (!naming || !handles(screen)) {
+			return false;
+		}
+		if (event.isEscape()) {
+			endNaming(false);
+		} else if (event.isConfirmation()) {
+			endNaming(true);
+		} else {
+			TextKeys.key(event, NAME_FIELD);
+		}
+		return true;
+	}
+
+	public static boolean charTyped(String typed) {
+		if (!naming) {
+			return false;
+		}
+		TextKeys.type(typed, NAME_FIELD);
+		return true;
+	}
+}
