@@ -55,7 +55,15 @@ public final class SmokeTest {
 			if (++ticks < SETTLE_TICKS) {
 				return;
 			}
-			Stray.LOGGER.info("[Smoke test] game loaded, initializing every Stray class");
+			Stray.LOGGER.info("[Smoke test] game loaded, applying every mixin");
+			try {
+				// Loads every class a mixin targets, so a hook into a class that only loads in a
+				// world (and would crash there) fails here instead.
+				org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+			} catch (Throwable e) {
+				fail("mixin audit", e);
+			}
+			Stray.LOGGER.info("[Smoke test] initializing every Stray class");
 			initializeClasses();
 			client.gui.setScreen(new StrayScreen());
 			stage = 1;

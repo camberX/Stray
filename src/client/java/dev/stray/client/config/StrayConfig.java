@@ -1011,6 +1011,8 @@ public final class StrayConfig {
 	public EntityVisuals starVisuals = starProfile();
 	public boolean nametagsEnabled = false;
 	public boolean nametagSelf = false;
+	/** Your own head tag (and name) above you in third person, even with Own nametag off. */
+	public boolean ownHeadTag = true;
 	public boolean nametagThroughWalls = false;
 	public boolean nametagDistance = false;
 	public String nametagStyle = "custom";

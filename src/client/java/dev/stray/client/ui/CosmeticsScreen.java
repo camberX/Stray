@@ -88,7 +88,8 @@ public final class CosmeticsScreen extends SubScreen {
 			cy = skinCard(mine, cx, cy, cw);
 			cy = capeCard(mine, cx, cy, cw);
 			cy = wingsCard(mine, cx, cy, cw);
-			return chestCard(mine, cx, cy, cw);
+			cy = chestCard(mine, cx, cy, cw);
+			return headTagCard(cx, cy, cw);
 		});
 		y += h + 4f;
 		String status = CosmeticsApi.status();
@@ -253,6 +254,30 @@ public final class CosmeticsScreen extends SubScreen {
 		if (!status.isBlank()) {
 			note(status, x, y + BUTTON + 4f, w);
 		}
+		return end(top, bodyH);
+	}
+
+	private float headTagCard(float x, float y, float w) {
+		float top = y;
+		LocalPlayer player = minecraft.player;
+		String tag = player == null ? null : ShopCape.tag(player.getUUID());
+		if (tag == null || tag.isBlank()) {
+			y = card("headtag", "Head tag", player == null ? "Join a world" : "No head tag", x, y, w, 0f);
+			return end(top, 0f);
+		}
+		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		float bodyH = 18f + 4f + 12f;
+		y = card("headtag", "Head tag", dev.stray.client.visual.NickHider.parseLegacy(tag).getString(), x, y, w, bodyH);
+		float cx = x + CARD_PAD;
+		cx += chip("Show on me", cx, y, config.ownHeadTag, () -> {
+			config.ownHeadTag = true;
+			config.save();
+		}) + 3f;
+		chip("Hide on me", cx, y, !config.ownHeadTag, () -> {
+			config.ownHeadTag = false;
+			config.save();
+		});
+		note("Above you in third person (F5). Others always see it.", x, y + 18f + 4f, w);
 		return end(top, bodyH);
 	}
 

@@ -63,6 +63,7 @@ public final class NametagRenderer {
 		if (entity instanceof Avatar) {
 			boolean self = client.player != null && entity == client.player;
 			if (self && !config.nametagSelf) {
+				// Your own vanilla name stays hidden; Stray draws it with the head tag when that's on.
 				return true;
 			}
 			if (config.playerVisuals.nametagsEnabled) {
@@ -128,7 +129,8 @@ public final class NametagRenderer {
 			Component title = titleFor(player.getUUID());
 			boolean titled = !title.getString().isBlank();
 			boolean branded = isDev(player.getUUID()) && !titled;
-			if (self && (!own || client.options.getCameraType().isFirstPerson())) {
+			boolean ownTag = self && config.ownHeadTag && (titled || branded);
+			if (self && (!own && !ownTag || client.options.getCameraType().isFirstPerson())) {
 				continue;
 			}
 			if (!enabled && !branded && !titled) {
