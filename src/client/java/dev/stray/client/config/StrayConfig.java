@@ -259,6 +259,9 @@ public final class StrayConfig {
 	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
 	/** Auto HOTM tree: buttons beside the HOTM menu that save and click in perk presets. */
 	public boolean autoHotm = false;
+	/** Where the HOTM presets panel was dragged to, relative to its default spot. */
+	public int hotmPanelDx = 0;
+	public int hotmPanelDy = 0;
 	/** HOTM presets: name -> perk -> "level:enabled" (level -1 = locked, enabled 1/0/?). */
 	public java.util.Map<String, java.util.Map<String, String>> hotmPresets = new java.util.LinkedHashMap<>();
 	public HudSlot slotPickaxeAbility = new HudSlot();

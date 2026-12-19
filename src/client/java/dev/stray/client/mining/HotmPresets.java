@@ -408,7 +408,37 @@ public final class HotmPresets {
 		if (x < 4) {
 			x = left + access.stray$imageWidth() + 6;
 		}
-		return new int[] {x, access.stray$topPos()};
+		StrayConfig config = StrayConfig.get();
+		x += config.hotmPanelDx;
+		int y = access.stray$topPos() + config.hotmPanelDy;
+		// keep it on screen
+		x = Math.max(0, Math.min(x, screen.width - PANEL_W));
+		y = Math.max(0, Math.min(y, screen.height - 20));
+		return new int[] {x, y};
+	}
+
+	/** Dragging the panel by its title bar: mouse offset into the panel, or null. */
+	private static double[] grab;
+	private static int[] panelAt;
+
+	public static boolean mouseDragged(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
+		if (grab == null || !handles(screen)) {
+			return false;
+		}
+		StrayConfig config = StrayConfig.get();
+		int[] now = panel(screen);
+		config.hotmPanelDx += (int) Math.round(event.x() - grab[0]) - now[0];
+		config.hotmPanelDy += (int) Math.round(event.y() - grab[1]) - now[1];
+		return true;
+	}
+
+	public static boolean mouseReleased(AbstractContainerScreen<?> screen) {
+		if (grab == null) {
+			return false;
+		}
+		grab = null;
+		StrayConfig.get().save();
+		return true;
 	}
 
 	private record Button(float x, float y, float w, float h, Runnable action) {
@@ -421,6 +451,7 @@ public final class HotmPresets {
 
 	public static void extract(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		BUTTONS.clear();
+		panelAt = null;
 		if (!handles(screen)) {
 			if (naming) {
 				endNaming(false);
@@ -429,6 +460,7 @@ public final class HotmPresets {
 		}
 		Font font = Minecraft.getInstance().font;
 		int[] at = panel(screen);
+		panelAt = at;
 		float x = at[0];
 		float y = at[1];
 		Map<String, Map<String, String>> presets = StrayConfig.get().hotmPresets;
@@ -436,6 +468,8 @@ public final class HotmPresets {
 		float h = 18 + rows * (ROW + 2) + 4;
 		GuiDraw.panel(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
 		GuiDraw.small(graphics, font, "HOTM presets", x + 6, y + 5, Theme.ACCENT);
+		boolean overTitle = mouseX >= x && mouseX < x + PANEL_W && mouseY >= y && mouseY < y + 15;
+		GuiDraw.small(graphics, font, "\u2725", x + PANEL_W - 12, y + 5, grab != null || overTitle ? Theme.ACCENT : Theme.MUTED);
 		float ry = y + 17;
 		float rw = PANEL_W - 12;
 		if (mode != Mode.IDLE) {
@@ -488,6 +522,14 @@ public final class HotmPresets {
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
 		if (!handles(screen)) {
 			return false;
+		}
+		if (panelAt != null && event.x() >= panelAt[0] && event.x() < panelAt[0] + PANEL_W
+			&& event.y() >= panelAt[1] && event.y() < panelAt[1] + 15) {
+			if (naming) {
+				endNaming(true);
+			}
+			grab = new double[] {event.x() - panelAt[0], event.y() - panelAt[1]};
+			return true;
 		}
 		for (Button button : List.copyOf(BUTTONS)) {
 			if (button.over(event.x(), event.y())) {

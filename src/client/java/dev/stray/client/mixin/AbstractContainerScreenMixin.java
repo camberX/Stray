@@ -55,6 +55,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseReleased((AbstractContainerScreen<?>) (Object) this)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
 			cir.setReturnValue(true);
 			return;
@@ -67,6 +71,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalDrag(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
+		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseDragged((AbstractContainerScreen<?>) (Object) this, event)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
 			cir.setReturnValue(true);
 			return;
