@@ -206,6 +206,9 @@ public final class HotmPresets {
 			wait--;
 			return;
 		}
+		if (awaitingReopen(client, menu)) {
+			return;
+		}
 		if (pageBefore != null) {
 			// Waiting for the next page after scrolling.
 			if (page(menu).equals(pageBefore) && ++pageWait < 20) {
@@ -358,6 +361,8 @@ public final class HotmPresets {
 	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what, ContainerInput type, String before, boolean shift) {
 		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, type, client.player);
 		inFlight.put(perk.name, new Sent(before, perk.level, client.player.tickCount, shift));
+		awaitReopen(client, menu);
+		lastClicked = perk.name;
 		actions++;
 		actedThisLeg = true;
 		status = "Applying " + presetName + ": " + what + " " + perk.name;
@@ -372,8 +377,48 @@ public final class HotmPresets {
 		pageBefore = page(menu);
 		pageWait = 0;
 		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
+		awaitReopen(client, menu);
+		lastClicked = "";
 		wait = UPGRADE_DELAY;
 		return true;
+	}
+
+	/**
+	 * Hypixel reopens the whole menu (new container id, slots briefly empty) after every click,
+	 * and clicks sent to the old one are lost. So after each click nothing else is clicked until
+	 * the new menu is there and filled in (or 2 seconds pass: the click was dropped).
+	 */
+	private static int awaitId = -1;
+	private static int awaitTick;
+	private static String lastClicked = "";
+
+	private static void awaitReopen(Minecraft client, AbstractContainerMenu menu) {
+		awaitId = menu.containerId;
+		awaitTick = client.player.tickCount;
+	}
+
+	/** True while still waiting for the menu to reopen after the last click. */
+	private static boolean awaitingReopen(Minecraft client, AbstractContainerMenu menu) {
+		if (awaitId == -1) {
+			return false;
+		}
+		boolean timedOut = client.player.tickCount - awaitTick >= ANSWER_TICKS;
+		if (!timedOut && (menu.containerId == awaitId || !filled(menu))) {
+			return true;
+		}
+		awaitId = -1;
+		return false;
+	}
+
+	private static boolean filled(AbstractContainerMenu menu) {
+		int end = Math.max(0, menu.slots.size() - 36);
+		int items = 0;
+		for (int i = 0; i < end; i++) {
+			if (!menu.slots.get(i).getItem().isEmpty()) {
+				items++;
+			}
+		}
+		return items >= Math.min(20, end / 2);
 	}
 
 	private static String report(AbstractContainerMenu menu) {
@@ -403,6 +448,8 @@ public final class HotmPresets {
 		throttledTick = Integer.MIN_VALUE;
 		probing = false;
 		returning = false;
+		awaitId = -1;
+		lastClicked = "";
 		blocked.clear();
 		wait = 0;
 		pageBefore = null;
@@ -694,7 +741,10 @@ public final class HotmPresets {
 		}
 		probeTick = now;
 		if (onHotm) {
-			Slot chest = itemSlot(menu, net.minecraft.world.item.Items.CHEST);
+			Slot chest = named(menu, "Heart of the Mountain Slot");
+			if (chest == null) {
+				chest = itemSlot(menu, net.minecraft.world.item.Items.CHEST);
+			}
 			if (chest == null) {
 				probing = false; // nothing to test with: just carry on after the pause
 				return;
@@ -728,9 +778,23 @@ public final class HotmPresets {
 
 	/** Hypixel: "This menu has been throttled! Please slow down..." */
 	public static void onChat(String plain) {
-		if (mode == Mode.IDLE || plain == null || !plain.contains("This menu has been throttled")) {
+		if (mode == Mode.IDLE || plain == null) {
 			return;
 		}
+		// "You must reach Tier 9 before unlocking this!" / "You must first unlock X before unlocking this!"
+		if (plain.startsWith("You must") && plain.contains("before unlocking this")) {
+			if (!lastClicked.isEmpty()) {
+				blocked.add(lastClicked);
+				tries.put(lastClicked, MAX_TRIES); // don't ask again this run
+				inFlight.remove(lastClicked);
+				awaitId = -1; // refused: the menu isn't reopened
+			}
+			return;
+		}
+		if (!plain.contains("This menu has been throttled")) {
+			return;
+		}
+		awaitId = -1;
 		// Clicks in flight may have been dropped: they time out without counting as a failed try.
 		Minecraft client = Minecraft.getInstance();
 		throttledTick = client.player == null ? 0 : client.player.tickCount;
