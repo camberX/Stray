@@ -944,6 +944,7 @@ public final class StrayConfig {
 	public HudSlot slotForgeCraft = new HudSlot();
 	public HudSlot slotFuel = new HudSlot();
 	public HudSlot slotCrystals = new HudSlot();
+	public HudSlot slotPowders = new HudSlot();
 	public HudSlot slotBreakTicks = new HudSlot();
 	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
@@ -2051,6 +2052,7 @@ public final class StrayConfig {
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
+				loaded.slotPowders = hudSlot(loaded.slotPowders);
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
 				if (loaded.storageNames == null) {
 					loaded.storageNames = new java.util.LinkedHashMap<>();
@@ -2328,6 +2330,10 @@ public final class StrayConfig {
 
 	public boolean pickaxeAbilityOn() {
 		return miningHuds && pickaxeAbilityHud;
+	}
+
+	public boolean powdersOn() {
+		return miningHuds && miningPowders;
 	}
 
 	public boolean crystalsOn() {

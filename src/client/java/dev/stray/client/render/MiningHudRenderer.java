@@ -184,18 +184,6 @@ public final class MiningHudRenderer {
 		return String.format(java.util.Locale.ROOT, "%,d", value);
 	}
 
-	private static final int[] POWDER_COLORS = {0xFF55FF55, 0xFFFF55FF, 0xFF55FFFF};
-	private static final String[] POWDERS = {"Mithril", "Gemstone", "Glacite"};
-	/** Each powder's dye: lime for Mithril, pink for Gemstone, light blue for Glacite. */
-	private static final net.minecraft.world.item.DyeColor[] POWDER_DYES = {
-		net.minecraft.world.item.DyeColor.LIME, net.minecraft.world.item.DyeColor.PINK, net.minecraft.world.item.DyeColor.LIGHT_BLUE};
-	private static final java.util.List<java.util.function.Supplier<net.minecraft.world.item.ItemStack>> POWDER_ICONS = java.util.Arrays.stream(POWDER_DYES)
-		.map(dye -> dev.stray.client.item.SafeStacks.lazy(() -> net.minecraft.world.item.Items.DYE.pick(dye))).toList();
-
-	private static net.minecraft.world.item.ItemStack powderIcon(int i) {
-		return POWDER_ICONS.get(i).get();
-	}
-
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
 		boolean editor = HudLayout.editorOpen();
@@ -231,26 +219,6 @@ public final class MiningHudRenderer {
 		}
 
 		boolean divider = true;
-		if (config.miningPowders && dwarven) {
-			java.util.Map<String, Long> powders = dev.stray.client.mining.MiningInfo.powders();
-			List<Seg> segs = new java.util.ArrayList<>();
-			for (int i = 0; i < POWDERS.length; i++) {
-				Long amount = powders.get(POWDERS[i]);
-				if (amount == null) {
-					continue;
-				}
-				if (!segs.isEmpty()) {
-					segs.add(new Seg("  ", Theme.MUTED));
-				}
-				segs.add(new Seg("", POWDER_COLORS[i], powderIcon(i)));
-				segs.add(new Seg(compact(amount), POWDER_COLORS[i]));
-			}
-			if (!segs.isEmpty()) {
-				out.add(Row.of(segs, List.of()).first());
-				divider = false;
-			}
-		}
-
 		if (config.miningForges) {
 			long now = System.currentTimeMillis();
 			StringBuilder empty = new StringBuilder();

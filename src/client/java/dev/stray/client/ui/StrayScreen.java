@@ -4131,7 +4131,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & XP per hour", config.commissionRates, v -> config.commissionRates = v);
 				y = clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.CommissionRates::reset);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powders", config.miningPowders, v -> config.miningPowders = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powders HUD", config.miningPowders, v -> config.miningPowders = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge slots", config.miningForges, v -> config.miningForges = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);

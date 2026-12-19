@@ -62,6 +62,7 @@ public final class HudLayout {
 		FORGE_CRAFT("Forge planner"),
 		FUEL("Drill fuel"),
 		CRYSTALS("Crystals"),
+		POWDERS("Powders"),
 		PICKAXE_ABILITY("Pickaxe ability"),
 		BREAK_TICKS("Break ticks"),
 		AUTO_HOTBAR("Auto hotbar"),
@@ -464,6 +465,7 @@ public final class HudLayout {
 			case FORGE_CRAFT -> config.forgeOn();
 			case FUEL -> config.fuelOn();
 			case CRYSTALS -> config.crystalsOn();
+			case POWDERS -> config.powdersOn();
 			case PICKAXE_ABILITY -> config.pickaxeAbilityOn();
 			case BREAK_TICKS -> config.breakProgress && config.breakTicksHud;
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
@@ -550,6 +552,7 @@ public final class HudLayout {
 			case FORGE_CRAFT -> config.slotForgeCraft;
 			case FUEL -> config.slotFuel;
 			case CRYSTALS -> config.slotCrystals;
+			case POWDERS -> config.slotPowders;
 			case PICKAXE_ABILITY -> config.slotPickaxeAbility;
 			case BREAK_TICKS -> config.slotBreakTicks;
 			case AUTO_HOTBAR -> config.slotAutoHotbar;
@@ -636,6 +639,7 @@ public final class HudLayout {
 			case FORGE_CRAFT -> guiH * 0.25f;
 			case FUEL -> guiH * 0.5f + 44f;
 			case CRYSTALS -> guiH * 0.55f;
+			case POWDERS -> guiH * 0.68f;
 			case PICKAXE_ABILITY -> guiH * 0.40f;
 			case BREAK_TICKS -> guiH * 0.5f + 12f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
@@ -713,6 +717,7 @@ public final class HudLayout {
 			case FORGE_CRAFT -> ForgeCraftHud.drawWidth() * scale;
 			case FUEL -> FuelHud.width() * scale;
 			case CRYSTALS -> CrystalHud.width() * scale;
+			case POWDERS -> PowderHud.width() * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.width() * scale;
 			case BREAK_TICKS -> BreakTicksHud.width(font) * scale;
 			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
@@ -753,6 +758,7 @@ public final class HudLayout {
 			case FORGE_CRAFT -> ForgeCraftHud.drawHeight() * scale;
 			case FUEL -> FuelHud.height() * scale;
 			case CRYSTALS -> CrystalHud.height() * scale;
+			case POWDERS -> PowderHud.height() * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.height() * scale;
 			case BREAK_TICKS -> BreakTicksHud.height() * scale;
 			case AUTO_HOTBAR -> 9f * scale;
