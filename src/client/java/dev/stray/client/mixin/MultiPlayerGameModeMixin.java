@@ -16,6 +16,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(MultiPlayerGameMode.class)
 public class MultiPlayerGameModeMixin {
+	/** HOTM debug: log every container click as it is sent. */
+	@Inject(method = "handleContainerInput", at = @At("HEAD"))
+	private void stray$hotmDebugClick(int containerId, int slot, int button, net.minecraft.world.inventory.ContainerInput type, Player player, CallbackInfo ci) {
+		dev.stray.client.debug.HotmRecorder.onClick(containerId, slot, button, type);
+	}
+
 	@Inject(method = "attack", at = @At("HEAD"))
 	private void stray$slayerAttack(Player player, Entity target, CallbackInfo ci) {
 		dev.stray.client.slayer.SlayerBosses.onAttack(target);

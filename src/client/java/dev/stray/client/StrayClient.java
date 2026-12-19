@@ -246,6 +246,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.HotmPresets.onChat(dev.stray.client.util.Text.strip(message.getString()).trim()); }
 			}
 			ScathaTimer.onMessage(message, overlay);
@@ -560,6 +561,7 @@ public final class StrayClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.BreakTicks::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
 		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.HotmPresets::tick); }
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);

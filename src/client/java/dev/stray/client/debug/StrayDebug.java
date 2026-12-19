@@ -25,7 +25,7 @@ import java.util.Set;
 
 /** Session debug flags toggled with {@code /stray debug <flag>}. */
 public final class StrayDebug {
-	private static final Set<String> KNOWN = dev.stray.Edition.LEGIT ? Set.of("composter", "pest") : Set.of("composter", "pest", "autohotbar");
+	private static final Set<String> KNOWN = dev.stray.Edition.LEGIT ? Set.of("composter", "pest", "hotm") : Set.of("composter", "pest", "autohotbar", "hotm");
 	private static final int[] COMPOSTER_SLOTS = {2, 7};
 	private static final Map<String, Boolean> FLAGS = new LinkedHashMap<>();
 	private static String lastComposterDump = "";
@@ -79,6 +79,14 @@ public final class StrayDebug {
 			tell(next
 				? "Pest debug shows the next loadout swap and its timer, and prints when the cooldown jumps by more than 10 seconds."
 				: "Pest debug is off.");
+		}
+		if ("hotm".equals(flag)) {
+			if (!next) {
+				HotmRecorder.close();
+			}
+			tell(next
+				? "HOTM debug records every click and slot change in the Heart of the Mountain menu to a file on your desktop. Open the menu to start."
+				: "HOTM debug is off; the file is closed.");
 		}
 		if ("autohotbar".equals(flag)) {
 			tell(next

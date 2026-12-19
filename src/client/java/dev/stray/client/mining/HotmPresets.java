@@ -80,6 +80,11 @@ public final class HotmPresets {
 		}
 	}
 
+	/** True while a preset is being read or applied. */
+	public static boolean running() {
+		return mode != Mode.IDLE;
+	}
+
 	public static boolean handles(AbstractContainerScreen<?> screen) {
 		return StrayConfig.get().autoHotm && screen != null
 			&& Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
