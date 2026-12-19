@@ -63,14 +63,19 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	// ---- slots
 	private static final String SLOT_STRIP = "CLGBCRLGCBLSGCRLBGCDLRCGBLCSGRLB";
-	private static final Map<Character, ItemStack> SLOT_ITEMS = Map.of(
-		'C', new ItemStack(Items.SWEET_BERRIES),
-		'L', new ItemStack(Items.GLOW_BERRIES),
-		'G', new ItemStack(Items.CHORUS_FRUIT),
-		'B', new ItemStack(Items.BELL),
-		'R', new ItemStack(Items.GOLD_INGOT),
-		'D', new ItemStack(Items.DIAMOND)
+	private static final Map<Character, java.util.function.Supplier<ItemStack>> SLOT_ITEMS = Map.of(
+		'C', dev.stray.client.item.SafeStacks.lazy(() -> Items.SWEET_BERRIES),
+		'L', dev.stray.client.item.SafeStacks.lazy(() -> Items.GLOW_BERRIES),
+		'G', dev.stray.client.item.SafeStacks.lazy(() -> Items.CHORUS_FRUIT),
+		'B', dev.stray.client.item.SafeStacks.lazy(() -> Items.BELL),
+		'R', dev.stray.client.item.SafeStacks.lazy(() -> Items.GOLD_INGOT),
+		'D', dev.stray.client.item.SafeStacks.lazy(() -> Items.DIAMOND)
 	);
+
+	private static ItemStack slotItem(char sym) {
+		java.util.function.Supplier<ItemStack> stack = SLOT_ITEMS.get(sym);
+		return stack == null ? null : stack.get();
+	}
 	private static final String[][] PAYTABLE = {
 		{"DDD", "500x"}, {"SSS", "150x"}, {"RRR", "50x"}, {"BBB", "25x"}, {"GGG", "15x"},
 		{"LLL", "10x"}, {"CCC", "8x"}, {"any 3 of 7 / BAR / gem", "10x"}, {"CC_", "4x"}, {"any 3 fruits", "1x"}
@@ -466,7 +471,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			glyph(g, "7", cx - glyphWidth("7") * s / 2f + 1, cy - 4.2f * s, 0xFFD3122A, s);
 			return;
 		}
-		ItemStack stack = SLOT_ITEMS.get(sym);
+		ItemStack stack = slotItem(sym);
 		if (stack == null) {
 			return;
 		}
@@ -485,7 +490,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			glyph(g, "7", cx - 2.5f, cy - 4.5f, 0xFFE11D2A, 1f);
 			return;
 		}
-		ItemStack stack = SLOT_ITEMS.get(sym);
+		ItemStack stack = slotItem(sym);
 		g.pose().pushMatrix();
 		g.pose().translate(cx - 5, cy - 5);
 		g.pose().scale(0.625f, 0.625f);

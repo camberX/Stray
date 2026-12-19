@@ -53,7 +53,7 @@ public final class LeapToasts {
 	}
 
 	private static final List<Toast> toasts = new ArrayList<>();
-	private static final ItemStack PEARL = new ItemStack(Items.ENDER_PEARL);
+	private static final java.util.function.Supplier<ItemStack> PEARL = dev.stray.client.item.SafeStacks.lazy(() -> Items.ENDER_PEARL);
 
 	private LeapToasts() {
 	}
@@ -164,7 +164,7 @@ public final class LeapToasts {
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(fx, fy);
 			graphics.pose().scale(face / 16f, face / 16f);
-			graphics.item(PEARL, 0, 0);
+			graphics.item(PEARL.get(), 0, 0);
 			graphics.pose().popMatrix();
 		}
 		float tx = ix + icon + 6f;

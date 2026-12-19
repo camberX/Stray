@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Launch test: starts Minecraft with Stray under a virtual display (software OpenGL), waits for
+# it to load, initializes every Stray class, draws the Stray menu and HUD editor, then quits.
+# Passes only if the game wrote "OK". Usage: scripts/smoke-test.sh [minecraft version ...]
+# Needs xvfb and Mesa (Ubuntu: apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers).
+set -u
+cd "$(dirname "$0")/.."
+VERSIONS=("$@")
+if [ ${#VERSIONS[@]} -eq 0 ]; then
+	VERSIONS=($(ls versions))
+fi
+STATUS=0
+for MC in "${VERSIONS[@]}"; do
+	RUN="versions/$MC/run-smoke"
+	mkdir -p "$RUN"
+	rm -f "$RUN/smoke-test-result.txt"
+	rm -rf "$RUN/crash-reports" "$RUN/logs/latest.log"
+	# Skip the first-launch accessibility screen and keep the window small.
+	[ -f "$RUN/options.txt" ] || printf 'onboardAccessibility:false\nnarrator:0\nsoundCategory_master:0.0\n' > "$RUN/options.txt"
+	echo "== smoke test: Minecraft $MC"
+	timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew ":$MC:runSmokeTest" --console=plain -q > "$RUN/smoke-test.log" 2>&1
+	CODE=$?
+	RESULT=$(cat "$RUN/smoke-test-result.txt" 2>/dev/null)
+	if [ "$(head -1 <<<"$RESULT")" = "OK" ]; then
+		echo "   passed"
+		continue
+	fi
+	STATUS=1
+	echo "   FAILED (exit $CODE)"
+	[ -n "$RESULT" ] && echo "$RESULT"
+	if ls "$RUN"/crash-reports/*.txt >/dev/null 2>&1; then
+		echo "--- crash report"
+		sed -n '1,60p' "$(ls -t "$RUN"/crash-reports/*.txt | head -1)"
+	elif [ ! -f "$RUN/logs/latest.log" ]; then
+		echo "--- the game never started; Gradle said:"
+		grep -v "^\s*at \|^Picked up" "$RUN/smoke-test.log" | tail -25
+	else
+		echo "--- end of the game log"
+		grep -n "Smoke test\|ERROR\|Exception\|Caused by" "$RUN/logs/latest.log" 2>/dev/null | grep -v "authlib\|Realms\|user properties\|minecraftservices" | tail -40
+		[ $CODE -eq 124 ] && echo "(timed out after 15 minutes)"
+	fi
+done
+exit $STATUS

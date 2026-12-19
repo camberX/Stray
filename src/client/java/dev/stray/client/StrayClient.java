@@ -279,6 +279,7 @@ public final class StrayClient implements ClientModInitializer {
 		GardenPlots.init();
 		GreenhousePaste.init();
 		StoragePreview.init();
+		dev.stray.client.debug.SmokeTest.init();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			// /f1-/f7 and /m1-/m7: join that floor, the way NoammAddons' !f / !m party commands do.
