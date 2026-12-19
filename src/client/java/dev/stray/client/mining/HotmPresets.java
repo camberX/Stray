@@ -258,8 +258,13 @@ public final class HotmPresets {
 			}
 			int level = Math.max(perk.level, expected.getOrDefault(perk.name, 0));
 			if (level < wantLevel && perk.upgradable) {
-				click(client, menu, perk, 0, "upgrade");
-				expected.put(perk.name, level + 1);
+				// Shift-click upgrades 10 levels at once, when 10 or more are left to go.
+				boolean ten = wantLevel - level >= 10 && !noShift.contains(perk.name);
+				click(client, menu, perk, 0, ten ? "upgrade x10" : "upgrade", ten ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
+				if (ten) {
+					shifted.add(perk.name);
+				}
+				expected.put(perk.name, level + (ten ? 10 : 1));
 				expectedAge.put(perk.name, 0);
 				wait = UPGRADE_DELAY;
 				return;
@@ -294,6 +299,7 @@ public final class HotmPresets {
 		Integer want = expected.get(perk.name);
 		if (want != null) {
 			if (perk.level >= want) {
+				shifted.remove(perk.name);
 				expected.remove(perk.name);
 				expectedAge.remove(perk.name);
 				tries.remove(perk.name);
@@ -302,7 +308,11 @@ public final class HotmPresets {
 				if (age > 8) {
 					expected.remove(perk.name);
 					expectedAge.remove(perk.name);
-					tries.merge(perk.name, 1, Integer::sum);
+					if (shifted.remove(perk.name)) {
+						noShift.add(perk.name); // 10 at once didn't go through: one at a time from here
+					} else {
+						tries.merge(perk.name, 1, Integer::sum);
+					}
 				}
 			}
 		} else if (before != null && before.equals(state) && pendingClick.equals(perk.name)) {
@@ -315,8 +325,15 @@ public final class HotmPresets {
 
 	private static String pendingClick = "";
 
+	private static final java.util.Set<String> shifted = new java.util.HashSet<>();
+	private static final java.util.Set<String> noShift = new java.util.HashSet<>();
+
 	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what) {
-		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, ContainerInput.PICKUP, client.player);
+		click(client, menu, perk, button, what, ContainerInput.PICKUP);
+	}
+
+	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what, ContainerInput type) {
+		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, type, client.player);
 		pendingClick = perk.name;
 		actions++;
 		actedThisLeg = true;
@@ -359,6 +376,8 @@ public final class HotmPresets {
 		expectedAge.clear();
 		tries.clear();
 		lastState.clear();
+		shifted.clear();
+		noShift.clear();
 		pendingClick = "";
 		wait = 0;
 		pageBefore = null;
