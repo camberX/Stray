@@ -556,6 +556,7 @@ public final class ClickGui {
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
 		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you. Right-click a preset to re-read the tree into it."),
+		java.util.Map.entry("Worm alert", "Scatha farming in the Crystal Hollows: a title and sound when the 30 second worm spawn cooldown is over and you can get the next worm."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
 		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
 		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
@@ -735,6 +736,7 @@ public final class ClickGui {
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
+		mods.add(mod("Worm alert", "Mining", null, null, () -> config.wormAlert, v -> config.wormAlert = v, true, false));
 		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));

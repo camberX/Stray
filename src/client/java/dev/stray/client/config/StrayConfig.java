@@ -259,6 +259,8 @@ public final class StrayConfig {
 	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
 	/** Auto HOTM tree: buttons beside the HOTM menu that save and click in perk presets. */
 	public boolean autoHotm = false;
+	/** Scatha farming: title and sound when the 30s worm spawn cooldown is over. */
+	public boolean wormAlert = false;
 	/** Where the HOTM presets panel was dragged to, relative to its default spot. */
 	public int hotmPanelDx = 0;
 	public int hotmPanelDy = 0;
