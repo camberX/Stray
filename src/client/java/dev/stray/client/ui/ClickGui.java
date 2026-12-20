@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  */
 public final class ClickGui {
 	private static final float CARD_R = 4f;
-	static final String[] ORDER = {"Dungeons", "Slayer", "Combat", "Mining", "Farming", "Foraging", "World", "Entities", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
+	static final String[] ORDER = {"Dungeons", "Slayer", "Combat", "Mining", "Farming", "World", "Entities", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
 	static final int[] BIND_WHICH = dev.stray.Edition.LEGIT
 		? new int[] {3, 7, 11, 17}
 		: new int[] {3, 4, 13, 5, 7, 11, 14, 16, 17};
@@ -477,7 +477,6 @@ public final class ClickGui {
 		java.util.Map.entry("Nucleus alerts", "Alerts for the Nucleus robot parts and the Mines of Divan tools."),
 		java.util.Map.entry("Garden HUD", "Garden info on your HUD: contests, composter, shopping list, visitors, hoe level, milestones and crop fever."),
 		java.util.Map.entry("Pests", "Highlights pests, alerts you when they spawn and shows when the next one can."),
-		java.util.Map.entry("Compact messages", "Folds the Sweep Details and Tree Gift messages into one line. Hover for the breakdown."),
 		java.util.Map.entry("Hotbar", "A smooth slot change and the hotbar in Stray's look."),
 		java.util.Map.entry("1.8 animations", "Sword blocking, skull holding, the backwards walk turn and hand-only bobbing the 1.8 way."),
 		java.util.Map.entry("Slayer HUD", "Your slayer quest, boss health, profit, RNG meter and remaining kills."),
@@ -552,11 +551,9 @@ public final class ClickGui {
 		java.util.Map.entry("Garden plots", "A quick plot overview on the Garden."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
-		java.util.Map.entry("Hide tree blocks", "Hides the floating blocks when you break a tree on Galatea or in Torrhus Canyon."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
 		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you. Right-click a preset to re-read the tree into it."),
-		java.util.Map.entry("Worm alert", "Scatha farming in the Crystal Hollows: a title and sound when the 30 second worm spawn cooldown is over and you can get the next worm."),
 		java.util.Map.entry("Shortcuts", "Your own short commands: /alias runs any command you set. Also /stray shortcuts."),
 		java.util.Map.entry("Command keys", "Bind a key or mouse button to run a command. Also /stray keys."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
@@ -738,7 +735,6 @@ public final class ClickGui {
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
-		mods.add(mod("Worm alert", "Mining", null, null, () -> config.wormAlert, v -> config.wormAlert = v, true, false));
 		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
@@ -767,11 +763,7 @@ public final class ClickGui {
 			part("Cooldown", StrayScreen.Feature.PEST_COOLDOWN, null, () -> config.pestCooldownHudEnabled, v -> config.pestCooldownHudEnabled = v)));
 		mods.add(mod("Auto DNA", "Farming", StrayScreen.Feature.AUTO_DNA, null, () -> config.autoDnaEnabled, v -> config.autoDnaEnabled = v, true, false));
 
-		mods.add(mod("Lasso", "Foraging", null, null, () -> config.lassoDisplay, v -> config.lassoDisplay = v, true, false));
-		mods.add(mod("Hide tree blocks", "Foraging", null, null, () -> config.foragingHideTreeBlocks, v -> config.foragingHideTreeBlocks = v, true, false));
-		mods.add(group("Compact messages", "Foraging",
-			part("Sweep details", null, null, () -> config.foragingCompactSweep, v -> config.foragingCompactSweep = v),
-			part("Tree gift", null, null, () -> config.foragingCompactTreeGift, v -> config.foragingCompactTreeGift = v)));
+		mods.add(mod("Lasso", "Farming", null, null, () -> config.lassoDisplay, v -> config.lassoDisplay = v, true, false));
 
 		mods.add(mod("Diana", "Combat", StrayScreen.Feature.DIANA, null, () -> config.diana, v -> config.diana = v, true, false));
 		mods.add(mod("World tint", "World", StrayScreen.Feature.WORLD, null, () -> config.worldTintEnabled, v -> config.worldTintEnabled = v, true, false));

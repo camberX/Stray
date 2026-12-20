@@ -247,7 +247,6 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.mining.WormAlert.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.HotmPresets.onChat(dev.stray.client.util.Text.strip(message.getString()).trim()); }
 			}
 			ScathaTimer.onMessage(message, overlay);
@@ -258,10 +257,9 @@ public final class StrayClient implements ClientModInitializer {
 			boolean slayerShow = overlay || dev.stray.client.slayer.SlayerApi.onChat(message);
 			// M4 (BirdAddon): bear / bow / boss events from chat, and Hide Messages.
 			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
-			boolean foragingShow = dev.stray.client.foraging.ForagingTweaks.allowChat(message, overlay);
 			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
 			boolean sphinxShow = dev.stray.client.chat.SphinxSolver.allowChat(message, overlay);
-			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && foragingShow && m4Show;
+			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && m4Show;
 		});
 		FarmingHud.init();
 		JacobContestHudRenderer.init();
@@ -563,7 +561,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.BreakTicks::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.WormAlert::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
 		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.HotmPresets::tick); }
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);

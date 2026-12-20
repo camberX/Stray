@@ -4145,6 +4145,9 @@ public class StrayScreen extends Screen {
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Found / collected colour", "mineColorFound");
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Missing colour", "mineColorMissing");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
+				if (config.scathaHudEnabled) {
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scatha: ready alert", config.scathaAlert, v -> config.scathaAlert = v);
+				}
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge planner", config.forgeCraftHud, v -> config.forgeCraftHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge: own recipe only", config.forgeCraftDirect, v -> {
 					config.forgeCraftDirect = v;

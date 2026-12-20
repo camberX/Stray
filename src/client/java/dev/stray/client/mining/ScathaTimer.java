@@ -35,6 +35,21 @@ public final class ScathaTimer {
 
 	public static void reset() {
 		endTick = Long.MIN_VALUE;
+		wasActive = false;
+	}
+
+	private static boolean wasActive;
+
+	/** Ready alert: a title and sound when the cooldown runs out and the next worm can spawn. */
+	public static void tick(Minecraft client) {
+		boolean active = active();
+		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		if (wasActive && !active && client.player != null && config.scathaOn() && config.scathaAlert) {
+			dev.stray.client.hud.StrayTitle.show("&6&lWorm ready!", "&7You can spawn the next worm", 2000);
+			client.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+				net.minecraft.sounds.SoundEvents.NOTE_BLOCK_PLING.value(), 2.0f, 1.0f));
+		}
+		wasActive = active;
 	}
 
 	public static boolean active() {
