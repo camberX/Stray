@@ -568,7 +568,6 @@ public final class ClickGui {
 		java.util.Map.entry("Compact stash", "Collapses stash pickup spam into one line."),
 		java.util.Map.entry("Cleaner NPC", "Shortens NPC chat lines."),
 		java.util.Map.entry("No cursor reset", "Keeps the cursor where it was between menus."),
-		java.util.Map.entry("Sack recipe", "Recipes that pull from your sacks."),
 		java.util.Map.entry("Global IRC", "Chat with other Stray users."),
 		java.util.Map.entry("Command rings", "Rings on the ground that run a command when you walk in."),
 		java.util.Map.entry("Movement rings", "Movement guide rings (unfinished)."),
@@ -829,7 +828,6 @@ public final class ClickGui {
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
 		mods.add(mod("Themed GUIs", "Menus", null, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
 		mods.add(mod("No cursor reset", "Menus", null, null, () -> config.noCursorReset, v -> config.noCursorReset = v, true, true));
-		mods.add(mod("Sack recipe", "Menus", null, null, () -> config.sackRecipe, v -> config.sackRecipe = v, true, false));
 
 		if (!dev.stray.Edition.LEGIT) {
 			mods.add(mod("Auto harp", "Menus", StrayScreen.Feature.AUTO_HARP, null, () -> config.autoHarp, v -> config.autoHarp = v, true, false));

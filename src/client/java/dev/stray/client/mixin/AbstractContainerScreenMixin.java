@@ -2,7 +2,6 @@ package dev.stray.client.mixin;
 
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.farming.AutoDna;
-import dev.stray.client.menu.SackRecipe;
 import dev.stray.client.farming.GardenPlots;
 import dev.stray.client.item.StoragePreview;
 import dev.stray.client.ui.ChestFillers;
@@ -93,7 +92,7 @@ public class AbstractContainerScreenMixin {
 		cancellable = true
 	)
 	private void stray$blockDnaClose(Slot slot, int slotId, int button, ContainerInput type, CallbackInfo ci) {
-		if ((!dev.stray.Edition.LEGIT && AutoDna.shouldBlock(slotId)) || dev.stray.client.slayer.SlayerFx.blockClick((AbstractContainerScreen<?>) (Object) this, slot) || SackRecipe.click((AbstractContainerScreen<?>) (Object) this, slot, button, type)
+		if ((!dev.stray.Edition.LEGIT && AutoDna.shouldBlock(slotId)) || dev.stray.client.slayer.SlayerFx.blockClick((AbstractContainerScreen<?>) (Object) this, slot)
 			|| dev.stray.client.menu.ExperimentSolver.onClick((AbstractContainerScreen<?>) (Object) this, slot)) {
 			ci.cancel();
 		}
@@ -135,7 +134,7 @@ public class AbstractContainerScreenMixin {
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
-	private void stray$sackRecipeClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
 		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
@@ -155,12 +154,6 @@ public class AbstractContainerScreenMixin {
 			&& dev.stray.client.dungeon.LeapMenu.mouseClicked(event.button())) {
 			cir.setReturnValue(true);
 			return;
-		}
-		if (!MouseButtons.middle(event)) {
-			return;
-		}
-		if (SackRecipe.click((AbstractContainerScreen<?>) (Object) this, hoveredSlot, 2, ContainerInput.CLONE)) {
-			cir.setReturnValue(true);
 		}
 	}
 

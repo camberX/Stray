@@ -807,7 +807,6 @@ public final class StrayConfig {
 	public boolean superpairsSkipXp = false;
 	public boolean superpairsSkipBottles = false;
 	public boolean superpairsSkipPets = false;
-	public boolean sackRecipe = false;
 	public boolean legacySkullHold = false;
 	public boolean legacyBackwardsWalk = false;
 	/** View bobbing moves only the hand, never the camera. */

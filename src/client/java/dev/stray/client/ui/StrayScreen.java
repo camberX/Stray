@@ -398,7 +398,6 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Click delay", Tab.MENUS, "Misc"),
 		new SearchEntry("Serum count", Tab.MENUS, "Misc"),
 		new SearchEntry("Disabled potions", Tab.MENUS, "Menus"),
-		new SearchEntry("Sack recipe", Tab.MENUS, "Menus"),
 		new SearchEntry("Toggle Potion Effects", Tab.MENUS, "Menus"),
 		new SearchEntry("Potion effects", Tab.MENUS, "Menus"),
 		new SearchEntry("Held item shader", Tab.ESP, "Held item"),
@@ -2346,7 +2345,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "AOTV sim (singleplayer)", config.aotvSimEnabled, v -> config.aotvSimEnabled = v);
 			}
 			case MENUS -> {
-				float menusH = cardHeight(13);
+				float menusH = cardHeight(12);
 				float y = featureCard(graphics, font, left, top, col, menusH, "Menus");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Loadouts menu", config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, Feature.LOADOUTS);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Wardrobe menu", config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, Feature.WARDROBE);
@@ -2357,8 +2356,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed chat", config.themedChatEnabled, v -> config.themedChatEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sack recipe", config.sackRecipe, v -> config.sackRecipe = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
 
 				float liveH = cardHeight(2);
 				y = featureCard(graphics, font, left, top + menusH + 8, col, liveH, "Live");
@@ -2558,7 +2556,7 @@ public class StrayScreen extends Screen {
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Loadouts menu", config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, Feature.LOADOUTS);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Wardrobe menu", config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, Feature.WARDROBE);
 				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Global IRC", config.strayIrcEnabled, v -> config.strayIrcEnabled = v);
-				y = featureCard(graphics, font, left, y, col, cardHeight(10), "Menus");
+				y = featureCard(graphics, font, left, y, col, cardHeight(9), "Menus");
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Profile viewer", config.profileViewerEnabled, v -> config.profileViewerEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Storage preview", config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Preview needs Shift", config.storagePreviewHoldShift, v -> config.storagePreviewHoldShift = v);
@@ -2566,8 +2564,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed chat", config.themedChatEnabled, v -> config.themedChatEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sack recipe", config.sackRecipe, v -> config.sackRecipe = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
 				float cursorY = sectionLabel(graphics, font, right, top, "Cursor");
 				float cursorH = cardHeight(3);
 				y = featureCard(graphics, font, right, cursorY, col, cursorH, "No cursor reset");

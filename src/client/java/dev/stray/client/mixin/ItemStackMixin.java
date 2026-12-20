@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.menu.SackRecipe;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -30,16 +29,12 @@ public class ItemStackMixin {
 	}
 
 	@Inject(method = "getTooltipLines", at = @At("RETURN"), cancellable = true)
-	private void stray$sackRecipeLore(
+	private void stray$extraLore(
 		Item.TooltipContext context,
 		Player player,
 		TooltipFlag flag,
 		CallbackInfoReturnable<List<Component>> cir
 	) {
-		List<Component> extra = SackRecipe.withLore((ItemStack) (Object) this, cir.getReturnValue());
-		if (extra != null) {
-			cir.setReturnValue(extra);
-		}
 		List<Component> dyed = dev.stray.client.item.custom.CustomItems.withDyeLore((ItemStack) (Object) this, cir.getReturnValue());
 		if (dyed != null) {
 			cir.setReturnValue(dyed);
