@@ -234,6 +234,7 @@ public class StrayScreen extends Screen {
 		COSMETICS("Cosmetics", 2),
 		SHORTCUTS("Shortcuts", 2),
 		COMMAND_KEYS("Command keys", 2),
+		CHAT_FILTER("Chat filter", 2),
 		SKIN("Client skin", 4),
 		SLAYER_HUD("Slayer HUD", 5),
 		SLAYER_PROFIT("Profit tracker", 5),
@@ -483,6 +484,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Peek chat", Tab.KEYS, "Keys"),
 		new SearchEntry("Command shortcuts", Tab.KEYS, "Keys"),
 		new SearchEntry("Shortcuts", Tab.KEYS, "Keys"),
+		new SearchEntry("Chat filter", Tab.MENUS, "Menus"),
 		new SearchEntry("Command alias", Tab.KEYS, "Keys"),
 		new SearchEntry("Pass arguments", Tab.KEYS, "Keys"),
 		new SearchEntry("Command keys", Tab.KEYS, "Keys"),
@@ -4845,6 +4847,10 @@ public class StrayScreen extends Screen {
 			case SHORTCUTS -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit shortcuts", () -> minecraft.gui.setScreen(new CommandShortcutScreen(minecraft.gui.screen())));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pass arguments", config.commandShortcutsPassArgs, v -> config.commandShortcutsPassArgs = v);
+			}
+			case CHAT_FILTER -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit filters", () -> minecraft.gui.setScreen(new ChatFilterScreen(minecraft.gui.screen())));
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ignore color codes", config.chatFilterIgnoreColors, v -> config.chatFilterIgnoreColors = v);
 			}
 			case COMMAND_KEYS -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit command keys", () -> minecraft.gui.setScreen(new CommandKeysScreen(minecraft.gui.screen())));

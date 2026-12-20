@@ -441,6 +441,10 @@ public final class StrayConfig {
 	public boolean aotvSimEnabled = false;
 	public boolean commandShortcutsEnabled = false;
 	public boolean commandShortcutsPassArgs = true;
+	/** Chat filter (Blade Addons): game messages that fully match one of these regexes are hidden. */
+	public boolean chatFilterEnabled = true;
+	public boolean chatFilterIgnoreColors = false;
+	public java.util.List<String> chatFilters = new java.util.ArrayList<>();
 	public java.util.List<CommandShortcut> commandShortcuts = new java.util.ArrayList<>();
 	/** Command keys: press the key in game, the command runs. */
 	public boolean commandKeysEnabled = false;

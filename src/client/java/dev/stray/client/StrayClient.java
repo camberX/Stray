@@ -259,7 +259,8 @@ public final class StrayClient implements ClientModInitializer {
 			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
 			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
 			boolean sphinxShow = dev.stray.client.chat.SphinxSolver.allowChat(message, overlay);
-			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && m4Show;
+			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && m4Show
+				&& dev.stray.client.chat.ChatFilter.allowChat(message, overlay);
 		});
 		FarmingHud.init();
 		JacobContestHudRenderer.init();
@@ -387,6 +388,11 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ProfileCommands.command());
 			if (!dev.stray.Edition.LEGIT) { root.then(CommandRingCommands.command()); }
 			root.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
+			root.then(ClientCommands.literal("filter").executes(context -> {
+				Minecraft client = Minecraft.getInstance();
+				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.ChatFilterScreen(null)));
+				return Command.SINGLE_SUCCESS;
+			}));
 			if (!dev.stray.Edition.LEGIT) {
 				// /stray edge: arms edge jump (one jump at the next block edge, then off); again to cancel.
 				root.then(ClientCommands.literal("edge").executes(context -> {
@@ -1103,7 +1109,7 @@ public final class StrayClient implements ClientModInitializer {
 			}));
 			node.then(ClientCommands.literal("screen").then(ClientCommands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
 				.suggests((context, builder) -> {
-					for (String name : new String[] {"autohotbar", "keys", "shortcuts", "titles", "blockmark", "itemedit", "account", "cosmetics", "cape"}) {
+					for (String name : new String[] {"autohotbar", "keys", "shortcuts", "titles", "blockmark", "itemedit", "account", "cosmetics", "cape", "filter"}) {
 						builder.suggest(name);
 					}
 					return builder.buildFuture();
@@ -1118,6 +1124,7 @@ public final class StrayClient implements ClientModInitializer {
 							case "routes" -> new dev.stray.client.ui.EtherwarpRoutesScreen(null);
 							case "keys" -> new dev.stray.client.ui.CommandKeysScreen(null);
 							case "shortcuts" -> new dev.stray.client.ui.CommandShortcutScreen(null);
+							case "filter" -> new dev.stray.client.ui.ChatFilterScreen(null);
 							case "titles" -> new dev.stray.client.ui.CustomTitleScreen(null);
 							case "itemedit" -> new dev.stray.client.ui.ItemEditScreen();
 							case "account" -> new dev.stray.client.ui.AccountScreen(null);

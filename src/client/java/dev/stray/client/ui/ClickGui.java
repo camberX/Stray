@@ -565,6 +565,7 @@ public final class ClickGui {
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
+		java.util.Map.entry("Chat filter", "Hide chat messages that fully match one of your regexes (Blade Addons). Also /stray filter."),
 		java.util.Map.entry("Compact stash", "Collapses stash pickup spam into one line."),
 		java.util.Map.entry("Cleaner NPC", "Shortens NPC chat lines."),
 		java.util.Map.entry("No cursor reset", "Keeps the cursor where it was between menus."),
@@ -815,6 +816,7 @@ public final class ClickGui {
 		mods.add(mod("Hide boss bar", "HUD", null, null, () -> config.hideBossBar, v -> config.hideBossBar = v, true, false));
 
 		mods.add(mod("Themed chat", "Chat", null, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
+		mods.add(mod("Chat filter", "Chat", StrayScreen.Feature.CHAT_FILTER, null, () -> config.chatFilterEnabled, v -> config.chatFilterEnabled = v, true, false));
 		mods.add(mod("Compact stash", "Chat", null, null, () -> config.stashChatCompact, v -> config.stashChatCompact = v, true, false));
 		mods.add(mod("Cleaner NPC", "Chat", null, null, () -> config.npcChatClean, v -> config.npcChatClean = v, true, false));
 		mods.add(mod("Global IRC", "Chat", null, null, () -> config.strayIrcEnabled, v -> config.strayIrcEnabled = v, true, false));
