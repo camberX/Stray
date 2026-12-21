@@ -230,6 +230,7 @@ public class StrayScreen extends Screen {
 		COMMAND_KEYS("Command keys", 2),
 		CHAT_FILTER("Chat filter", 2),
 		CHAT_STACK("Stack messages", 2),
+		CHEST_LOOT("Chest loot", 2),
 		SKIN("Client skin", 4),
 		SLAYER_HUD("Slayer HUD", 5),
 		SLAYER_PROFIT("Profit tracker", 5),
@@ -4808,6 +4809,11 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only consecutive", config.chatStackConsecutive, v -> config.chatStackConsecutive = v);
 				slider(graphics, font, ix, y, iw, "Stack time", config.chatStackSeconds + "s", (config.chatStackSeconds - 1) / 119f,
 					v -> config.chatStackSeconds = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 119));
+			}
+			case CHEST_LOOT -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide junk chests", config.compactChestHideJunk, v -> config.compactChestHideJunk = v);
+				slider(graphics, font, ix, y, iw, "Below powder", String.format(java.util.Locale.ROOT, "%,d", config.compactChestMinPowder), config.compactChestMinPowder / 10000f,
+					v -> config.compactChestMinPowder = Math.round(StrayConfig.clamp(v, 0f, 1f) * 100) * 100);
 			}
 			case CHAT_FILTER -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit filters", () -> minecraft.gui.setScreen(new ChatFilterScreen(minecraft.gui.screen())));

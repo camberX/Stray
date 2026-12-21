@@ -559,7 +559,7 @@ public final class ClickGui {
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
-		java.util.Map.entry("Compact chat", "Shorter chat. Stack messages: a repeated message replaces the old copy and counts up (2), (3)..., like Patcher. Stash pickups: stash spam in one line. NPC chat: shorter NPC lines. Chest loot: the boxed chest-loot message as one line with the rewards in its hover."),
+		java.util.Map.entry("Compact chat", "Shorter chat. Stack messages: a repeated message replaces the old copy and counts up (2), (3)..., like Patcher. Stash pickups: stash spam in one line. NPC chat: shorter NPC lines. Chest loot: the boxed chest-loot message as one line with the rewards in its hover; Hide junk chests leaves out chests below a powder amount whose other loot is only rough/flawed gemstones or oil barrels."),
 		java.util.Map.entry("Chat filter", "Hide chat messages that fully match one of your regexes (Blade Addons). Also /stray filter."),
 		java.util.Map.entry("No cursor reset", "Keeps the cursor where it was between menus."),
 		java.util.Map.entry("Global IRC", "Chat with other Stray users."),
@@ -804,7 +804,7 @@ public final class ClickGui {
 			part("Stack messages", StrayScreen.Feature.CHAT_STACK, null, () -> config.chatStack, v -> config.chatStack = v),
 			part("Stash pickups", null, null, () -> config.stashChatCompact, v -> config.stashChatCompact = v),
 			part("NPC chat", null, null, () -> config.npcChatClean, v -> config.npcChatClean = v),
-			part("Chest loot", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v)));
+			part("Chest loot", StrayScreen.Feature.CHEST_LOOT, null, () -> config.compactChestChat, v -> config.compactChestChat = v)));
 		mods.add(mod("Global IRC", "Chat", null, null, () -> config.strayIrcEnabled, v -> config.strayIrcEnabled = v, true, false));
 
 		mods.add(mod("Experiments", "Menus", StrayScreen.Feature.AUTO_EXPERIMENTS, null, () -> config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v, true, false));
