@@ -33,6 +33,8 @@ jobs:
       with:
         java-version: '25'
         distribution: 'temurin'
+    - name: setup gradle (cache Minecraft, libraries and Loom's game jars between runs)
+      uses: gradle/actions/setup-gradle@v6
     - name: build every Minecraft version
       run: |
         chmod +x ./gradlew
@@ -127,33 +129,39 @@ jobs:
       run: |
         set -euo pipefail
         VERSION=$(grep '^version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-        put() { npx --yes wrangler@4 r2 object put "voidmark-capes/$1" --file "$2" --content-type "$3" --remote; }
+        # Install Wrangler once; the uploads run side by side (each in the background, checked below).
+        npm install -g --silent wrangler@4
+        PIDS=()
+        put() { wrangler r2 object put "voidmark-capes/$1" --file "$2" --content-type "$3" --remote & PIDS+=($!); }
+        # Every put reads its own copy of the metadata, so the next one can be written right away.
+        meta() { M=$(mktemp); printf "$@" > "$M"; }
         for dir in versions/*/; do
           MC=$(basename "$dir")
           if [ "$DEV" = "true" ]; then
             JAR=$(ls "$dir"build/libs/stray-dev-mc$MC-*.jar | grep -v -- '-sources' | head -1)
-            printf '{\n    "version": "%s",\n    "minecraft": "%s",\n    "sha": "%s",\n    "run": "%s",\n    "file": "stray-dev.jar"\n}\n' "$VERSION" "$MC" "$SHA" "$RUN" > meta.json
+            meta '{\n    "version": "%s",\n    "minecraft": "%s",\n    "sha": "%s",\n    "run": "%s",\n    "file": "stray-dev.jar"\n}\n' "$VERSION" "$MC" "$SHA" "$RUN"
             put "mod/$MC/dev/stray-dev.jar" "$JAR" application/java-archive
-            put "mod/$MC/dev/dev.json" meta.json application/json
+            put "mod/$MC/dev/dev.json" "$M" application/json
             # Stray Legit dev build: mod/<mc>/legit/dev/
             JAR=$(ls "$dir"build/libs/stray-legit-dev-mc$MC-*.jar | grep -v -- '-sources' | head -1)
-            printf '{\n    "version": "%s",\n    "minecraft": "%s",\n    "sha": "%s",\n    "run": "%s",\n    "file": "stray-legit-dev.jar"\n}\n' "$VERSION" "$MC" "$SHA" "$RUN" > meta.json
+            meta '{\n    "version": "%s",\n    "minecraft": "%s",\n    "sha": "%s",\n    "run": "%s",\n    "file": "stray-legit-dev.jar"\n}\n' "$VERSION" "$MC" "$SHA" "$RUN"
             put "mod/$MC/legit/dev/stray-dev.jar" "$JAR" application/java-archive
-            put "mod/$MC/legit/dev/dev.json" meta.json application/json
+            put "mod/$MC/legit/dev/dev.json" "$M" application/json
           else
             if [ "$LEGIT_ONLY" != "true" ]; then
             JAR=$(ls "$dir"build/libs/stray-mc$MC-*.jar | grep -v -- '-sources' | head -1)
-            printf '{\n    "version": "%s",\n    "minecraft": "%s",\n    "file": "stray-%s.jar"\n}\n' "$VERSION" "$MC" "$VERSION" > meta.json
+            meta '{\n    "version": "%s",\n    "minecraft": "%s",\n    "file": "stray-%s.jar"\n}\n' "$VERSION" "$MC" "$VERSION"
             put "mod/$MC/stray-$VERSION.jar" "$JAR" application/java-archive
-            put "mod/$MC/latest.json" meta.json application/json
+            put "mod/$MC/latest.json" "$M" application/json
             fi
             # Stray Legit release: mod/<mc>/legit/
             JAR=$(ls "$dir"build/libs/stray-legit-mc$MC-*.jar | grep -v -- '-sources' | head -1)
-            printf '{\n    "version": "%s",\n    "minecraft": "%s",\n    "file": "stray-legit-%s.jar"\n}\n' "$VERSION" "$MC" "$VERSION" > meta.json
+            meta '{\n    "version": "%s",\n    "minecraft": "%s",\n    "file": "stray-legit-%s.jar"\n}\n' "$VERSION" "$MC" "$VERSION"
             put "mod/$MC/legit/stray-legit-$VERSION.jar" "$JAR" application/java-archive
-            put "mod/$MC/legit/latest.json" meta.json application/json
+            put "mod/$MC/legit/latest.json" "$M" application/json
           fi
         done
+        for PID in "${PIDS[@]}"; do wait "$PID"; done
     - name: announce the release on Discord
       if: success() && github.event_name == 'workflow_dispatch' && inputs.release == true && env.HAS_RELEASES_WEBHOOK == 'true'
       env:

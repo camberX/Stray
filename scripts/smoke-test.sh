@@ -10,17 +10,26 @@ if [ ${#VERSIONS[@]} -eq 0 ]; then
 	VERSIONS=($(ls versions))
 fi
 STATUS=0
+# Prepare every run folder, then start all the versions in one Gradle call so the games
+# launch side by side (org.gradle.parallel runs the projects' tasks at the same time).
+TASKS=()
+LOG=$(mktemp)
 for MC in "${VERSIONS[@]}"; do
 	RUN="versions/$MC/run-smoke"
 	mkdir -p "$RUN"
 	rm -f "$RUN/smoke-test-result.txt"
 	rm -rf "$RUN/crash-reports" "$RUN/logs/latest.log"
 	rm -rf "$RUN/saves"
-	# Skip the first-launch accessibility screen; small render distance for software rendering.
 	printf 'onboardAccessibility:false\nnarrator:0\nsoundCategory_master:0.0\nrenderDistance:2\nsimulationDistance:5\n' > "$RUN/options.txt"
+	TASKS+=(":$MC:runSmokeTest")
+done
+echo "== smoke test: starting Minecraft ${VERSIONS[*]}"
+timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew "${TASKS[@]}" --parallel --continue --console=plain -q > "$LOG" 2>&1
+CODE=$?
+for MC in "${VERSIONS[@]}"; do
+	RUN="versions/$MC/run-smoke"
+	cp "$LOG" "$RUN/smoke-test.log"
 	echo "== smoke test: Minecraft $MC"
-	timeout 900 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew ":$MC:runSmokeTest" --console=plain -q > "$RUN/smoke-test.log" 2>&1
-	CODE=$?
 	RESULT=$(cat "$RUN/smoke-test-result.txt" 2>/dev/null)
 	if [ "$(head -1 <<<"$RESULT")" = "OK" ]; then
 		echo "   passed"
