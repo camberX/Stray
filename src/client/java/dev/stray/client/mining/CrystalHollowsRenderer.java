@@ -96,7 +96,6 @@ public final class CrystalHollowsRenderer {
 	}
 
 	private static void emitBoxes() {
-		MetalDetector.emitBoxes();
 		boolean through = StrayConfig.get().crystalHollowsThroughWalls;
 		if (CrystalHollows.active()) {
 			for (CrystalHollows.Mark mark : CrystalHollows.marks()) {

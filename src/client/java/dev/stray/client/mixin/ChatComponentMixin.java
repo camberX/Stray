@@ -7,7 +7,6 @@ import dev.stray.client.chat.NpcChat;
 import dev.stray.client.hud.CustomTitle;
 import dev.stray.client.dungeon.PartyFinderStats;
 import dev.stray.client.chat.StashChat;
-import dev.stray.client.farming.GardenHud;
 import dev.stray.client.mining.CrystalHollows;
 import dev.stray.client.item.RawmatsTracker;
 import dev.stray.client.mining.MiningTracker;
@@ -45,12 +44,17 @@ public class ChatComponentMixin {
 		CustomTitle.onChat(rewritten);
 		PartyFinderStats.onChat(rewritten);
 		MiningTracker.onChat(rewritten);
-		GardenHud.onChat(rewritten);
 		RawmatsTracker.onChat(rewritten);
 		CrystalHollows.allowChat(rewritten, false);
 		Component stash = StashChat.filter(NpcChat.rewrite(rewritten));
 		if (stash != null) {
-			original.call(stash, signature, source, tag);
+			net.minecraft.client.gui.components.ChatComponent chat = (net.minecraft.client.gui.components.ChatComponent) (Object) this;
+			Component shown = dev.stray.client.chat.ChatStacker.beforeAdd(chat, stash);
+			try {
+				original.call(shown, signature, source, tag);
+			} finally {
+				dev.stray.client.chat.ChatStacker.afterAdd(chat);
+			}
 		}
 	}
 

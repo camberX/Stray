@@ -5,7 +5,6 @@ import dev.stray.client.farming.FarmingHud;
 import dev.stray.client.hunting.LassoReel;
 import dev.stray.client.mining.CrystalHollowsMap;
 import dev.stray.client.mining.CrystalHollowsRenderer;
-import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.movement.CommandRings;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -85,7 +84,6 @@ public final class StrayHud {
 		HudChrome.element(null);
 		CrystalHollowsMap.extract(graphics, delta);
 		HudChrome.element(null);
-		MetalDetector.extract(graphics, delta);
 		HudChrome.element(null);
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.EtherwarpAim.extract(graphics);
@@ -122,13 +120,11 @@ public final class StrayHud {
 		CrystalHud.extract(graphics);
 		PowderHud.extract(graphics);
 		PickaxeAbilityHud.extract(graphics);
-		BreakTicksHud.extract(graphics);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		MiningHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
-		JacobContestHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		ComposterHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);

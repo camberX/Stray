@@ -135,9 +135,6 @@ public final class CrystalHollowsMap {
 		for (CrystalHollows.Mark mark : CrystalHollows.mapMarks()) {
 			drawMapMark(graphics, font, mark);
 		}
-		for (CrystalHollows.Mark mark : RouteMiner.marks()) {
-			drawMapMark(graphics, font, mark);
-		}
 		if (client.player != null && SkyblockLocation.inCrystalHollows()) {
 			drawPlayer(graphics, 0, 0, client.player);
 		}

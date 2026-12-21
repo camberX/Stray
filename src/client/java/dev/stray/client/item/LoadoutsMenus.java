@@ -161,7 +161,7 @@ public final class LoadoutsMenus {
 	}
 
 	public static boolean enabled() {
-		return StrayConfig.get().loadoutsMenuEnabled;
+		return StrayConfig.get().loadoutsEnabled && StrayConfig.get().loadoutsMenuEnabled;
 	}
 
 	public static boolean matches(Component title) {

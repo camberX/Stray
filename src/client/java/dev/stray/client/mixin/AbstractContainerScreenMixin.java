@@ -54,7 +54,7 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseReleased((AbstractContainerScreen<?>) (Object) this)) {
+		if (dev.stray.client.mining.HotmPresets.mouseReleased((AbstractContainerScreen<?>) (Object) this)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -70,7 +70,7 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalDrag(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseDragged((AbstractContainerScreen<?>) (Object) this, event)) {
+		if (dev.stray.client.mining.HotmPresets.mouseDragged((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -112,7 +112,7 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void stray$bookCombineEnter(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
+		if (dev.stray.client.mining.HotmPresets.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -135,7 +135,7 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
+		if (dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -191,9 +191,7 @@ public class AbstractContainerScreenMixin {
 	private void stray$containerOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
-		}
+		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
 		}

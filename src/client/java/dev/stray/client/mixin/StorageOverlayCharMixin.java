@@ -16,7 +16,7 @@ public abstract class StorageOverlayCharMixin {
 	@Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
 	private void stray$storageName(long handle, CharacterEvent event, CallbackInfo ci) {
 		Minecraft client = Minecraft.getInstance();
-		if (!dev.stray.Edition.LEGIT && handle == client.getWindow().handle() && client.gui.screen() instanceof AbstractContainerScreen<?>
+		if (handle == client.getWindow().handle() && client.gui.screen() instanceof AbstractContainerScreen<?>
 			&& event.isAllowedChatCharacter() && dev.stray.client.mining.HotmPresets.charTyped(event.codepointAsString())) {
 			ci.cancel();
 			return;

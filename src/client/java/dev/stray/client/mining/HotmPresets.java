@@ -12,10 +12,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.network.chat.Component;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
@@ -29,41 +28,30 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Auto HOTM tree: saves the perks of your Heart of the Mountain tree as named presets and
- * clicks a preset back in (unlock, upgrade, enable/disable), from buttons beside the HOTM menu.
- * Perks are read from the menu itself, scrolling through every page of the tree.
+ * HOTM helper (look only, it never clicks): save your Heart of the Mountain tree as named presets,
+ * pick one, and every perk that differs from it is marked in the menu with what to do (unlock,
+ * the level to upgrade to, enable or disable), with the full to-do list in the panel beside it.
+ * A preset is read while you scroll through the tree yourself.
  */
 public final class HotmPresets {
 	private static final String TITLE = "Heart of the Mountain";
 	private static final Pattern LEVEL = Pattern.compile("^Level (\\d+)");
 	private static final Pattern LOCKED = Pattern.compile("^(Requires .*|Click to unlock!|.*Mountain!)$");
-	/** Ticks to wait after unlocking a perk, and after an upgrade or toggle. */
-	private static final int UNLOCK_DELAY = 5;
-	private static final int UPGRADE_DELAY = 2;
-	/** Ticks between throttle checks (open the Chest item, go back). */
-	private static final int PROBE_TICKS = 40;
-	/** Clicks on one perk that may go unanswered before it is skipped (no powder, no tokens). */
-	private static final int MAX_TRIES = 3;
 	private static final int PANEL_W = 170;
 	private static final int ROW = 14;
+	/** To-do lines shown in the panel before "+N more". */
+	private static final int TODO_ROWS = 14;
+	private static final int UNLOCK = 0xFFFF9F2E;
+	private static final int UPGRADE = 0xFFFFD84A;
+	private static final int TOGGLE = 0xFF4AB8FF;
+	private static final int OVER = 0xFFE04AFF;
+	private static final int DONE = 0xFF4ADE80;
 
-	private enum Mode { IDLE, SAVE, APPLY }
-
-	private static Mode mode = Mode.IDLE;
-	private static String presetName = "";
-	private static Map<String, String> target = Map.of();
-	private static final Map<String, Perk> collected = new LinkedHashMap<>();
-	private static int wait;
-	/** Waiting for the page to change after a scroll click. */
-	private static String pageBefore;
-	private static int pageWait;
-	private static boolean down = true;
-	private static int legs;
-	private static boolean actedThisLeg;
-	private static int actions;
-	/** Level we expect once the server answers our upgrade clicks, per perk. */
-	private static final Map<String, Integer> tries = new HashMap<>();
-	private static String status = "";
+	/** Every perk seen this session on any page: name -> "level:enabled" (level -1 = locked). */
+	private static final Map<String, String> SEEN = new LinkedHashMap<>();
+	/** Recording a preset: the name and the perks seen so far, or null. */
+	private static String recording;
+	private static final Map<String, String> RECORDED = new LinkedHashMap<>();
 
 	private static boolean naming;
 	private static String draft = "";
@@ -80,13 +68,8 @@ public final class HotmPresets {
 		}
 	}
 
-	/** True while a preset is being read or applied. */
-	public static boolean running() {
-		return mode != Mode.IDLE;
-	}
-
 	public static boolean handles(AbstractContainerScreen<?> screen) {
-		return StrayConfig.get().autoHotm && screen != null
+		return StrayConfig.get().hotmHelper && screen != null
 			&& Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
 	}
 
@@ -165,329 +148,52 @@ public final class HotmPresets {
 		return new Perk(name, slot, true, Math.max(level, 0), enabled, cost, toggle, ability, false);
 	}
 
-	private static Slot named(AbstractContainerMenu menu, String name) {
-		int end = Math.max(0, menu.slots.size() - 36);
-		for (int i = 0; i < end; i++) {
-			ItemStack stack = menu.slots.get(i).getItem();
-			if (!stack.isEmpty() && Text.strip(stack.getHoverName().getString()).trim().equals(name)) {
-				return menu.slots.get(i);
-			}
+	/** What a perk needs to match the preset, or null when it already does. */
+	private record Todo(String name, String text, int color) {
+	}
+
+	private static Todo todo(String name, String have, String want) {
+		if (want == null) {
+			return null;
+		}
+		int wantLevel = level(want);
+		Boolean wantOn = enabled(want);
+		if (have == null) {
+			return new Todo(name, name + ": not seen yet (scroll to it)", Theme.MUTED);
+		}
+		int haveLevel = level(have);
+		Boolean haveOn = enabled(have);
+		if (wantLevel >= 0 && haveLevel < 0) {
+			return new Todo(name, "Unlock " + name + (wantLevel > 1 ? " \u2192 " + wantLevel : ""), UNLOCK);
+		}
+		if (wantLevel > haveLevel) {
+			return new Todo(name, name + " " + haveLevel + " \u2192 " + wantLevel, UPGRADE);
+		}
+		if (wantLevel < haveLevel) {
+			return new Todo(name, name + " is " + haveLevel + ", preset has " + (wantLevel < 0 ? "locked" : String.valueOf(wantLevel)), OVER);
+		}
+		if (wantOn != null && haveOn != null && !wantOn.equals(haveOn)) {
+			return new Todo(name, (wantOn ? "Enable " : "Disable ") + name, TOGGLE);
 		}
 		return null;
 	}
 
-	private static String page(AbstractContainerMenu menu) {
-		StringBuilder out = new StringBuilder();
-		int end = Math.max(0, menu.slots.size() - 36);
-		for (int i = 0; i < end; i++) {
-			ItemStack stack = menu.slots.get(i).getItem();
-			out.append(stack.isEmpty() ? "" : stack.getHoverName().getString()).append('|');
-		}
-		return out.toString();
-	}
-
-	// ------------------------------------------------------------------ running
-
-	public static void tick(Minecraft client) {
-		if (mode == Mode.IDLE) {
-			return;
-		}
-		if (probing && client.player != null && client.gameMode != null
-			&& client.gui.screen() instanceof AbstractContainerScreen<?> any) {
-			probe(client, any);
-			return;
-		}
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || !handles(screen) || client.player == null || client.gameMode == null) {
-			stop("Stopped: the HOTM menu was closed.");
-			return;
-		}
-		AbstractContainerMenu menu = screen.getMenu();
-		if (wait > 0) {
-			wait--;
-			return;
-		}
-		if (awaitingReopen(client, menu)) {
-			return;
-		}
-		if (pageBefore != null) {
-			// Waiting for the next page after scrolling.
-			if (page(menu).equals(pageBefore) && ++pageWait < 20) {
-				return;
-			}
-			pageBefore = null;
-			wait = 2; // let the rest of the page arrive
-			return;
-		}
-		if (mode == Mode.SAVE) {
-			saveStep(client, menu);
-		} else {
-			applyStep(client, menu);
-		}
-	}
-
-	private static void saveStep(Minecraft client, AbstractContainerMenu menu) {
-		for (Perk perk : perks(menu)) {
-			collected.put(perk.name, perk);
-		}
-		status = "Reading tree... " + collected.size() + " perks";
-		if (scroll(client, menu)) {
-			return;
-		}
-		if (legs >= 1) {
-			Map<String, String> preset = new LinkedHashMap<>();
-			for (Perk perk : collected.values()) {
-				preset.put(perk.name, perk.saved());
-			}
-			StrayConfig.get().hotmPresets.put(presetName, preset);
-			StrayConfig.get().save();
-			long unlocked = collected.values().stream().filter(Perk::unlocked).count();
-			finish("Saved preset §f" + presetName + "§7 (" + unlocked + " perks).");
-			return;
-		}
-		legs++;
-		down = !down;
-	}
-
-	private static void applyStep(Minecraft client, AbstractContainerMenu menu) {
-		List<Perk> page = perks(menu);
-		boolean waiting = false;
-		// Lower tiers sit lower in the menu: work bottom up so a perk's neighbour is unlocked first.
-		for (int i = page.size() - 1; i >= 0; i--) {
-			Perk perk = page.get(i);
-			String want = target.get(perk.name);
-			if (want == null || tries.getOrDefault(perk.name, 0) >= MAX_TRIES) {
-				continue;
-			}
-			String[] parts = want.split(":");
-			int wantLevel = parse(parts[0]);
-			String wantEnabled = parts.length > 1 ? parts[1] : "?";
-			if (wantLevel < 0) {
-				continue; // locked in the preset: nothing to do
-			}
-			int now = client.player.tickCount;
-			String state = state(perk);
-			Sent sent = inFlight.get(perk.name);
-			if (sent != null) {
-				if (!state.equals(sent.before)) {
-					inFlight.remove(perk.name); // the menu shows the change: answered
-					tries.remove(perk.name);
-					if (sent.shift && perk.level - sent.level > 10) {
-						noShift.add(perk.name); // never risk another oversized shift-click
-					}
-				} else if (now - sent.tick < ANSWER_TICKS) {
-					waiting = true;
-					continue; // one click at a time per perk: wait for the menu before clicking it again
-				} else {
-					inFlight.remove(perk.name);
-					if (sent.shift) {
-						noShift.add(perk.name); // 10 at once didn't go through: one at a time from here
-					} else if (!throttledSince(sent.tick)) {
-						tries.merge(perk.name, 1, Integer::sum);
-					}
-					if (tries.getOrDefault(perk.name, 0) >= MAX_TRIES) {
-						continue;
-					}
-				}
-			}
-			if (perk.unlocked) {
-				blocked.remove(perk.name);
-			}
-			if (!perk.unlocked) {
-				if (!perk.canUnlock) {
-					blocked.add(perk.name);
-					continue; // needs a neighbour (or a HOTM tier) first; picked up on a later pass
-				}
-				click(client, menu, perk, 0, "unlock", ContainerInput.PICKUP, state, false);
-				wait = UNLOCK_DELAY;
-				return;
-			}
-			int level = perk.level;
-			if (level < wantLevel && perk.upgradable) {
-				// Shift-click upgrades 10 levels at once, when 10 or more are left to go.
-				boolean ten = wantLevel - level >= 10 && !noShift.contains(perk.name);
-				click(client, menu, perk, 0, ten ? "upgrade x10" : "upgrade", ten ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP, state, ten);
-				wait = UPGRADE_DELAY;
-				return;
-			}
-			if (perk.enabled != null && !"?".equals(wantEnabled) && perk.enabled != "1".equals(wantEnabled)
-				&& (level >= wantLevel || !perk.upgradable)) {
-				boolean wantOn = "1".equals(wantEnabled);
-				if (perk.ability && !wantOn) {
-					continue; // selecting another ability deselects this one
-				}
-				click(client, menu, perk, perk.toggleButton, "toggle", ContainerInput.PICKUP, state, false);
-				wait = UPGRADE_DELAY;
-				return;
-			}
-		}
-		if (waiting) {
-			wait = 1; // a click on this page is still unanswered: don't scroll away yet
-			return;
-		}
-		if (scroll(client, menu)) {
-			return;
-		}
-		if (legs >= 1 && !actedThisLeg && inFlight.isEmpty()) {
-			finish(report(menu));
-			return;
-		}
-		legs++;
-		actedThisLeg = false;
-		down = !down;
-	}
-
-	/** A click waiting for the menu to show its result. */
-	private record Sent(String before, int level, int tick, boolean shift) {
-	}
-
-	private static final Map<String, Sent> inFlight = new HashMap<>();
-	/** Ticks to wait for the menu to answer a click before trying that perk again. */
-	private static final int ANSWER_TICKS = 40;
-	private static int throttledTick = Integer.MIN_VALUE;
-
-	private static String state(Perk perk) {
-		return perk.unlocked + "/" + perk.level + "/" + perk.enabled;
-	}
-
-	private static boolean throttledSince(int tick) {
-		return throttledTick != Integer.MIN_VALUE && throttledTick >= tick - 2;
-	}
-
-
-	/** Preset perks still locked because they need another perk or HOTM tier first. */
-	private static final java.util.Set<String> blocked = new java.util.LinkedHashSet<>();
-	private static final java.util.Set<String> noShift = new java.util.HashSet<>();
-
-	private static void click(Minecraft client, AbstractContainerMenu menu, Perk perk, int button, String what, ContainerInput type, String before, boolean shift) {
-		client.gameMode.handleContainerInput(menu.containerId, perk.slot.index, button, type, client.player);
-		inFlight.put(perk.name, new Sent(before, perk.level, client.player.tickCount, shift));
-		awaitReopen(client, menu);
-		lastClicked = perk.name;
-		actions++;
-		actedThisLeg = true;
-		status = "Applying " + presetName + ": " + what + " " + perk.name;
-	}
-
-	/** Scrolls one page in the current direction. False at the end of the tree. */
-	private static boolean scroll(Minecraft client, AbstractContainerMenu menu) {
-		Slot arrow = named(menu, down ? "Scroll Down" : "Scroll Up");
-		if (arrow == null) {
-			return false;
-		}
-		pageBefore = page(menu);
-		pageWait = 0;
-		client.gameMode.handleContainerInput(menu.containerId, arrow.index, 0, ContainerInput.PICKUP, client.player);
-		awaitReopen(client, menu);
-		lastClicked = "";
-		wait = UPGRADE_DELAY;
-		return true;
-	}
-
-	/**
-	 * Hypixel reopens the whole menu (new container id, slots briefly empty) after every click,
-	 * and clicks sent to the old one are lost. So after each click nothing else is clicked until
-	 * the new menu is there and filled in (or 2 seconds pass: the click was dropped).
-	 */
-	private static int awaitId = -1;
-	private static int awaitTick;
-	private static String lastClicked = "";
-
-	private static void awaitReopen(Minecraft client, AbstractContainerMenu menu) {
-		awaitId = menu.containerId;
-		awaitTick = client.player.tickCount;
-	}
-
-	/** True while still waiting for the menu to reopen after the last click. */
-	private static boolean awaitingReopen(Minecraft client, AbstractContainerMenu menu) {
-		if (awaitId == -1) {
-			return false;
-		}
-		boolean timedOut = client.player.tickCount - awaitTick >= ANSWER_TICKS;
-		if (!timedOut && (menu.containerId == awaitId || !filled(menu))) {
-			return true;
-		}
-		awaitId = -1;
-		return false;
-	}
-
-	private static boolean filled(AbstractContainerMenu menu) {
-		int end = Math.max(0, menu.slots.size() - 36);
-		int items = 0;
-		for (int i = 0; i < end; i++) {
-			if (!menu.slots.get(i).getItem().isEmpty()) {
-				items++;
-			}
-		}
-		return items >= Math.min(20, end / 2);
-	}
-
-	private static String report(AbstractContainerMenu menu) {
-		int skipped = 0;
-		for (Map.Entry<String, Integer> entry : tries.entrySet()) {
-			if (entry.getValue() >= MAX_TRIES) {
-				skipped++;
-			}
-		}
-		String text = "Applied §f" + presetName + "§7 (" + actions + " clicks).";
-		if (!blocked.isEmpty()) {
-			text += " §e" + blocked.size() + " perk" + (blocked.size() == 1 ? "" : "s") + " can't be unlocked yet (" + String.join(", ", blocked) + ").";
-		}
-		if (skipped > 0) {
-			text += " §e" + skipped + " perk" + (skipped == 1 ? "" : "s") + " couldn't be changed (not enough powder or tokens?).";
-		}
-		return text;
-	}
-
-	private static void start(Mode next, String name) {
-		mode = next;
-		presetName = name;
-		collected.clear();
-		tries.clear();
-		noShift.clear();
-		inFlight.clear();
-		throttledTick = Integer.MIN_VALUE;
-		probing = false;
-		returning = false;
-		awaitId = -1;
-		lastClicked = "";
-		blocked.clear();
-		wait = 0;
-		pageBefore = null;
-		legs = 0;
-		actions = 0;
-		actedThisLeg = false;
-		down = true;
-		status = next == Mode.SAVE ? "Reading tree..." : "Applying " + name + "...";
-		if (next == Mode.APPLY) {
-			target = new HashMap<>(StrayConfig.get().hotmPresets.getOrDefault(name, Map.of()));
-		}
-	}
-
-	private static void finish(String message) {
-		mode = Mode.IDLE;
-		status = "";
-		chat(message);
-	}
-
-	private static void stop(String message) {
-		if (mode != Mode.IDLE) {
-			finish(message);
-		}
-	}
-
-	private static int parse(String value) {
+	private static int level(String saved) {
 		try {
-			return Integer.parseInt(value.trim());
-		} catch (NumberFormatException exception) {
+			return Integer.parseInt(saved.substring(0, saved.indexOf(':')));
+		} catch (RuntimeException e) {
 			return -1;
 		}
 	}
 
-	private static void chat(String message) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §8» §7" + message));
-		}
+	private static Boolean enabled(String saved) {
+		String flag = saved.substring(saved.indexOf(':') + 1);
+		return flag.equals("1") ? Boolean.TRUE : flag.equals("0") ? Boolean.FALSE : null;
+	}
+
+	private static Map<String, String> active() {
+		String name = StrayConfig.get().hotmHelperPreset;
+		return name == null ? null : StrayConfig.get().hotmPresets.get(name);
 	}
 
 	// ------------------------------------------------------------------ panel
@@ -550,39 +256,71 @@ public final class HotmPresets {
 			}
 			return;
 		}
+		// Read the page on screen: the to-do list and any recording use it.
+		for (Perk perk : perks(screen.getMenu())) {
+			SEEN.put(perk.name(), perk.saved());
+			if (recording != null) {
+				RECORDED.put(perk.name(), perk.saved());
+			}
+		}
 		Font font = Minecraft.getInstance().font;
+		Map<String, String> preset = recording == null ? active() : null;
+		if (preset != null) {
+			markSlots(screen, graphics, font, preset);
+		}
 		int[] at = panel(screen);
 		panelAt = at;
 		float x = at[0];
 		float y = at[1];
+		float rw = PANEL_W - 12;
 		Map<String, Map<String, String>> presets = StrayConfig.get().hotmPresets;
-		List<String> statusLines = mode != Mode.IDLE ? wrap(font, status, PANEL_W - 12) : List.of();
-		int rows = mode != Mode.IDLE ? 1 : presets.size() + 1;
-		float h = 18 + rows * (ROW + 2) + statusLines.size() * 10 + (mode == Mode.IDLE && !presets.isEmpty() ? 11 : 0) + 4;
+		List<Todo> todos = new ArrayList<>();
+		if (preset != null) {
+			for (Map.Entry<String, String> want : preset.entrySet()) {
+				Todo todo = todo(want.getKey(), SEEN.get(want.getKey()), want.getValue());
+				if (todo != null) {
+					todos.add(todo);
+				}
+			}
+		}
+		int lines;
+		if (recording != null) {
+			lines = 3;
+		} else {
+			lines = 1 + presets.size() + (presets.isEmpty() ? 0 : 1);
+		}
+		int todoLines = preset == null ? 0 : 1 + Math.min(todos.size(), TODO_ROWS) + (todos.size() > TODO_ROWS ? 1 : 0);
+		float h = 18 + lines * (ROW + 2) + todoLines * 10 + 6;
 		GuiDraw.panel(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
-		GuiDraw.small(graphics, font, "HOTM presets", x + 6, y + 5, Theme.ACCENT);
+		GuiDraw.small(graphics, font, "HOTM helper", x + 6, y + 5, Theme.ACCENT);
 		boolean overTitle = mouseX >= x && mouseX < x + PANEL_W && mouseY >= y && mouseY < y + 15;
 		GuiDraw.small(graphics, font, "\u2725", x + PANEL_W - 12, y + 5, grab != null || overTitle ? Theme.ACCENT : Theme.MUTED);
 		float ry = y + 17;
-		float rw = PANEL_W - 12;
-		if (mode != Mode.IDLE) {
-			for (String line : statusLines) {
-				GuiDraw.small(graphics, font, line, x + 6, ry + 1, Theme.TEXT);
-				ry += 10;
-			}
-			ry += 2;
-			button(graphics, font, x + 6, ry, rw, "Stop", mouseX, mouseY, () -> stop("Stopped."));
+		if (recording != null) {
+			GuiDraw.small(graphics, font, fit(font, "Recording \"" + recording + "\"", (int) rw), x + 6, ry + 1, Theme.TEXT);
+			ry += ROW + 2;
+			GuiDraw.small(graphics, font, fit(font, RECORDED.size() + " perks seen \u00b7 scroll the whole tree", (int) rw), x + 6, ry + 1, Theme.MUTED);
+			ry += ROW + 2;
+			float half = (rw - 4) / 2f;
+			button(graphics, font, x + 6, ry, half, "Done", mouseX, mouseY, () -> finishRecording(true));
+			button(graphics, font, x + 6 + half + 4, ry, half, "Cancel", mouseX, mouseY, () -> finishRecording(false));
 			return;
 		}
 		if (!presets.isEmpty()) {
-			GuiDraw.small(graphics, font, "Click: apply \u00b7 Right-click: re-read", x + 6, ry, Theme.MUTED);
+			GuiDraw.small(graphics, font, "Click: show \u00b7 Right-click: re-record", x + 6, ry, Theme.MUTED);
 			ry += 11;
 		}
+		String selected = StrayConfig.get().hotmHelperPreset;
 		for (String name : new ArrayList<>(presets.keySet())) {
-			button(graphics, font, x + 6, ry, rw - ROW - 2, name, mouseX, mouseY, () -> start(Mode.APPLY, name), () -> start(Mode.SAVE, name));
+			boolean on = name.equals(selected);
+			button(graphics, font, x + 6, ry, rw - ROW - 2, (on ? "\u25B6 " : "") + name, mouseX, mouseY, () -> select(on ? null : name), () -> startRecording(name));
 			button(graphics, font, x + 6 + rw - ROW, ry, ROW, "\u2715", mouseX, mouseY, () -> {
-				StrayConfig.get().hotmPresets.remove(name);
-				StrayConfig.get().save();
+				StrayConfig config = StrayConfig.get();
+				config.hotmPresets.remove(name);
+				if (name.equals(config.hotmHelperPreset)) {
+					config.hotmHelperPreset = null;
+				}
+				config.save();
 			});
 			ry += ROW + 2;
 		}
@@ -595,8 +333,71 @@ public final class HotmPresets {
 			}
 			GuiDraw.small(graphics, font, fit(font, shown, (int) rw - 6), x + 9, ry + 3, Theme.TEXT);
 		} else {
-			button(graphics, font, x + 6, ry, rw, "+ Save current tree", mouseX, mouseY, HotmPresets::startNaming);
+			button(graphics, font, x + 6, ry, rw, "+ Record a preset", mouseX, mouseY, HotmPresets::startNaming);
 		}
+		ry += ROW + 4;
+		if (preset != null) {
+			GuiDraw.small(graphics, font, todos.isEmpty() ? "Matches the preset" : todos.size() + " to do", x + 6, ry, todos.isEmpty() ? DONE : Theme.ACCENT);
+			ry += 10;
+			for (int i = 0; i < Math.min(todos.size(), TODO_ROWS); i++) {
+				Todo todo = todos.get(i);
+				GuiDraw.small(graphics, font, fit(font, todo.text(), (int) rw), x + 6, ry, todo.color());
+				ry += 10;
+			}
+			if (todos.size() > TODO_ROWS) {
+				GuiDraw.small(graphics, font, "+" + (todos.size() - TODO_ROWS) + " more", x + 6, ry, Theme.MUTED);
+			}
+		}
+	}
+
+	/** Outlines each perk on this page that differs from the preset, with what it needs in its corner. */
+	private static void markSlots(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, Font font, Map<String, String> preset) {
+		AbstractContainerScreenAccessor access = (AbstractContainerScreenAccessor) screen;
+		int left = access.stray$leftPos();
+		int top = access.stray$topPos();
+		for (Perk perk : perks(screen.getMenu())) {
+			String want = preset.get(perk.name());
+			Todo todo = todo(perk.name(), perk.saved(), want);
+			if (todo == null) {
+				continue;
+			}
+			float sx = left + perk.slot().x;
+			float sy = top + perk.slot().y;
+			int color = todo.color();
+			GuiDraw.fill(graphics, sx, sy, 16, 16, (color & 0x00FFFFFF) | 0x40000000);
+			GuiDraw.fill(graphics, sx - 1, sy - 1, 18, 1, color);
+			GuiDraw.fill(graphics, sx - 1, sy + 16, 18, 1, color);
+			GuiDraw.fill(graphics, sx - 1, sy, 1, 16, color);
+			GuiDraw.fill(graphics, sx + 16, sy, 1, 16, color);
+			int wantLevel = level(want);
+			String mark = color == UNLOCK ? "U" : color == UPGRADE ? String.valueOf(wantLevel)
+				: color == TOGGLE ? (Boolean.TRUE.equals(enabled(want)) ? "On" : "Off") : "!";
+			float mw = GuiDraw.smallWidth(font, mark);
+			GuiDraw.fill(graphics, sx + 16 - mw - 2, sy - 1, mw + 3, 9, 0xD0000000);
+			GuiDraw.small(graphics, font, mark, sx + 16 - mw, sy, color);
+		}
+	}
+
+	private static void select(String name) {
+		StrayConfig config = StrayConfig.get();
+		config.hotmHelperPreset = name;
+		config.save();
+	}
+
+	private static void startRecording(String name) {
+		recording = name;
+		RECORDED.clear();
+	}
+
+	private static void finishRecording(boolean save) {
+		if (recording != null && save && !RECORDED.isEmpty()) {
+			StrayConfig config = StrayConfig.get();
+			config.hotmPresets.put(recording, new LinkedHashMap<>(RECORDED));
+			config.hotmHelperPreset = recording;
+			config.save();
+		}
+		recording = null;
+		RECORDED.clear();
 	}
 
 	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action) {
@@ -610,32 +411,6 @@ public final class HotmPresets {
 		GuiDraw.panel(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
 		String shown = fit(font, label, (int) w - 6);
 		GuiDraw.small(graphics, font, shown, x + (w - GuiDraw.smallWidth(font, shown)) / 2f, y + 3, Theme.TEXT);
-	}
-
-	/** Word-wraps {@code text} to {@code width}, at most 3 lines. */
-	private static List<String> wrap(Font font, String text, int width) {
-		List<String> lines = new ArrayList<>();
-		StringBuilder line = new StringBuilder();
-		for (String word : text.split(" ")) {
-			String next = line.isEmpty() ? word : line + " " + word;
-			if (!line.isEmpty() && GuiDraw.smallWidth(font, next) > width) {
-				lines.add(line.toString());
-				line = new StringBuilder(word);
-			} else {
-				line = new StringBuilder(next);
-			}
-		}
-		if (!line.isEmpty()) {
-			lines.add(line.toString());
-		}
-		if (lines.size() > 3) {
-			lines = new ArrayList<>(lines.subList(0, 3));
-			lines.set(2, fit(font, lines.get(2) + " ...", width));
-		}
-		for (int i = 0; i < lines.size(); i++) {
-			lines.set(i, fit(font, lines.get(i), width));
-		}
-		return lines;
 	}
 
 	private static String fit(Font font, String text, int width) {
@@ -673,8 +448,7 @@ public final class HotmPresets {
 		if (naming) {
 			endNaming(true);
 		}
-		// No clicking the tree by hand while a preset is being read or applied.
-		return mode != Mode.IDLE;
+		return false;
 	}
 
 	private static void startNaming() {
@@ -698,7 +472,7 @@ public final class HotmPresets {
 		Minecraft.getInstance().textInputManager().stopTextInput(NAME_FIELD);
 		//?}
 		if (save && !name.isEmpty()) {
-			start(Mode.SAVE, name);
+			startRecording(name);
 		}
 	}
 
@@ -714,96 +488,6 @@ public final class HotmPresets {
 			TextKeys.key(event, NAME_FIELD);
 		}
 		return true;
-	}
-
-	private static boolean probing;
-	private static boolean returning;
-	private static int probeTick;
-
-	/**
-	 * While throttled: every 2 seconds click the HOTM menu's Chest item. If a new menu opens, the
-	 * throttle is over: click its back arrow and carry on once the HOTM menu is back.
-	 */
-	private static void probe(Minecraft client, AbstractContainerScreen<?> screen) {
-		AbstractContainerMenu menu = screen.getMenu();
-		boolean onHotm = Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
-		int now = client.player.tickCount;
-		if (onHotm && returning) {
-			probing = false;
-			returning = false;
-			pageBefore = null;
-			wait = 2;
-			status = "Applying " + presetName + "...";
-			return;
-		}
-		if (now - probeTick < PROBE_TICKS) {
-			return;
-		}
-		probeTick = now;
-		if (onHotm) {
-			Slot chest = named(menu, "Heart of the Mountain Slot");
-			if (chest == null) {
-				chest = itemSlot(menu, net.minecraft.world.item.Items.CHEST);
-			}
-			if (chest == null) {
-				probing = false; // nothing to test with: just carry on after the pause
-				return;
-			}
-			client.gameMode.handleContainerInput(menu.containerId, chest.index, 0, ContainerInput.PICKUP, client.player);
-			status = "Throttled: checking every 2s...";
-		} else {
-			Slot back = named(menu, "Go Back");
-			if (back == null) {
-				back = itemSlot(menu, net.minecraft.world.item.Items.ARROW);
-			}
-			if (back == null) {
-				stop("Stopped: couldn't find the way back to the HOTM menu.");
-				return;
-			}
-			client.gameMode.handleContainerInput(menu.containerId, back.index, 0, ContainerInput.PICKUP, client.player);
-			returning = true;
-			status = "Not throttled anymore: going back...";
-		}
-	}
-
-	private static Slot itemSlot(AbstractContainerMenu menu, net.minecraft.world.item.Item item) {
-		int end = Math.max(0, menu.slots.size() - 36);
-		for (int i = 0; i < end; i++) {
-			if (menu.slots.get(i).getItem().is(item)) {
-				return menu.slots.get(i);
-			}
-		}
-		return null;
-	}
-
-	/** Hypixel: "This menu has been throttled! Please slow down..." */
-	public static void onChat(String plain) {
-		if (mode == Mode.IDLE || plain == null) {
-			return;
-		}
-		// "You must reach Tier 9 before unlocking this!" / "You must first unlock X before unlocking this!"
-		if (plain.startsWith("You must") && plain.contains("before unlocking this")) {
-			if (!lastClicked.isEmpty()) {
-				blocked.add(lastClicked);
-				tries.put(lastClicked, MAX_TRIES); // don't ask again this run
-				inFlight.remove(lastClicked);
-				awaitId = -1; // refused: the menu isn't reopened
-			}
-			return;
-		}
-		if (!plain.contains("This menu has been throttled")) {
-			return;
-		}
-		awaitId = -1;
-		// Clicks in flight may have been dropped: they time out without counting as a failed try.
-		Minecraft client = Minecraft.getInstance();
-		throttledTick = client.player == null ? 0 : client.player.tickCount;
-		if (!probing) {
-			probing = true;
-			returning = false;
-			probeTick = throttledTick; // first check in 2 seconds
-		}
-		status = "Throttled: checking every 2s...";
 	}
 
 	public static boolean charTyped(String typed) {

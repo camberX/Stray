@@ -28,16 +28,9 @@ public final class HudLayout {
 		MINING("Mining"),
 		SCATHA("Scatha"),
 		CRYSTAL_MAP("CH map"),
-		JACOB("Jacob contest"),
 		COMPOSTER("Composter"),
-		NEXT_CONTEST("Next contest"),
-		VISITOR("Visitors"),
-		HOE("Hoe level"),
-		MILESTONE("Crop milestone"),
-		SHOPPING("Shopping list"),
 		PEST_COOLDOWN("Pest cooldown"),
 		CROP_FEVER("Crop fever"),
-		GREENHOUSE_GROWTH("Greenhouse growth"),
 		HOTBAR("Hotbar"),
 		HEALTH("Health"),
 		HUNGER("Hunger"),
@@ -64,7 +57,6 @@ public final class HudLayout {
 		CRYSTALS("Crystals"),
 		POWDERS("Powders"),
 		PICKAXE_ABILITY("Pickaxe ability"),
-		BREAK_TICKS("Break ticks"),
 		AUTO_HOTBAR("Auto hotbar"),
 		M4_TIMER("M4 timer"),
 		M4_BEAR("Spirit Bear"),
@@ -234,15 +226,6 @@ public final class HudLayout {
 					x = placed(config.hudCrystalMapX) ? config.hudCrystalMapX : Math.max(MARGIN, guiW - w - MARGIN);
 					y = placed(config.hudCrystalMapY) ? config.hudCrystalMapY : MARGIN;
 				}
-				case JACOB -> {
-					x = placed(config.hudJacobX) ? config.hudJacobX : MARGIN;
-					float below = WatermarkRenderer.occupiedHeight();
-					if (config.miningHudOn()) {
-						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
-					}
-					below += scathaOffset(font);
-					y = placed(config.hudJacobY) ? config.hudJacobY : MARGIN + below;
-				}
 				case COMPOSTER -> {
 					x = placed(config.hudComposterX) ? config.hudComposterX : MARGIN;
 					float below = WatermarkRenderer.occupiedHeight();
@@ -250,12 +233,9 @@ public final class HudLayout {
 						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 					}
 					below += scathaOffset(font);
-					if (config.jacobContestHudEnabled) {
-						below += JacobContestHudRenderer.drawHeight() * scale(Id.JACOB) + 4;
-					}
 					y = placed(config.hudComposterY) ? config.hudComposterY : MARGIN + below;
 				}
-				case NEXT_CONTEST, VISITOR, HOE, MILESTONE, SHOPPING, PEST_COOLDOWN, CROP_FEVER, GREENHOUSE_GROWTH -> {
+				case PEST_COOLDOWN, CROP_FEVER -> {
 					x = MARGIN;
 					y = gardenDefaultY(id, config);
 				}
@@ -326,10 +306,6 @@ public final class HudLayout {
 				config.hudCrystalMapX = x;
 				config.hudCrystalMapY = y;
 			}
-			case JACOB -> {
-				config.hudJacobX = x;
-				config.hudJacobY = y;
-			}
 			case COMPOSTER -> {
 				config.hudComposterX = x;
 				config.hudComposterY = y;
@@ -353,7 +329,6 @@ public final class HudLayout {
 			case RAWMATS -> StrayConfig.clampHudScale(config.hudRawmatsScale);
 			case MINING -> StrayConfig.clampHudScale(config.hudMiningScale);
 			case CRYSTAL_MAP -> StrayConfig.clampHudScale(config.hudCrystalMapScale);
-			case JACOB -> StrayConfig.clampHudScale(config.hudJacobScale);
 			case COMPOSTER -> StrayConfig.clampHudScale(config.hudComposterScale);
 			default -> 1.0f;
 		};
@@ -376,7 +351,6 @@ public final class HudLayout {
 			case RAWMATS -> config.hudRawmatsScale = value;
 			case MINING -> config.hudMiningScale = value;
 			case CRYSTAL_MAP -> config.hudCrystalMapScale = value;
-			case JACOB -> config.hudJacobScale = value;
 			case COMPOSTER -> config.hudComposterScale = value;
 			default -> {
 			}
@@ -421,10 +395,6 @@ public final class HudLayout {
 				config.hudCrystalMapX = -1f;
 				config.hudCrystalMapY = -1f;
 			}
-			case JACOB -> {
-				config.hudJacobX = -1f;
-				config.hudJacobY = -1f;
-			}
 			case COMPOSTER -> {
 				config.hudComposterX = -1f;
 				config.hudComposterY = -1f;
@@ -445,16 +415,9 @@ public final class HudLayout {
 			case MINING -> config.miningHudOn();
 			case SCATHA -> config.scathaOn();
 			case CRYSTAL_MAP -> config.chMapOn();
-			case JACOB -> config.jacobContestHudEnabled;
 			case COMPOSTER -> config.composterHudEnabled;
-			case NEXT_CONTEST -> config.gardenContestHudEnabled;
-			case VISITOR -> config.gardenVisitorHudEnabled;
-			case HOE -> config.gardenHoeHudEnabled;
-			case MILESTONE -> config.gardenMilestoneHudEnabled;
-			case SHOPPING -> config.gardenShoppingHudEnabled;
 			case PEST_COOLDOWN -> config.pestCooldownHudEnabled;
 			case CROP_FEVER -> config.cropFeverHudEnabled;
-			case GREENHOUSE_GROWTH -> config.greenhouseGrowthHud;
 			case DUNGEON_MAP -> config.dungeonMapEnabled;
 			case F7_TITLE -> config.f7TitlesEnabled && (config.f7CrystalTitles || config.f7WitherTitles || config.f7LightningTimer);
 			case F7_LIGHTNING -> config.f7TitlesEnabled && config.f7LightningTimer;
@@ -467,7 +430,6 @@ public final class HudLayout {
 			case CRYSTALS -> config.crystalsOn();
 			case POWDERS -> config.powdersOn();
 			case PICKAXE_ABILITY -> config.pickaxeAbilityOn();
-			case BREAK_TICKS -> config.breakProgress && config.breakTicksHud;
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
 			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> false;
@@ -533,14 +495,8 @@ public final class HudLayout {
 			case EXPERIENCE -> config.slotExperience;
 			case MOUNT -> config.slotMount;
 			case SCOREBOARD -> config.slotScoreboard;
-			case NEXT_CONTEST -> config.slotGardenContest;
-			case VISITOR -> config.slotGardenVisitor;
-			case HOE -> config.slotGardenHoe;
-			case MILESTONE -> config.slotGardenMilestone;
-			case SHOPPING -> config.slotGardenShopping;
 			case PEST_COOLDOWN -> config.slotGardenPest;
 			case CROP_FEVER -> config.slotGardenFever;
-			case GREENHOUSE_GROWTH -> config.slotGreenhouseGrowth;
 			case SCATHA -> config.slotScatha;
 			case DUNGEON_MAP -> config.slotDungeonMap;
 			case F7_TITLE -> config.slotF7Title;
@@ -554,7 +510,6 @@ public final class HudLayout {
 			case CRYSTALS -> config.slotCrystals;
 			case POWDERS -> config.slotPowders;
 			case PICKAXE_ABILITY -> config.slotPickaxeAbility;
-			case BREAK_TICKS -> config.slotBreakTicks;
 			case AUTO_HOTBAR -> config.slotAutoHotbar;
 			case M4_TIMER -> config.slotM4Timer;
 			case M4_BEAR -> config.slotM4Bear;
@@ -580,22 +535,13 @@ public final class HudLayout {
 			below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
 		}
 		below += scathaOffset(null);
-		if (config.jacobContestHudEnabled) {
-			below += JacobContestHudRenderer.drawHeight() * scale(Id.JACOB) + 4;
-		}
 		if (config.composterHudEnabled) {
 			below += ComposterHudRenderer.drawHeight() * scale(Id.COMPOSTER) + 4;
 		}
-		Id[] order = {Id.NEXT_CONTEST, Id.VISITOR, Id.HOE, Id.MILESTONE, Id.SHOPPING, Id.PEST_COOLDOWN, Id.CROP_FEVER, Id.GREENHOUSE_GROWTH};
+		Id[] order = {Id.PEST_COOLDOWN, Id.CROP_FEVER};
 		boolean[] on = {
-			config.gardenContestHudEnabled,
-			config.gardenVisitorHudEnabled,
-			config.gardenHoeHudEnabled,
-			config.gardenMilestoneHudEnabled,
-			config.gardenShoppingHudEnabled,
 			config.pestCooldownHudEnabled,
-			config.cropFeverHudEnabled,
-			config.greenhouseGrowthHud
+			config.cropFeverHudEnabled
 		};
 		for (int i = 0; i < order.length; i++) {
 			if (order[i] == id) {
@@ -615,7 +561,7 @@ public final class HudLayout {
 			case HUNGER, AIR, MOUNT -> guiW * 0.5f + 91 - w;
 			case EXPERIENCE -> (guiW - w) * 0.5f;
 			case SCOREBOARD, DUNGEON_MAP, RUN_SPLITS -> guiW - w - MARGIN;
-			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED, AUTO_HOTBAR, P3_START, BREAK_TICKS -> (guiW - w) * 0.5f;
+			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED, AUTO_HOTBAR, P3_START -> (guiW - w) * 0.5f;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS -> guiW - w - MARGIN;
 			case SLAYER_DAGGER, SLAYER_PILLAR -> (guiW - w) * 0.5f;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultX(id, guiW, w);
@@ -641,7 +587,6 @@ public final class HudLayout {
 			case CRYSTALS -> guiH * 0.55f;
 			case POWDERS -> guiH * 0.68f;
 			case PICKAXE_ABILITY -> guiH * 0.40f;
-			case BREAK_TICKS -> guiH * 0.5f + 12f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultY(id, guiH);
 			case F7_TITLE -> guiH * 0.5f - Math.round(guiH * 0.056f) - 2f;
@@ -700,16 +645,9 @@ public final class HudLayout {
 			case MINING -> MiningHudRenderer.drawWidth() * scale;
 			case SCATHA -> MiningHudRenderer.scathaWidth(font) * scale;
 			case CRYSTAL_MAP -> CrystalHollowsMap.drawWidth() * scale;
-			case JACOB -> JacobContestHudRenderer.drawWidth() * scale;
 			case COMPOSTER -> ComposterHudRenderer.drawWidth() * scale;
-			case NEXT_CONTEST -> GardenHudRenderer.contestWidth() * scale;
-			case VISITOR -> GardenHudRenderer.visitorWidth() * scale;
-			case HOE -> GardenHudRenderer.hoeWidth() * scale;
-			case MILESTONE -> GardenHudRenderer.milestoneWidth() * scale;
-			case SHOPPING -> GardenHudRenderer.shoppingWidth() * scale;
 			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownWidth(font) * scale;
 			case CROP_FEVER -> GardenHudRenderer.cropFeverWidth(font) * scale;
-			case GREENHOUSE_GROWTH -> GardenHudRenderer.greenhouseWidth(font) * scale;
 			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxWidth(id) * scale;
 			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.width(font) * scale;
@@ -719,7 +657,6 @@ public final class HudLayout {
 			case CRYSTALS -> CrystalHud.width() * scale;
 			case POWDERS -> PowderHud.width() * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.width() * scale;
-			case BREAK_TICKS -> BreakTicksHud.width(font) * scale;
 			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.width(id, font) * scale;
 			case HOTBAR -> HotbarHudRenderer.drawWidth() * scale;
@@ -741,16 +678,9 @@ public final class HudLayout {
 			case MINING -> MiningHudRenderer.drawHeight() * scale;
 			case SCATHA -> MiningHudRenderer.scathaHeight() * scale;
 			case CRYSTAL_MAP -> CrystalHollowsMap.drawHeight() * scale;
-			case JACOB -> JacobContestHudRenderer.drawHeight() * scale;
 			case COMPOSTER -> ComposterHudRenderer.drawHeight() * scale;
-			case NEXT_CONTEST -> GardenHudRenderer.contestHeight() * scale;
-			case VISITOR -> GardenHudRenderer.visitorHeight() * scale;
-			case HOE -> GardenHudRenderer.hoeHeight() * scale;
-			case MILESTONE -> GardenHudRenderer.milestoneHeight() * scale;
-			case SHOPPING -> GardenHudRenderer.shoppingHeight() * scale;
 			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownHeight() * scale;
 			case CROP_FEVER -> GardenHudRenderer.cropFeverHeight() * scale;
-			case GREENHOUSE_GROWTH -> GardenHudRenderer.greenhouseHeight() * scale;
 			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxHeight(id) * scale;
 			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.height() * scale;
@@ -760,7 +690,6 @@ public final class HudLayout {
 			case CRYSTALS -> CrystalHud.height() * scale;
 			case POWDERS -> PowderHud.height() * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.height() * scale;
-			case BREAK_TICKS -> BreakTicksHud.height() * scale;
 			case AUTO_HOTBAR -> 9f * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.height(id) * scale;
 			case HOTBAR -> HotbarHudRenderer.HEIGHT * scale;

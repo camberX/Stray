@@ -475,7 +475,7 @@ public final class ClickGui {
 		java.util.Map.entry("Players", "Glow, nametags, health bars, boxes and shaders on other players."),
 		java.util.Map.entry("Mobs", "Glow, nametags, health bars, boxes and shaders on the mobs you pick."),
 		java.util.Map.entry("Nucleus alerts", "Alerts for the Nucleus robot parts and the Mines of Divan tools."),
-		java.util.Map.entry("Garden HUD", "Garden info on your HUD: contests, composter, shopping list, visitors, hoe level, milestones and crop fever."),
+		java.util.Map.entry("Garden HUD", "Garden info on your HUD: the composter and crop fever."),
 		java.util.Map.entry("Pests", "Highlights pests, alerts you when they spawn and shows when the next one can."),
 		java.util.Map.entry("Hotbar", "A smooth slot change and the hotbar in Stray's look."),
 		java.util.Map.entry("1.8 animations", "Sword blocking, skull holding, the backwards walk turn and hand-only bobbing the 1.8 way."),
@@ -489,7 +489,6 @@ public final class ClickGui {
 		java.util.Map.entry("Schizophrenia", "Players near you stare at you, and now and then you hear and see things that are not there. Only on your screen."),
 		java.util.Map.entry("Waypoints", "Boxes you place where you stand: the bottom at your feet, your own width, height, outline and colours. Saved per island."),
 		java.util.Map.entry("Experiment solver", "Shows the next clicks in Chronomatron and Ultrasequencer, remembers Superpairs cards and can block wrong clicks. It never clicks for you, and steps aside while Auto experiments plays."),
-		java.util.Map.entry("Footstep ripples", "A soft ring of light in your colour spreads from every step you and other players take, and fades."),
 		java.util.Map.entry("Space roof", "Every dungeon boss room and the Dungeon Hub get a night sky in your colour under their ceilings, fading back to the bricks at the edges. Only the look changes: the ceiling is still there."),
 		java.util.Map.entry("Monochrome", "Blocks in black and white. Things in the splash colour, usable blocks and your own list stay in the accent colour, with their texture and lighting. Whole screen does items, menus and mobs too."),
 		java.util.Map.entry("CS2 knife", "Replaces your sword with a CS2 knife, with skins, inspect and swing animations."),
@@ -505,8 +504,6 @@ public final class ClickGui {
 		java.util.Map.entry("Terminal GUI", "F7 terminals in a clean window in the theme's look: only the slots left to click light up, and a click anywhere on one goes to that slot. Try it with /stray debug dev terminal."),
 		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it."),
 		java.util.Map.entry("Auto hotbar", "A chat message you pick moves your mapped items into their hotbar slots. Swaps while your inventory is open (it can open and close it for you), or with Swap without inventory like NoammAddons did. Not in Stray Legit."),
-		java.util.Map.entry("Greenhouse growth", "Time until the next Greenhouse growth stage. Open the Crop Diagnostics menu in the Greenhouse once to read it."),
-		java.util.Map.entry("Edge jump", "Jumps once at the next block edge you walk off (not while sneaking), then turns itself off. Arm it with /stray edge. Not in Stray Legit."),
 		java.util.Map.entry("Run splits", "Dungeon splits HUD timed like NoammAddons: blood, portal, boss entry and each boss phase, in real time with the server-tick time in brackets and the lag, plus Overall and Estimated."),
 		java.util.Map.entry("F7 titles", "Short titles in the F7 boss: crystals, wither phases, Storm's lightning timer and who did which terminal. Also shown over the leap menu."),
 		java.util.Map.entry("Align triggerbot", "F7 arrow align: while you look at an arrow that is not right yet, it right clicks it with your delay until it is. Before phase 3 the first arrow you click stops one short so the device is not done early; after Goldor's first line it finishes that one too. Clicks go through the normal use key."),
@@ -533,41 +530,37 @@ public final class ClickGui {
 		java.util.Map.entry("Hide lobby ID", "Hides the lobby id after the date on the SkyBlock scoreboard, with or without Stray's scoreboard."),
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Position alerts", "Named areas (from one corner to the other): when a teammate walks into one, a title and/or chat line says \"Mage is at <name>\". /posalert add in, add at, add here, remove, list and clear manage them from chat."),
-		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent. Ticks HUD: how many ticks you've been breaking it out of how many it takes at your Mining Speed, like 3/9."),
+		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
 		java.util.Map.entry("Corpse ESP", "Glacite Mineshafts: boxes and labels on every Lapis, Tungsten, Umber and Vanguard corpse, by type; greyed out once you loot it."),
 		java.util.Map.entry("Gemstone ESP", "Highlights the gemstones you pick, each in its own colour."),
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
-		java.util.Map.entry("Compact chest chat", "The boxed Chest Lockpicked / Loot Chest Collected message as one line (\"Chest Lockpicked! +97 Gemstone Powder\"), every reward in its hover."),
 		java.util.Map.entry("Commissions", "Highlights finished commissions in the Commissions menu and updates the mining HUD from it; auto claim with a 2-3 tick delay (full edition)."),
 		java.util.Map.entry("Routes", "Ordered waypoints per island: follow them in order with a line to the next one. /stray route to make and edit them."),
-		java.util.Map.entry("Route miner", "Follows a saved mining route."),
 		java.util.Map.entry("Powder Mining", "Helps with powder mining chests."),
 		java.util.Map.entry("CH map", "A map of the Crystal Hollows."),
 		java.util.Map.entry("Scatha timer", "Times Scatha and worm spawns."),
-		java.util.Map.entry("Metal detector", "Solves the metal detector in the Mines of Divan."),
 		java.util.Map.entry("Yaw / Pitch", "Shows your yaw and pitch for farming."),
 		java.util.Map.entry("Garden plots", "A quick plot overview on the Garden."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
-		java.util.Map.entry("Auto HOTM tree", "Buttons beside the Heart of the Mountain menu: save your tree as a named preset, then click a preset to unlock, upgrade and enable its perks for you. Right-click a preset to re-read the tree into it."),
+		java.util.Map.entry("HOTM helper", "Look only, it never clicks. Record your Heart of the Mountain tree as named presets (scroll through the tree while recording), pick one, and every perk that differs is marked in the menu: U to unlock, the level to upgrade to, On/Off to toggle, ! when it is higher than the preset. The panel lists everything left to do."),
 		java.util.Map.entry("Shortcuts", "Your own short commands: /alias runs any command you set. Also /stray shortcuts."),
 		java.util.Map.entry("Command keys", "Bind a key or mouse button to run a command. Also /stray keys."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
-		java.util.Map.entry("Loadouts", "A cleaner equipment loadouts menu."),
-		java.util.Map.entry("Wardrobe", "A cleaner wardrobe menu."),
+		java.util.Map.entry("Loadouts", "Equipment loadouts: swap keys (Swap A/B/C) and, with Custom GUI, a cleaner loadouts menu with slot keys."),
+		java.util.Map.entry("Wardrobe", "Wardrobe: with Custom GUI, a cleaner wardrobe menu with slot keys."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
 		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
+		java.util.Map.entry("Compact chat", "Shorter chat. Stack messages: a repeated message replaces the old copy and counts up (2), (3)..., like Patcher. Stash pickups: stash spam in one line. NPC chat: shorter NPC lines. Chest loot: the boxed chest-loot message as one line with the rewards in its hover."),
 		java.util.Map.entry("Chat filter", "Hide chat messages that fully match one of your regexes (Blade Addons). Also /stray filter."),
-		java.util.Map.entry("Compact stash", "Collapses stash pickup spam into one line."),
-		java.util.Map.entry("Cleaner NPC", "Shortens NPC chat lines."),
 		java.util.Map.entry("No cursor reset", "Keeps the cursor where it was between menus."),
 		java.util.Map.entry("Global IRC", "Chat with other Stray users."),
 		java.util.Map.entry("Command rings", "Rings on the ground that run a command when you walk in."),
@@ -731,32 +724,23 @@ public final class ClickGui {
 
 		// Every mining HUD in one module; each still has its own toggle in its settings.
 		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
-		mods.add(mod("Break progress", "Mining", StrayScreen.Feature.BREAK_PROGRESS, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
+		mods.add(mod("HOTM helper", "Mining", null, null, () -> config.hotmHelper, v -> config.hotmHelper = v, true, false));
+		mods.add(mod("Break progress", "Mining", null, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
-		mods.add(mod("Compact chest chat", "Mining", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
-		mods.add(mod("Route miner", "Mining", StrayScreen.Feature.ROUTE, null, () -> config.routeMiner, v -> config.routeMiner = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
-		mods.add(mod("Metal detector", "Mining", StrayScreen.Feature.METAL, null, () -> config.metalDetectorSolver, v -> config.metalDetectorSolver = v, true, false));
 		mods.add(group("Nucleus alerts", "Mining",
 			part("Robot parts", null, null, () -> config.nucleusAlertParts, v -> config.nucleusAlertParts = v),
 			part("Divan tools", null, null, () -> config.nucleusAlertTools, v -> config.nucleusAlertTools = v)));
 
 		mods.add(mod("Yaw / Pitch", "Farming", StrayScreen.Feature.FARMING, null, () -> config.farmingYawPitch, v -> config.farmingYawPitch = v, true, false));
 		mods.add(group("Garden HUD", "Farming",
-			part("Jacob contest", null, null, () -> config.jacobContestHudEnabled, v -> config.jacobContestHudEnabled = v),
-			part("Next contest", null, null, () -> config.gardenContestHudEnabled, v -> config.gardenContestHudEnabled = v),
 			part("Composter", null, null, () -> config.composterHudEnabled, v -> config.composterHudEnabled = v),
-			part("Shopping list", StrayScreen.Feature.SHOPPING, null, () -> config.gardenShoppingHudEnabled, v -> config.gardenShoppingHudEnabled = v),
-			part("Visitors", null, null, () -> config.gardenVisitorHudEnabled, v -> config.gardenVisitorHudEnabled = v),
-			part("Hoe level", null, null, () -> config.gardenHoeHudEnabled, v -> config.gardenHoeHudEnabled = v),
-			part("Crop milestone", null, null, () -> config.gardenMilestoneHudEnabled, v -> config.gardenMilestoneHudEnabled = v),
 			part("Crop fever", null, null, () -> config.cropFeverHudEnabled, v -> config.cropFeverHudEnabled = v)));
 		mods.add(mod("Garden plots", "Farming", StrayScreen.Feature.PLOTS, null, () -> config.gardenPlotsWidget, v -> config.gardenPlotsWidget = v, true, false));
-		mods.add(mod("Greenhouse growth", "Farming", StrayScreen.Feature.GREENHOUSE_GROWTH, null, () -> config.greenhouseGrowthHud, v -> config.greenhouseGrowthHud = v, true, false));
 		mods.add(group("Pests", "Farming",
 			part("ESP", StrayScreen.Feature.PEST, null, () -> config.pestEspEnabled, v -> config.pestEspEnabled = v),
 			part("Alert", StrayScreen.Feature.PEST_ALERT, null, () -> config.pestAlert, v -> config.pestAlert = v),
@@ -774,7 +758,6 @@ public final class ClickGui {
 		mods.add(mod("Routes", "World", StrayScreen.Feature.ROUTES, null, () -> config.routes, v -> config.routes = v, true, false));
 		mods.add(mod("Schizophrenia", "World", StrayScreen.Feature.SCHIZOPHRENIA, null, () -> config.schizophrenia, v -> config.schizophrenia = v, true, false));
 		mods.add(mod("Space roof", "World", StrayScreen.Feature.SPACE_ROOF, null, () -> config.spaceRoof, v -> config.spaceRoof = v, true, false));
-		mods.add(mod("Footstep ripples", "World", StrayScreen.Feature.FOOTSTEP_RIPPLES, null, () -> config.footstepRipples, v -> config.footstepRipples = v, true, false));
 		mods.add(mod("Monochrome", "World", StrayScreen.Feature.MONOCHROME, null, () -> config.monochrome, v -> config.monochrome = v, true, false));
 		mods.add(mod("Motion blur", "World", StrayScreen.Feature.MOTION, null, () -> config.motionBlurEnabled, v -> config.motionBlurEnabled = v, true, false));
 		mods.add(mod("Block outline", "World", StrayScreen.Feature.BLOCK, null, () -> config.blockOutlineGlow, v -> config.blockOutlineGlow = v, true, false));
@@ -817,14 +800,17 @@ public final class ClickGui {
 
 		mods.add(mod("Themed chat", "Chat", null, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
 		mods.add(mod("Chat filter", "Chat", StrayScreen.Feature.CHAT_FILTER, null, () -> config.chatFilterEnabled, v -> config.chatFilterEnabled = v, true, false));
-		mods.add(mod("Compact stash", "Chat", null, null, () -> config.stashChatCompact, v -> config.stashChatCompact = v, true, false));
-		mods.add(mod("Cleaner NPC", "Chat", null, null, () -> config.npcChatClean, v -> config.npcChatClean = v, true, false));
+		mods.add(group("Compact chat", "Chat",
+			part("Stack messages", StrayScreen.Feature.CHAT_STACK, null, () -> config.chatStack, v -> config.chatStack = v),
+			part("Stash pickups", null, null, () -> config.stashChatCompact, v -> config.stashChatCompact = v),
+			part("NPC chat", null, null, () -> config.npcChatClean, v -> config.npcChatClean = v),
+			part("Chest loot", null, null, () -> config.compactChestChat, v -> config.compactChestChat = v)));
 		mods.add(mod("Global IRC", "Chat", null, null, () -> config.strayIrcEnabled, v -> config.strayIrcEnabled = v, true, false));
 
 		mods.add(mod("Experiments", "Menus", StrayScreen.Feature.AUTO_EXPERIMENTS, null, () -> config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v, true, false));
 		mods.add(mod("Experiment solver", "Menus", StrayScreen.Feature.EXPERIMENT_SOLVER, null, () -> config.experimentSolver, v -> config.experimentSolver = v, true, false));
-		mods.add(mod("Loadouts", "Menus", StrayScreen.Feature.LOADOUTS, null, () -> config.loadoutsMenuEnabled, v -> config.loadoutsMenuEnabled = v, true, false));
-		mods.add(mod("Wardrobe", "Menus", StrayScreen.Feature.WARDROBE, null, () -> config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v, true, false));
+		mods.add(mod("Loadouts", "Menus", StrayScreen.Feature.LOADOUTS, null, () -> config.loadoutsEnabled, v -> config.loadoutsEnabled = v, true, false));
+		mods.add(mod("Wardrobe", "Menus", StrayScreen.Feature.WARDROBE, null, () -> config.wardrobeEnabled, v -> config.wardrobeEnabled = v, true, false));
 		mods.add(mod("Profile viewer", "Menus", null, null, () -> config.profileViewerEnabled, v -> config.profileViewerEnabled = v, true, false));
 		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
@@ -833,8 +819,6 @@ public final class ClickGui {
 
 		if (!dev.stray.Edition.LEGIT) {
 			mods.add(mod("Auto harp", "Menus", StrayScreen.Feature.AUTO_HARP, null, () -> config.autoHarp, v -> config.autoHarp = v, true, false));
-			mods.add(mod("Auto HOTM tree", "Mining", null, null, () -> config.autoHotm, v -> config.autoHotm = v, true, false));
-			mods.add(mod("Edge jump", "Player", null, null, () -> config.edgeJump, v -> config.edgeJump = v, true, false));
 			mods.add(mod("Auto hotbar", "Player", StrayScreen.Feature.AUTO_HOTBAR, null, () -> config.autoHotbar, v -> config.autoHotbar = v, true, false));
 		}
 		mods.add(new Mod(CUSTOMIZE, "Player", null, null, () -> true, v -> { }, false, false, false, true, null));

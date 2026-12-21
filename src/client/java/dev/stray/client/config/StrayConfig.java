@@ -85,8 +85,6 @@ public final class StrayConfig {
 	/** Blocks each roof piece's sky is moved up (+) or down (-) from where it was placed, by piece name. */
 	public java.util.Map<String, Integer> spaceRoofHeights = new java.util.LinkedHashMap<>();
 	/** Footstep ripples: a ring of light spreading from every step people take. */
-	public boolean footstepRipples = false;
-	public int footstepRipplesRgb = 0x8FA8FF;
 	public boolean monochromeSplash = true;
 	/** Index into Monochrome.SPLASH_LABELS: 0 is the accent's own hue. */
 	public int monochromeSplashHue = 0;
@@ -257,8 +255,10 @@ public final class StrayConfig {
 	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
 	/** Custom storage page names (page index 0-8 ender chest, 9-26 backpack). */
 	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
-	/** Auto HOTM tree: buttons beside the HOTM menu that save and click in perk presets. */
-	public boolean autoHotm = false;
+	/** HOTM helper: presets beside the HOTM menu; the picked one marks what to unlock, upgrade or toggle. Look only. */
+	public boolean hotmHelper = false;
+	/** The preset the HOTM helper shows, or null. */
+	public String hotmHelperPreset = null;
 	/** Scatha timer: title and sound when the worm spawn cooldown is over. */
 	public boolean scathaAlert = true;
 	/** Where the HOTM presets panel was dragged to, relative to its default spot. */
@@ -274,7 +274,6 @@ public final class StrayConfig {
 	public boolean miningFuel = true;
 	public boolean breakProgress = false;
 	/** Break progress: HUD with ticks broken / ticks the block takes at your Mining Speed. */
-	public boolean breakTicksHud = false;
 	public boolean positionAlerts = false;
 	public boolean positionAlertsTitle = true;
 	public boolean positionAlertsChat = true;
@@ -345,9 +344,6 @@ public final class StrayConfig {
 	public boolean pestCooldownHudEnabled = false;
 	public boolean cropFeverHudEnabled = false;
 	/** Greenhouse growth stage timer, read from the Crop Diagnostics menu. */
-	public boolean greenhouseGrowthHud = false;
-	public boolean greenhouseGrowthOnlyReady = false;
-	public boolean greenhouseGrowthAlert = true;
 	public long greenhouseNextStageAt = 0L;
 	public boolean greenhouseStageNotified = true;
 	public boolean pestCooldownTitle = true;
@@ -374,14 +370,6 @@ public final class StrayConfig {
 	public String customTitleText = "";
 	public java.util.List<CustomTitleRule> customTitles = new java.util.ArrayList<>();
 	public boolean lassoDisplay = false;
-	public boolean jacobContestHudEnabled = false;
-	public boolean gardenContestHudEnabled = false;
-	public boolean gardenVisitorHudEnabled = false;
-	public boolean gardenHoeHudEnabled = false;
-	public boolean gardenMilestoneHudEnabled = false;
-	public boolean gardenShoppingHudEnabled = false;
-	public boolean gardenShoppingBz = false;
-	public java.util.Map<String, Integer> overflowHoeLevels = new java.util.LinkedHashMap<>();
 	public boolean composterHudEnabled = false;
 	public boolean composterUpgradesKnown = false;
 	public String composterProfile = "";
@@ -397,17 +385,11 @@ public final class StrayConfig {
 	public boolean crystalHollowsThroughWalls = false;
 	public boolean crystalHollowsEntrances = false;
 	public boolean crystalHollowsRubyRoute = false;
-	public boolean routeMiner = false;
 	public boolean powderMiningEnabled = false;
-	public boolean routeMinerFocus = false;
-	public boolean routeMinerRegen = false;
-	public String routeMinerGem = "ruby";
 	public boolean crystalHollowsScan = true;
 	public boolean crystalHollowsMap = false;
 	public boolean scathaHudEnabled = false;
 	public boolean crystalHollowsMapLabels = true;
-	public boolean metalDetectorSolver = false;
-	public boolean metalDetectorToolTitle = false;
 	public boolean titaniumEsp = false;
 	public boolean titaniumEspThroughWalls = false;
 	/** Corpse ESP (Glacite Mineshafts). */
@@ -761,13 +743,17 @@ public final class StrayConfig {
 	public int dungeonMapColorEntranceDoor = 0xFF007C00;
 	/** Features pinned to the top of the Stray look's click GUI, by name. */
 	public java.util.List<String> pinnedFeatures = new java.util.ArrayList<>();
-	public boolean loadoutsMenuEnabled = false;
+	/** Loadouts module: swap keys and, with Custom GUI (loadoutsMenuEnabled), Stray's menu. */
+	public boolean loadoutsEnabled = false;
+	public boolean loadoutsMenuEnabled = true;
 	public boolean noCursorReset = false;
 	public int noCursorResetTimeout = 150;
 	/** No cursor reset leaves Spirit Leap and "Teleport to Player" menus alone. */
 	public boolean noCursorResetSkipLeap = true;
 	public boolean loadoutsOpenAnim = false;
-	public boolean wardrobeMenuEnabled = false;
+	/** Wardrobe module; Custom GUI (wardrobeMenuEnabled) is its menu. */
+	public boolean wardrobeEnabled = false;
+	public boolean wardrobeMenuEnabled = true;
 	public boolean profileViewerEnabled = false;
 	public boolean storagePreviewEnabled = false;
 	public boolean storagePreviewHoldShift = false;
@@ -777,6 +763,10 @@ public final class StrayConfig {
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;
 	public boolean npcChatClean = false;
+	/** Compact chat: stack repeated messages like Patcher (only consecutive ones, within this many seconds). */
+	public boolean chatStack = false;
+	public boolean chatStackConsecutive = false;
+	public int chatStackSeconds = 60;
 	public boolean strayIrcEnabled = false;
 	/** Clicks per second. 1 to 20, in steps of 0.5. */
 	public boolean autoClickerEnabled = false;
@@ -937,11 +927,6 @@ public final class StrayConfig {
 	public HudSlot slotExperience = new HudSlot();
 	public HudSlot slotMount = new HudSlot();
 	public HudSlot slotScoreboard = new HudSlot();
-	public HudSlot slotGardenContest = new HudSlot();
-	public HudSlot slotGardenVisitor = new HudSlot();
-	public HudSlot slotGardenHoe = new HudSlot();
-	public HudSlot slotGardenMilestone = new HudSlot();
-	public HudSlot slotGardenShopping = new HudSlot();
 	public HudSlot slotGardenPest = new HudSlot();
 	public HudSlot slotGardenFever = new HudSlot();
 	public HudSlot slotScatha = new HudSlot();
@@ -956,8 +941,6 @@ public final class StrayConfig {
 	public HudSlot slotFuel = new HudSlot();
 	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotPowders = new HudSlot();
-	public HudSlot slotBreakTicks = new HudSlot();
-	public HudSlot slotGreenhouseGrowth = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
 	public HudSlot slotM4Bear = new HudSlot();
@@ -982,7 +965,6 @@ public final class StrayConfig {
 	public float hudPipScale = 1.0f;
 	public float hudRawmatsScale = 1.0f;
 	public float hudMiningScale = 1.0f;
-	public float hudJacobScale = 1.0f;
 	public float hudComposterScale = 1.0f;
 	public float hudCrystalMapScale = 1.0f;
 	public float hudInventoryX = -1f;
@@ -997,8 +979,6 @@ public final class StrayConfig {
 	public float hudRawmatsY = -1f;
 	public float hudMiningX = -1f;
 	public float hudMiningY = -1f;
-	public float hudJacobX = -1f;
-	public float hudJacobY = -1f;
 	public float hudComposterX = -1f;
 	public float hudComposterY = -1f;
 	public float hudCrystalMapX = -1f;
@@ -1707,6 +1687,20 @@ public final class StrayConfig {
 				loaded.openGuiKey = blankKey(loaded.openGuiKey, "key.keyboard.right.shift");
 				loaded.openLoadoutsKey = blankKey(loaded.openLoadoutsKey, "key.keyboard.unknown");
 				loaded.loadoutSwapKey = blankKey(loaded.loadoutSwapKey, "key.keyboard.unknown");
+				// Custom GUI became a setting: the module is on for anyone who used the menu or the swap key.
+				if (!json.has("loadoutsEnabled")) {
+					loaded.loadoutsEnabled = json.has("loadoutsMenuEnabled") && loaded.loadoutsMenuEnabled
+						|| !"key.keyboard.unknown".equals(loaded.loadoutSwapKey);
+					if (!json.has("loadoutsMenuEnabled")) {
+						loaded.loadoutsMenuEnabled = true;
+					}
+				}
+				if (!json.has("wardrobeEnabled")) {
+					loaded.wardrobeEnabled = json.has("wardrobeMenuEnabled") && loaded.wardrobeMenuEnabled;
+					if (!json.has("wardrobeMenuEnabled")) {
+						loaded.wardrobeMenuEnabled = true;
+					}
+				}
 				loaded.emptyVacuumKey = blankKey(loaded.emptyVacuumKey, "key.keyboard.unknown");
 				loaded.pestPlotKey = blankKey(loaded.pestPlotKey, "key.keyboard.unknown");
 				loaded.dianaWarpKey = blankKey(loaded.dianaWarpKey, "key.keyboard.unknown");
@@ -1791,19 +1785,9 @@ public final class StrayConfig {
 				if (!json.has("crystalHollowsScan")) {
 					loaded.crystalHollowsScan = true;
 				}
-				if (!json.has("routeMiner")) {
-					loaded.routeMiner = loaded.crystalHollowsRubyRoute;
-				}
 				if (!json.has("powderMiningEnabled")) {
 					loaded.powderMiningEnabled = loaded.chestEspEnabled;
 				}
-				if (!json.has("routeMinerFocus")) {
-					loaded.routeMinerFocus = false;
-				}
-				if (!json.has("routeMinerRegen")) {
-					loaded.routeMinerRegen = false;
-				}
-				loaded.routeMinerGem = dev.stray.client.mining.FocusMode.normalize(loaded.routeMinerGem);
 				if (loaded.autoClickerLeftWhitelist == null) {
 					loaded.autoClickerLeftWhitelist = new java.util.ArrayList<>();
 				}
@@ -1916,9 +1900,6 @@ public final class StrayConfig {
 				loaded.hudPipScale = clampHudScale(loaded.hudPipScale);
 				loaded.hudRawmatsScale = clampHudScale(loaded.hudRawmatsScale);
 				loaded.hudMiningScale = clampHudScale(loaded.hudMiningScale);
-				loaded.hudJacobScale = json.has("hudJacobScale")
-					? clampHudScale(loaded.hudJacobScale)
-					: 1.00f;
 				loaded.hudComposterScale = json.has("hudComposterScale")
 					? clampHudScale(loaded.hudComposterScale)
 					: 1.00f;
@@ -2032,29 +2013,9 @@ public final class StrayConfig {
 				loaded.slotExperience = hudSlot(loaded.slotExperience);
 				loaded.slotMount = hudSlot(loaded.slotMount);
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
-				loaded.slotGardenContest = hudSlot(loaded.slotGardenContest);
-				loaded.slotGardenVisitor = hudSlot(loaded.slotGardenVisitor);
-				loaded.slotGardenHoe = hudSlot(loaded.slotGardenHoe);
-				loaded.slotGardenMilestone = hudSlot(loaded.slotGardenMilestone);
-				loaded.slotGardenShopping = hudSlot(loaded.slotGardenShopping);
 				loaded.slotGardenPest = hudSlot(loaded.slotGardenPest);
 				loaded.slotGardenFever = hudSlot(loaded.slotGardenFever);
 				loaded.slotScatha = hudSlot(loaded.slotScatha);
-				if (loaded.overflowHoeLevels == null) {
-					loaded.overflowHoeLevels = new java.util.LinkedHashMap<>();
-				}
-				if (!json.has("gardenContestHudEnabled")) {
-					loaded.gardenContestHudEnabled = false;
-				}
-				if (!json.has("gardenVisitorHudEnabled")) {
-					loaded.gardenVisitorHudEnabled = false;
-				}
-				if (!json.has("gardenHoeHudEnabled")) {
-					loaded.gardenHoeHudEnabled = false;
-				}
-				if (!json.has("gardenMilestoneHudEnabled")) {
-					loaded.gardenMilestoneHudEnabled = false;
-				}
 				loaded.slotDungeonMap = hudSlot(loaded.slotDungeonMap);
 				loaded.slotF7Title = hudSlot(loaded.slotF7Title);
 				loaded.slotF7Lightning = hudSlot(loaded.slotF7Lightning);
@@ -2071,13 +2032,15 @@ public final class StrayConfig {
 					loaded.hotmPresets = new java.util.LinkedHashMap<>();
 				}
 				loaded.hotmPresets.values().removeIf(java.util.Objects::isNull);
+				if (!json.has("hotmHelper") && json.has("autoHotm")) {
+					loaded.hotmHelper = json.get("autoHotm").getAsBoolean();
+				}
 				if (loaded.storageNames == null) {
 					loaded.storageNames = new java.util.LinkedHashMap<>();
 				}
 				if (loaded.pickaxeAbilityDurations == null) {
 					loaded.pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
 				}
-				loaded.slotBreakTicks = hudSlot(loaded.slotBreakTicks);
 				if (loaded.positionAreas == null) {
 					loaded.positionAreas = new java.util.ArrayList<>();
 				}
@@ -2094,7 +2057,6 @@ public final class StrayConfig {
 				if (loaded.forgeCraftGoals == null) {
 					loaded.forgeCraftGoals = new java.util.LinkedHashMap<>();
 				}
-				loaded.slotGreenhouseGrowth = hudSlot(loaded.slotGreenhouseGrowth);
 				loaded.slotAutoHotbar = hudSlot(loaded.slotAutoHotbar);
 				loaded.slotM4Timer = hudSlot(loaded.slotM4Timer);
 				loaded.slotM4Bear = hudSlot(loaded.slotM4Bear);
@@ -2154,9 +2116,6 @@ public final class StrayConfig {
 				loaded.slotSlayerPillar = hudSlot(loaded.slotSlayerPillar);
 				if (loaded.slayer == null) {
 					loaded.slayer = new SlayerSettings();
-				}
-				if (!json.has("gardenShoppingHudEnabled")) {
-					loaded.gardenShoppingHudEnabled = false;
 				}
 				loaded.shadowOpacity = json.has("shadowOpacity") ? clamp(loaded.shadowOpacity, 0.20f, 1f) : 0.78f;
 				loaded.themePaneOpacity = loaded.themePaneOpacity <= 0f
@@ -2234,8 +2193,8 @@ public final class StrayConfig {
 		autoExperimentsEnabled = false;
 		autoDnaEnabled = false;
 		pestLoadoutSwap = false;
-		loadoutsMenuEnabled = false;
-		wardrobeMenuEnabled = false;
+		loadoutsEnabled = false;
+		wardrobeEnabled = false;
 		commandRingsEnabled = false;
 	}
 
@@ -2300,18 +2259,6 @@ public final class StrayConfig {
 
 	public String worldTintModeLabel() {
 		return worldTintUsesLightmap() ? "Lightmap" : "Shader";
-	}
-
-	public String gardenShoppingClickLabel() {
-		return gardenShoppingBz ? "/bz" : "/recipe";
-	}
-
-	public void setGardenShoppingBz(boolean bz) {
-		if (gardenShoppingBz == bz) {
-			return;
-		}
-		gardenShoppingBz = bz;
-		save();
 	}
 
 	public void cycleRawmatsMode() {
@@ -2387,14 +2334,6 @@ public final class StrayConfig {
 
 	public void setMusicLayout(String layout) {
 		musicHudLayout = normalizeMusicLayout(layout);
-	}
-
-	public void cycleRouteMinerGem() {
-		routeMinerGem = dev.stray.client.mining.FocusMode.cycle(routeMinerGem);
-	}
-
-	public String routeMinerGemLabel() {
-		return dev.stray.client.mining.FocusMode.label(routeMinerGem);
 	}
 
 	private int musicLayoutIndex() {

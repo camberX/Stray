@@ -112,7 +112,7 @@ public final class WardrobeMenus {
 	}
 
 	public static boolean enabled() {
-		return StrayConfig.get().wardrobeMenuEnabled;
+		return StrayConfig.get().wardrobeEnabled && StrayConfig.get().wardrobeMenuEnabled;
 	}
 
 	public static boolean matches(Component title) {

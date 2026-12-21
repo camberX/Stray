@@ -618,15 +618,9 @@ public final class Routes {
 		boolean onTop = config.routesThroughWalls && !dev.stray.Edition.LEGIT;
 		int rgb = COLORS[Math.floorMod(config.routesColor, COLORS.length)];
 		int current = Math.min(route.index, route.points.size() - 1);
-		for (int step = 0; step < route.points.size() && dev.stray.client.mining.RouteMiner.mined(current); step++) {
-			current = (current + 1) % route.points.size();
-		}
 		Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
 		if (editing) {
 			for (int i = 0; i < route.points.size(); i++) {
-				if (dev.stray.client.mining.RouteMiner.mined(i)) {
-					continue;
-				}
 				Point point = route.points.get(i);
 				Point next = route.points.get((i + 1) % route.points.size());
 				boolean here = i == current;

@@ -1,7 +1,6 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.item.SackLive;
-import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.ui.CommandShortcuts;
 import dev.stray.client.ui.ProfileCommands;
 import net.minecraft.client.multiplayer.ClientPacketListener;
@@ -26,7 +25,6 @@ public class ClientPacketListenerMixin {
 		if (packet != null) {
 			SackLive.onChat(packet.content());
 			if (packet.overlay()) {
-				MetalDetector.onActionBar(packet.content());
 				if (!dev.stray.Edition.LEGIT) {
 					dev.stray.client.dungeon.autoleap.AutoRag.onActionBar(packet.content());
 				}
@@ -58,9 +56,8 @@ public class ClientPacketListenerMixin {
 	}
 
 	@Inject(method = "setActionBarText", at = @At("HEAD"))
-	private void stray$metalDetectorBar(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
+	private void stray$actionBar(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
 		if (packet != null) {
-			MetalDetector.onActionBar(packet.text());
 			if (!dev.stray.Edition.LEGIT) {
 				dev.stray.client.dungeon.autoleap.AutoRag.onActionBar(packet.text());
 			}

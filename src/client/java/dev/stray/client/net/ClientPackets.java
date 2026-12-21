@@ -2,7 +2,6 @@ package dev.stray.client.net;
 
 import dev.stray.client.combat.AutoExperiments;
 import dev.stray.client.farming.AutoDna;
-import dev.stray.client.farming.GardenHud;
 import dev.stray.client.mining.ChestEsp;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleOptions;
@@ -159,6 +158,5 @@ public final class ClientPackets {
 		EspNamePackets.onPacket(packet);
 		if (!dev.stray.Edition.LEGIT) { AutoExperiments.onPacket(packet); }
 		if (!dev.stray.Edition.LEGIT) { AutoDna.onPacket(packet); }
-		GardenHud.onPacket(packet);
 	}
 }

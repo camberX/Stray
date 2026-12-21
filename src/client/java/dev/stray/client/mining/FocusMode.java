@@ -1,38 +1,13 @@
 package dev.stray.client.mining;
 
-import net.minecraft.world.item.DyeColor;
-import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.stray.client.render.StrayUniforms;
-import dev.stray.Stray;
-import dev.stray.client.config.StrayConfig;
-import dev.stray.client.location.SkyblockLocation;
-import dev.stray.client.visual.WorldTint;
-import net.minecraft.client.Minecraft;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.state.BlockState;
-
-import java.util.HashSet;
-import java.util.Set;
 
 /**
- * Route miner focus. Terrain other than glass and cobblestone is pushed to a
- * dark gray, cobblestone is bright pink, and stained glass that is not the
- * selected gemstone is desaturated. The same gemstone is what the ruby route
- * looks for inside each waypoint's 3-block cube.
+ * Terrain shader setup shared with Monochrome: adds the Stray uniform block and Monochrome's
+ * function to the vanilla and Sodium terrain shaders. The focus branch in the shader stays
+ * off (Route miner, which used it, is gone).
  */
 public final class FocusMode {
-	private static final int WHITE = 0xFFFFFF;
-	private static final int DESATURATE = 0x00FFFF;
-	private static final int PINK = 0xFF00FF;
-	// Near-black so a shaded copy stays below the white marker, whose darkest
-	// unoccluded face is still about half brightness.
-	private static final int GRAY = 0x010101;
-	private static final Gem[] GEMS = Gem.values();
-	// Face shade is multiplied into the marker (top 1.0, sides 0.6–0.8, bottom 0.5),
-	// so markers are matched by channel ratio instead of an absolute 0.97 cutoff.
 	private static final String FOCUS_FN = """
 		vec4 strayFocus(vec4 tex, vec4 marker, vec4 light) {
 		    float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
@@ -58,79 +33,12 @@ public final class FocusMode {
 		    return vec4(rgb * lit, tex.a);
 		}
 		""";
-	private static volatile boolean visual;
-	private static volatile int gemIndex;
-	private static volatile Set<Block> cobble;
-	private static volatile Set<Block> stained;
 
 	private FocusMode() {
 	}
 
-	public static void tick() {
-		StrayConfig config = StrayConfig.get();
-		int gem = indexOf(config.routeMinerGem);
-		boolean gemChanged = gem != gemIndex;
-		if (gemChanged) {
-			gemIndex = gem;
-			RouteMiner.invalidate();
-		}
-		boolean next = config.routeMiner && config.routeMinerFocus && SkyblockLocation.inCrystalHollows();
-		if (next != visual || (gemChanged && (next || visual))) {
-			visual = next;
-			rebuild();
-		}
-	}
-
-	public static boolean visual() {
-		return visual;
-	}
-
-	public static boolean matchesGem(Block block) {
-		Gem gem = GEMS[gemIndex];
-		return block == gem.glass || block == gem.pane;
-	}
-
-	public static String label(String id) {
-		return GEMS[indexOf(id)].label;
-	}
-
-	public static String cycle(String id) {
-		return GEMS[(indexOf(id) + 1) % GEMS.length].id;
-	}
-
-	public static String normalize(String id) {
-		return GEMS[indexOf(id)].id;
-	}
-
-	public static void paint(QuadInstance quad, BlockState state) {
-		if (!visual || quad == null || state == null) {
-			return;
-		}
-		int marker = marker(state.getBlock());
-		for (int i = 0; i < 4; i++) {
-			int alpha = (quad.getColor(i) >>> 24) & 0xFF;
-			if (alpha == 0) {
-				alpha = 0xFF;
-			}
-			quad.setColor(i, (alpha << 24) | marker);
-		}
-	}
-
-	public static int marker(Block block) {
-		if (block == Blocks.GLASS || block == Blocks.GLASS_PANE || block == Blocks.TINTED_GLASS || matchesGem(block)) {
-			return WHITE;
-		}
-		if (stained().contains(block)) {
-			return DESATURATE;
-		}
-		if (cobble().contains(block)) {
-			return PINK;
-		}
-		return GRAY;
-	}
-
 	public static void bind() {
-		StrayUniforms.focus(visual ? 1f : 0f);
+		StrayUniforms.focus(0f);
 	}
 
 	public static String patchVanilla(String source) {
@@ -209,95 +117,5 @@ public final class FocusMode {
 			"color *= v_Color;",
 			"vec4 strayTex = color;\n    if (u_StrayMisc.x > 0.5) {\n        color = strayFocus(strayTex, strayTint, strayLight);\n    } else {\n        color *= v_Color;\n    }\n    if (u_StrayMono.a > 0.5 && u_StrayMisc.x < 0.5) {\n        color = strayMono(strayTex, strayTint, strayLight, color);\n    }"
 		);
-	}
-
-	private static void rebuild() {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.level == null) {
-			return;
-		}
-		if (WorldTint.sodiumLoaded()) {
-			try {
-				Class.forName("dev.stray.client.compat.SodiumFocus")
-					.getMethod("rebuild")
-					.invoke(null);
-				return;
-			} catch (Throwable exception) {
-				Stray.LOGGER.warn("Sodium chunk reload failed, falling back to a full rebuild", exception);
-			}
-		}
-		if (client.levelRenderer != null) {
-			client.levelExtractor.allChanged();
-		}
-	}
-
-	private static int indexOf(String id) {
-		if (id != null) {
-			for (int i = 0; i < GEMS.length; i++) {
-				if (GEMS[i].id.equalsIgnoreCase(id)) {
-					return i;
-				}
-			}
-		}
-		return 0;
-	}
-
-	private static Set<Block> cobble() {
-		Set<Block> set = cobble;
-		if (set != null) {
-			return set;
-		}
-		set = blocksContaining("cobblestone");
-		cobble = set;
-		return set;
-	}
-
-	private static Set<Block> stained() {
-		Set<Block> set = stained;
-		if (set != null) {
-			return set;
-		}
-		Set<Block> built = new HashSet<>();
-		for (Identifier id : BuiltInRegistries.BLOCK.keySet()) {
-			String path = id.getPath();
-			if (path.endsWith("_stained_glass") || path.endsWith("_stained_glass_pane")) {
-				built.add(BuiltInRegistries.BLOCK.getValue(id));
-			}
-		}
-		stained = built;
-		return built;
-	}
-
-	private static Set<Block> blocksContaining(String needle) {
-		Set<Block> built = new HashSet<>();
-		for (Identifier id : BuiltInRegistries.BLOCK.keySet()) {
-			if (id.getPath().contains(needle)) {
-				built.add(BuiltInRegistries.BLOCK.getValue(id));
-			}
-		}
-		return built;
-	}
-
-	private enum Gem {
-		RUBY("Ruby", "ruby", Blocks.STAINED_GLASS.pick(DyeColor.RED), Blocks.STAINED_GLASS_PANE.pick(DyeColor.RED)),
-		AMBER("Amber", "amber", Blocks.STAINED_GLASS.pick(DyeColor.ORANGE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.ORANGE)),
-		TOPAZ("Topaz", "topaz", Blocks.STAINED_GLASS.pick(DyeColor.YELLOW), Blocks.STAINED_GLASS_PANE.pick(DyeColor.YELLOW)),
-		JADE("Jade", "jade", Blocks.STAINED_GLASS.pick(DyeColor.LIME), Blocks.STAINED_GLASS_PANE.pick(DyeColor.LIME)),
-		SAPPHIRE("Sapphire", "sapphire", Blocks.STAINED_GLASS.pick(DyeColor.LIGHT_BLUE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.LIGHT_BLUE)),
-		AMETHYST("Amethyst", "amethyst", Blocks.STAINED_GLASS.pick(DyeColor.PURPLE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.PURPLE)),
-		JASPER("Jasper", "jasper", Blocks.STAINED_GLASS.pick(DyeColor.MAGENTA), Blocks.STAINED_GLASS_PANE.pick(DyeColor.MAGENTA)),
-		OPAL("Opal", "opal", Blocks.STAINED_GLASS.pick(DyeColor.WHITE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.WHITE));
-
-		final String label;
-		final String id;
-		final Block glass;
-		final Block pane;
-
-		Gem(String label, String id, Block glass, Block pane) {
-			this.label = label;
-			this.id = id;
-			this.glass = glass;
-			this.pane = pane;
-		}
 	}
 }

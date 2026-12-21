@@ -3,7 +3,6 @@ package dev.stray.client.visual;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -71,9 +70,9 @@ public final class Monochrome {
 		return active;
 	}
 
-	/** True when this block's quads get the marker. Focus mode's markers win in the Crystal Hollows. */
+	/** True when this block's quads get the marker. */
 	public static boolean marks(Block block) {
-		return active && !FocusMode.visual() && marked.contains(block);
+		return active && marked.contains(block);
 	}
 
 	/** Vanilla chunk building: marks a quad of a marked block. */
@@ -93,7 +92,7 @@ public final class Monochrome {
 	/** Shader values: the accent, on or off, the splash hue and its width. */
 	public static void bind() {
 		StrayConfig config = StrayConfig.get();
-		boolean on = active && !FocusMode.visual();
+		boolean on = active;
 		int rgb = config.monochromeRgb & 0xFFFFFF;
 		float hue = splashHue(config);
 		float width = StrayConfig.clamp(config.monochromeSplashWidth, 5f, 90f) / 360f;

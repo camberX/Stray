@@ -25,8 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * "/stray debug hotm": records what happens in the Heart of the Mountain menu (every click, yours
- * or Auto HOTM tree's, every slot the server changes, menu opens/closes and chat) with timings,
+ * "/stray debug hotm": records what happens in the Heart of the Mountain menu (every click,
+ * every slot the server changes, menu opens/closes and chat) with timings,
  * to a text file on the desktop.
  */
 public final class HotmRecorder {
@@ -115,8 +115,7 @@ public final class HotmRecorder {
 		}
 		AbstractContainerMenu menu = screen.getMenu();
 		String item = slot >= 0 && slot < menu.slots.size() ? name(menu.slots.get(slot).getItem()) : "-";
-		boolean auto = !dev.stray.Edition.LEGIT && dev.stray.client.mining.HotmPresets.running();
-		write("CLICK by " + (auto ? "AUTO" : "YOU") + " slot=" + slot + " button=" + button + " type=" + type
+		write("CLICK slot=" + slot + " button=" + button + " type=" + type
 			+ " container=" + containerId + " item=\"" + item + "\"");
 	}
 

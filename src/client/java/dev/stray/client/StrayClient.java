@@ -24,7 +24,6 @@ import dev.stray.client.farming.FarmKeys;
 import dev.stray.client.hunting.LassoReel;
 import dev.stray.client.farming.FarmingHud;
 import dev.stray.client.farming.ComposterTracker;
-import dev.stray.client.farming.GardenHud;
 import dev.stray.client.farming.JacobContestTracker;
 import dev.stray.client.account.AccountStore;
 import dev.stray.client.config.StrayConfig;
@@ -48,9 +47,7 @@ import dev.stray.client.mining.ChestEsp;
 import dev.stray.client.mining.CrystalHollows;
 import dev.stray.client.mining.CrystalHollowsRenderer;
 import dev.stray.client.mining.CrystalHollowsMap;
-import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.mining.NucleusAlerts;
-import dev.stray.client.mining.RouteMiner;
 import dev.stray.client.mining.ScathaTimer;
 import dev.stray.client.movement.AotvSim;
 import dev.stray.client.movement.CommandRingCommands;
@@ -64,7 +61,6 @@ import dev.stray.client.render.ChestEspRenderer;
 import dev.stray.client.render.ComposterHudRenderer;
 import dev.stray.client.render.GardenHudRenderer;
 import dev.stray.client.render.InventoryHudRenderer;
-import dev.stray.client.render.JacobContestHudRenderer;
 import dev.stray.client.render.MusicHudRenderer;
 import dev.stray.client.render.PipHudRenderer;
 import dev.stray.client.render.EntityHealthBars;
@@ -198,7 +194,6 @@ public final class StrayClient implements ClientModInitializer {
 		dev.stray.client.diana.DianaGuess.init();
 		dev.stray.client.visual.Schizophrenia.init();
 		dev.stray.client.visual.SpaceRoof.init();
-		dev.stray.client.visual.SpaceRipples.init();
 		dev.stray.client.visual.SkyEditor.init();
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.EtherwarpAim.init();
@@ -236,7 +231,6 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.autoleap.AutoLeap.onChat(plain);
 				}
 			}
-			MetalDetector.onMessage(message, overlay);
 			CropFever.onMessage(message, overlay);
 			if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.onMessage(message, overlay); }
 			PestCooldown.onMessage(message, overlay);
@@ -247,7 +241,6 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.HotmPresets.onChat(dev.stray.client.util.Text.strip(message.getString()).trim()); }
 			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
@@ -263,7 +256,6 @@ public final class StrayClient implements ClientModInitializer {
 				&& dev.stray.client.chat.ChatFilter.allowChat(message, overlay);
 		});
 		FarmingHud.init();
-		JacobContestHudRenderer.init();
 		ComposterHudRenderer.init();
 		GardenHudRenderer.init();
 		WatermarkRenderer.init();
@@ -564,11 +556,10 @@ public final class StrayClient implements ClientModInitializer {
 			}
 		});
 
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.BreakTicks::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
-		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.HotmPresets::tick); }
+		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			// Dungeon map (read only).
@@ -596,7 +587,6 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.diana.DianaGuess.tick(client);
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
-			dev.stray.client.farming.GreenhouseGrowth.tick(client);
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.tick(client); }
 			if (!dev.stray.client.dungeon.LeapMenu.active()) {
 				dev.stray.client.dungeon.LeapMenu.onContainerClosed();
@@ -634,7 +624,6 @@ public final class StrayClient implements ClientModInitializer {
 			NoCursorReset.tick(client);
 			JacobContestTracker.tick(client);
 			ComposterTracker.tick(client);
-			GardenHud.tick(client);
 			PestCooldown.tick(client);
 			StrayDebug.tick(client);
 			ConnectionPing.tick(client);
@@ -645,13 +634,10 @@ public final class StrayClient implements ClientModInitializer {
 			ChestEsp.get().tick(client);
 			PestEsp.tick(client);
 			CrystalHollows.tick(client);
-			RouteMiner.tick(client);
 			dev.stray.client.visual.Monochrome.tick();
 			dev.stray.client.visual.Schizophrenia.tick(client);
 			dev.stray.client.visual.SpaceRoof.tick(client);
-			dev.stray.client.visual.SpaceRipples.tick(client);
 			CrystalHollowsMap.tick(client);
-			MetalDetector.tick(client);
 			NucleusAlerts.tick(client);
 			if (!dev.stray.Edition.LEGIT) {
 				dev.stray.client.dungeon.EtherwarpAim.tick(client);
@@ -683,8 +669,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
 			CrystalHollows.onWorldChange();
-			RouteMiner.reset();
-			MetalDetector.onWorldChange();
+			dev.stray.client.chat.ChatStacker.onWorldChange();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.EtherwarpAim.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { PathWalker.stop(false); }
@@ -693,8 +678,7 @@ public final class StrayClient implements ClientModInitializer {
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			CrystalHollows.onWorldChange();
-			RouteMiner.reset();
-			MetalDetector.onWorldChange();
+			dev.stray.client.chat.ChatStacker.onWorldChange();
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();
 			if (!dev.stray.Edition.LEGIT) { AutoClicker.reset(); }
@@ -710,7 +694,6 @@ public final class StrayClient implements ClientModInitializer {
 			PestPlotTp.reset();
 			JacobContestTracker.reset();
 			ComposterTracker.reset();
-			GardenHud.reset();
 			SkyblockProfileApi.refresh();
 			ShopCape.onJoin();
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
@@ -732,7 +715,6 @@ public final class StrayClient implements ClientModInitializer {
 			PestPlotTp.reset();
 			JacobContestTracker.reset();
 			ComposterTracker.reset();
-			GardenHud.reset();
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
 			ConnectionPing.reset();
 			MiningTracker.reset();
@@ -753,7 +735,6 @@ public final class StrayClient implements ClientModInitializer {
 			MotionBlurShaders.invalidate();
 			CrystalHollows.reset();
 			CrystalHollowsMap.close();
-			MetalDetector.reset();
 			StrayLive.disconnect();
 		});
 

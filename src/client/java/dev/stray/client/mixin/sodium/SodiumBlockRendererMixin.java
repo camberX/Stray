@@ -1,6 +1,5 @@
 package dev.stray.client.mixin.sodium;
 
-import dev.stray.client.mining.FocusMode;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.pipeline.BlockRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.material.Material;
 import net.caffeinemc.mods.sodium.client.render.model.MutableQuadViewImpl;
@@ -31,23 +30,6 @@ public class SodiumBlockRendererMixin {
 			for (int vertex = 0; vertex < 4; vertex++) {
 				int alpha = (quad.baseColor(vertex) >>> 24) & 0xFF;
 				quad.setColor(vertex, ((alpha == 0 ? 0xFF : alpha) << 24) | dev.stray.client.visual.Monochrome.MARKER);
-			}
-			return;
-		}
-		if (!FocusMode.visual() || state == null) {
-			return;
-		}
-		int marker = FocusMode.marker(state.getBlock());
-		for (int vertex = 0; vertex < 4; vertex++) {
-			int alpha = (quad.baseColor(vertex) >>> 24) & 0xFF;
-			if (alpha == 0) {
-				alpha = 0xFF;
-			}
-			quad.setColor(vertex, (alpha << 24) | marker);
-			// Sodium multiplies this into the vertex color. Leaving the face
-			// shade in place turns side markers into the dark-gray fallback.
-			if (brightness != null && vertex < brightness.length) {
-				brightness[vertex] = 1f;
 			}
 		}
 	}

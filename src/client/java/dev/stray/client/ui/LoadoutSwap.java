@@ -108,7 +108,7 @@ public final class LoadoutSwap {
 			start(client, index);
 			return;
 		}
-		if (!press || client.gui.screen() != null || client.player == null) {
+		if (!press || client.gui.screen() != null || client.player == null || !StrayConfig.get().loadoutsEnabled) {
 			return;
 		}
 		int next = nextSlot();
