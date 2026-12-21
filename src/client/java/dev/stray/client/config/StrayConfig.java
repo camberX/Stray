@@ -299,7 +299,7 @@ public final class StrayConfig {
 	public int autoHarpOffset = 0;
 	/** Mining islands: the boxed treasure chest message as one line, rewards in the hover. */
 	public boolean compactChestChat = false;
-	/** Don't show a chest whose powder is below compactChestMinPowder and whose other loot is only rough/flawed gems or oil barrels. */
+	/** Don't show a chest whose powder is below compactChestMinPowder and whose other loot is only junk (rough/flawed gems, oil barrels, essence and the common Crystal Hollows drops, see CompactChestChat.JUNK). */
 	public boolean compactChestHideJunk = false;
 	public int compactChestMinPowder = 1000;
 	/** Sphinx solver (SBO): the right answer in green, click to answer; auto answer is full edition. */
