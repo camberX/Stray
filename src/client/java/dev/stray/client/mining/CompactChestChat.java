@@ -23,8 +23,8 @@ import java.util.regex.Pattern;
 public final class CompactChestChat {
 	private static final Pattern WRAPPER = Pattern.compile("^▬{64}$");
 	private static final Pattern POWDER = Pattern.compile("^(Gemstone|Mithril|Glacite) Powder(?: x([\\d,]+))?$");
-	/** Loot that doesn't count against "Hide junk chests". */
-	private static final Pattern JUNK = Pattern.compile("^(?:(?:Rough|Flawed) [A-Za-z]+ Gemstone|Oil Barrel)(?: x[\\d,]+)?$");
+	/** Loot that doesn't count against "Hide junk chests". Gemstone lines start with the gem's symbol ("❤ Rough Ruby Gemstone"). */
+	private static final Pattern JUNK = Pattern.compile("^(?:[^A-Za-z0-9\\s]+ )?(?:(?:Rough|Flawed) [A-Za-z]+ Gemstone|Oil Barrel)(?: x[\\d,]+)?$");
 	/** Give up on a block that never closes and show it as it came. */
 	private static final long TIMEOUT_MS = 2000;
 
