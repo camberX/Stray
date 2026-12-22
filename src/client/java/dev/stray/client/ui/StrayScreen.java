@@ -149,6 +149,7 @@ public class StrayScreen extends Screen {
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
 		STORAGE_OVERLAY("Storage overlay", 1),
+		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
@@ -302,6 +303,9 @@ public class StrayScreen extends Screen {
 				boolean full = !dev.stray.Edition.LEGIT;
 				return 32 + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
+			}
+			if (this == CONTAINER_VALUE) {
+				return baseRows + ("containervalue".equals(dropdownOpen) ? dev.stray.client.menu.ContainerValue.MODES.length : 0);
 			}
 			if (this == AUTO_RAG) {
 				return 2 + ("ragmode".equals(dropdownOpen) ? 2 : 0) + ("ragwardrobe".equals(dropdownOpen) ? 19 : 0) + ("ragloadout".equals(dropdownOpen) ? 13 : 0);
@@ -4379,6 +4383,14 @@ public class StrayScreen extends Screen {
 				}
 			}
 			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
+			case CONTAINER_VALUE -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "My inventory too", config.containerValueInventory, v -> config.containerValueInventory = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Outline hovered item", config.containerValueOutline, v -> config.containerValueOutline = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Leave out soulbound", config.containerValueNoSoulbound, v -> config.containerValueNoSoulbound = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Leave out cosmetics", config.containerValueNoCosmetics, v -> config.containerValueNoCosmetics = v);
+				dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "containervalue", "Value upgrades at", dev.stray.client.menu.ContainerValue.MODES,
+					config.containerValueMode, i -> config.containerValueMode = i);
+			}
 			case STORAGE_OVERLAY -> y = slider(graphics, font, ix, y, iw, "Columns", String.valueOf(config.storageOverlayColumns), (config.storageOverlayColumns - 1) / 5f,
 				v -> config.storageOverlayColumns = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 5));
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);

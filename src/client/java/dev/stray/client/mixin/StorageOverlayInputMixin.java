@@ -36,6 +36,9 @@ public abstract class StorageOverlayInputMixin {
 		MouseHandler mouse = (MouseHandler) (Object) this;
 		double x = mouse.getScaledXPos(client.getWindow());
 		double y = mouse.getScaledYPos(client.getWindow());
+		if (dev.stray.client.menu.ContainerValue.mouseClicked(screen, x, y)) {
+			return;
+		}
 		StorageOverlay.click(screen, new MouseButtonEvent(x, y, info));
 	}
 
@@ -45,6 +48,10 @@ public abstract class StorageOverlayInputMixin {
 		if (client.gui.screen() instanceof AbstractContainerScreen<?> screen && StorageOverlay.handles(screen)
 			&& handle == client.getWindow().handle()) {
 			ci.cancel();
+			MouseHandler mouse = (MouseHandler) (Object) this;
+			if (dev.stray.client.menu.ContainerValue.mouseScrolled(screen, mouse.getScaledXPos(client.getWindow()), mouse.getScaledYPos(client.getWindow()), yOffset)) {
+				return;
+			}
 			StorageOverlay.mouseScrolled(yOffset);
 		}
 	}

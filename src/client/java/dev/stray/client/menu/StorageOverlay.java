@@ -93,6 +93,11 @@ public final class StorageOverlay {
 		return StoragePreview.isOverview(title) || StoragePreview.pageOfTitle(title) >= 0;
 	}
 
+	/** Left edge of the overlay's window. */
+	static int left() {
+		return Math.min(winX, invX);
+	}
+
 	private static int activePage(AbstractContainerScreen<?> screen) {
 		return StoragePreview.pageOfTitle(screen.getTitle().getString());
 	}

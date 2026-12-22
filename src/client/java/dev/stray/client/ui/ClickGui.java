@@ -556,6 +556,7 @@ public final class ClickGui {
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
 		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it."),
+		java.util.Map.entry("Container value", "What everything in the open chest, ender chest, backpack or bag is worth, in a list on its left you can scroll. Counts enchants, stars, gems, drill and rod parts, skins, dyes, runes, and pets by XP, held item and skin. Hover a row for its breakdown. Look only."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
@@ -813,6 +814,7 @@ public final class ClickGui {
 		mods.add(mod("Wardrobe", "Menus", StrayScreen.Feature.WARDROBE, null, () -> config.wardrobeEnabled, v -> config.wardrobeEnabled = v, true, false));
 		mods.add(mod("Profile viewer", "Menus", null, null, () -> config.profileViewerEnabled, v -> config.profileViewerEnabled = v, true, false));
 		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
+		mods.add(mod("Container value", "Menus", StrayScreen.Feature.CONTAINER_VALUE, null, () -> config.containerValue, v -> config.containerValue = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
 		mods.add(mod("Themed GUIs", "Menus", null, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
 		mods.add(mod("No cursor reset", "Menus", null, null, () -> config.noCursorReset, v -> config.noCursorReset = v, true, true));

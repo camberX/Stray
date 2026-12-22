@@ -762,6 +762,14 @@ public final class StrayConfig {
 	public boolean storagePreviewHoldShift = false;
 	public boolean storageOverlay = false;
 	public int storageOverlayColumns = 3;
+	/** Container value: what the open chest or storage page is worth (ContainerValue). */
+	public boolean containerValue = false;
+	public boolean containerValueInventory = false;
+	public boolean containerValueOutline = false;
+	public boolean containerValueNoSoulbound = false;
+	public boolean containerValueNoCosmetics = false;
+	/** 0 = resale value, 1 = full cost (ItemValue). */
+	public int containerValueMode = 0;
 	public boolean themedGuisEnabled = false;
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;

@@ -37,6 +37,7 @@ public class AbstractContainerScreenMixin {
 		}
 		if (dev.stray.client.menu.StorageOverlay.handles(screen)) {
 			dev.stray.client.menu.StorageOverlay.render(screen, graphics, mouseX, mouseY);
+			dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
 			ci.cancel();
 			return;
 		}
@@ -54,6 +55,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.ContainerValue.mouseReleased()) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.mining.HotmPresets.mouseReleased((AbstractContainerScreen<?>) (Object) this)) {
 			cir.setReturnValue(true);
 			return;
@@ -135,6 +140,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
@@ -192,6 +201,7 @@ public class AbstractContainerScreenMixin {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
+		dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
 		}
@@ -199,6 +209,10 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
 	private void stray$storageScroll(double x, double y, double scrollX, double scrollY, CallbackInfoReturnable<Boolean> cir) {
+		if (dev.stray.client.menu.ContainerValue.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
 			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseScrolled(scrollY));
 		}
