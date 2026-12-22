@@ -12,6 +12,7 @@ import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.value.ItemPrices;
 import dev.stray.client.value.ItemValue;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +23,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -35,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -56,21 +59,25 @@ public final class ContainerValue {
 	private static final int BAR = 2;
 	private static final long CHECK_MS = 200;
 
+	/** A piece of an item's name in one colour. */
+	private record Piece(String text, int color) {
+	}
+
 	/** One line: equal items together. */
 	private static final class Row {
-		private final String name;
+		private final List<Piece> name;
 		private final ItemValue.Result unit;
 		private final List<Slot> slots = new ArrayList<>();
 		private int count;
 		private double total;
 
-		private Row(String name, ItemValue.Result unit) {
+		private Row(List<Piece> name, ItemValue.Result unit) {
 			this.name = name;
 			this.unit = unit;
 		}
 	}
 
-	private record Valued(int count, ItemValue.Result result, String name) {
+	private record Valued(int count, ItemValue.Result result, List<Piece> name) {
 	}
 
 	private static AbstractContainerScreen<?> shown;
@@ -169,7 +176,7 @@ public final class ContainerValue {
 			}
 			long each = Math.round(valued.result.total() / valued.count);
 			ItemValue.Result result = valued.result;
-			String name = valued.name;
+			List<Piece> name = valued.name;
 			Row row = grouped.computeIfAbsent(name + "|" + each + "|" + result.missingParts(), key -> new Row(name, result));
 			row.slots.add(slot);
 			row.count += valued.count;
@@ -188,13 +195,13 @@ public final class ContainerValue {
 	private static Valued value(ItemValue.Data prices, ItemStack stack) {
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
 		if (data == null || data.isEmpty()) {
-			return new Valued(stack.getCount(), null, "");
+			return new Valued(stack.getCount(), null, List.of());
 		}
 		StrayConfig config = StrayConfig.get();
 		CompoundTag tag = data.copyTag();
 		JsonElement json = new Dynamic<>(NbtOps.INSTANCE, tag).convert(JsonOps.INSTANCE).getValue();
 		if (!json.isJsonObject()) {
-			return new Valued(stack.getCount(), null, "");
+			return new Valued(stack.getCount(), null, List.of());
 		}
 		JsonObject extra = json.getAsJsonObject();
 		if (!extra.has("id") && extra.has("ExtraAttributes") && extra.get("ExtraAttributes").isJsonObject()) {
@@ -213,7 +220,7 @@ public final class ContainerValue {
 			}
 		}
 		if (soulbound && config.containerValueNoSoulbound) {
-			return new Valued(stack.getCount(), null, "");
+			return new Valued(stack.getCount(), null, List.of());
 		}
 		String name = plain(stack.getHoverName().getString());
 		ItemValue.Result result;
@@ -224,7 +231,49 @@ public final class ContainerValue {
 			dev.stray.Stray.LOGGER.warn("Container value: could not read {}", name, e);
 			result = new ItemValue.Result(0, List.of(), null, true);
 		}
-		return new Valued(stack.getCount(), result, result == null || result.name() == null ? name : result.name());
+		List<Piece> pieces = pieces(stack.getHoverName());
+		if (result != null && result.name() != null) {
+			pieces = List.of(new Piece(result.name(), pieces.isEmpty() ? 0 : pieces.getFirst().color()));
+		}
+		return new Valued(stack.getCount(), result, pieces);
+	}
+
+	/** An item's name cut into its colours, from styled text and from old section-sign codes. 0 = no colour set. */
+	private static List<Piece> pieces(Component name) {
+		List<Piece> out = new ArrayList<>();
+		name.visit((style, text) -> {
+			int base = color(style);
+			int color = base;
+			StringBuilder part = new StringBuilder();
+			for (int i = 0; i < text.length(); i++) {
+				char c = text.charAt(i);
+				if (c != '\u00A7' || i + 1 >= text.length()) {
+					part.append(c);
+					continue;
+				}
+				ChatFormatting code = ChatFormatting.getByCode(Character.toLowerCase(text.charAt(++i)));
+				int next = code == ChatFormatting.RESET ? base : code == null ? 0 : color(Style.EMPTY.applyFormat(code));
+				if (code == ChatFormatting.RESET || next != 0) { // bold and the like keep the colour
+					addPiece(out, part.toString(), color);
+					part.setLength(0);
+					color = next;
+				}
+			}
+			addPiece(out, part.toString(), color);
+			return Optional.empty();
+		}, Style.EMPTY);
+		return List.copyOf(out);
+	}
+
+	private static int color(Style style) {
+		return style.getColor() == null ? 0 : 0xFF000000 | style.getColor().getValue();
+	}
+
+	private static void addPiece(List<Piece> out, String text, int color) {
+		String shown = out.isEmpty() ? text.stripLeading() : text;
+		if (!shown.isEmpty()) {
+			out.add(new Piece(shown, color));
+		}
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -288,10 +337,9 @@ public final class ContainerValue {
 				float priceW = GuiDraw.smallWidth(font, price);
 				String amount = row.count > 1 ? " x" + row.count : "";
 				float amountW = amount.isEmpty() ? 0 : GuiDraw.smallWidth(font, amount);
-				String name = fit(font, row.name, (int) (inner - priceW - amountW - 5));
-				GuiDraw.small(graphics, font, name, x + PAD, rowY + 2, Theme.TEXT);
+				float end = drawName(graphics, font, row.name, x + PAD, rowY + 2, inner - priceW - amountW - 5);
 				if (!amount.isEmpty()) {
-					GuiDraw.small(graphics, font, amount, x + PAD + GuiDraw.smallWidth(font, name), rowY + 2, Theme.MUTED);
+					GuiDraw.small(graphics, font, amount, end, rowY + 2, Theme.MUTED);
 				}
 				GuiDraw.small(graphics, font, price, x + PAD + inner - priceW, rowY + 2, Theme.TEXT);
 			}
@@ -336,7 +384,7 @@ public final class ContainerValue {
 	/** What one of the row's items is worth, part by part, next to the mouse. */
 	private static void breakdown(GuiGraphicsExtractor graphics, Font font, AbstractContainerScreen<?> screen, Row row, int mouseX, int mouseY) {
 		List<ItemValue.Part> parts = row.unit.parts();
-		float nameW = GuiDraw.smallWidth(font, row.name);
+		float nameW = nameWidth(font, row.name);
 		float priceW = GuiDraw.smallWidth(font, coins(row.unit.total()));
 		float partW = GuiDraw.smallWidth(font, "Total");
 		for (ItemValue.Part part : parts) {
@@ -348,7 +396,7 @@ public final class ContainerValue {
 		int boxX = Math.max(2, Math.min(mouseX + 10, screen.width - boxW - 2));
 		int boxY = Math.max(2, Math.min(mouseY + 8, screen.height - boxH - 2));
 		GuiDraw.panel(graphics, boxX, boxY, boxW, boxH, 5, Theme.withAlpha(Theme.HUD_WINDOW, 0xF8), Theme.HUD_LINE, Theme.ACCENT);
-		GuiDraw.small(graphics, font, row.name, boxX + PAD, boxY + 5, Theme.TEXT);
+		drawName(graphics, font, row.name, boxX + PAD, boxY + 5, nameW);
 		float lineY = boxY + 16;
 		for (ItemValue.Part part : parts) {
 			String price = partPrice(part);
@@ -360,6 +408,39 @@ public final class ContainerValue {
 		GuiDraw.fill(graphics, boxX + PAD, lineY, boxW - PAD * 2, 0.5f, Theme.HUD_LINE);
 		GuiDraw.small(graphics, font, "Total", boxX + PAD, lineY + 3, Theme.TEXT);
 		GuiDraw.small(graphics, font, all, boxX + boxW - PAD - GuiDraw.smallWidth(font, all), lineY + 3, Theme.ACCENT);
+	}
+
+	private static float nameWidth(Font font, List<Piece> name) {
+		float width = 0;
+		for (Piece piece : name) {
+			width += GuiDraw.smallWidth(font, piece.text());
+		}
+		return width;
+	}
+
+	/** Draws a name in its colours, cut to {@code max}; returns where it ends. */
+	private static float drawName(GuiGraphicsExtractor graphics, Font font, List<Piece> name, float nameX, float nameY, float max) {
+		boolean cut = nameWidth(font, name) > max;
+		float dots = cut ? GuiDraw.smallWidth(font, "..") : 0;
+		float at = nameX;
+		for (Piece piece : name) {
+			int color = piece.color() == 0 ? Theme.TEXT : piece.color();
+			float left = nameX + max - at;
+			int width = GuiDraw.smallWidth(font, piece.text());
+			if (cut && width > left - dots) {
+				// the piece that no longer fits: it ends in dots, the rest is left out
+				String shown = piece.text();
+				while (!shown.isEmpty() && GuiDraw.smallWidth(font, shown + "..") > left) {
+					shown = shown.substring(0, shown.length() - 1);
+				}
+				shown += "..";
+				GuiDraw.small(graphics, font, shown, at, nameY, color);
+				return at + GuiDraw.smallWidth(font, shown);
+			}
+			GuiDraw.small(graphics, font, piece.text(), at, nameY, color);
+			at += width;
+		}
+		return at;
 	}
 
 	private static String partPrice(ItemValue.Part part) {
