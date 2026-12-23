@@ -606,6 +606,7 @@ public final class StrayClient implements ClientModInitializer {
 			StrayConfig running = StrayConfig.get();
 			SpotifySmtc.tick(running.musicHudEnabled && running.spotifyEnabled);
 			SkyblockLocation.tick(client);
+			dev.stray.client.location.RecentLobby.tick(client);
 			dev.stray.client.slayer.SlayerApi.tick(client);
 			if (SkyblockLocation.inSkyblock) {
 				dev.stray.client.slayer.SlayerProfit.tick();

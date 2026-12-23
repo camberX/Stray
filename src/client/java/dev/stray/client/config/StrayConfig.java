@@ -871,6 +871,9 @@ public final class StrayConfig {
 	public boolean hudScoreboard = false;
 	/** Hides the lobby id after the date on the SkyBlock scoreboard (vanilla and Stray's). */
 	public boolean hideLobbyId = false;
+	/** Joining a server you were on in the last recentLobbyMinutes says "Recent Server" in chat with when you last joined it. */
+	public boolean recentLobby = false;
+	public int recentLobbyMinutes = 10;
 	/** Hides the boss bar at the top of the screen except in a dungeon boss fight. */
 	public boolean hideBossBar = false;
 	public boolean themedBossBar = false;
