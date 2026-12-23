@@ -14,7 +14,45 @@ import java.util.Optional;
 
 public final class MenuFont {
 	/** Glyph atlases of Stray's TTF fonts, sampled smoothly (see GlyphRenderStateMixin). */
-	public static final java.util.Set<Object> SMOOTH_ATLASES = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+	public static final Atlases SMOOTH_ATLASES = new Atlases();
+
+	/**
+	 * A handful of atlases, checked for every glyph drawn: a lock-free snapshot compared by
+	 * identity instead of a synchronized WeakHashMap. Atlases are still held weakly.
+	 */
+	public static final class Atlases {
+		@SuppressWarnings("unchecked")
+		private volatile java.lang.ref.WeakReference<Object>[] refs = new java.lang.ref.WeakReference[0];
+
+		public synchronized void add(Object atlas) {
+			java.util.ArrayList<java.lang.ref.WeakReference<Object>> next = new java.util.ArrayList<>(refs.length + 1);
+			for (java.lang.ref.WeakReference<Object> ref : refs) {
+				Object held = ref.get();
+				if (held == atlas) {
+					return;
+				}
+				if (held != null) {
+					next.add(ref);
+				}
+			}
+			next.add(new java.lang.ref.WeakReference<>(atlas));
+			@SuppressWarnings("unchecked")
+			java.lang.ref.WeakReference<Object>[] array = next.toArray(new java.lang.ref.WeakReference[0]);
+			refs = array;
+		}
+
+		public boolean contains(Object atlas) {
+			if (atlas == null) {
+				return false;
+			}
+			for (java.lang.ref.WeakReference<Object> ref : refs) {
+				if (ref.get() == atlas) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
 	public static final Identifier BODY_ID = Stray.id("nl");
 	public static final Identifier SMALL_ID = Stray.id("nl_small");
 	public static final Identifier TITLE_ID = Stray.id("nl_title");
