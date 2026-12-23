@@ -69,7 +69,38 @@ import java.util.WeakHashMap;
 public final class CustomItems {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Map<String, Data> ITEMS = new LinkedHashMap<>();
-	private static final Map<ItemStack, Info> INFO = Collections.synchronizedMap(new WeakHashMap<>());
+	/**
+	 * Keys that must stick to a stack for its whole life (inherited or shared looks). Small: only
+	 * the local player's re-sent items and other Stray users' worn pieces.
+	 */
+	private static final Map<ItemStack, Info> PINNED = Collections.synchronizedMap(new WeakHashMap<>());
+	/**
+	 * What every other stack was read as, kept for one client tick. Drawing copies stacks every
+	 * frame; caching those in a WeakHashMap made it grow huge, and clearing the dead entries froze
+	 * the game for up to 0.7 s after a garbage collection.
+	 */
+	private static final Map<ItemStack, Info> INFO = new java.util.IdentityHashMap<>();
+	private static long infoTick = Long.MIN_VALUE;
+
+	private static Info cached(ItemStack stack) {
+		Info pinned = PINNED.isEmpty() ? null : PINNED.get(stack);
+		if (pinned != null) {
+			return pinned;
+		}
+		synchronized (INFO) {
+			if (infoTick != ticks || INFO.size() > 4096) {
+				infoTick = ticks;
+				INFO.clear();
+			}
+			return INFO.get(stack);
+		}
+	}
+
+	private static void remember(ItemStack stack, Info info) {
+		synchronized (INFO) {
+			INFO.put(stack, info);
+		}
+	}
 	private static boolean loaded;
 	private static long ticks;
 
@@ -184,12 +215,12 @@ public final class CustomItems {
 		if (stack == null || stack.isEmpty()) {
 			return null;
 		}
-		Info cached = INFO.get(stack);
+		Info cached = cached(stack);
 		if (cached != null) {
 			return cached.key == null ? null : cached;
 		}
 		Info made = readInfo(stack);
-		INFO.put(stack, made == null ? new Info(null, null, null, false) : made);
+		remember(stack, made == null ? new Info(null, null, null, false) : made);
 		return made;
 	}
 
@@ -236,7 +267,7 @@ public final class CustomItems {
 		if (now != null && (now.key.equals(old.key) || now.key.startsWith("u:"))) {
 			return;
 		}
-		INFO.put(next, new Info(old.key, old.vanillaDye, old.vanillaSkin, true));
+		PINNED.put(next, new Info(old.key, old.vanillaDye, old.vanillaSkin, true));
 		anyInherited = true;
 	}
 
@@ -247,9 +278,10 @@ public final class CustomItems {
 		if (!anyInherited || copy == null || copy == source || copy.isEmpty()) {
 			return;
 		}
-		Info cached = INFO.get(source);
+		Info cached = cached(source);
 		if (cached != null && cached.inherited) {
-			INFO.put(copy, cached);
+			// Copies only live for the frame they are drawn in: no need to pin them.
+			remember(copy, cached);
 		}
 	}
 
@@ -297,14 +329,17 @@ public final class CustomItems {
 			return;
 		}
 		Info base = readInfo(stack);
-		INFO.put(stack, new Info(key, base == null ? null : base.vanillaDye, base == null ? null : base.vanillaSkin, true));
+		PINNED.put(stack, new Info(key, base == null ? null : base.vanillaDye, base == null ? null : base.vanillaSkin, true));
 		anyInherited = true;
 	}
 
 	/** Forget what a stack was tagged as, so it is read again from the item. */
 	public static void untag(ItemStack stack) {
 		if (stack != null) {
-			INFO.remove(stack);
+			PINNED.remove(stack);
+			synchronized (INFO) {
+				INFO.remove(stack);
+			}
 		}
 	}
 
