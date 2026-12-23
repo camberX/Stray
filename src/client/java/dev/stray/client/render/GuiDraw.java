@@ -1180,7 +1180,15 @@ public final class GuiDraw {
 	}
 
 	public static void text(GuiGraphicsExtractor graphics, Font font, Component value, float x, float y, int color, boolean shadow) {
-
+		if (exactText() && !shadow && (color >>> 24) >= 4) {
+			int family = MenuFont.panelFamily(value);
+			if (family > 0) {
+				// Stray: FreeType at the exact pixel size, every glyph 1:1 on screen pixels at any
+				// menu scale (a shrunk baked glyph smears at 90 %).
+				dev.stray.client.ui.UidText.drawMid(graphics, family, value.getString(), x, y + TextMetrics.capMiddle(font, value.getStyle()), color, exactScale(graphics));
+				return;
+			}
+		}
 		component(graphics, font, MenuFont.crisp(value, poseScale(graphics)), Math.round(x), Math.round(y), color, shadow);
 	}
 
@@ -1318,20 +1326,49 @@ public final class GuiDraw {
 		return iconWidth(font, glyph) * scale;
 	}
 
-	/** Text width in the current units: Panels' FreeType text while that menu draws, else the font's. */
+	/** Text width in the current units: the Stray menu's FreeType text while it draws, else the font's. */
 	public static float width(Font font, Component value) {
+		if (exactText()) {
+			int family = MenuFont.panelFamily(value);
+			if (family > 0) {
+				Minecraft client = Minecraft.getInstance();
+				double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
+				return dev.stray.client.ui.UidText.width(family, value.getString(), gui * dev.stray.client.ui.SignatureMenu.scale());
+			}
+		}
 		return font.width(value);
 	}
 
+	/** The Stray menu draws its text with FreeType at the exact pixel size. */
+	private static boolean exactText() {
+		return dev.stray.client.ui.SignatureMenu.drawing();
+	}
+
+	/** Screen pixels per pose unit right now: what exact-size text is rasterized for. */
+	private static double exactScale(GuiGraphicsExtractor graphics) {
+		Minecraft client = Minecraft.getInstance();
+		double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
+		return gui * poseScale(graphics);
+	}
+
 	public static int menuWidth(Font font, String value) {
+		if (exactText()) {
+			return (int) Math.ceil(width(font, MenuFont.shadow(value)));
+		}
 		return font.width(MenuFont.shadow(value));
 	}
 
 	public static int smallWidth(Font font, String value) {
+		if (exactText()) {
+			return (int) Math.ceil(width(font, MenuFont.shadowSmall(value)));
+		}
 		return font.width(MenuFont.shadowSmall(value));
 	}
 
 	public static int titleWidth(Font font, String value) {
+		if (exactText()) {
+			return (int) Math.ceil(width(font, MenuFont.shadowTitle(value)));
+		}
 		return font.width(MenuFont.shadowTitle(value));
 	}
 

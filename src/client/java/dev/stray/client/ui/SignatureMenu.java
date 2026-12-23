@@ -97,6 +97,11 @@ public final class SignatureMenu {
 		return drawing;
 	}
 
+	/** Menu units per GUI unit this frame (text is rasterized for it). */
+	public static float scale() {
+		return unit;
+	}
+
 	/** Menu units per GUI unit: the menu scale setting, smaller when the window wouldn't fit. */
 	static float unit() {
 		Minecraft client = Minecraft.getInstance();

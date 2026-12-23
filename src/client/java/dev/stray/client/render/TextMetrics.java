@@ -35,6 +35,11 @@ public final class TextMetrics {
 		return y + height * 0.5f - middle(font, sample.getStyle(), cp);
 	}
 
+	/** Middle of the capitals ("H") below the text's y, in {@code style}. */
+	public static float capMiddle(Font font, Style style) {
+		return middle(font, style, 'H');
+	}
+
 	/** Drop the cache: a font or resource pack reload re-bakes every glyph. */
 	public static void reset() {
 		MIDDLE.clear();
