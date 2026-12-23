@@ -15,14 +15,23 @@ final class StageUi {
 	static final int MUTED = SignatureLook.MUTED;
 	static final int FAINT = SignatureLook.FAINT;
 	static final int DOT = 0xFF3DDC84;
-	static final int CHIP = SignatureLook.RAISED;
-	static final int CHIP_HOVER = SignatureLook.PICKED;
-	static final int TILE_SEL = SignatureLook.PICKED;
-	static final float R = SignatureLook.WINDOW_R;
+	static int CHIP = SignatureLook.RAISED;
+	static int CHIP_HOVER = SignatureLook.PICKED;
+	static int TILE_SEL = SignatureLook.PICKED;
+	static float R = SignatureLook.WINDOW_R;
 	/** Corners of chips, buttons and tiles. */
-	static final float CONTROL_R = SignatureLook.CONTROL_R;
+	static float CONTROL_R = SignatureLook.CONTROL_R;
 
 	private StageUi() {
+	}
+
+	/** Follows the theme (SignatureLook.sync). */
+	static void refresh() {
+		CHIP = SignatureLook.RAISED;
+		CHIP_HOVER = SignatureLook.PICKED;
+		TILE_SEL = SignatureLook.PICKED;
+		R = SignatureLook.WINDOW_R;
+		CONTROL_R = SignatureLook.CONTROL_R;
 	}
 
 	/** The window: the main menu's solid window, the accent along its top edge. */

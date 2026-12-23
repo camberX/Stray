@@ -38,10 +38,10 @@ public final class SignatureMenu {
 	private static final float STATUS_H = 20f;
 	private static final float ACCENT_H = 2f;
 	private static final float RAIL_W = 40f;
-	private static final float RAIL_ROW = 24f;
+	private static float RAIL_ROW = 24f;
 	private static final float LIST_W = 180f;
-	private static final float CARD_H = 24f;
-	private static final float CARD_GAP = 4f;
+	private static float CARD_H = 24f;
+	private static float CARD_GAP = 4f;
 	private static final float SEARCH_W = 176f;
 	private static final float HEAD_H = 28f;
 	private static final float ROW = 20f;
@@ -120,6 +120,12 @@ public final class SignatureMenu {
 
 	static void draw(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		unit = unit();
+		SignatureLook.sync();
+		// Density: the feature cards and category rows, Compact, Normal or Roomy.
+		int density = SignatureLook.density();
+		CARD_H = 20f + 4f * density;
+		CARD_GAP = 3f + density;
+		RAIL_ROW = 20f + 4f * density;
 		float sw = screen.width / unit;
 		float sh = screen.height / unit;
 		int mx = Math.round(mouseX / unit);

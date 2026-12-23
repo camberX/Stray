@@ -13,19 +13,68 @@ import java.util.Map;
  * Switches move on a spring, so they overshoot a little and settle.
  */
 public final class SignatureLook {
-	public static final int BG = 0xFF0E0E0E;
-	public static final int RAISED = 0xFF141414;
-	public static final int PICKED = 0xFF1B1B1B;
-	public static final int LINE = 0xFF262626;
-	public static final int LINE_HOT = 0xFF363636;
-	public static final int TRACK = 0xFF2C2C2C;
+	// The theme's colours and corners: set by sync() from the Look settings, read everywhere.
+	public static int BG = 0xFF0E0E0E;
+	public static int RAISED = 0xFF141414;
+	public static int PICKED = 0xFF1B1B1B;
+	public static int LINE = 0xFF262626;
+	public static int LINE_HOT = 0xFF363636;
+	public static int TRACK = 0xFF2C2C2C;
 	public static final int TEXT = 0xFFEBE8E2;
 	public static final int SOFT = 0xFFC9C6C0;
 	public static final int MUTED = 0xFF8D8A84;
 	public static final int FAINT = 0xFF5B5954;
 	public static final int DEFAULT_ACCENT = 0xFF6A3D;
-	public static final float WINDOW_R = 6f;
-	public static final float CONTROL_R = 3f;
+	public static float WINDOW_R = 6f;
+	public static float CONTROL_R = 3f;
+
+	public static final String[] THEMES = {"Ember", "Frost", "Moss", "Rose", "Sand", "Mono"};
+	/** Per theme: background, raised, picked, line, hot line, track, accent. */
+	private static final int[][] PALETTES = {
+		{0x0E0E0E, 0x141414, 0x1B1B1B, 0x262626, 0x363636, 0x2C2C2C, 0xFF6A3D},
+		{0x0B1014, 0x111920, 0x17222B, 0x1F2C36, 0x2C3D4A, 0x26343F, 0x5BC0EB},
+		{0x0D100B, 0x141A10, 0x1A2215, 0x25301E, 0x34422A, 0x2B3624, 0x9BCF53},
+		{0x120C0E, 0x1B1215, 0x231719, 0x33232A, 0x45303A, 0x3A2830, 0xF2668B},
+		{0x12100C, 0x1B1812, 0x231F17, 0x332D22, 0x453D2E, 0x3A3326, 0xE8B04B},
+		{0x0E0E0E, 0x161616, 0x1E1E1E, 0x2A2A2A, 0x3A3A3A, 0x303030, 0xEBE8E2},
+	};
+	public static final String[] CORNERS = {"Sharp", "Soft", "Round"};
+	private static final float[][] RADII = {{2f, 1f}, {6f, 3f}, {10f, 5f}};
+	public static final String[] DENSITIES = {"Compact", "Normal", "Roomy"};
+
+	/** Takes the theme, corners and density from the Look settings: call before drawing. */
+	public static void sync() {
+		StrayConfig config = StrayConfig.get();
+		if (config == null) {
+			return;
+		}
+		int[] p = PALETTES[Math.max(0, Math.min(PALETTES.length - 1, config.strayTheme))];
+		BG = 0xFF000000 | p[0];
+		RAISED = 0xFF000000 | p[1];
+		PICKED = 0xFF000000 | p[2];
+		LINE = 0xFF000000 | p[3];
+		LINE_HOT = 0xFF000000 | p[4];
+		TRACK = 0xFF000000 | p[5];
+		float[] r = RADII[Math.max(0, Math.min(RADII.length - 1, config.strayCorners))];
+		WINDOW_R = r[0];
+		CONTROL_R = r[1];
+		StageUi.refresh();
+	}
+
+	/** Picks a theme; its accent replaces the accent colour (which can still be changed after). */
+	public static void theme(int index) {
+		StrayConfig config = StrayConfig.get();
+		config.strayTheme = Math.max(0, Math.min(PALETTES.length - 1, index));
+		config.signatureAccent = PALETTES[config.strayTheme][6];
+		dev.stray.client.config.UnloadState.markDirty();
+		sync();
+	}
+
+	/** 0 compact, 1 normal, 2 roomy. */
+	public static int density() {
+		StrayConfig config = StrayConfig.get();
+		return config == null ? 1 : Math.max(0, Math.min(2, config.strayDensity));
+	}
 
 	private SignatureLook() {
 	}

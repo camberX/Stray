@@ -497,6 +497,10 @@ public final class StrayConfig {
 	public boolean shadowBlur = false;
 	/** Stray look: how see-through its windows are (0 solid .. 100), with the frost blur behind. */
 	public int strayGlass = 0;
+	/** Stray look: theme (SignatureLook.THEMES), corners (Sharp, Soft, Round), density (Compact, Normal, Roomy). */
+	public int strayTheme = 0;
+	public int strayCorners = 1;
+	public int strayDensity = 1;
 	public boolean partyFinderStats = false;
 	/** Custom Spirit Leap menu (NoammAddons' leap logic, Stray's look). */
 	public boolean leapMenuEnabled = false;
@@ -1515,6 +1519,9 @@ public final class StrayConfig {
 					? clamp(loaded.controlFrost, 0f, 1f)
 					: 0.62f;
 				loaded.strayGlass = Math.max(0, Math.min(100, loaded.strayGlass));
+				loaded.strayTheme = Math.max(0, Math.min(5, loaded.strayTheme));
+				loaded.strayCorners = Math.max(0, Math.min(2, loaded.strayCorners));
+				loaded.strayDensity = Math.max(0, Math.min(2, loaded.strayDensity));
 				loaded.uiFont = "Minecraft";
 				if (!json.has("featureTogglesOffV1")) {
 					loaded.boxOutline = false;
