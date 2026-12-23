@@ -495,6 +495,8 @@ public final class StrayConfig {
 	public float shadowOpacity = 0.78f;
 	/** Frosted blur behind every Shadow panel (menus, screens, HUD, chat). */
 	public boolean shadowBlur = false;
+	/** Stray look: how see-through its windows are (0 solid .. 100), with the frost blur behind. */
+	public int strayGlass = 0;
 	public boolean partyFinderStats = false;
 	/** Custom Spirit Leap menu (NoammAddons' leap logic, Stray's look). */
 	public boolean leapMenuEnabled = false;
@@ -1512,6 +1514,7 @@ public final class StrayConfig {
 				loaded.controlFrost = json.has("controlFrost")
 					? clamp(loaded.controlFrost, 0f, 1f)
 					: 0.62f;
+				loaded.strayGlass = Math.max(0, Math.min(100, loaded.strayGlass));
 				loaded.uiFont = "Minecraft";
 				if (!json.has("featureTogglesOffV1")) {
 					loaded.boxOutline = false;

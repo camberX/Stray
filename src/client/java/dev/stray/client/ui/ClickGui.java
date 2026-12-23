@@ -253,6 +253,12 @@ public final class ClickGui {
 			StrayConfig.get().exReduceMotion = !StrayConfig.get().exReduceMotion;
 			UnloadState.markDirty();
 		}), y);
+		// See-through windows with the world frosted behind them; 0 is solid.
+		int glass = config.strayGlass;
+		y = screen.clickSlider(graphics, font, x, y, w, "Glass", glass == 0 ? "Off" : glass + "%", glass / 100f, v -> {
+			StrayConfig.get().strayGlass = Math.round(v * 20f) * 5;
+			UnloadState.markDirty();
+		});
 		y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-bg", "Main menu background", dev.stray.client.render.TitleBackdrop.BACKGROUNDS,
 			Math.max(0, Math.min(dev.stray.client.render.TitleBackdrop.BACKGROUNDS.length - 1, config.mainMenuBackground)), i -> {
 				StrayConfig.get().mainMenuBackground = i;
@@ -352,7 +358,7 @@ public final class ClickGui {
 		}
 		if (mod.menuStyle) {
 			if (HUD_LOOK.equals(mod.name)) {
-				return stackH(5);
+				return stackH(6);
 			}
 			return stackH(1);
 		}
@@ -569,7 +575,7 @@ public final class ClickGui {
 		java.util.Map.entry("Accent", "The accent colour of every Stray menu, the title screen background and the outlines."),
 		java.util.Map.entry("Main menu", "Stray's title screen, with an animated background in your accent colour (pick it in Look), in place of Minecraft's."),
 		java.util.Map.entry("Button textures", "Minecraft's buttons, sliders, text fields and menu backgrounds in the Stray look."),
-		java.util.Map.entry(HUD_LOOK, "Menu size, accent colour, motion and the main menu background."),
+		java.util.Map.entry(HUD_LOOK, "Menu size, accent colour, motion, glass and the main menu background."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, and can show every other player under a made-up name too: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),
 		java.util.Map.entry("Skin", "A skin only you see, from a PNG on your computer."),

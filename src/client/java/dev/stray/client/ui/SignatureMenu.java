@@ -170,7 +170,8 @@ public final class SignatureMenu {
 			graphics.pose().translate(-cx, -cy);
 			try {
 				ShadowLook.shadow(graphics, x, y, w, h, SignatureLook.WINDOW_R, 18, 0x90);
-				GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.WINDOW_R, SignatureLook.BG);
+				SignatureLook.glassBackdrop(graphics, x, y, w, h, SignatureLook.WINDOW_R, fade);
+				GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.WINDOW_R, SignatureLook.glassFill(SignatureLook.BG));
 				GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.WINDOW_R, SignatureLook.LINE);
 				accentLine(graphics, x, y, w);
 				topBar(screen, graphics, font, mx, my, x, y + ACCENT_H, w);
@@ -204,6 +205,21 @@ public final class SignatureMenu {
 	 */
 	private static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w) {
 		float r = SignatureLook.WINDOW_R;
+		if (SignatureLook.glass() > 0f) {
+			// See-through: the shapes can't hide each other any more, so each one is clipped to
+			// its own band (accent on top, then the top bar) instead of stacking.
+			boolean clip = GuiDraw.scissor(graphics, x, y, w, ACCENT_H);
+			GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
+			clip = GuiDraw.scissor(graphics, x, y + ACCENT_H, w, TOP_H);
+			GuiDraw.roundedFine(graphics, x, y, w, ACCENT_H + TOP_H + r, r, SignatureLook.glassFill(SignatureLook.RAISED));
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
+			return;
+		}
 		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
 		GuiDraw.roundedFine(graphics, x, y + ACCENT_H, w, r * 2f, r, SignatureLook.RAISED);
 		// The rest of the top bar is square; like the rounded shapes it doesn't fade on its own.
@@ -605,7 +621,7 @@ public final class SignatureMenu {
 	private static void band(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean top) {
 		float r = SignatureLook.WINDOW_R;
 		boolean clip = GuiDraw.scissor(graphics, x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, top ? y - ACCENT_H : y - r, w, h + r + (top ? ACCENT_H : 0f), r, SignatureLook.RAISED);
+		GuiDraw.roundedFine(graphics, x, top ? y - ACCENT_H : y - r, w, h + r + (top ? ACCENT_H : 0f), r, SignatureLook.glassFill(SignatureLook.RAISED));
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
 		}

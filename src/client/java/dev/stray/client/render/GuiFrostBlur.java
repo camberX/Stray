@@ -175,7 +175,22 @@ public final class GuiFrostBlur {
 	/** Like {@link #blitWindow(GuiGraphicsExtractor, float, float, float, float, float)} but faded, so it can animate out. */
 	public static void blitWindow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float alpha) {
 		// The one blur toggle: off means no blurred panels anywhere, and nothing is captured.
-		if (!StrayConfig.get().shadowBlur || !StrayShaders.ready()) {
+		if (!StrayConfig.get().shadowBlur) {
+			return;
+		}
+		blitFrost(graphics, x, y, w, h, radius, alpha);
+	}
+
+	/**
+	 * The Stray look's Glass: the same frosted world behind a see-through window, on its own
+	 * slider instead of Shadow's blur toggle.
+	 */
+	public static void blitGlass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float alpha) {
+		blitFrost(graphics, x, y, w, h, radius, alpha);
+	}
+
+	private static void blitFrost(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float alpha) {
+		if (!StrayShaders.ready()) {
 			return;
 		}
 		if (alpha <= 0.004f) {

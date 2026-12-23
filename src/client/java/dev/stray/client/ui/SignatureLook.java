@@ -30,6 +30,29 @@ public final class SignatureLook {
 	private SignatureLook() {
 	}
 
+	/** Glass, 0..1: how see-through the windows are (the Glass slider). */
+	public static float glass() {
+		StrayConfig config = StrayConfig.get();
+		return config == null ? 0f : Math.max(0, Math.min(100, config.strayGlass)) / 100f;
+	}
+
+	/** A window fill made see-through by Glass: at full, 30 % of its own alpha is left. */
+	public static int glassFill(int argb) {
+		float g = glass();
+		if (g <= 0f) {
+			return argb;
+		}
+		int a = Math.round(((argb >>> 24) & 0xFF) * (1f - 0.7f * g));
+		return (a << 24) | (argb & 0xFFFFFF);
+	}
+
+	/** With Glass on, the frosted world behind a window, drawn before its fill. */
+	public static void glassBackdrop(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float alpha) {
+		if (glass() > 0f) {
+			dev.stray.client.render.GuiFrostBlur.blitGlass(graphics, x, y, w, h, r, alpha);
+		}
+	}
+
 	/** The accent colour, opaque. */
 	public static int accent() {
 		StrayConfig config = StrayConfig.get();
@@ -68,6 +91,19 @@ public final class SignatureLook {
 		}
 		float r = Math.min(WINDOW_R, Math.min(w, h) * 0.5f);
 		ShadowLook.shadow(graphics, x, y, w, h, r, 18, Math.round(0x90 * appear));
+		if (glass() > 0f) {
+			// See-through: one fill over the frosted world; the accent is clipped to its 2 px,
+			// since a fill over it would no longer hide the rest.
+			glassBackdrop(graphics, x, y, w, h, r, appear);
+			GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(glassFill(BG), appear));
+			boolean clip = GuiDraw.scissor(graphics, x, y, w, 2f);
+			GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, faded(accent(), appear));
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
+			GuiDraw.hairline(graphics, x, y, w, h, r, faded(LINE, appear));
+			return;
+		}
 		GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(BG, appear));
 		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, faded(accent(), appear));
 		GuiDraw.roundedFine(graphics, x, y + 2f, w, r * 2f, r, faded(BG, appear));
