@@ -12,8 +12,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 
@@ -24,7 +24,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -516,49 +515,84 @@ public final class RunSplits {
 
 	/** 12.34s, or 1m 2.34s from a minute (Blade Addons' format). */
 	private static String format(long ms) {
-		double seconds = Math.max(0L, ms) / 1000.0;
-		String rest = String.format(Locale.ROOT, "%.2fs", seconds % 60.0);
-		return seconds >= 60.0 ? (int) (seconds / 60.0) + "m " + rest : rest;
+		long clamped = Math.max(0L, ms);
+		String rest = seconds(clamped % 60_000L);
+		return clamped >= 60_000L ? clamped / 60_000L + "m " + rest : rest;
 	}
 
-	/** "1m 2.34s (1m 1.90s)": real time in green, then the tick time or the lag in grey brackets. */
-	private static Component timeText(Line line) {
+	/**
+	 * "12.34s" for a time in ms, rounded half up like {@code String.format("%.2fs")}, without
+	 * the formatter (this runs for every row on every frame).
+	 */
+	private static String seconds(long ms) {
+		long hundredths = (ms + 5L) / 10L;
+		long cents = hundredths % 100L;
+		return hundredths / 100L + (cents < 10L ? ".0" : ".") + cents + "s";
+	}
+
+	/** One row ready to draw: name and time as styled text, measured once. */
+	private record Drawn(FormattedCharSequence name, FormattedCharSequence time, int nameWidth, int timeWidth) {
+	}
+
+	private static final Style PAREN_STYLE = Style.EMPTY.withColor(PAREN & 0xFFFFFF);
+	private static final Style SERVER_STYLE = Style.EMPTY.withColor(SERVER & 0xFFFFFF);
+	private static final Style REAL_STYLE = Style.EMPTY.withColor(REAL & 0xFFFFFF);
+
+	/**
+	 * "1m 2.34s (1m 1.90s)": real time in green, then the tick time or the lag in grey brackets.
+	 * Built as plain styled text, not Components: a Component is re-run through the bidi
+	 * reorder every time it is drawn or measured.
+	 */
+	private static FormattedCharSequence timeText(Line line) {
 		StrayConfig config = StrayConfig.get();
-		MutableComponent out = Component.literal(format(line.ms)).withColor(REAL & 0xFFFFFF);
+		FormattedCharSequence real = FormattedCharSequence.forward(format(line.ms), REAL_STYLE);
 		String inner = null;
 		if (config.runSplitsBest) {
 			inner = format(line.ticks * 50L);
 		} else if (config.runSplitsDiff) {
-			double diff = (line.ms - line.ticks * 50L) / 1000.0;
-			inner = (diff > 0 ? "+" : "") + String.format(Locale.ROOT, "%.2fs", diff);
+			long diff = line.ms - line.ticks * 50L;
+			inner = (diff > 0 ? "+" : diff < 0 ? "-" : "") + seconds(Math.abs(diff));
 		}
-		if (inner != null) {
-			out.append(Component.literal(" (").withColor(PAREN & 0xFFFFFF))
-				.append(Component.literal(inner).withColor(SERVER & 0xFFFFFF))
-				.append(Component.literal(")").withColor(PAREN & 0xFFFFFF));
+		if (inner == null) {
+			return real;
 		}
-		return out;
+		return FormattedCharSequence.composite(List.of(
+			real,
+			FormattedCharSequence.forward(" (", PAREN_STYLE),
+			FormattedCharSequence.forward(inner, SERVER_STYLE),
+			FormattedCharSequence.forward(")", PAREN_STYLE)
+		));
 	}
 
-	private static Component nameText(Line line) {
-		return Component.literal(line.name + " ").withColor(line.color);
+	private static FormattedCharSequence nameText(Line line) {
+		return FormattedCharSequence.forward(line.name + " ", Style.EMPTY.withColor(line.color));
+	}
+
+	private static List<Drawn> drawn(Font font, List<Line> lines) {
+		List<Drawn> out = new ArrayList<>(lines.size());
+		for (Line line : lines) {
+			FormattedCharSequence name = nameText(line);
+			FormattedCharSequence time = timeText(line);
+			out.add(new Drawn(name, time, font.width(name), font.width(time)));
+		}
+		return out;
 	}
 
 	public static boolean shown() {
 		return StrayConfig.get().runSplits && (SkyblockLocation.inDungeon && runStart > 0L || HudLayout.editorOpen());
 	}
 
-	private static int widthOf(Font font, List<Line> lines) {
+	private static int widthOf(List<Drawn> rows) {
 		int w = SPLIT_W;
-		for (Line line : lines) {
-			w = Math.max(w, font.width(nameText(line)) + font.width(timeText(line)));
+		for (Drawn row : rows) {
+			w = Math.max(w, row.nameWidth + row.timeWidth);
 		}
 		return w;
 	}
 
 	public static float width(Font font) {
 		List<Line> lines = lines(HudLayout.editorOpen() && runStart == 0L);
-		return lines.isEmpty() ? 0f : widthOf(font, lines);
+		return lines.isEmpty() ? 0f : widthOf(drawn(font, lines));
 	}
 
 	public static float height() {
@@ -576,17 +610,17 @@ public final class RunSplits {
 			return;
 		}
 		Font font = client.font;
-		int width = widthOf(font, lines);
+		List<Drawn> rows = drawn(font, lines);
+		int width = widthOf(rows);
 		HudLayout.apply(graphics, font, HudLayout.Id.RUN_SPLITS, () -> {
 			// No panel, like Blade Addons, unless Background is on.
 			if (StrayConfig.get().runSplitsPanel) {
-				GuiDraw.fill(graphics, -2, -2, width + 4, lines.size() * LINE + 3, 0x80000000);
+				GuiDraw.fill(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0x80000000);
 			}
 			int y = 0;
-			for (Line line : lines) {
-				Component time = timeText(line);
-				graphics.text(font, nameText(line), 0, y, 0xFFFFFFFF, true);
-				graphics.text(font, time, width - font.width(time), y, 0xFFFFFFFF, true);
+			for (Drawn row : rows) {
+				graphics.text(font, row.name, 0, y, 0xFFFFFFFF, true);
+				graphics.text(font, row.time, width - row.timeWidth, y, 0xFFFFFFFF, true);
 				y += LINE;
 			}
 		});
