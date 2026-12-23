@@ -34,16 +34,18 @@ public final class SignatureMenu {
 	private static final float W_MAX = 580f;
 	private static final float H_MAX = 360f;
 	private static final float MARGIN = 16f;
-	private static final float TOP_H = 30f;
-	private static final float STATUS_H = 20f;
+	private static final float TOP_H = 22f;
+	private static final float STATUS_H = 22f;
 	private static final float ACCENT_H = 2f;
-	private static final float RAIL_W = 40f;
+	private static final float RAIL_W = 22f;
+	/** Room between the divider and the first category. */
+	private static final float RAIL_TOP = 4f;
 	private static float RAIL_ROW = 24f;
 	private static final float LIST_W = 180f;
 	private static float CARD_H = 24f;
 	private static float CARD_GAP = 4f;
 	private static final float SEARCH_W = 176f;
-	private static final float HEAD_H = 28f;
+	private static final float HEAD_H = 22f;
 	private static final float ROW = 20f;
 	private static final float FIELD_H = 16f;
 	private static final float PAD = 12f;
@@ -80,7 +82,16 @@ public final class SignatureMenu {
 	private static long pickedAt;
 	private static float fade = 1f;
 	private static float dt;
+	/** The category marker, from the top of the rail's rows (so it stays put while the window moves). */
 	private static float railY = Float.NaN;
+	/** Where the window was dragged to, from the middle of the screen, in menu units. */
+	private static float offX;
+	private static float offY;
+	private static boolean moving;
+	private static float grabX;
+	private static float grabY;
+	/** The top bar as last drawn (menu units): pressing it starts a drag. */
+	private static final float[] bar = new float[4];
 	private static final Map<String, Float> hovers = new HashMap<>();
 	/** How tall each feature's settings really drew last time (open dropdowns included). */
 	private static final Map<String, Float> drawnHeight = new HashMap<>();
@@ -164,9 +175,17 @@ public final class SignatureMenu {
 			GuiDraw.fill(graphics, 0, 0, sw, sh, 0x8C000000);
 			float w = Math.min(W_MAX, sw - MARGIN * 2f);
 			float h = Math.min(H_MAX, sh - MARGIN * 2f);
-			float x = Math.round((sw - w) / 2f);
+			// Dragged windows stay whole on screen, also after the window or menu scale changes.
+			offX = Mth.clamp(offX, -(sw - w) / 2f, (sw - w) / 2f);
+			offY = Mth.clamp(offY, -(sh - h) / 2f, (sh - h) / 2f);
+			float x = Math.round((sw - w) / 2f + offX);
+			float restY = Math.round((sh - h) / 2f + offY);
+			bar[0] = x;
+			bar[1] = restY;
+			bar[2] = w;
+			bar[3] = ACCENT_H + TOP_H;
 			// Rises 10 into place on open, sinks 6 on close.
-			float y = Math.round((sh - h) / 2f) + (1f - in) * 10f + out * 6f;
+			float y = restY + (1f - in) * 10f + out * 6f;
 			float cx = x + w / 2f;
 			float cy = y + h / 2f;
 			float s = 0.975f + 0.025f * in;
@@ -344,11 +363,10 @@ public final class SignatureMenu {
 	 */
 	private static void rail(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float h, long now) {
 		String[] ids = railIds();
-		float divider = GAP;
-		// 24 per row, or less (whole units) when the window is short; what's left over is split
-		// evenly above and below, so the icons sit in the middle of the rail.
-		float rowH = Math.min(RAIL_ROW, (float) Math.floor((h - GAP * 2f - divider) / ids.length));
-		float top = y + Math.round((h - ids.length * rowH - divider) / 2f);
+		// Pinned sits in the header band, its divider on the header's line; the categories follow,
+		// rows of the density's height (less when the window is short).
+		float below = y + HEAD_H + RAIL_TOP;
+		float rowH = Math.min(RAIL_ROW, (float) Math.floor((y + h - GAP - below) / Math.max(1, ids.length - 1)));
 		boolean searching = searching();
 		int picked = -1;
 		for (int i = 0; i < ids.length; i++) {
@@ -356,33 +374,33 @@ public final class SignatureMenu {
 				picked = i;
 			}
 		}
-		float targetY = rowY(top, picked, rowH, divider);
+		float targetY = rowMid(y, picked, rowH) - y;
 		railY = Float.isNaN(railY) || still() ? targetY : SignatureLook.exp(railY, targetY, 20f, dt);
-		float size = Math.min(RAIL_W - 12f, rowH);
+		float markMid = y + railY;
+		float size = Math.min(RAIL_W - 6f, Math.min(rowH, HEAD_H) - 4f);
 		float markX = x + (RAIL_W - size) / 2f;
 		if (picked >= 0 && !searching) {
-			GuiDraw.roundedFine(graphics, markX, railY + (rowH - size) / 2f, size, size, SignatureLook.CONTROL_R, SignatureLook.PICKED);
-			GuiDraw.roundedFine(graphics, x + 2f, railY + 4f, 2f, rowH - 8f, 1f, SignatureLook.accent());
+			GuiDraw.roundedFine(graphics, markX, markMid - size / 2f, size, size, SignatureLook.CONTROL_R, SignatureLook.PICKED);
+			GuiDraw.roundedFine(graphics, x + 1f, markMid - size / 2f + 2f, 1.5f, size - 4f, 0.75f, SignatureLook.accent());
 		}
+		GuiDraw.fillSmooth(graphics, x, y + HEAD_H - line(), RAIL_W - line(), line(), SignatureLook.LINE);
 		String tag = null;
-		float tagY = 0f;
+		float tagMid = 0f;
 		for (int i = 0; i < ids.length; i++) {
 			String id = ids[i];
-			float ry = rowY(top, i, rowH, divider);
-			if (i == 1) {
-				GuiDraw.fillSmooth(graphics, x + 10f, ry - divider / 2f - line() / 2f, RAIL_W - 20f, line(), SignatureLook.LINE);
-			}
+			float band = i == 0 ? HEAD_H : rowH;
+			float ry = rowMid(y, i, rowH) - band / 2f;
 			boolean on = i == picked && !searching;
-			boolean rowHot = hot(mx, my, x, ry, RAIL_W, rowH);
+			boolean rowHot = hot(mx, my, x, ry, RAIL_W, band);
 			float hover = hover("rail:" + id, rowHot);
 			int ink = on ? SignatureLook.accent() : Anim.mix(SignatureLook.FAINT, SignatureLook.TEXT, hover);
 			String glyph = icon(id);
 			float gw = GuiDraw.iconWidth(font, glyph);
-			GuiDraw.icon(graphics, font, glyph, x + (RAIL_W - gw) / 2f, iconY(font, glyph, ry, rowH), ink);
-			screen.clickHit(x, ry, RAIL_W, rowH, () -> pickCategory(id));
+			GuiDraw.icon(graphics, font, glyph, x + (RAIL_W - gw) / 2f, iconY(font, glyph, ry, band), ink);
+			screen.clickHit(x, ry, RAIL_W, band, () -> pickCategory(id));
 			if (rowHot) {
 				tag = MenuItems.label(id);
-				tagY = ry;
+				tagMid = ry + band / 2f;
 			}
 		}
 		GuiDraw.fillSmooth(graphics, x + RAIL_W - line(), y, line(), h, SignatureLook.LINE);
@@ -390,18 +408,21 @@ public final class SignatureMenu {
 			float tw = GuiDraw.menuWidth(font, tag) + PAD;
 			float th = FIELD_H;
 			float tx = x + RAIL_W + 4f;
-			float ty = tagY + (rowH - th) / 2f;
+			float ty = tagMid - th / 2f;
 			SignatureLook.control(graphics, tx, ty, tw, th, false, false);
 			GuiDraw.menu(graphics, font, tag, tx + PAD / 2f, menuY(font, ty, th), SignatureLook.TEXT);
 		}
 	}
 
-	/** A rail row's top; rows after Pinned sit one divider lower. */
-	private static float rowY(float top, int i, float rowH, float divider) {
-		return top + Math.max(0, i) * rowH + (i >= 1 ? divider : 0f);
+	/** The middle of a rail row: Pinned in the header band, the rest below the divider. */
+	private static float rowMid(float y, int i, float rowH) {
+		if (i <= 0) {
+			return y + HEAD_H / 2f;
+		}
+		return y + HEAD_H + RAIL_TOP + (i - 1) * rowH + rowH / 2f;
 	}
 
-	/** The category's features: a big title, how many are on, and the rows. */
+	/** The category's features: a big title and the rows. */
 	private static void list(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, List<MenuItems.Item> items, float x, float y, float w, float h, long now) {
 		float base = GuiDraw.alphaScale;
 		float since = seconds(now, categoryAt);
@@ -409,21 +430,7 @@ public final class SignatureMenu {
 		GuiDraw.alphaScale = base * headT;
 		String title = searching() ? "Results" : MenuItems.label(category);
 		float countRoom = 0f;
-		int on = 0;
-		int toggles = 0;
-		for (MenuItems.Item item : items) {
-			if (item.on() != null) {
-				toggles++;
-				if (item.on()) {
-					on++;
-				}
-			}
-		}
-		if (toggles > 0) {
-			String count = on + "/" + toggles + " on";
-			countRoom = GuiDraw.smallWidth(font, count) + GAP;
-			GuiDraw.small(graphics, font, count, x + w - EDGE - GuiDraw.smallWidth(font, count), smallY(font, y, HEAD_H), SignatureLook.FAINT);
-		} else if (configs() && !ConfigStore.list().isEmpty()) {
+		if (configs() && !ConfigStore.list().isEmpty()) {
 			int n = ConfigStore.list().size();
 			String count = n + " saved";
 			countRoom = GuiDraw.smallWidth(font, count) + GAP;
@@ -1035,6 +1042,38 @@ public final class SignatureMenu {
 			}
 		}
 		return null;
+	}
+
+	/** A press nothing else took (GUI units): on the top bar it starts moving the window. */
+	static boolean press(double x, double y) {
+		float mx = (float) (x / unit);
+		float my = (float) (y / unit);
+		if (closingAt != 0L || mx < bar[0] || mx >= bar[0] + bar[2] || my < bar[1] || my >= bar[1] + bar[3]) {
+			return false;
+		}
+		moving = true;
+		grabX = mx - offX;
+		grabY = my - offY;
+		return true;
+	}
+
+	static boolean drag(double x, double y) {
+		if (!moving) {
+			return false;
+		}
+		offX = (float) (x / unit) - grabX;
+		offY = (float) (y / unit) - grabY;
+		return true;
+	}
+
+	static void release() {
+		moving = false;
+	}
+
+	/** Double click on the top bar: back to the middle. */
+	static void center() {
+		offX = 0f;
+		offY = 0f;
 	}
 
 	static boolean scroll(double x, double y, double wheel) {

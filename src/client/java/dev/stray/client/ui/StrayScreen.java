@@ -5264,14 +5264,27 @@ public class StrayScreen extends Screen {
 		return -1;
 	}
 
+	/** The Stray look's value column after a slider's track. */
+	private static final float SLIDER_VALUE_W = 40f;
+
 	private float slider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String valueText, float progress, Consumer<Float> setter) {
 		float row = rowH();
 		float labelY = GuiDraw.middle(y, row);
-		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
 		int valueWidth = GuiDraw.menuWidth(font, valueText);
+		float barX;
+		float barW;
+		if (SignatureMenu.drawing()) {
+			// Stray: every track the same length in the same place, the value in a fixed column
+			// after it; a label too long for its room is cut.
+			barW = Math.max(24f, Math.round(w * 0.42f));
+			barX = x + w - SLIDER_VALUE_W - 8f - barW;
+			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, label, barX - x - 9f, false), x + 1, labelY, ink());
+		} else {
+			GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
+			barX = x + GuiDraw.menuWidth(font, label) + 8;
+			barW = Math.max(24, w - GuiDraw.menuWidth(font, label) - valueWidth - 16);
+		}
 		GuiDraw.menu(graphics, font, valueText, x + w - valueWidth, labelY, ink());
-		float barX = x + GuiDraw.menuWidth(font, label) + 8;
-		float barW = Math.max(24, w - GuiDraw.menuWidth(font, label) - valueWidth - 16);
 		float barY = y + row * 0.45f;
 		float t = Mth.clamp(progress, 0f, 1f);
 		if (SignatureMenu.drawing()) {
@@ -5779,7 +5792,10 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 		if (StrayConfig.get().clickGui) {
-
+			if (!ClassicMenu.active() && SignatureMenu.press(lx, ly) && doubled) {
+				// Double click on the top bar: the window back in the middle.
+				SignatureMenu.center();
+			}
 			return true;
 		}
 		return super.mouseClicked(event, doubled);
@@ -5787,6 +5803,9 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (MouseButtons.left(event) && StrayConfig.get().clickGui && !ClassicMenu.active() && SignatureMenu.drag(localX(event.x()), localY(event.y()))) {
+			return true;
+		}
 		if (MouseButtons.left(event) && StrayConfig.get().clickGui && ClassicMenu.active() && ClassicMenu.drag(localX(event.x()), localY(event.y()))) {
 			return true;
 		}
@@ -5814,6 +5833,7 @@ public class StrayScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		ClassicMenu.release();
+		SignatureMenu.release();
 		if (dragging && moved) {
 			persistMenuPosition();
 		}
