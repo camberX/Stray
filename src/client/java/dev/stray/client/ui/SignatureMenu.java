@@ -87,7 +87,15 @@ public final class SignatureMenu {
 	/** Where the window was dragged to, from the middle of the screen, in menu units. */
 	private static float offX;
 	private static float offY;
-	private static boolean moving;
+	private static final int MOVE_NONE = 0;
+	private static final int MOVE_WINDOW = 1;
+	private static final int MOVE_PANEL = 2;
+	private static final int MOVE_FLOAT = 3;
+	/** What the mouse is moving: nothing, the window, a list panel or the settings window. */
+	private static int moveKind;
+	private static String movingPanel;
+	/** Set while the list layout's settings window draws: the feature's settings without its header. */
+	private static boolean floating;
 	private static float grabX;
 	private static float grabY;
 	/** The top bar as last drawn (menu units): pressing it starts a drag. */
@@ -119,6 +127,9 @@ public final class SignatureMenu {
 		float w = client == null || client.getWindow() == null ? 960f : client.getWindow().getGuiScaledWidth();
 		float h = client == null || client.getWindow() == null ? 540f : client.getWindow().getGuiScaledHeight();
 		float wanted = MenuScale.unit();
+		if (listLayout()) {
+			return wanted;
+		}
 		return Math.min(wanted, Math.min(w / (W_MAX + MARGIN * 2f), h / (H_MAX + MARGIN * 2f)));
 	}
 
@@ -172,6 +183,13 @@ public final class SignatureMenu {
 		graphics.pose().scale(unit, unit);
 		try {
 			GuiDraw.alphaScale = fade;
+			if (listLayout()) {
+				GuiDraw.fill(graphics, 0, 0, sw, sh, 0x60000000);
+				drawList(screen, graphics, font, mx, my, sw, sh, (1f - in) * 10f + out * 6f, now);
+				GuiDraw.alphaScale = fade;
+				screen.clickPicker(graphics, font);
+				return;
+			}
 			GuiDraw.fill(graphics, 0, 0, sw, sh, 0x8C000000);
 			float w = Math.min(W_MAX, sw - MARGIN * 2f);
 			float h = Math.min(H_MAX, sh - MARGIN * 2f);
@@ -229,29 +247,65 @@ public final class SignatureMenu {
 	 * window size.
 	 */
 	private static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w) {
+		accentLine(graphics, x, y, w, TOP_H);
+	}
+
+	/** {@link #accentLine(GuiGraphicsExtractor, float, float, float)} over a band {@code band} high. */
+	private static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w, float band) {
 		float r = SignatureLook.WINDOW_R;
-		if (SignatureLook.glass() > 0f) {
+		// Where the accent ends and the band starts, on a whole GUI unit and at least one unit
+		// below the top: a scissor can only cut on whole GUI units, so a split between two of
+		// them came out thinner, thicker or gone depending on where the window or panel sat.
+		var pose = graphics.pose();
+		float sy = pose.m11();
+		float ty = pose.m21();
+		float split = y + ACCENT_H;
+		boolean axisAligned = Math.abs(pose.m01()) < 0.0001f && Math.abs(pose.m10()) < 0.0001f && sy > 0f && pose.m00() > 0f;
+		if (axisAligned) {
+			float top = ty + y * sy;
+			float line = Math.max(Math.round(ty + split * sy), Math.round(top) + 1);
+			split = (line - ty) / sy;
+		}
+		float bottom = y + ACCENT_H + band;
+		if (SignatureLook.glass() > 0f && axisAligned) {
 			// See-through: the shapes can't hide each other any more, so each one is clipped to
-			// its own band (accent on top, then the top bar) instead of stacking.
-			boolean clip = GuiDraw.scissor(graphics, x, y, w, ACCENT_H);
+			// its own band (accent on top, then the band) instead of stacking.
+			guiScissor(graphics, x, y, x + w, split);
 			GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
-			clip = GuiDraw.scissor(graphics, x, y + ACCENT_H, w, TOP_H);
-			GuiDraw.roundedFine(graphics, x, y, w, ACCENT_H + TOP_H + r, r, SignatureLook.glassFill(SignatureLook.RAISED));
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
+			GuiDraw.disableScissor(graphics);
+			guiScissor(graphics, x, split, x + w, bottom);
+			GuiDraw.roundedFine(graphics, x, y, w, ACCENT_H + band + r, r, SignatureLook.glassFill(SignatureLook.RAISED));
+			GuiDraw.disableScissor(graphics);
 			return;
 		}
 		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
-		GuiDraw.roundedFine(graphics, x, y + ACCENT_H, w, r * 2f, r, SignatureLook.RAISED);
-		// The rest of the top bar is square; like the rounded shapes it doesn't fade on its own.
+		GuiDraw.roundedFine(graphics, x, split, w, r * 2f, r, SignatureLook.glass() > 0f ? SignatureLook.glassFill(SignatureLook.RAISED) : SignatureLook.RAISED);
+		// The rest of the band is square; like the rounded shapes it doesn't fade on its own.
 		float base = GuiDraw.alphaScale;
 		GuiDraw.alphaScale = 1f;
-		GuiDraw.fillSmooth(graphics, x, y + ACCENT_H + r, w, TOP_H - r, SignatureLook.RAISED);
+		GuiDraw.fillSmooth(graphics, x, split + r, w, bottom - split - r, SignatureLook.RAISED);
 		GuiDraw.alphaScale = base;
+	}
+
+	/**
+	 * A scissor over menu-unit edges, worked out in GUI units: edges on a whole GUI unit stay
+	 * exactly there, the others round outwards. {@link GuiDraw#scissor} rounds in menu units,
+	 * which lands between GUI units whenever the menu is scaled.
+	 */
+	private static void guiScissor(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1) {
+		var pose = graphics.pose();
+		float sx = pose.m00();
+		float sy = pose.m11();
+		float tx = pose.m20();
+		float ty = pose.m21();
+		int gx0 = (int) Math.floor(tx + x0 * sx + 0.001f);
+		int gy0 = (int) Math.floor(ty + y0 * sy + 0.001f);
+		int gx1 = (int) Math.ceil(tx + x1 * sx - 0.001f);
+		int gy1 = (int) Math.ceil(ty + y1 * sy - 0.001f);
+		pose.pushMatrix();
+		pose.identity();
+		graphics.enableScissor(gx0, gy0, Math.max(gx0 + 1, gx1), Math.max(gy0 + 1, gy1));
+		pose.popMatrix();
 	}
 
 	/** The wordmark and where you are (category, feature) on the left, the search on the right. */
@@ -584,22 +638,25 @@ public final class SignatureMenu {
 		GuiDraw.alphaScale = base * pickT;
 		float ix = x + PAD + (1f - pickT) * 6f;
 		float iw = w - PAD * 2f;
-		// One header row, the list header's height: the name, and the pin star on the right.
-		String star = icon(MenuItems.PINNED);
-		boolean pinned = MenuItems.pinned(mod.name());
-		float starW = GuiDraw.iconWidth(font, star);
-		float starX = x + w - PAD - starW;
-		boolean starHot = hot(mx, my, starX - 3f, y, starW + 6f, HEAD_H);
-		GuiDraw.icon(graphics, font, star, starX, iconY(font, star, y, HEAD_H), pinned ? SignatureLook.accent() : starHot ? SignatureLook.TEXT : SignatureLook.FAINT);
-		String modName = mod.name();
-		screen.clickHit(starX - 3f, y, starW + 6f, HEAD_H, () -> MenuItems.togglePin(modName));
-		float pathW = starW;
-		String name = GuiDraw.ellipsize(font, ClickGui.display(mod.name()), iw - pathW - GAP, false);
-		GuiDraw.title(graphics, font, name, ix, titleY(font, y, HEAD_H), SignatureLook.TEXT);
-		float sy = y + HEAD_H;
-		GuiDraw.fillSmooth(graphics, x, sy - line(), w, line(), SignatureLook.LINE);
+		float sy = y;
+		if (!floating) {
+			// One header row, the list header's height: the name, and the pin star on the right.
+			String star = icon(MenuItems.PINNED);
+			boolean pinned = MenuItems.pinned(mod.name());
+			float starW = GuiDraw.iconWidth(font, star);
+			float starX = x + w - PAD - starW;
+			boolean starHot = hot(mx, my, starX - 3f, y, starW + 6f, HEAD_H);
+			GuiDraw.icon(graphics, font, star, starX, iconY(font, star, y, HEAD_H), pinned ? SignatureLook.accent() : starHot ? SignatureLook.TEXT : SignatureLook.FAINT);
+			String modName = mod.name();
+			screen.clickHit(starX - 3f, y, starW + 6f, HEAD_H, () -> MenuItems.togglePin(modName));
+			float pathW = starW;
+			String name = GuiDraw.ellipsize(font, ClickGui.display(mod.name()), iw - pathW - GAP, false);
+			GuiDraw.title(graphics, font, name, ix, titleY(font, y, HEAD_H), SignatureLook.TEXT);
+			sy = y + HEAD_H;
+			GuiDraw.fillSmooth(graphics, x, sy - line(), w, line(), SignatureLook.LINE);
+		}
 		sy = wrap(graphics, font, ClickGui.description(mod), ix, sy + GAP, iw, 3);
-		if (sy > y + HEAD_H + GAP) {
+		if (sy > (floating ? y : y + HEAD_H) + GAP) {
 			sy += GAP;
 		}
 		float viewH = y + h - GAP - sy;
@@ -1044,30 +1101,53 @@ public final class SignatureMenu {
 		return null;
 	}
 
-	/** A press nothing else took (GUI units): on the top bar it starts moving the window. */
+	/** A press nothing else took (menu units): on the top bar it starts moving the window. */
 	static boolean press(double x, double y) {
-		float mx = (float) (x / unit);
-		float my = (float) (y / unit);
+		if (listLayout()) {
+			return false;
+		}
+		float mx = (float) x;
+		float my = (float) y;
 		if (closingAt != 0L || mx < bar[0] || mx >= bar[0] + bar[2] || my < bar[1] || my >= bar[1] + bar[3]) {
 			return false;
 		}
-		moving = true;
+		moveKind = MOVE_WINDOW;
 		grabX = mx - offX;
 		grabY = my - offY;
 		return true;
 	}
 
+	/** The mouse moved with the button down (menu units): moves what a press picked up. */
 	static boolean drag(double x, double y) {
-		if (!moving) {
-			return false;
+		float mx = (float) x;
+		float my = (float) y;
+		switch (moveKind) {
+			case MOVE_WINDOW -> {
+				offX = mx - grabX;
+				offY = my - grabY;
+			}
+			case MOVE_PANEL -> {
+				int[] at = panelState(movingPanel);
+				at[0] = Math.round(mx - grabX);
+				at[1] = Math.round(my - grabY);
+			}
+			case MOVE_FLOAT -> {
+				winX = Math.round(mx - grabX);
+				winY = Math.round(my - grabY);
+			}
+			default -> {
+				return false;
+			}
 		}
-		offX = (float) (x / unit) - grabX;
-		offY = (float) (y / unit) - grabY;
 		return true;
 	}
 
 	static void release() {
-		moving = false;
+		if (moveKind == MOVE_PANEL) {
+			dev.stray.client.config.UnloadState.markDirty();
+		}
+		moveKind = MOVE_NONE;
+		movingPanel = null;
 	}
 
 	/** Double click on the top bar: back to the middle. */
@@ -1081,6 +1161,20 @@ public final class SignatureMenu {
 			return false;
 		}
 		float step = (float) wheel * ROW * 2f;
+		if (listLayout()) {
+			if (floatOpen && hot(x, y, winBox[0], winBox[1], winBox[2], winBox[3])) {
+				if (hot(x, y, setBox[0], setBox[1], setBox[2], setBox[3])) {
+					setScroll = Math.max(0f, setScroll - step);
+				}
+				return true;
+			}
+			String id = panelAt(x, y);
+			if (id != null) {
+				panelScroll.put(id, Math.max(0f, panelScroll.getOrDefault(id, 0f) - step));
+				return true;
+			}
+			return false;
+		}
 		if (hot(x, y, listBox[0], listBox[1], listBox[2], listBox[3])) {
 			listScroll = Math.max(0f, listScroll - step);
 			return true;
@@ -1094,6 +1188,10 @@ public final class SignatureMenu {
 
 	/** Right click on a row opens its settings on the right. */
 	static void rightClick(double x, double y) {
+		if (listLayout()) {
+			listRightClick(x, y);
+			return;
+		}
 		for (RowHit hit : rowHits) {
 			if (hit.item.mod() != null && hot(x, y, hit.x, hit.y, hit.w, hit.h)) {
 				select(hit.item.mod().name());
@@ -1105,10 +1203,370 @@ public final class SignatureMenu {
 	/** Opens a feature by name (the Theme settings' shortcuts). */
 	static void open(String name) {
 		ClickGui.Mod mod = find(name);
+		if (mod != null && listLayout()) {
+			openFloat(mod.name());
+			return;
+		}
 		if (mod != null) {
 			pickCategory(mod.column());
 			select(mod.name());
 		}
+	}
+
+	// ------------------------------------------------------------------ list layout
+
+	// NoammAddons' click GUI (CategoryPanel) in the Stray look: a panel per category, left click
+	// switches a feature, right click opens its settings in a window that floats over the panels,
+	// right click on a header folds the panel, headers drag. Search at the bottom.
+	private static final float PANEL_W = 118f;
+	/** A panel's header under its accent line: with the line, as tall as a feature row (Density). */
+	private static float PANEL_HEAD = 16f;
+	private static final float PANEL_MAX = 300f;
+	private static final float PANEL_GAP = 8f;
+	private static final float WIN_W = 280f;
+	private static final float WIN_H = 300f;
+	private static final float BAR_H = 20f;
+	private static final float SEARCH_BAR_W = 200f;
+	private static final float SEARCH_BAR_H = 18f;
+	/** Panels bottom to top: the last one is drawn over the others. */
+	private static final List<String> panelOrder = new ArrayList<>();
+	private static final Map<String, Float> panelScroll = new HashMap<>();
+	/** Per panel as last drawn: x, y, w, h. */
+	private static final Map<String, float[]> panelBox = new HashMap<>();
+	private static boolean floatOpen;
+	private static float winX = Float.NaN;
+	private static float winY;
+	private static final float[] winBox = new float[4];
+
+	/** Look → Layout: 0 is the window, 1 the list of panels. */
+	static boolean listLayout() {
+		StrayConfig config = StrayConfig.get();
+		return config != null && config.strayLayout == 1;
+	}
+
+	/** Pinned (when anything is), then every category but Configs (that one needs the window). */
+	private static List<String> listIds(StrayScreen screen) {
+		List<String> ids = new ArrayList<>();
+		if (!MenuItems.items(screen, MenuItems.PINNED, "").isEmpty()) {
+			ids.add(MenuItems.PINNED);
+		}
+		for (String id : ClickGui.ORDER) {
+			if (!MenuItems.CONFIGS.equals(id)) {
+				ids.add(id);
+			}
+		}
+		return ids;
+	}
+
+	/** A panel's saved place: x, y and 1 when folded; made (x unset) when new. */
+	private static int[] panelState(String id) {
+		StrayConfig config = StrayConfig.get();
+		if (config.strayListPanels == null) {
+			config.strayListPanels = new HashMap<>();
+		}
+		return config.strayListPanels.computeIfAbsent(id, k -> new int[] {Integer.MIN_VALUE, 0, 0});
+	}
+
+	private static void drawList(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float sw, float sh, float rise, long now) {
+		if (configs()) {
+			// Configs needs the window layout; the panels leave it out.
+			category = ClickGui.ORDER[0];
+		}
+		float rowH = 16f + 2f * SignatureLook.density();
+		PANEL_HEAD = rowH - ACCENT_H;
+		String query = ClickGui.filterText().trim().toLowerCase(Locale.ROOT);
+		List<String> ids = listIds(screen);
+		panelOrder.retainAll(ids);
+		for (String id : ids) {
+			if (!panelOrder.contains(id)) {
+				panelOrder.add(id);
+			}
+		}
+		Map<String, List<MenuItems.Item>> rows = new HashMap<>();
+		for (String id : ids) {
+			List<MenuItems.Item> items = new ArrayList<>();
+			for (MenuItems.Item item : MenuItems.items(screen, id, "")) {
+				if (query.isEmpty() || item.label().toLowerCase(Locale.ROOT).contains(query)) {
+					items.add(item);
+				}
+			}
+			rows.put(id, items);
+		}
+		placeNewPanels(ids, rows, rowH, sw);
+
+		// The panel under the mouse, from last frame's boxes: only it (and only off the settings
+		// window) shows hover.
+		boolean overWin = floatOpen && hot(mx, my, winBox[0], winBox[1], winBox[2], winBox[3]);
+		String under = overWin ? null : panelAt(mx, my);
+		panelBox.clear();
+		for (String id : panelOrder) {
+			List<MenuItems.Item> items = rows.get(id);
+			if (items == null || !query.isEmpty() && items.isEmpty()) {
+				continue;
+			}
+			int[] at = panelState(id);
+			at[0] = Math.round(Mth.clamp(at[0], 0f, Math.max(0f, sw - PANEL_W)));
+			at[1] = Math.round(Mth.clamp(at[1], 0f, Math.max(0f, sh - PANEL_HEAD - ACCENT_H)));
+			boolean folded = at[2] == 1 && query.isEmpty();
+			panel(screen, graphics, font, mx, my, id, items, at[0], at[1] + rise, rowH, id.equals(under), folded);
+		}
+		searchBar(screen, graphics, font, mx, my, sw, sh, rise);
+		if (floatOpen) {
+			floatWindow(screen, graphics, font, mx, my, sw, sh, rise, now);
+		} else {
+			winBox[2] = 0f;
+			setBox[2] = 0f;
+		}
+	}
+
+	/** New panels go into columns from the left, each under the last one in its column. */
+	private static void placeNewPanels(List<String> ids, Map<String, List<MenuItems.Item>> rows, float rowH, float sw) {
+		int cols = Math.max(1, (int) ((sw - PANEL_GAP) / (PANEL_W + PANEL_GAP)));
+		float[] colY = new float[cols];
+		java.util.Arrays.fill(colY, PANEL_GAP * 2f);
+		int next = 0;
+		for (String id : ids) {
+			int[] at = panelState(id);
+			List<MenuItems.Item> items = rows.get(id);
+			float h = PANEL_HEAD + ACCENT_H + (at[2] == 1 ? 0f : Math.min(PANEL_MAX, (items == null ? 0 : items.size()) * rowH));
+			int col = next % cols;
+			next++;
+			if (at[0] == Integer.MIN_VALUE) {
+				at[0] = Math.round(PANEL_GAP + col * (PANEL_W + PANEL_GAP));
+				at[1] = Math.round(colY[col]);
+			}
+			colY[col] += h + PANEL_GAP;
+		}
+	}
+
+	/** The topmost panel at this point (last frame's boxes), or null. */
+	private static String panelAt(double x, double y) {
+		for (int i = panelOrder.size() - 1; i >= 0; i--) {
+			float[] box = panelBox.get(panelOrder.get(i));
+			if (box != null && hot(x, y, box[0], box[1], box[2], box[3])) {
+				return panelOrder.get(i);
+			}
+		}
+		return null;
+	}
+
+	private static void panel(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, String id, List<MenuItems.Item> items,
+		float x, float y, float rowH, boolean under, boolean folded) {
+		var pose = graphics.pose();
+		if (Math.abs(pose.m01()) < 0.0001f && Math.abs(pose.m10()) < 0.0001f && pose.m00() > 0f && pose.m11() > 0f) {
+			x = (Math.round(pose.m20() + x * pose.m00()) - pose.m20()) / pose.m00();
+			y = (Math.round(pose.m21() + y * pose.m11()) - pose.m21()) / pose.m11();
+		}
+		float head = ACCENT_H + PANEL_HEAD;
+		float content = items.size() * rowH;
+		float bodyH = folded ? 0f : Math.min(PANEL_MAX, content);
+		float h = head + bodyH;
+		float r = Math.min(SignatureLook.WINDOW_R, h / 2f);
+		ShadowLook.shadow(graphics, x, y, PANEL_W, h, r, 12, 0x70);
+		SignatureLook.glassBackdrop(graphics, x, y, PANEL_W, h, r, fade);
+		GuiDraw.roundedFine(graphics, x, y, PANEL_W, h, r, SignatureLook.glassFill(SignatureLook.BG));
+		accentLine(graphics, x, y, PANEL_W, PANEL_HEAD);
+		String title = GuiDraw.ellipsize(font, MenuItems.label(id), PANEL_W - PAD, false);
+		GuiDraw.menu(graphics, font, title, x + (PANEL_W - GuiDraw.menuWidth(font, title)) / 2f, menuY(font, y + ACCENT_H, PANEL_HEAD), SignatureLook.TEXT);
+		// Left on the header picks the panel up (and brings it to the front).
+		float px = x;
+		float py = y;
+		screen.clickHit(x, y, PANEL_W, head, () -> {
+			moveKind = MOVE_PANEL;
+			movingPanel = id;
+			int[] at = panelState(id);
+			grabX = (float) ClickGui.pointerX() - at[0];
+			grabY = (float) ClickGui.pointerY() - at[1];
+			panelOrder.remove(id);
+			panelOrder.add(id);
+		});
+		if (bodyH > 0f) {
+			float top = y + head;
+			GuiDraw.fillSmooth(graphics, x, top - line(), PANEL_W, line(), SignatureLook.LINE);
+			float scroll = Mth.clamp(panelScroll.getOrDefault(id, 0f), 0f, Math.max(0f, content - bodyH));
+			panelScroll.put(id, scroll);
+			boolean clip = GuiDraw.scissor(graphics, x, top, PANEL_W, bodyH);
+			int mark = screen.clickHitMark();
+			for (int i = 0; i < items.size(); i++) {
+				MenuItems.Item item = items.get(i);
+				float ry = top + i * rowH - scroll;
+				if (ry + rowH < top || ry > top + bodyH) {
+					continue;
+				}
+				boolean on = item.on() == Boolean.TRUE;
+				boolean rowHot = under && hot(mx, my, x, ry, PANEL_W, rowH) && hot(mx, my, x, top, PANEL_W, bodyH);
+				float hover = hover("lrow:" + id + "/" + item.key(), rowHot);
+				if (on) {
+					GuiDraw.fillSmooth(graphics, x, ry, PANEL_W, rowH, (0x30 << 24) | (SignatureLook.accent() & 0xFFFFFF));
+				}
+				if (hover > 0.01f) {
+					GuiDraw.fillSmooth(graphics, x, ry, PANEL_W, rowH, Math.round(0x10 * hover) << 24 | 0xFFFFFF);
+				}
+				String label = GuiDraw.ellipsize(font, item.label(), PANEL_W - PAD, false);
+				int ink = on ? SignatureLook.TEXT : Anim.mix(SignatureLook.SOFT, SignatureLook.TEXT, hover);
+				GuiDraw.menu(graphics, font, label, x + (PANEL_W - GuiDraw.menuWidth(font, label)) / 2f, menuY(font, ry, rowH), ink);
+				rowHits.add(new RowHit(item, x, ry, PANEL_W, rowH));
+				screen.clickHit(x, ry, PANEL_W, rowH, () -> listClick(item));
+			}
+			screen.clickClipHits(mark, x, top, PANEL_W, bodyH);
+			if (clip) {
+				GuiDraw.disableScissor(graphics);
+			}
+			scrollbar(graphics, x + PANEL_W - 4f, top, bodyH, content, scroll);
+		}
+		GuiDraw.hairline(graphics, x, y, PANEL_W, h, r, SignatureLook.LINE);
+		panelBox.put(id, new float[] {px, py, PANEL_W, h});
+	}
+
+	/** Left click on a panel row: a feature switches (one you hold, or with no switch, opens), anything else runs. */
+	private static void listClick(MenuItems.Item item) {
+		if (item.mod() != null) {
+			if (item.on() != null && item.left() != null && !item.mod().hold()) {
+				item.left().run();
+			} else {
+				openFloat(item.mod().name());
+			}
+			return;
+		}
+		if (item.left() != null) {
+			item.left().run();
+		}
+	}
+
+	/** Right click: on a header folds or unfolds that panel, on a feature opens its settings. */
+	private static void listRightClick(double x, double y) {
+		if (floatOpen && hot(x, y, winBox[0], winBox[1], winBox[2], winBox[3])) {
+			return;
+		}
+		String id = panelAt(x, y);
+		if (id == null) {
+			return;
+		}
+		float[] box = panelBox.get(id);
+		if (y < box[1] + ACCENT_H + PANEL_HEAD) {
+			int[] at = panelState(id);
+			at[2] = at[2] == 1 ? 0 : 1;
+			dev.stray.client.config.UnloadState.markDirty();
+			return;
+		}
+		for (int i = rowHits.size() - 1; i >= 0; i--) {
+			RowHit hit = rowHits.get(i);
+			if (hit.item.mod() != null && hot(x, y, hit.x, hit.y, hit.w, hit.h) && hit.x == box[0]) {
+				openFloat(hit.item.mod().name());
+				return;
+			}
+		}
+	}
+
+	private static void openFloat(String name) {
+		selected = null;
+		select(name);
+		floatOpen = true;
+	}
+
+	/** The search field in the middle at the bottom, Look on its left, the HUD editor on its right. */
+	private static void searchBar(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float sw, float sh, float rise) {
+		float fw = Math.min(SEARCH_BAR_W, sw - (SEARCH_BAR_H + GAP) * 2f - GAP * 2f);
+		float fh = SEARCH_BAR_H;
+		float fx = Math.round((sw - fw) / 2f);
+		float fy = Math.round(sh - fh - PANEL_GAP * 2f + rise);
+		boolean focused = ClickGui.searchFocused();
+		SignatureLook.field(graphics, fx, fy, fw, fh, hot(mx, my, fx, fy, fw, fh), focused);
+		float iconX = fx + GAP;
+		GuiDraw.icon(graphics, font, MenuFont.SEARCH, iconX, iconY(font, MenuFont.SEARCH, fy, fh), focused ? SignatureLook.SOFT : SignatureLook.FAINT);
+		float tx = iconX + GuiDraw.iconWidth(font, MenuFont.SEARCH) + 4f;
+		String query = ClickGui.filterText();
+		if (query.isEmpty() && !focused) {
+			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, "Search features", fx + fw - GAP - tx, false), tx, menuY(font, fy, fh), SignatureLook.FAINT);
+		} else {
+			String shown = GuiDraw.ellipsize(font, query, fx + fw - 8f - tx, false);
+			GuiDraw.menu(graphics, font, shown, tx, menuY(font, fy, fh), SignatureLook.TEXT);
+			if (focused && (System.currentTimeMillis() / 500L) % 2L == 0L) {
+				GuiDraw.fillSmooth(graphics, tx + GuiDraw.menuWidth(font, shown) + 1f, fy + 4f, 1f, fh - 8f, SignatureLook.accent());
+			}
+		}
+		ClickGui.searchBox(fx, fy, fw, fh);
+		screen.clickHit(fx, fy, fw, fh, ClickGui::focusSearch);
+		squareButton(screen, graphics, font, mx, my, fx - GAP - fh, fy, fh, icon("Client"), () -> openFloat(ClickGui.HUD_LOOK));
+		squareButton(screen, graphics, font, mx, my, fx + fw + GAP, fy, fh, icon("HUD"),
+			() -> Minecraft.getInstance().gui.setScreen(new HudEditorScreen()));
+	}
+
+	private static void squareButton(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float x, float y, float size, String glyph, Runnable click) {
+		boolean over = hot(mx, my, x, y, size, size);
+		SignatureLook.control(graphics, x, y, size, size, over, false);
+		float gw = GuiDraw.iconWidth(font, glyph);
+		GuiDraw.icon(graphics, font, glyph, x + (size - gw) / 2f, iconY(font, glyph, y, size), over ? SignatureLook.TEXT : SignatureLook.FAINT);
+		screen.clickHit(x, y, size, size, click);
+	}
+
+	/** The picked feature's settings in a window over the panels: name, pin and close on top, a hint below. */
+	private static void floatWindow(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, int mx, int my, float sw, float sh, float rise, long now) {
+		ClickGui.Mod mod = find(selected);
+		if (mod == null) {
+			floatOpen = false;
+			return;
+		}
+		float w = Math.min(WIN_W, sw - PANEL_GAP * 2f);
+		float h = Math.min(WIN_H, sh - PANEL_GAP * 2f);
+		if (Float.isNaN(winX)) {
+			winX = Math.round((sw - w) / 2f);
+			winY = Math.round((sh - h) / 2f);
+		}
+		winX = Math.round(Mth.clamp(winX, 0f, Math.max(0f, sw - w)));
+		winY = Math.round(Mth.clamp(winY, 0f, Math.max(0f, sh - h)));
+		float x = winX;
+		float y = winY + rise;
+		float r = SignatureLook.WINDOW_R;
+		// Takes the clicks over whatever lies under it; its own areas come after and win.
+		screen.clickHit(x, y, w, h, () -> { });
+		ShadowLook.shadow(graphics, x, y, w, h, r, 18, 0x90);
+		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, fade);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, SignatureLook.glassFill(SignatureLook.BG));
+		accentLine(graphics, x, y, w, BAR_H);
+		float by = y + ACCENT_H;
+		// Close on the far right, the pin star before it, the name on the left.
+		String close = "x";
+		float closeW = BAR_H;
+		float closeX = x + w - closeW;
+		boolean closeHot = hot(mx, my, closeX, y, closeW, ACCENT_H + BAR_H);
+		GuiDraw.menu(graphics, font, close, closeX + (closeW - GuiDraw.menuWidth(font, close)) / 2f, menuY(font, by, BAR_H), closeHot ? SignatureLook.TEXT : SignatureLook.FAINT);
+		String star = icon(MenuItems.PINNED);
+		float starW = GuiDraw.iconWidth(font, star);
+		float starX = closeX - starW - 2f;
+		boolean pinned = MenuItems.pinned(mod.name());
+		boolean starHot = hot(mx, my, starX - 3f, y, starW + 6f, ACCENT_H + BAR_H);
+		GuiDraw.icon(graphics, font, star, starX, iconY(font, star, by, BAR_H), pinned ? SignatureLook.accent() : starHot ? SignatureLook.TEXT : SignatureLook.FAINT);
+		String name = GuiDraw.ellipsize(font, ClickGui.display(mod.name()), starX - GAP - (x + PAD), false);
+		GuiDraw.title(graphics, font, name, x + PAD, titleY(font, by, BAR_H), SignatureLook.TEXT);
+		GuiDraw.fillSmooth(graphics, x, by + BAR_H - line(), w, line(), SignatureLook.LINE);
+		screen.clickHit(x, y, starX - 3f - x, ACCENT_H + BAR_H, () -> {
+			moveKind = MOVE_FLOAT;
+			grabX = (float) ClickGui.pointerX() - winX;
+			grabY = (float) ClickGui.pointerY() - winY;
+		});
+		String modName = mod.name();
+		screen.clickHit(starX - 3f, y, starW + 6f, ACCENT_H + BAR_H, () -> MenuItems.togglePin(modName));
+		screen.clickHit(closeX, y, closeW, ACCENT_H + BAR_H, () -> floatOpen = false);
+
+		float sy = by + BAR_H;
+		floating = true;
+		try {
+			settings(screen, graphics, font, mx, my, x, sy, w, h - ACCENT_H - BAR_H - BAR_H, now);
+		} finally {
+			floating = false;
+		}
+		float fy = y + h - BAR_H;
+		band(graphics, x, fy, w, BAR_H, false);
+		GuiDraw.fillSmooth(graphics, x, fy, w, line(), SignatureLook.LINE);
+		float dot = 4f;
+		GuiDraw.roundedFine(graphics, x + PAD, fy + (BAR_H - dot) / 2f, dot, dot, dot / 2f, SignatureLook.accent());
+		GuiDraw.small(graphics, font, "Right click a feature for its settings", x + PAD + dot + GAP / 2f, smallY(font, fy, BAR_H), SignatureLook.FAINT);
+		GuiDraw.hairline(graphics, x, y, w, h, r, SignatureLook.LINE);
+		winBox[0] = x;
+		winBox[1] = y;
+		winBox[2] = w;
+		winBox[3] = h;
 	}
 
 	private record RowHit(MenuItems.Item item, float x, float y, float w, float h) {

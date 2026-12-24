@@ -247,6 +247,10 @@ public final class ClickGui {
 		StrayConfig config = StrayConfig.get();
 		// Every Stray menu's size, on top of the window-height sizing (MenuScale).
 		y = screen.clickDropdown(graphics, font, x, y, w, "gui-scale", "GUI scale", MenuScale.LABELS, MenuScale.index(), MenuScale::set);
+		y = screen.clickDropdown(graphics, font, x, y, w, "stray-layout", "Layout", LAYOUTS, Math.max(0, Math.min(1, config.strayLayout)), i -> {
+			StrayConfig.get().strayLayout = i;
+			UnloadState.markDirty();
+		});
 		y = screen.clickDropdown(graphics, font, x, y, w, "stray-theme", "Theme", SignatureLook.THEMES, config.strayTheme, SignatureLook::theme);
 		y = screen.clickSignatureAccent(graphics, font, x, y, w);
 		y = screen.clickDropdown(graphics, font, x, y, w, "stray-corners", "Corners", SignatureLook.CORNERS, config.strayCorners, i -> {
@@ -290,6 +294,7 @@ public final class ClickGui {
 	static final String CUSTOMIZE = "Customize item";
 	static final String CS2 = "CS2 knife";
 	static final String HUD_LOOK = "Look";
+	static final String[] LAYOUTS = {"Window", "List"};
 	static final String LEAP = "Leap menu";
 	static final String ALIGN = "Align triggerbot";
 	static final String TERMINALS = "Terminal GUI";
@@ -368,7 +373,7 @@ public final class ClickGui {
 		}
 		if (mod.menuStyle) {
 			if (HUD_LOOK.equals(mod.name)) {
-				return stackH(9);
+				return stackH(10);
 			}
 			return stackH(1);
 		}
@@ -586,7 +591,7 @@ public final class ClickGui {
 		java.util.Map.entry("Accent", "The accent colour of every Stray menu, the title screen background and the outlines."),
 		java.util.Map.entry("Main menu", "Stray's title screen, with an animated background in your accent colour (pick it in Look), in place of Minecraft's."),
 		java.util.Map.entry("Button textures", "Minecraft's buttons, sliders, text fields and menu backgrounds in the Stray look."),
-		java.util.Map.entry(HUD_LOOK, "Menu size, theme, accent colour, corners, density, motion, glass and the main menu background."),
+		java.util.Map.entry(HUD_LOOK, "Menu size, layout (one window or a panel per category), theme, accent colour, corners, density, motion, glass and the main menu background."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, and can show every other player under a made-up name too: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),
 		java.util.Map.entry("Skin", "A skin only you see, from a PNG on your computer."),

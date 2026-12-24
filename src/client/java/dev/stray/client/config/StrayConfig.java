@@ -497,6 +497,10 @@ public final class StrayConfig {
 	public boolean shadowBlur = false;
 	/** Stray look: how see-through its windows are (0 solid .. 100), with the frost blur behind. */
 	public int strayGlass = 0;
+	/** Click GUI layout: 0 the window, 1 a panel per category (like NoammAddons). */
+	public int strayLayout = 0;
+	/** The list layout's panels by category: x, y, and 1 when folded. */
+	public java.util.Map<String, int[]> strayListPanels = new java.util.HashMap<>();
 	/** Stray look: theme (SignatureLook.THEMES), corners (Sharp, Soft, Round), density (Compact, Normal, Roomy). */
 	public int strayTheme = 0;
 	public int strayCorners = 1;
@@ -1522,6 +1526,10 @@ public final class StrayConfig {
 					? clamp(loaded.controlFrost, 0f, 1f)
 					: 0.62f;
 				loaded.strayGlass = Math.max(0, Math.min(100, loaded.strayGlass));
+				loaded.strayLayout = Math.max(0, Math.min(1, loaded.strayLayout));
+				if (loaded.strayListPanels == null) {
+					loaded.strayListPanels = new java.util.HashMap<>();
+				}
 				loaded.strayTheme = Math.max(0, Math.min(5, loaded.strayTheme));
 				loaded.strayCorners = Math.max(0, Math.min(2, loaded.strayCorners));
 				loaded.strayDensity = Math.max(0, Math.min(2, loaded.strayDensity));
