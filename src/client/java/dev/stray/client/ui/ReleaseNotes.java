@@ -15,6 +15,23 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.20", new String[]{
+			"Click GUI: a new List layout (Look, Layout) with a panel per category that you can drag and fold, and settings in their own window.",
+			"Click GUI: Themes, Corners and Density, plus a Glass slider for see-through windows over a frosted world. Even top and bottom bars, a narrow category rail, sliders of one length, and you can drag the window (double click its top bar to centre it). Text is sharp at every GUI scale.",
+			"Terminal GUI in the Stray look, with your Glass setting. Its bottom bar hides when the terminal name is off.",
+			"Lowest BIN (Menus): the cheapest BIN on the auction house at the bottom of an item's lore, matched on enchants, stars, skins, gems, recombs and pet level. With no exact match it shows recent sales of the same item, or a value from the item's parts.",
+			"Container value (Menus): what everything in a chest, storage page or bag is worth, in a list beside it that scrolls. Hover a row for its breakdown.",
+			"Profile viewer: a Shards tab with the attributes left to max and what they cost on the Bazaar (left click one to search it with /bz), and a Kuudra tab with clears and best wave per tier, faction reputation, Dojo scores and recent minibosses.",
+			"Profile viewer: sharper, bigger text, and it opens on the tab and scroll you left it at.",
+			"Chest cosmetic: a First person option shows your own chest when you look down. Only you see it.",
+			"Compact chat (Chat): Stack messages (repeats become one line with a counter), Stash pickups, NPC chat and Chest loot in one module. Chest loot can hide junk chests.",
+			"Chat filter (Chat): hides chat messages that match your regexes.",
+			"HOTM helper (Mining): record perk presets while you scroll the tree, then see which perks differ and a to-do list beside the menu. It never clicks.",
+			"Corpse ESP for Glacite Mineshafts, a Worm alert in the Scatha timer, powders as their own HUD element, and forge timers that count down in real time. Gemstone and Commission ESP do less work per frame.",
+			"Recent lobby: a chat message when you join a server you were just on. Storage overlay pages can be renamed. Shortcuts and command keys are always on and searchable. Every alert uses one title style.",
+			"Smoother frames: fonts, custom items and run splits do less work. Fixed mouse buttons on 26.3 (storage overlay, terminals, Fast Leap) and a crash on launch from the mining HUD.",
+			"Removed: Metal detector, Route miner, Greenhouse growth, Footstep ripples, the Break progress ticks HUD, the Foraging features, Sack recipe, Keep break progress and the garden HUDs except Composter and Crop fever. Edge jump left the menu (use /stray edge)."
+		}),
 		new Entry("1.6.19", new String[]{
 			"Storage overlay (Menus): opening storage, an ender chest page or a backpack shows every page at once in one window. The open page works like the normal menu and clicking another page opens it.",
 			"Themed boss bar (HUD): boss bars in Stray's style, in your accent colour or the boss's own.",
