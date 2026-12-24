@@ -78,6 +78,7 @@ public class ProfileViewerScreen extends Screen {
 		PETS("Pets", MenuFont.CAT),
 		GARDEN("Garden", MenuFont.AGRICULTURE),
 		FISHING("Fishing", MenuFont.PHISHING),
+		KUUDRA("Kuudra", MenuFont.FLASH),
 		SHARDS("Shards", MenuFont.CUBE);
 
 		final String label;
@@ -405,6 +406,7 @@ public class ProfileViewerScreen extends Screen {
 			case PETS -> drawPets(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case GARDEN -> drawGarden(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case FISHING -> drawFishing(graphics, font, mouseX, mouseY, x, y, w, h, profile);
+			case KUUDRA -> drawKuudra(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case SHARDS -> drawShards(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 		}
 	}
@@ -1606,6 +1608,123 @@ public class ProfileViewerScreen extends Screen {
 		GuiDraw.menu(graphics, font, label, x + 7, GuiDraw.middle(y, 18), on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED);
 		hits.add(new Hit(x, y, w, 18, click));
 		return x + w + 4;
+	}
+
+	/** Kuudra clears and best wave per tier, faction reputation, Dojo scores, minibosses and the Matriarch. */
+	private void drawKuudra(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
+		dev.stray.client.profile.KuudraData.Info info = dev.stray.client.profile.KuudraData.info(profile.id());
+		if (!info.any()) {
+			GuiDraw.menu(graphics, font, "No Crimson Isle data on this profile.", x + 12, y + 14, StageUi.MUTED);
+			return;
+		}
+		float pad = 10;
+		float left = x + pad;
+		float top = y + pad;
+		float innerW = w - pad * 2;
+		int gold = 0xFFFFAA00;
+
+		sectionTitle(graphics, font, left, top, innerW, new ItemStack(Items.FIRE_CHARGE), "Kuudra");
+		String runs = prettyNumber(info.totalClears()) + " runs";
+		GuiDraw.menu(graphics, font, runs, left + innerW - GuiDraw.menuWidth(font, runs), top + 3, StageUi.MUTED);
+		top += 20;
+
+		// One card per tier, the highest one with clears marked.
+		int highest = -1;
+		for (int i = 0; i < info.clears().length; i++) {
+			if (info.clears()[i] > 0) {
+				highest = i;
+			}
+		}
+		int tiers = dev.stray.client.profile.KuudraData.TIERS.length;
+		float gap = 6;
+		float tierW = (innerW - gap * (tiers - 1)) / tiers;
+		float tierH = 46;
+		for (int i = 0; i < tiers; i++) {
+			float tx = left + i * (tierW + gap);
+			boolean top1 = i == highest;
+			card(graphics, tx, top, tierW, tierH, 8, Theme.CARD, top1 ? ACC : LINE);
+			GuiDraw.small(graphics, font, dev.stray.client.profile.KuudraData.TIERS[i][1], tx + 8, top + 6, top1 ? 0xFFFF8A6A : StageUi.MUTED);
+			GuiDraw.menu(graphics, font, prettyNumber(info.clears()[i]), tx + 8, top + 18, top1 ? gold : StageUi.TEXT);
+			int wave = info.bestWave()[i];
+			GuiDraw.small(graphics, font, wave > 0 ? "Best wave " + wave : "No waves", tx + 8, top + 32, StageUi.MUTED);
+			if (GuiDraw.hovered(mouseX, mouseY, tx, top, tierW, tierH)) {
+				tooltip = dev.stray.client.profile.KuudraData.TIERS[i][1] + " Kuudra\n" + prettyNumber(info.clears()[i]) + " completions"
+					+ (wave > 0 ? "\nHighest wave reached: " + wave : "");
+			}
+		}
+		top += tierH + 12;
+
+		float colGap = 10;
+		float leftW = (innerW - colGap) * 0.42f;
+		float rightW = innerW - colGap - leftW;
+		float rx = left + leftW + colGap;
+		float colTop = top;
+
+		// Faction.
+		sectionTitle(graphics, font, left, top, leftW, new ItemStack(Items.BLAZE_ROD), "Faction");
+		top += 20;
+		boolean mages = "Mages".equalsIgnoreCase(info.faction());
+		boolean barbarians = "Barbarians".equalsIgnoreCase(info.faction());
+		float factionH = 46;
+		card(graphics, left, top, leftW, factionH, 8, Theme.CARD, LINE);
+		double best = Math.max(Math.abs(info.mages()), Math.abs(info.barbarians()));
+		top = factionRow(graphics, font, left, top + 6, leftW, "Mages", info.mages(), best, mages, 0xFFB26BFF);
+		factionRow(graphics, font, left, top + 2, leftW, "Barbarians", info.barbarians(), best, barbarians, 0xFFFF6B4A);
+		top = colTop + 20 + factionH + 12;
+
+		// Minibosses and the Matriarch.
+		sectionTitle(graphics, font, left, top, leftW, new ItemStack(Items.MAGMA_CREAM), "Recent minibosses");
+		top += 20;
+		if (info.minibosses().isEmpty()) {
+			GuiDraw.small(graphics, font, "None killed yet", left + 2, top, StageUi.MUTED);
+			top += 14;
+		} else {
+			for (String boss : info.minibosses()) {
+				GuiDraw.menu(graphics, font, clip(font, boss, leftW - 4), left + 2, top, StageUi.TEXT);
+				top += 13;
+			}
+		}
+		top += 4;
+		GuiDraw.small(graphics, font, "Matriarch: " + info.pearls() + (info.pearls() == 1 ? " pearl" : " pearls") + " last time", left + 2, top, StageUi.MUTED);
+
+		// Dojo.
+		float dy = colTop;
+		sectionTitle(graphics, font, rx, dy, rightW, new ItemStack(Items.IRON_SWORD), "Dojo");
+		String total = prettyNumber(info.dojoTotal()) + " points";
+		GuiDraw.menu(graphics, font, total, rx + rightW - GuiDraw.menuWidth(font, total), dy + 3, StageUi.MUTED);
+		dy += 20;
+		int tests = dev.stray.client.profile.KuudraData.DOJO.length;
+		float lineH = 16;
+		card(graphics, rx, dy, rightW, tests * lineH + 8, 8, Theme.CARD, LINE);
+		dy += 4;
+		float timeW = 44;
+		for (int i = 0; i < tests; i++) {
+			int points = info.dojoPoints()[i];
+			String name = dev.stray.client.profile.KuudraData.DOJO[i][1];
+			String score = prettyNumber(points);
+			String time = clock(info.dojoTimeMs()[i]);
+			float my = GuiDraw.middle(dy, lineH);
+			GuiDraw.menu(graphics, font, name, rx + 8, my, points > 0 ? StageUi.TEXT : StageUi.MUTED);
+			GuiDraw.menu(graphics, font, score, rx + rightW - 8 - timeW - GuiDraw.menuWidth(font, score), my, points >= 1000 ? gold : StageUi.TEXT);
+			GuiDraw.menu(graphics, font, time, rx + rightW - 8 - GuiDraw.menuWidth(font, time), my, StageUi.MUTED);
+			if (GuiDraw.hovered(mouseX, mouseY, rx, dy, rightW, lineH)) {
+				tooltip = name + "\nBest score: " + score + (info.dojoTimeMs()[i] > 0 ? "\nTime: " + time : "");
+			}
+			dy += lineH;
+		}
+	}
+
+	/** One faction line with its reputation and a bar against the higher of the two; returns the y after it. */
+	private float factionRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String name, double rep, double best, boolean selected, int color) {
+		String value = String.format(Locale.ROOT, "%,.0f", rep);
+		GuiDraw.menu(graphics, font, name, x + 8, y, selected ? color : StageUi.MUTED);
+		GuiDraw.menu(graphics, font, value, x + w - 8 - GuiDraw.menuWidth(font, value), y, selected ? StageUi.TEXT : StageUi.MUTED);
+		float barW = w - 16;
+		GuiDraw.roundedFine(graphics, x + 8, y + 12, barW, 3, 1.5f, SignatureLook.LINE);
+		if (rep > 0 && best > 0) {
+			GuiDraw.roundedFine(graphics, x + 8, y + 12, Math.max(3f, (float) (barW * Math.min(1.0, rep / best))), 3, 1.5f, selected ? color : StageUi.MUTED);
+		}
+		return y + 19;
 	}
 
 	private void drawGear(
