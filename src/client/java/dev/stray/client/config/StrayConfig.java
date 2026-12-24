@@ -501,6 +501,8 @@ public final class StrayConfig {
 	public int strayLayout = 0;
 	/** The list layout's panels by category: x, y, and 1 when folded. */
 	public java.util.Map<String, int[]> strayListPanels = new java.util.HashMap<>();
+	/** Your own chest cosmetic also in first person (seen when you look down). Only on your screen. */
+	public boolean chestFirstPerson = false;
 	/** Stray look: theme (SignatureLook.THEMES), corners (Sharp, Soft, Round), density (Compact, Normal, Roomy). */
 	public int strayTheme = 0;
 	public int strayCorners = 1;

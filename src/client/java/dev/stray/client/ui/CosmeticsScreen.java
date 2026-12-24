@@ -1,5 +1,7 @@
 package dev.stray.client.ui;
 
+import dev.stray.client.config.StrayConfig;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import dev.stray.client.input.MouseButtons;
@@ -352,7 +354,13 @@ public final class CosmeticsScreen extends SubScreen {
 		float lift = currentFloat("chest", "y", mine.chestY());
 		float bodyH = 18f + 6f + 20f + 20f - 2f;
 		y = card("chest", "Chest", hidden ? "Hidden" : "Showing", x, y, w, bodyH);
-		chip(hidden ? "Show" : "Hide", x + CARD_PAD, y, false, () -> CosmeticsApi.change("chest", "hidden", new JsonPrimitive(!currentBool("chest", "hidden", mine.chestHidden()))));
+		float chipX = x + CARD_PAD;
+		chipX += chip(hidden ? "Show" : "Hide", chipX, y, false, () -> CosmeticsApi.change("chest", "hidden", new JsonPrimitive(!currentBool("chest", "hidden", mine.chestHidden())))) + 8f;
+		// Only on your screen: your own chest when you look down in first person.
+		chip("First person", chipX, y, StrayConfig.get().chestFirstPerson, () -> {
+			StrayConfig.get().chestFirstPerson = !StrayConfig.get().chestFirstPerson;
+			dev.stray.client.config.UnloadState.markDirty();
+		});
 		y += 18f + 6f;
 		float sw = w - CARD_PAD * 2;
 		y = slider("Size", Math.round(size * 100) + "%", (size - 0.5f) / 1.1f, x + CARD_PAD, y, sw,

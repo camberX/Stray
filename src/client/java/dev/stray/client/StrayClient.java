@@ -204,6 +204,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) { CommandRings.init(); }
 		dev.stray.client.visual.combat.KillBurst.init();
 		dev.stray.client.visual.combat.SalvationBeam.init();
+		dev.stray.client.visual.ChestFirstPerson.init();
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.combat.Trajectories.init(); }
 		MiningWorldRenderer.init();
 		dev.stray.client.mining.CorpseEsp.init();

@@ -40,10 +40,18 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 	private static final float SPLAY = 8f;
 
 	private final EquipmentAssetManager equipment;
+	/** The layer of each player renderer (wide and slim), for drawing your own in first person. */
+	private static final java.util.Map<Object, ChestLayer> BY_RENDERER = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
 	public ChestLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent, EquipmentAssetManager equipment) {
 		super(parent);
 		this.equipment = equipment;
+		BY_RENDERER.put(parent, this);
+	}
+
+	/** This renderer's chest layer, or null. */
+	static ChestLayer of(Object renderer) {
+		return BY_RENDERER.get(renderer);
 	}
 
 	@Override
