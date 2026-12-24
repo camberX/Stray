@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 
@@ -76,7 +77,8 @@ public class ProfileViewerScreen extends Screen {
 		COLLECTIONS("Collections", MenuFont.CATEGORY),
 		PETS("Pets", MenuFont.CAT),
 		GARDEN("Garden", MenuFont.AGRICULTURE),
-		FISHING("Fishing", MenuFont.PHISHING);
+		FISHING("Fishing", MenuFont.PHISHING),
+		SHARDS("Shards", MenuFont.CUBE);
 
 		final String label;
 		final String icon;
@@ -122,6 +124,9 @@ public class ProfileViewerScreen extends Screen {
 	private int wardrobePage;
 	private int equipPage;
 	private String paneName = "Inventory";
+	/** Shards tab: show maxed attributes too, and the sort (SHARD_SORTS). */
+	private static boolean shardShowAll;
+	private static int shardSort;
 	private float slot = 28;
 
 	public ProfileViewerScreen(String name) {
@@ -148,6 +153,7 @@ public class ProfileViewerScreen extends Screen {
 		super.init();
 		Theme.refresh();
 		ACC = SignatureLook.accent();
+		dev.stray.client.profile.AttributeShards.prefetch();
 		placed = false;
 		appear = 0f;
 		closing = false;
@@ -399,6 +405,7 @@ public class ProfileViewerScreen extends Screen {
 			case PETS -> drawPets(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case GARDEN -> drawGarden(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 			case FISHING -> drawFishing(graphics, font, mouseX, mouseY, x, y, w, h, profile);
+			case SHARDS -> drawShards(graphics, font, mouseX, mouseY, x, y, w, h, profile);
 		}
 	}
 
@@ -1424,6 +1431,181 @@ public class ProfileViewerScreen extends Screen {
 			int index = i;
 			hits.add(new Hit(cx, cy, cell - 3, cell - 3, () -> selectedPet = index));
 		}
+	}
+
+	private static final String[] SHARD_SORTS = {"Cheapest", "Buy order", "Rarity", "Name"};
+	private static final List<String> RARITY_ORDER = List.of("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY");
+
+	/** Attribute shards: what's maxed, what's left and what finishing each costs on the Bazaar. Left click runs /bz. */
+	private void drawShards(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
+		List<dev.stray.client.profile.AttributeShards.Row> all = dev.stray.client.profile.AttributeShards.rows(profile.id());
+		if (all == null) {
+			GuiDraw.menu(graphics, font, "Loading shard prices...", x + 12, y + 14, StageUi.MUTED);
+			return;
+		}
+		if (!dev.stray.client.profile.AttributeShards.has(profile.id())) {
+			GuiDraw.menu(graphics, font, "No attribute data on this profile.", x + 12, y + 14, StageUi.MUTED);
+			return;
+		}
+		int maxed = 0;
+		int started = 0;
+		double toFinish = 0;
+		for (dev.stray.client.profile.AttributeShards.Row row : all) {
+			if (row.maxed()) {
+				maxed++;
+			} else {
+				if (row.used() + row.owned() > 0) {
+					started++;
+				}
+				if (row.priced()) {
+					toFinish += row.instant();
+				}
+			}
+		}
+		float pad = 10;
+		float left = x + pad;
+		float top = y + pad;
+		float innerW = w - pad * 2;
+
+		// Summary row.
+		String[][] stats = {
+			{"Maxed", maxed + " / " + all.size()},
+			{"Left", String.valueOf(all.size() - maxed)},
+			{"Started", String.valueOf(started)},
+			{"To finish", compact(toFinish)}
+		};
+		float statGap = 6;
+		float statW = (innerW - statGap * 3) / 4f;
+		for (int i = 0; i < stats.length; i++) {
+			float sx = left + i * (statW + statGap);
+			card(graphics, sx, top, statW, 34, 8, Theme.CARD, LINE);
+			GuiDraw.small(graphics, font, stats[i][0], sx + 8, top + 6, StageUi.MUTED);
+			GuiDraw.menu(graphics, font, stats[i][1], sx + 8, top + 18, i == 0 ? 0xFFFFAA00 : StageUi.TEXT);
+		}
+		top += 42;
+
+		// Missing / All, then the sort.
+		float cx = left;
+		cx = toggleChip(graphics, font, cx, top, mouseX, mouseY, "Missing", !shardShowAll, () -> { shardShowAll = false; listScroll = 0f; });
+		cx = toggleChip(graphics, font, cx, top, mouseX, mouseY, "All", shardShowAll, () -> { shardShowAll = true; listScroll = 0f; });
+		cx += 10;
+		for (int i = 0; i < SHARD_SORTS.length; i++) {
+			int index = i;
+			cx = toggleChip(graphics, font, cx, top, mouseX, mouseY, SHARD_SORTS[i], shardSort == i, () -> { shardSort = index; listScroll = 0f; });
+		}
+		GuiDraw.small(graphics, font, "Left click: /bz", left + innerW - GuiDraw.smallWidth(font, "Left click: /bz"), GuiDraw.middle(top, 18), StageUi.MUTED);
+		top += 26;
+
+		List<dev.stray.client.profile.AttributeShards.Row> rows = shardView(all);
+		if (rows.isEmpty()) {
+			GuiDraw.menu(graphics, font, "Every attribute is maxed.", left, top + 4, 0xFFFFAA00);
+			return;
+		}
+
+		float gridH = y + h - pad - top;
+		int columns = Math.max(2, (int) (innerW / 160f));
+		float gap = 6;
+		float cardW = (innerW - (columns - 1) * gap) / columns;
+		float cardH = 52;
+		float rowH = cardH + gap;
+		// A gap under the last row too, so it doesn't end flush with the window.
+		float totalH = (float) Math.ceil(rows.size() / (double) columns) * rowH;
+		listScroll = Mth.clamp(listScroll, 0f, Math.max(0f, totalH - gridH));
+		boolean clip = GuiDraw.scissor(graphics, left, top, innerW, gridH);
+		for (int i = 0; i < rows.size(); i++) {
+			float bx = left + (i % columns) * (cardW + gap);
+			float by = top + (i / columns) * rowH - listScroll;
+			if (by + cardH < top || by > top + gridH) {
+				continue;
+			}
+			dev.stray.client.profile.AttributeShards.Row row = rows.get(i);
+			dev.stray.client.profile.AttributeShards.Shard shard = row.shard();
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, cardW, cardH) && GuiDraw.hovered(mouseX, mouseY, left, top, innerW, gridH);
+			card(graphics, bx, by, cardW, cardH, 8, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
+			String cost = row.maxed() ? "Maxed" : row.priced() ? compact(row.instant()) : "Not on Bazaar";
+			int costW = GuiDraw.menuWidth(font, cost);
+			GuiDraw.menu(graphics, font, clip(font, shard.name(), cardW - costW - 22), bx + 8, by + 7, tierColor(shard.rarity()));
+			GuiDraw.menu(graphics, font, cost, bx + cardW - 8 - costW, by + 7, row.maxed() ? 0xFFFFAA00 : StageUi.TEXT);
+			String sub = shard.attribute() + "  " + shard.rarity().charAt(0) + shard.rarity().substring(1).toLowerCase(Locale.ROOT);
+			GuiDraw.small(graphics, font, clip(font, sub, cardW - 16), bx + 8, by + 20, StageUi.MUTED);
+			int have = Math.min(shard.need(), row.used() + row.owned());
+			float barW = cardW - 16;
+			GuiDraw.roundedFine(graphics, bx + 8, by + 33, barW, 3, 1.5f, SignatureLook.LINE);
+			if (have > 0) {
+				GuiDraw.roundedFine(graphics, bx + 8, by + 33, Math.max(3f, barW * have / shard.need()), 3, 1.5f, row.maxed() ? 0xFFFFAA00 : ACC);
+			}
+			GuiDraw.small(graphics, font, have + " / " + shard.need(), bx + 8, by + 39, StageUi.MUTED);
+			if (hover) {
+				StringBuilder tip = new StringBuilder(shard.name() + "  (" + shard.attribute() + ")");
+				tip.append("\nConsumed ").append(row.used()).append(" of ").append(shard.need());
+				tip.append("\n").append(row.owned()).append(" unused in the hunting box");
+				if (row.maxed()) {
+					tip.append("\nMaxed");
+				} else {
+					tip.append("\n").append(row.left()).append(" to go: ")
+						.append(row.priced() ? prettyCoins(row.instant()) + " instant buy" : "not enough on the Bazaar");
+					if (!Double.isNaN(row.order())) {
+						tip.append("\n").append(prettyCoins(row.order())).append(" by buy order");
+					}
+					tip.append("\nLeft click: /bz ").append(shard.name());
+				}
+				tooltip = tip.toString();
+			}
+			if (!row.maxed()) {
+				String name = shard.name();
+				hits.add(new Hit(bx, by, cardW, cardH, () -> {
+					if (minecraft != null && minecraft.player != null) {
+						minecraft.player.connection.sendCommand("bz " + name);
+					}
+				}));
+			}
+		}
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
+		}
+	}
+
+	private List<dev.stray.client.profile.AttributeShards.Row> shardViewOf;
+	private List<dev.stray.client.profile.AttributeShards.Row> shardViewRows = List.of();
+	private boolean shardViewAll;
+	private int shardViewSort = -1;
+
+	/** The shard cards to show, filtered and sorted; worked out again only when the rows, filter or sort change. */
+	private List<dev.stray.client.profile.AttributeShards.Row> shardView(List<dev.stray.client.profile.AttributeShards.Row> all) {
+		if (all == shardViewOf && shardViewAll == shardShowAll && shardViewSort == shardSort) {
+			return shardViewRows;
+		}
+		List<dev.stray.client.profile.AttributeShards.Row> rows = new ArrayList<>();
+		for (dev.stray.client.profile.AttributeShards.Row row : all) {
+			if (shardShowAll || !row.maxed()) {
+				rows.add(row);
+			}
+		}
+		Comparator<dev.stray.client.profile.AttributeShards.Row> order = switch (shardSort) {
+			case 1 -> Comparator.comparingDouble(r -> Double.isNaN(r.order()) ? Double.MAX_VALUE : r.order());
+			case 2 -> Comparator.comparingInt((dev.stray.client.profile.AttributeShards.Row r) -> -RARITY_ORDER.indexOf(r.shard().rarity()))
+				.thenComparingDouble(r -> r.priced() ? r.instant() : Double.MAX_VALUE);
+			case 3 -> Comparator.comparing(r -> r.shard().name().toLowerCase(Locale.ROOT));
+			default -> Comparator.comparingDouble(r -> r.priced() ? r.instant() : Double.MAX_VALUE);
+		};
+		rows.sort(Comparator.comparing(dev.stray.client.profile.AttributeShards.Row::maxed).thenComparing(order));
+		shardViewOf = all;
+		shardViewAll = shardShowAll;
+		shardViewSort = shardSort;
+		shardViewRows = rows;
+		return rows;
+	}
+
+	/** A chip that stays lit while {@code on}; returns the x after it. */
+	private float toggleChip(GuiGraphicsExtractor graphics, Font font, float x, float y, int mouseX, int mouseY, String label, boolean on, Runnable click) {
+		float w = GuiDraw.menuWidth(font, label) + 14;
+		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 18);
+		if (on || hover) {
+			GuiDraw.roundedFine(graphics, x, y, w, 18, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP_HOVER);
+		}
+		GuiDraw.menu(graphics, font, label, x + 7, GuiDraw.middle(y, 18), on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED);
+		hits.add(new Hit(x, y, w, 18, click));
+		return x + w + 4;
 	}
 
 	private void drawGear(

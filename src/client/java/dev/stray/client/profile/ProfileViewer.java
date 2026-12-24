@@ -1490,6 +1490,7 @@ public final class ProfileViewer {
 		Mining mining = parseMining(member, soopyMember);
 		Farming farming = parseFarming(member, garden);
 		GardenFishing.parse(string(profile, "profile_id"), member);
+		AttributeShards.parse(string(profile, "profile_id"), member);
 		List<Pet> pets = parsePets(member);
 		JsonObject inventory = Json.object(member, "inventory");
 		Bag inv = parseBag("Inventory", first(inventory, member, "inv_contents"), 9, 36);
