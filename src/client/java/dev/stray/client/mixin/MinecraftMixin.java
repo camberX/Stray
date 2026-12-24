@@ -22,6 +22,8 @@ public class MinecraftMixin {
 	private void stray$preKeybinds(CallbackInfo ci) {
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.AlignTriggerbot.beforeKeybinds((Minecraft) (Object) this);
+			dev.stray.client.kuudra.BuildTriggerbot.beforeKeybinds((Minecraft) (Object) this);
+			dev.stray.client.kuudra.SupplyTriggerbot.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.EtherwarpAim.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoLeap.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.LeapRunner.beforeKeybinds((Minecraft) (Object) this);

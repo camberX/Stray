@@ -74,3 +74,6 @@ mixin: StreamproofMixin
 mixin: OverlayWindowEventMixin
 # Auto Harp (plays the harp for you)
 dev/stray/client/menu/AutoHarp*.class
+# Kuudra build and supply triggerbots (click for you)
+dev/stray/client/kuudra/BuildTriggerbot*.class
+dev/stray/client/kuudra/SupplyTriggerbot*.class

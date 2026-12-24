@@ -225,6 +225,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.dungeon.LeapMenu.onChat(plain);
 				dev.stray.client.dungeon.F7Titles.onChat(plain);
 				dev.stray.client.dungeon.TerminalHighlight.onChat(plain);
+				dev.stray.client.kuudra.Kuudra.onChat(dev.stray.client.util.Text.strip(plain).trim());
 				if (!dev.stray.Edition.LEGIT) {
 					dev.stray.client.dungeon.AlignTriggerbot.onChat(plain);
 					dev.stray.client.dungeon.autoleap.F7Phase.onChat(plain);
@@ -563,6 +564,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
+			dev.stray.client.kuudra.Kuudra.tick(client);
 			// Dungeon map (read only).
 			dev.stray.client.dungeon.map.DungeonMap.tick(client);
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.tick(client); }

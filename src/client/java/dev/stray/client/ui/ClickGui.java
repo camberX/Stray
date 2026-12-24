@@ -516,6 +516,9 @@ public final class ClickGui {
 		java.util.Map.entry("Held item", "A shader on the item in your hand."),
 		java.util.Map.entry("Block outline", "A glowing outline on the block you look at."),
 		java.util.Map.entry("Auto clicker", "Clicks for you while you hold the bind."),
+		java.util.Map.entry("Kuudra GFS", "Kuudra: when the ballista is built, runs /gfs toxic arrow poison 32 to fill up from your sacks."),
+		java.util.Map.entry("Build triggerbot", "Kuudra build: while you sneak next to an unfinished pile, it left clicks for you."),
+		java.util.Map.entry("Supply triggerbot", "Kuudra supplies: when your rod's hook is in range of a supply, it reels in and throws the rod out again."),
 		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, swaps to a wither blade in your hotbar, then 1 tick later equips your Monster Hunter wardrobe set (or loadout) No tick delays: both right as the shot is let go."),
 		java.util.Map.entry(AUTO_RAG, "M7 P5: after placing your relic, swaps to your Ragnarock and casts it once your crosshair is free, with Golden Dragon and your wardrobe set during the cast and Ender Dragon after, or your loadout after. Hotbar keys and scrolling are ignored until it says CASTING."),
 		java.util.Map.entry("Party stats", "Shows a stats card when someone joins from the party finder."),
@@ -674,7 +677,8 @@ public final class ClickGui {
 	/** Modules Stray Legit leaves out: they automate input or are the loadouts / wardrobe menus. */
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
-		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit"
+		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
+		"Build triggerbot", "Supply triggerbot"
 	);
 
 	/**
@@ -773,6 +777,9 @@ public final class ClickGui {
 
 		mods.add(mod("Lasso", "Farming", null, null, () -> config.lassoDisplay, v -> config.lassoDisplay = v, true, false));
 
+		mods.add(mod("Kuudra GFS", "Combat", null, null, () -> config.kuudraGfs, v -> config.kuudraGfs = v, true, false));
+		mods.add(mod("Build triggerbot", "Combat", null, null, () -> config.kuudraBuildTriggerbot, v -> config.kuudraBuildTriggerbot = v, true, false));
+		mods.add(mod("Supply triggerbot", "Combat", null, null, () -> config.kuudraSupplyTriggerbot, v -> config.kuudraSupplyTriggerbot = v, true, false));
 		mods.add(mod("Diana", "Combat", StrayScreen.Feature.DIANA, null, () -> config.diana, v -> config.diana = v, true, false));
 		mods.add(mod("World tint", "World", StrayScreen.Feature.WORLD, null, () -> config.worldTintEnabled, v -> config.worldTintEnabled = v, true, false));
 		mods.add(mod("Skybox", "World", StrayScreen.Feature.SKY, null, () -> config.skyTintEnabled, v -> config.skyTintEnabled = v, true, false));

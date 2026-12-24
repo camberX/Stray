@@ -582,6 +582,15 @@ public final class StrayConfig {
 	public int leapBgOpacity = 69;
 	/** F7 arrow align: right clicks the arrow you look at until it points the right way. */
 	public boolean alignTriggerbot = false;
+	/** Kuudra: when the ballista is built, sends this command (default: 32 toxic arrow poison from your sacks). */
+	public boolean kuudraGfs = false;
+	public String kuudraGfsCommand = "gfs toxic arrow poison 32";
+	/** Kuudra build (full edition): left clicks while you sneak at an unfinished pile. */
+	public boolean kuudraBuildTriggerbot = false;
+	public int kuudraBuildDelay = 100;
+	/** Kuudra supplies (full edition): reels the rod in when the hook is in a crate's pull circle, then throws it again. */
+	public boolean kuudraSupplyTriggerbot = false;
+	public int kuudraSupplyRecastDelay = 250;
 	public int alignTriggerbotDelay = 150;
 	/** Secret hitboxes (full edition): bigger levers, buttons, secret skulls and mushrooms to aim at. */
 	public boolean secretHitboxes = false;
