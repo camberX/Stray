@@ -70,7 +70,12 @@ public final class MenuScale {
 	 * that size at 1440p GUI scale 3, kept on every screen, but never bigger than the screen.
 	 */
 	public static float view(float windowW, float windowH, float screenW, float screenH) {
-		float want = 0.75f * unit();
+		return view(windowW, windowH, screenW, screenH, 0.75f);
+	}
+
+	/** {@link #view(float, float, float, float)} at {@code size} of the menu scale instead of 75 %. */
+	public static float view(float windowW, float windowH, float screenW, float screenH, float size) {
+		float want = size * unit();
 		float fit = Math.min((screenW - 8f) / Math.max(1f, windowW), (screenH - 8f) / Math.max(1f, windowH));
 		return Math.max(0.2f, Math.min(want, fit));
 	}

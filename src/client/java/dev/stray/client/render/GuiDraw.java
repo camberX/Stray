@@ -1333,15 +1333,22 @@ public final class GuiDraw {
 			if (family > 0) {
 				Minecraft client = Minecraft.getInstance();
 				double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-				return dev.stray.client.ui.UidText.width(family, value.getString(), gui * dev.stray.client.ui.SignatureMenu.scale());
+				float units = dev.stray.client.ui.SignatureMenu.drawing() ? dev.stray.client.ui.SignatureMenu.scale() : exactUnits;
+				return dev.stray.client.ui.UidText.width(family, value.getString(), gui * units);
 			}
 		}
 		return font.width(value);
 	}
 
-	/** The Stray menu draws its text with FreeType at the exact pixel size. */
+	/**
+	 * While above 0, another screen (the profile viewer) draws its text the Stray menu's way: with
+	 * FreeType at the exact pixel size. The value is its view scale, menu units per GUI unit.
+	 */
+	public static float exactUnits;
+
+	/** The Stray menu (or a screen that set {@link #exactUnits}) draws its text with FreeType at the exact pixel size. */
 	private static boolean exactText() {
-		return dev.stray.client.ui.SignatureMenu.drawing();
+		return dev.stray.client.ui.SignatureMenu.drawing() || exactUnits > 0f;
 	}
 
 	/** Screen pixels per pose unit right now: what exact-size text is rasterized for. */

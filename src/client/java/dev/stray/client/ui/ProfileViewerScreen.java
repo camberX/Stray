@@ -51,6 +51,8 @@ public class ProfileViewerScreen extends Screen {
 	private static final float RAIL = 96;
 	private static final float CHIP_H = 22;
 	private static final float SLOT_GAP = 4;
+	/** The viewer's size against the menu scale (the click GUI is 1): big enough to read, small enough to fit. */
+	private static final float VIEW = 0.9f;
 	private static final String GLASS = "#";
 	private static final String[][] HOTM_TREE = {
 		{null, "gemstone_infusion", "crystalline", "gifts_from_the_departed", "mining_master", "hungry_for_more", "vanguard_seeker", "sheer_force", null},
@@ -86,7 +88,12 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	private final List<Hit> hits = new ArrayList<>();
-	private Tab tab = Tab.HOME;
+	/** Where the viewer was when it was last open (tab, scroll per tab, items pane and page), so it opens there again. */
+	private static Tab savedTab = Tab.HOME;
+	private static final java.util.EnumMap<Tab, Float> SAVED_SCROLL = new java.util.EnumMap<>(Tab.class);
+	private static String savedPane = "Inventory";
+	private static int savedPage;
+	private Tab tab = savedTab;
 	private String query;
 	private boolean queryFocused;
 	private float windowX;
@@ -120,6 +127,9 @@ public class ProfileViewerScreen extends Screen {
 	public ProfileViewerScreen(String name) {
 		super(Component.literal("Profile"));
 		this.query = name == null ? "" : name.trim();
+		listScroll = SAVED_SCROLL.getOrDefault(tab, 0f);
+		paneName = savedPane;
+		itemPage = savedPage;
 	}
 
 	public void lookup(String name) {
@@ -185,7 +195,9 @@ public class ProfileViewerScreen extends Screen {
 		GuiDraw.fill(graphics, 0, 0, width, height, dim);
 
 		float ease = Utils.easeOutCubic(appear);
-		float scale = (0.92f + 0.08f * ease) * MenuScale.view(windowW, windowH, width, height);
+		// A fixed size while it opens (only fade and lift): the text is rasterized for this scale,
+		// so a growing window would re-render every glyph at each in-between size.
+		float scale = MenuScale.view(windowW, windowH, width, height, VIEW);
 		float lift = (1f - ease) * 12f;
 		float cx = windowX + windowW * 0.5f;
 		float cy = windowY + windowH * 0.5f;
@@ -200,6 +212,8 @@ public class ProfileViewerScreen extends Screen {
 		graphics.pose().translate(cx, cy + lift);
 		graphics.pose().scale(scale, scale);
 		graphics.pose().translate(-cx, -cy);
+		GuiDraw.exactUnits = viewScale;
+		try {
 
 		StageUi.window(graphics, windowX, windowY, windowW, windowH, appear);
 		hits.add(new Hit(windowX, windowY, windowW, windowH, () -> { }));
@@ -219,6 +233,13 @@ public class ProfileViewerScreen extends Screen {
 		if (ease < 0.999f) {
 			GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, StageUi.R, StageUi.fade(SignatureLook.BG, (1f - ease) * 0.95f));
 		}
+		} finally {
+			GuiDraw.exactUnits = 0f;
+		}
+		savedTab = tab;
+		SAVED_SCROLL.put(tab, listScroll);
+		savedPane = paneName;
+		savedPage = itemPage;
 
 		graphics.pose().popMatrix();
 
@@ -340,9 +361,10 @@ public class ProfileViewerScreen extends Screen {
 			hits.add(new Hit(x, y, w, 22, () -> {
 				if (tab != next) {
 					tabAnim = 0f;
+					SAVED_SCROLL.put(tab, listScroll);
+					listScroll = SAVED_SCROLL.getOrDefault(next, 0f);
 				}
 				tab = next;
-				listScroll = 0f;
 				queryFocused = false;
 			}));
 			y += 25;
@@ -1992,14 +2014,14 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	private void layout() {
-		windowW = Math.min(MENU_W, Math.max(360, (width - 16) / (0.75f * MenuScale.unit())));
-		windowH = Math.min(MENU_H, Math.max(220, (height - 16) / (0.75f * MenuScale.unit())));
+		windowW = Math.min(MENU_W, Math.max(360, (width - 16) / (VIEW * MenuScale.unit())));
+		windowH = Math.min(MENU_H, Math.max(220, (height - 16) / (VIEW * MenuScale.unit())));
 		if (!placed) {
 			windowX = (width - windowW) * 0.5f;
 			windowY = (height - windowH) * 0.5f;
 			placed = true;
 		}
-		float view = MenuScale.view(windowW, windowH, width, height);
+		float view = MenuScale.view(windowW, windowH, width, height, VIEW);
 		windowX = MenuScale.keepOnScreen(windowX, windowW, width, view);
 		windowY = MenuScale.keepOnScreen(windowY, windowH, height, view);
 	}
