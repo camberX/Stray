@@ -775,6 +775,8 @@ public final class StrayConfig {
 	public boolean storageOverlay = false;
 	public int storageOverlayColumns = 3;
 	/** Container value: what the open chest or storage page is worth (ContainerValue). */
+	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
+	public boolean lowestBinLore = false;
 	public boolean containerValue = false;
 	public boolean containerValueInventory = false;
 	public boolean containerValueOutline = false;

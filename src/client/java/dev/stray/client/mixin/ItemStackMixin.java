@@ -39,5 +39,9 @@ public class ItemStackMixin {
 		if (dyed != null) {
 			cir.setReturnValue(dyed);
 		}
+		List<Component> priced = dev.stray.client.value.LowestBinLore.withPrice((ItemStack) (Object) this, cir.getReturnValue());
+		if (priced != null) {
+			cir.setReturnValue(priced);
+		}
 	}
 }
