@@ -19,12 +19,15 @@ public final class MiningWorldRenderer {
 	public static final int STYLE_FILL = 1;
 	public static final int STYLE_OUTLINE = 2;
 	private static final String[] STYLE_LABELS = {"Fill + outline", "Fill", "Outline"};
-	/** A mesh with non-cube blocks is rebuilt this often anyway, since a pane's shape follows its neighbours. */
-	private static final long PARTIAL_REFRESH_NS = 2_000_000_000L;
+	/**
+	 * A mesh with non-cube blocks (panes) follows its neighbours: it is rebuilt when a block next
+	 * to a gemstone changed ({@link GemstoneTracker#revision()}), at most this often.
+	 */
+	private static final long PARTIAL_REFRESH_NS = 500_000_000L;
 
 	private static final Map<String, Cached> MESHES = new HashMap<>();
 
-	private record Cached(List<BlockPos> blocks, ShapeMesher.Mesh mesh, long builtNs) {
+	private record Cached(List<BlockPos> blocks, ShapeMesher.Mesh mesh, long builtNs, int revision) {
 	}
 
 	private MiningWorldRenderer() {
@@ -57,6 +60,7 @@ public final class MiningWorldRenderer {
 			List<BlockPos> blocks = tracker.snapshot(gem);
 			if (blocks.isEmpty()) {
 				MESHES.remove("gem:" + gem.name());
+				SIGHT.remove("gem:" + gem.name());
 				continue;
 			}
 			boolean commission = GemstoneTracker.fromCommission(gem);
@@ -90,30 +94,82 @@ public final class MiningWorldRenderer {
 	}
 
 	/** Blocks you can see from where you are, and the rest. */
-	private record Split(List<BlockPos> visible, List<BlockPos> hidden, long madeNs, List<BlockPos> from) {
+	private record Split(List<BlockPos> visible, List<BlockPos> hidden) {
 	}
 
-	private static final java.util.Map<String, Split> SPLITS = new java.util.HashMap<>();
-	/** Line-of-sight is checked again this often (and whenever the blocks change). */
-	private static final long SPLIT_REFRESH_NS = 150_000_000L;
+	/**
+	 * Line of sight for one block list, worked out a few hundred rays per frame instead of all at
+	 * once: the last answer stays on screen while the next pass runs. A pass only starts again
+	 * while the blocks change or your eye moves.
+	 */
+	private static final class SightState {
+		List<BlockPos> blocks = List.of();
+		java.util.Set<BlockPos> set = java.util.Set.of();
+		/** Answers of the pass that is running, and of the last finished one (kept for new blocks). */
+		final it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<BlockPos> running = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>();
+		it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<BlockPos> done = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>();
+		int next;
+		boolean passing;
+		long passStartNs = Long.MIN_VALUE / 2;
+		net.minecraft.world.phys.Vec3 passEye = net.minecraft.world.phys.Vec3.ZERO;
+		Split split = new Split(List.of(), List.of());
+	}
+
+	private static final java.util.Map<String, SightState> SIGHT = new java.util.HashMap<>();
+	/** Rays cast per frame for each list. */
+	private static final int RAYS_PER_FRAME = 200;
+	/** A new pass starts at most this often. */
+	private static final long PASS_INTERVAL_NS = 250_000_000L;
 
 	private static Split split(String key, List<BlockPos> blocks) {
-		long now = System.nanoTime();
-		Split cached = SPLITS.get(key);
-		if (cached != null && cached.from() == blocks && now - cached.madeNs() < SPLIT_REFRESH_NS) {
-			return cached;
-		}
 		Minecraft client = Minecraft.getInstance();
-		java.util.Set<BlockPos> set = new java.util.HashSet<>(blocks);
 		net.minecraft.world.phys.Vec3 eye = client.player.getEyePosition();
+		SightState state = SIGHT.computeIfAbsent(key, k -> new SightState());
+		if (state.blocks != blocks) {
+			state.blocks = blocks;
+			state.set = new java.util.HashSet<>(blocks);
+			state.passing = false;
+			state.next = 0;
+			// Until the pass reaches them, blocks keep their last answer (new ones count as hidden).
+			publish(state);
+		}
+		long now = System.nanoTime();
+		if (!state.passing && (state.next == 0 || eye.distanceToSqr(state.passEye) > 0.04)
+			&& now - state.passStartNs >= PASS_INTERVAL_NS) {
+			state.passing = true;
+			state.passStartNs = now;
+			state.next = 0;
+			state.passEye = eye;
+			state.running.clear();
+		}
+		if (state.passing) {
+			int end = Math.min(blocks.size(), state.next + RAYS_PER_FRAME);
+			for (int i = state.next; i < end; i++) {
+				BlockPos pos = blocks.get(i);
+				state.running.put(pos, seen(client, eye, pos, state.set));
+			}
+			state.next = end;
+			if (end >= blocks.size()) {
+				state.passing = false;
+				var swap = state.done;
+				state.done = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>(state.running);
+				swap.clear();
+				publish(state);
+			}
+		}
+		return state.split;
+	}
+
+	/** Makes the visible/hidden lists from the last answers; keeps the old lists if nothing moved between them. */
+	private static void publish(SightState state) {
 		List<BlockPos> visible = new java.util.ArrayList<>();
 		List<BlockPos> hidden = new java.util.ArrayList<>();
-		for (BlockPos pos : blocks) {
-			(seen(client, eye, pos, set) ? visible : hidden).add(pos);
+		for (BlockPos pos : state.blocks) {
+			(state.done.getOrDefault(pos, false) ? visible : hidden).add(pos);
 		}
-		Split made = new Split(visible, hidden, now, blocks);
-		SPLITS.put(key, made);
-		return made;
+		Split old = state.split;
+		state.split = new Split(visible.equals(old.visible()) ? old.visible() : List.copyOf(visible),
+			hidden.equals(old.hidden()) ? old.hidden() : List.copyOf(hidden));
 	}
 
 	/**
@@ -176,14 +232,24 @@ public final class MiningWorldRenderer {
 	 */
 	private static ShapeMesher.Mesh mesh(String key, List<BlockPos> blocks) {
 		long now = System.nanoTime();
+		int revision = GemstoneTracker.get().revision();
 		Cached cached = MESHES.get(key);
-		if (cached != null && (blocks == cached.blocks() || blocks.equals(cached.blocks()))
-			&& (!cached.mesh().hasPartial() || now - cached.builtNs() < PARTIAL_REFRESH_NS)) {
-			return cached.mesh();
+		if (cached != null) {
+			boolean same = blocks == cached.blocks();
+			if (!same && blocks.equals(cached.blocks())) {
+				// Same blocks in a new list: keep the mesh, remember this list so the next frame is a quick check.
+				cached = new Cached(blocks, cached.mesh(), cached.builtNs(), cached.revision());
+				MESHES.put(key, cached);
+				same = true;
+			}
+			boolean stale = cached.mesh().hasPartial() && cached.revision() != revision && now - cached.builtNs() >= PARTIAL_REFRESH_NS;
+			if (same && !stale) {
+				return cached.mesh();
+			}
 		}
 		Minecraft client = Minecraft.getInstance();
 		ShapeMesher.Mesh made = ShapeMesher.build(client.level, blocks);
-		MESHES.put(key, new Cached(blocks, made, now));
+		MESHES.put(key, new Cached(blocks, made, now, revision));
 		return made;
 	}
 }

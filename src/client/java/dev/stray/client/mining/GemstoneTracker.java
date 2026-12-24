@@ -9,7 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import it.unimi.dsi.fastutil.ints.IntArrays;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongArrays;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
@@ -79,6 +82,13 @@ public final class GemstoneTracker {
 	private final LongOpenHashSet scanned = new LongOpenHashSet();
 	@SuppressWarnings("unchecked")
 	private List<BlockPos>[] view = new List[GEMS.length];
+	/** The shown blocks as sorted packed positions, to see without making BlockPos whether a list changed. */
+	private long[][] viewPacked = new long[GEMS.length][];
+	/**
+	 * Goes up when a cached gemstone, or a block next to one, changes. A pane's shape follows its
+	 * neighbours, so the renderer rebuilds pane outlines only when this moved.
+	 */
+	private int revision;
 	/** Per gem: how far it is shown (0 = not shown). */
 	private final int[] want = new int[GEMS.length];
 	private final ArrayDeque<Long> queue = new ArrayDeque<>();
@@ -241,6 +251,9 @@ public final class GemstoneTracker {
 		if (!scanned.contains(key)) {
 			return; // read in full when it is needed
 		}
+		if (gem(state) != null || touchesGem(pos)) {
+			revision++;
+		}
 		Gem gem = gem(state);
 		long packed = pos.asLong();
 		Long2ByteOpenHashMap inChunk = chunks.get(key);
@@ -264,6 +277,29 @@ public final class GemstoneTracker {
 		}
 	}
 
+	/** Whether the block or one of its six neighbours is a cached gemstone. */
+	private boolean touchesGem(BlockPos pos) {
+		if (isCachedGem(pos.getX(), pos.getY(), pos.getZ())) {
+			return true;
+		}
+		for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.values()) {
+			if (isCachedGem(pos.getX() + dir.getStepX(), pos.getY() + dir.getStepY(), pos.getZ() + dir.getStepZ())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean isCachedGem(int x, int y, int z) {
+		Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(x >> 4, z >> 4));
+		return inChunk != null && inChunk.containsKey(BlockPos.asLong(x, y, z));
+	}
+
+	/** See {@link #revision}. */
+	public int revision() {
+		return revision;
+	}
+
 	/** World or lobby changed: the cache belongs to the old one. */
 	public void clear() {
 		chunks.clear();
@@ -278,6 +314,7 @@ public final class GemstoneTracker {
 	private void clearView() {
 		for (int i = 0; i < view.length; i++) {
 			view[i] = List.of();
+			viewPacked[i] = new long[0];
 		}
 	}
 
@@ -292,52 +329,95 @@ public final class GemstoneTracker {
 		return !(config.gemstoneEsp && (config.gemstoneEspGems & gem.bit()) != 0);
 	}
 
+	/**
+	 * The shown blocks: every cached gem in range, nearest {@link #CAP} if there are more. Kept to
+	 * primitive arrays; a gem's BlockPos list is only made again when its blocks changed.
+	 */
 	private void rebuildView(BlockPos origin, int radius) {
-		int ocx = origin.getX() >> 4;
-		int ocz = origin.getZ() >> 4;
+		int ox = origin.getX();
+		int oy = origin.getY();
+		int oz = origin.getZ();
+		int ocx = ox >> 4;
+		int ocz = oz >> 4;
 		int reach = (radius >> 4) + 1;
-		List<long[]> all = new ArrayList<>();
+		LongArrayList packedList = new LongArrayList();
+		LongArrayList distList = new LongArrayList();
+		it.unimi.dsi.fastutil.bytes.ByteArrayList gemList = new it.unimi.dsi.fastutil.bytes.ByteArrayList();
+		long radiusSq = (long) radius * radius;
 		for (int cdx = -reach; cdx <= reach; cdx++) {
 			for (int cdz = -reach; cdz <= reach; cdz++) {
-				Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(ocx + cdx, ocz + cdz));
+				int cx = ocx + cdx;
+				int cz = ocz + cdz;
+				// Skip a column whose nearest point is out of range of every gem.
+				long nx = Math.max(0, Math.max((cx << 4) - ox, ox - ((cx << 4) + 15)));
+				long nz = Math.max(0, Math.max((cz << 4) - oz, oz - ((cz << 4) + 15)));
+				if (nx * nx + nz * nz > radiusSq) {
+					continue;
+				}
+				Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(cx, cz));
 				if (inChunk == null) {
 					continue;
 				}
 				for (Long2ByteMap.Entry entry : inChunk.long2ByteEntrySet()) {
-					int gem = entry.getByteValue();
+					byte gem = entry.getByteValue();
 					int r = want[gem];
 					if (r == 0) {
 						continue;
 					}
 					long packed = entry.getLongKey();
-					long dx = BlockPos.getX(packed) - origin.getX();
-					long dy = BlockPos.getY(packed) - origin.getY();
-					long dz = BlockPos.getZ(packed) - origin.getZ();
+					long dx = BlockPos.getX(packed) - ox;
+					long dy = BlockPos.getY(packed) - oy;
+					long dz = BlockPos.getZ(packed) - oz;
 					long d = dx * dx + dy * dy + dz * dz;
 					if (d <= (long) r * r) {
-						all.add(new long[] {packed, gem, d});
+						packedList.add(packed);
+						distList.add(d);
+						gemList.add(gem);
 					}
 				}
 			}
 		}
-		if (all.size() > CAP) {
-			all.sort(Comparator.comparingLong(entry -> entry[2]));
-			all = all.subList(0, CAP);
+		int count = packedList.size();
+		int[] order = new int[count];
+		for (int i = 0; i < count; i++) {
+			order[i] = i;
 		}
-		@SuppressWarnings("unchecked")
-		List<BlockPos>[] lists = new List[GEMS.length];
-		for (int i = 0; i < lists.length; i++) {
-			lists[i] = new ArrayList<>();
+		if (count > CAP) {
+			long[] dist = distList.elements();
+			IntArrays.quickSort(order, 0, count, (i, j) -> Long.compare(dist[i], dist[j]));
+			count = CAP;
 		}
-		for (long[] entry : all) {
-			lists[(int) entry[1]].add(BlockPos.of(entry[0]));
+		int[] perGem = new int[GEMS.length];
+		byte[] gems = gemList.elements();
+		for (int i = 0; i < count; i++) {
+			perGem[gems[order[i]]]++;
+		}
+		long[][] packedByGem = new long[GEMS.length][];
+		for (int g = 0; g < GEMS.length; g++) {
+			packedByGem[g] = new long[perGem[g]];
+			perGem[g] = 0;
+		}
+		long[] packed = packedList.elements();
+		for (int i = 0; i < count; i++) {
+			int at = order[i];
+			int g = gems[at];
+			packedByGem[g][perGem[g]++] = packed[at];
 		}
 		@SuppressWarnings("unchecked")
 		List<BlockPos>[] next = new List[GEMS.length];
-		for (int i = 0; i < lists.length; i++) {
-			lists[i].sort(Comparator.comparingLong(BlockPos::asLong));
-			List<BlockPos> made = List.copyOf(lists[i]);
-			next[i] = made.equals(view[i]) ? view[i] : made;
+		for (int g = 0; g < GEMS.length; g++) {
+			long[] sorted = packedByGem[g];
+			LongArrays.quickSort(sorted);
+			if (java.util.Arrays.equals(sorted, viewPacked[g])) {
+				next[g] = view[g];
+				continue;
+			}
+			BlockPos[] made = new BlockPos[sorted.length];
+			for (int i = 0; i < sorted.length; i++) {
+				made[i] = BlockPos.of(sorted[i]);
+			}
+			next[g] = List.of(made);
+			viewPacked[g] = sorted;
 		}
 		view = next;
 	}
