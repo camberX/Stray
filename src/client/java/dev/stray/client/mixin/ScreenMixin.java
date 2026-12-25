@@ -47,7 +47,7 @@ public abstract class ScreenMixin {
 		)
 	)
 	private void stray$hideVanillaContainer(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		ContainerChrome.hideVanilla(ContainerChrome.applies((Screen) (Object) this));
+		ContainerChrome.hideVanilla(ContainerChrome.applies((Screen) (Object) this) || stray$storageOverlay());
 	}
 
 	@Inject(
@@ -61,9 +61,16 @@ public abstract class ScreenMixin {
 	private void stray$containerChrome(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		ContainerChrome.hideVanilla(false);
 		Screen self = (Screen) (Object) this;
-		if (ContainerChrome.applies(self)) {
+		if (ContainerChrome.applies(self) && !stray$storageOverlay()) {
 			ContainerChrome.cover(graphics, self);
 		}
+	}
+
+	/** The storage overlay draws its own windows, so no chest (vanilla or themed) goes behind it. */
+	@org.spongepowered.asm.mixin.Unique
+	private boolean stray$storageOverlay() {
+		return (Object) this instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> container
+			&& dev.stray.client.menu.StorageOverlay.handles(container);
 	}
 
 	@Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
