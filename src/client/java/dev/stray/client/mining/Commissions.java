@@ -27,13 +27,14 @@ import java.util.regex.Pattern;
  * commission's progress is copied to the mining HUD. Auto claim (full edition) clicks the
  * finished ones, 2 to 3 ticks apart; with the Royal Pigeon it also opens the menu itself when a
  * commission completes (swap to the pigeon, use it, claim, close, swap back, each step 2 to 3
- * ticks after the last).
+ * ticks after the last). Auto pathfinder: in the Glacite Tunnels, once the pigeon run has claimed,
+ * it right-clicks the Gemstone commission to pathfind to it before closing the menu.
  */
 public final class Commissions {
 	private static final Pattern PERCENT = Pattern.compile("(\\d+(?:\\.\\d+)?)%");
 	private static final Pattern COMPLETE_CHAT = Pattern.compile("^(.+?) Commission Complete!.*$");
 
-	private enum Step { IDLE, SWAP, USE, WAIT_MENU, CLAIM, CLOSE, SWAP_BACK }
+	private enum Step { IDLE, SWAP, USE, WAIT_MENU, CLAIM, PATHFIND, CLOSE, SWAP_BACK }
 
 	private static Step step = Step.IDLE;
 	private static int wait;
@@ -187,6 +188,29 @@ public final class Commissions {
 		return -1;
 	}
 
+	private static boolean inGlaciteTunnels() {
+		String area = dev.stray.client.location.SkyblockLocation.area.toLowerCase(java.util.Locale.ROOT);
+		return area.contains("glacite") && !area.contains("mineshaft");
+	}
+
+	/** Container slot of the unfinished Gemstone commission (Gemstone Miner / Gemstone Collector), or -1. */
+	private static int gemstoneSlot(AbstractContainerMenu menu) {
+		int size = menu.slots.size() - 36;
+		for (int i = 0; i < size; i++) {
+			ItemStack stack = menu.slots.get(i).getItem();
+			if (stack.isEmpty() || completed(stack)) {
+				continue;
+			}
+			for (String line : lore(stack)) {
+				String lower = line.toLowerCase(java.util.Locale.ROOT);
+				if (lower.contains("gemstone") && (lower.contains("miner") || lower.contains("collector"))) {
+					return i;
+				}
+			}
+		}
+		return -1;
+	}
+
 	public static void tick(Minecraft client) {
 		LocalPlayer player = client.player;
 		if (player == null || client.gameMode == null || !on()) {
@@ -264,6 +288,11 @@ public final class Commissions {
 				}
 				List<Integer> done = completedSlots(screen.getMenu());
 				if (done.isEmpty()) {
+					if (ownMenu && StrayConfig.get().commissionsPathfinder && inGlaciteTunnels()) {
+						step = Step.PATHFIND;
+						wait = pause();
+						return;
+					}
 					step = ownMenu && StrayConfig.get().commissionsClose ? Step.CLOSE : previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
 					wait = pause();
 					return;
@@ -271,6 +300,17 @@ public final class Commissions {
 				AbstractContainerMenu menu = screen.getMenu();
 				client.gameMode.handleContainerInput(menu.containerId, done.get(0), 0, ContainerInput.PICKUP, player);
 				// The slot changes once the server answers; wait before looking again.
+				wait = pause() + 2;
+			}
+			case PATHFIND -> {
+				if (screen != null) {
+					int slot = gemstoneSlot(screen.getMenu());
+					if (slot >= 0) {
+						// Right-click: Hypixel pathfinds to the commission.
+						client.gameMode.handleContainerInput(screen.getMenu().containerId, slot, 1, ContainerInput.PICKUP, player);
+					}
+				}
+				step = StrayConfig.get().commissionsClose ? Step.CLOSE : previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
 				wait = pause() + 2;
 			}
 			case CLOSE -> {

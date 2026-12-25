@@ -265,7 +265,7 @@ public class StrayScreen extends Screen {
 				case LEAP_MENU -> 1;
 				case DIANA -> 3;
 				case TRAJECTORIES -> 6;
-				case COMMISSIONS -> 3;
+				case COMMISSIONS -> 3 + (StrayConfig.get().commissionsPigeon ? 1 : 0);
 				case WAYPOINTS -> 1;
 				case ROUTES -> 1;
 				case PEST_COOLDOWN -> 1 + (StrayConfig.get().pestLoadoutSwap ? 1 : 0);
@@ -291,6 +291,9 @@ public class StrayScreen extends Screen {
 			}
 			if (this == PEST_COOLDOWN) {
 				return baseRows + 1 + (StrayConfig.get().pestLoadoutSwap ? 1 : 0);
+			}
+			if (this == COMMISSIONS) {
+				return baseRows + (StrayConfig.get().commissionsPigeon ? 1 : 0);
 			}
 			if (this == LOADOUTS) {
 				return baseRows + 1 + (StrayConfig.get().loadoutSwapTri ? 1 : 0);
@@ -4095,6 +4098,9 @@ public class StrayScreen extends Screen {
 				if (!dev.stray.Edition.LEGIT) {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto claim", config.commissionsAutoClaim, v -> config.commissionsAutoClaim = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use Royal Pigeon", config.commissionsPigeon, v -> config.commissionsPigeon = v);
+					if (config.commissionsPigeon) {
+						y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Auto pathfinder", config.commissionsPathfinder, v -> config.commissionsPathfinder = v);
+					}
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close menu after", config.commissionsClose, v -> config.commissionsClose = v);
 				}
 			}

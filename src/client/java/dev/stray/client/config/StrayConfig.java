@@ -325,6 +325,8 @@ public final class StrayConfig {
 	public boolean commissionsAutoClaim = false;
 	/** Auto claim: use a Royal Pigeon from the hotbar when a commission completes. */
 	public boolean commissionsPigeon = false;
+	/** Royal Pigeon: in the Glacite Tunnels, right-click (pathfind to) the Gemstone commission after claiming. */
+	public boolean commissionsPathfinder = false;
 	/** Close the menu after claiming when the pigeon opened it. */
 	public boolean commissionsClose = true;
 	public boolean farmingYawPitch = false;
