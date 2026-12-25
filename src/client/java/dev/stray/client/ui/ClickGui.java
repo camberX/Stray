@@ -526,7 +526,7 @@ public final class ClickGui {
 		java.util.Map.entry("Fast leap", "F7/M7: while holding a Spirit Leap, left click leaps to the teammate set for where you are in the fight. Ported from quoi by jcnlk, used with permission."),
 		java.util.Map.entry("Etherwarp aim", "Sneak with an etherwarp item: the crosshair is pulled to your points for the room and it right clicks when it is on one. Edit mode: middle click a block to add or remove a point."),
 		java.util.Map.entry("Terminal GUI", "F7 terminals in a clean window in the theme's look: only the slots left to click light up, and a click anywhere on one goes to that slot. Try it with /stray debug dev terminal."),
-		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it."),
+		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it. The Stand hitbox style only boxes the terminal's armor stand."),
 		java.util.Map.entry("Auto hotbar", "A chat message you pick moves your mapped items into their hotbar slots. Swaps while your inventory is open (it can open and close it for you), or with Swap without inventory like NoammAddons did. Not in Stray Legit."),
 		java.util.Map.entry("Run splits", "Dungeon splits HUD timed like NoammAddons: blood, portal, boss entry and each boss phase, in real time with the server-tick time in brackets and the lag, plus Overall and Estimated."),
 		java.util.Map.entry("F7 titles", "Short titles in the F7 boss: crystals, wither phases, Storm's lightning timer and who did which terminal. Also shown over the leap menu."),

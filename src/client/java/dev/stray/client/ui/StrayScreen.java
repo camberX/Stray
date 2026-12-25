@@ -190,7 +190,7 @@ public class StrayScreen extends Screen {
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
-		TERM_HIGHLIGHT("Terminal highlight", 4),
+		TERM_HIGHLIGHT("Terminal highlight", 5),
 		RUN_SPLITS("Run splits", 4),
 		SCOREBOARD("Scoreboard", 1),
 		AUTO_LEAP("Auto leap", 1),
@@ -303,6 +303,9 @@ public class StrayScreen extends Screen {
 				boolean full = !dev.stray.Edition.LEGIT;
 				return 32 + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
+			}
+			if (this == TERM_HIGHLIGHT) {
+				return baseRows + ("termhighlight".equals(dropdownOpen) ? dev.stray.client.dungeon.TerminalHighlight.STYLES.length : 0);
 			}
 			if (this == CONTAINER_VALUE) {
 				return baseRows + ("containervalue".equals(dropdownOpen) ? dev.stray.client.menu.ContainerValue.MODES.length : 0);
@@ -4402,6 +4405,8 @@ public class StrayScreen extends Screen {
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide lobby ID", config.hideLobbyId, v -> config.hideLobbyId = v);
 			}
 			case TERM_HIGHLIGHT -> {
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "termhighlight", "Style", dev.stray.client.dungeon.TerminalHighlight.STYLES,
+					config.terminalHighlightStyle, i -> config.terminalHighlightStyle = i);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Numbers", config.terminalHighlightNumbers, v -> config.terminalHighlightNumbers = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Shadow labels", config.terminalHighlightTags, v -> config.terminalHighlightTags = v);
 				y = slider(graphics, font, ix, y, iw, "Tag size", config.terminalLabelScale + "%", (config.terminalLabelScale - 50) / 150f, v -> config.terminalLabelScale = snapInt(50 + v * 150f, 50, 200, 5));

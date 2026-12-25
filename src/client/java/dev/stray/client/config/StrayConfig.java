@@ -706,6 +706,8 @@ public final class StrayConfig {
 	public boolean f7NoBackgrounds = false;
 	/** F7 phase 3: glow on the terminals of the current section that are not done yet. */
 	public boolean terminalHighlight = false;
+	/** 0 glow on the command block, 1 only the outline of the armor stand's hitbox. */
+	public int terminalHighlightStyle = 0;
 	public boolean terminalHighlightNumbers = true;
 	/** Replaces Hypixel's "Inactive Terminal"/"Inactive" stand labels with one Shadow tag each. */
 	public boolean terminalHighlightTags = false;
@@ -2127,6 +2129,7 @@ public final class StrayConfig {
 				loaded.terminalFirstClickDelay = Math.max(0, Math.min(8, loaded.terminalFirstClickDelay));
 				loaded.terminalScale = Math.max(50, Math.min(200, loaded.terminalScale));
 				loaded.leapMenuWait = Math.max(0, Math.min(20, loaded.leapMenuWait));
+				loaded.terminalHighlightStyle = Math.max(0, Math.min(1, loaded.terminalHighlightStyle));
 				loaded.secretHitboxMode = Math.max(0, Math.min(2, loaded.secretHitboxMode));
 				loaded.secretHitboxLeverSize = Math.max(0.5f, Math.min(1f, loaded.secretHitboxLeverSize));
 				loaded.secretHitboxButtonSize = Math.max(0.375f, Math.min(1f, loaded.secretHitboxButtonSize));

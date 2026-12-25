@@ -42,7 +42,8 @@ import java.util.regex.Pattern;
  * section ends once all its tasks are done and its gate is down (section 4 has no gate), and
  * the Core opening ends phase 3. A terminal counts as done once its armor stand no longer
  * reads "Inactive Terminal". Visual only: nothing is clicked or sent. The full build glows
- * and fills through walls; the legit build shows nothing through walls.
+ * and fills through walls; the legit build shows nothing through walls. The "Stand hitbox"
+ * style draws only the outline of the terminal's armor stand hitbox instead.
  */
 public final class TerminalHighlight {
 	private static final Identifier WHITE = Identifier.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png");
@@ -78,7 +79,31 @@ public final class TerminalHighlight {
 	private static ClientLevel lastLevel;
 	private static List<Target> targets = List.of();
 
-	private record Target(BlockPos block, int number) {
+	/** Looks: the glow on the command block, or just the outline of the terminal's armor stand hitbox. */
+	public static final String[] STYLES = {"Glow", "Stand hitbox"};
+	/** Size of a full armor stand, for spots whose stand is not loaded yet. */
+	private static final double STAND_W = 0.5;
+	private static final double STAND_H = 1.975;
+
+	/** One terminal to show: its command block, number in the section and armor stand hitbox. */
+	private record Target(BlockPos block, int number, AABB stand) {
+	}
+
+	private static boolean standStyle() {
+		return StrayConfig.get().terminalHighlightStyle == 1;
+	}
+
+	private static AABB standBox(Vec3 feet) {
+		return new AABB(feet.x - STAND_W / 2, feet.y, feet.z - STAND_W / 2, feet.x + STAND_W / 2, feet.y + STAND_H, feet.z + STAND_W / 2);
+	}
+
+	/** The stand's own hitbox; a full-size one when it has none (marker stands) or is not loaded. */
+	private static AABB standBox(ArmorStand stand, Vec3 spot) {
+		if (stand == null) {
+			return standBox(spot);
+		}
+		AABB box = stand.getBoundingBox();
+		return box.getYsize() < 0.1 ? standBox(stand.position()) : box;
 	}
 
 	/** One Hypixel terminal/device label (two stacked stands), drawn as one Shadow tag. */
@@ -110,7 +135,7 @@ public final class TerminalHighlight {
 		LevelRenderEvents.END_EXTRACTION.register(context -> {
 			// The glow runs the full-screen outline post pass, by far the most expensive part of
 			// this feature, so it only runs while a highlighted terminal is in front of the camera.
-			glowThisFrame = !dev.stray.Edition.LEGIT && !targets.isEmpty() && !dev.stray.client.render.PovCapture.capturing() && anyInView(context.camera());
+			glowThisFrame = !dev.stray.Edition.LEGIT && !standStyle() && !targets.isEmpty() && !dev.stray.client.render.PovCapture.capturing() && anyInView(context.camera());
 			if (glowThisFrame) {
 				context.levelState().shouldShowEntityOutlines = true;
 			}
@@ -136,6 +161,16 @@ public final class TerminalHighlight {
 		});
 		LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
 			if (targets.isEmpty()) {
+				return;
+			}
+			if (standStyle()) {
+				GizmoStyle outline = GizmoStyle.stroke(glowColor(), 2.0f);
+				for (Target target : targets) {
+					var box = Gizmos.cuboid(target.stand, outline);
+					if (!dev.stray.Edition.LEGIT) {
+						box.setAlwaysOnTop(); // legit: hidden behind walls
+					}
+				}
 				return;
 			}
 			int fill = fillColor();
@@ -285,7 +320,7 @@ public final class TerminalHighlight {
 			if (StrayConfig.get().terminalHighlight) {
 				for (int i = 0; i < preview.length; i++) {
 					if (!previewDone[i]) {
-						shown.add(new Target(preview[i], i + 1));
+						shown.add(new Target(preview[i], i + 1, standBox(Vec3.atBottomCenterOf(preview[i]))));
 					}
 				}
 			}
@@ -304,7 +339,8 @@ public final class TerminalHighlight {
 			for (int i = 0; i < SPOTS[s].length; i++) {
 				int[] spot = SPOTS[s][i];
 				Vec3 at = new Vec3(spot[0] + 0.5, spot[1], spot[2] + 0.5);
-				String name = standName(stands, at);
+				ArmorStand stand = terminalStand(stands, at);
+				String name = stand == null ? null : stand.getCustomName().getString();
 				boolean inactive = name != null && name.contains("Inactive Terminal");
 				// With the section known a terminal whose stand is not loaded yet still shows;
 				// without it only terminals the server marks inactive do.
@@ -314,7 +350,7 @@ public final class TerminalHighlight {
 				}
 				BlockPos block = commandBlock(client.level, s, i, spot);
 				if (block != null) {
-					found.add(new Target(block, i + 1));
+					found.add(new Target(block, i + 1, standBox(stand, at)));
 				}
 			}
 		}
@@ -525,8 +561,8 @@ public final class TerminalHighlight {
 		}
 	}
 
-	private static String standName(List<ArmorStand> stands, Vec3 at) {
-		String best = null;
+	private static ArmorStand terminalStand(List<ArmorStand> stands, Vec3 at) {
+		ArmorStand best = null;
 		double bestDist = 2.25;
 		for (ArmorStand stand : stands) {
 			double dist = stand.position().distanceToSqr(at);
@@ -535,7 +571,7 @@ public final class TerminalHighlight {
 			}
 			String name = stand.getCustomName() == null ? "" : stand.getCustomName().getString();
 			if (name.contains("Terminal")) {
-				best = name;
+				best = stand;
 				bestDist = dist;
 			}
 		}
@@ -606,12 +642,13 @@ public final class TerminalHighlight {
 		Font font = client.font;
 		int accent = 0xFF000000 | (StrayConfig.get().terminalHighlightRgb & 0xFFFFFF);
 		for (Target target : targets) {
-			Vec3 head = Vec3.atCenterOf(target.block).add(0, 1.0, 0);
+			Vec3 head = standStyle() ? new Vec3(target.stand.getCenter().x, target.stand.maxY + 0.5, target.stand.getCenter().z)
+				: Vec3.atCenterOf(target.block).add(0, 1.0, 0);
 			Vec3 rel = head.subtract(camPos);
 			if (rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z() <= 0.12) {
 				continue;
 			}
-			if (dev.stray.Edition.LEGIT && hidden(client, camPos, target.block)) {
+			if (dev.stray.Edition.LEGIT && hidden(client, camPos, standStyle() ? target.stand.getCenter() : Vec3.atCenterOf(target.block), target.block)) {
 				continue;
 			}
 			Vec3 ndc = client.gameRenderer.projectPointToScreen(head);
@@ -637,8 +674,7 @@ public final class TerminalHighlight {
 	}
 
 	/** Legit: the tag hides when a block sits between the camera and the terminal. */
-	private static boolean hidden(Minecraft client, Vec3 camPos, BlockPos block) {
-		Vec3 target = Vec3.atCenterOf(block);
+	private static boolean hidden(Minecraft client, Vec3 camPos, Vec3 target, BlockPos block) {
 		net.minecraft.world.phys.BlockHitResult hit = client.level.clip(new net.minecraft.world.level.ClipContext(
 			camPos, target, net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, client.player));
 		return hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && !hit.getBlockPos().equals(block);
