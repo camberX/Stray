@@ -217,6 +217,7 @@ public class StrayScreen extends Screen {
 		M4_RABBITS("Rabbits", 10),
 		DUNGEON_MAP("Dungeon map", dev.stray.Edition.LEGIT ? 8 : 9),
 		AUTO_DNA("Auto DNA", 5),
+		AUTO_EXCAVATOR("Auto excavator", 3),
 		NAMETAGS("Nametags", 6),
 		HEALTH("Health bar", 7),
 		BOX("2D box", 5),
@@ -4698,6 +4699,13 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Allow end columns", config.autoDnaAllowEnds, v -> config.autoDnaAllowEnds = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block close", config.autoDnaBlockClose, v -> config.autoDnaBlockClose = v);
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Middle click", config.autoDnaMiddleClick, v -> config.autoDnaMiddleClick = v);
+				}
+			}
+			case AUTO_EXCAVATOR -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = slider(graphics, font, ix, y, iw, "Click delay", config.autoExcavatorDelay + "ms", (config.autoExcavatorDelay - 100) / 900f, v -> config.autoExcavatorDelay = snapInt(100 + v * 900f, 100, 1000, 10));
+					y = slider(graphics, font, ix, y, iw, "Delay variety", config.autoExcavatorVariety + "ms", config.autoExcavatorVariety / 1000f, v -> config.autoExcavatorVariety = snapInt(v * 1000f, 0, 1000, 10));
+					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dig for loot after", config.autoExcavatorLoot, v -> config.autoExcavatorLoot = v);
 				}
 			}
 			case CORPSE_ESP -> {

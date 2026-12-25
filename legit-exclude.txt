@@ -77,3 +77,6 @@ dev/stray/client/menu/AutoHarp*.class
 # Kuudra build and supply triggerbots (click for you)
 dev/stray/client/kuudra/BuildTriggerbot*.class
 dev/stray/client/kuudra/SupplyTriggerbot*.class
+# Auto excavator (digs the Fossil Excavator for you)
+dev/stray/client/mining/AutoExcavator*.class
+dev/stray/client/mining/FossilSolver*.class

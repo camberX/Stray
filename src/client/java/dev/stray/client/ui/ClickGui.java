@@ -569,6 +569,7 @@ public final class ClickGui {
 		java.util.Map.entry("Yaw / Pitch", "Shows your yaw and pitch for farming."),
 		java.util.Map.entry("Garden plots", "A quick plot overview on the Garden."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
+		java.util.Map.entry("Auto excavator", "Fossil Excavator: once you start it, digs the tile most likely to hold the fossil until it is out, then spends the charges left on loot."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
@@ -678,7 +679,7 @@ public final class ClickGui {
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
 		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
-		"Build triggerbot", "Supply triggerbot"
+		"Build triggerbot", "Supply triggerbot", "Auto excavator"
 	);
 
 	/**
@@ -758,6 +759,7 @@ public final class ClickGui {
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
+		mods.add(mod("Auto excavator", "Mining", StrayScreen.Feature.AUTO_EXCAVATOR, null, () -> config.autoExcavator, v -> config.autoExcavator = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
 		mods.add(group("Nucleus alerts", "Mining",

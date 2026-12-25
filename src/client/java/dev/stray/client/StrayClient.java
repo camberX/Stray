@@ -274,6 +274,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) { AutoExperiments.init(); }
 		dev.stray.client.input.TextInput.init();
 		if (!dev.stray.Edition.LEGIT) { AutoDna.init(); }
+		if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.init(); }
 		GardenPlots.init();
 		GreenhousePaste.init();
 		StoragePreview.init();
@@ -545,6 +546,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { AutoExperiments.tick(client); }
 			dev.stray.client.menu.ExperimentSolver.tick(client);
 			if (!dev.stray.Edition.LEGIT) { AutoDna.tick(client); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.tick(client); }
 			if (itemAppearancesLoaded) {
 				return;
 			}
@@ -689,6 +691,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.debug.MenuSwapTest.reset(); }
 			if (!dev.stray.Edition.LEGIT) { AutoExperiments.reset(); }
 			if (!dev.stray.Edition.LEGIT) { AutoDna.reset(); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.reset(); }
 			PestEsp.reset();
 			PestCooldown.reset();
 			CropFever.reset();
@@ -710,6 +713,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.debug.MenuSwapTest.reset(); }
 			if (!dev.stray.Edition.LEGIT) { AutoExperiments.reset(); }
 			if (!dev.stray.Edition.LEGIT) { AutoDna.reset(); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.reset(); }
 			PestEsp.reset();
 			PestCooldown.reset();
 			CropFever.reset();

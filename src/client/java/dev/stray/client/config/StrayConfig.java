@@ -335,6 +335,12 @@ public final class StrayConfig {
 	public boolean autoDnaAllowEnds = true;
 	public boolean autoDnaBlockClose = true;
 	public boolean autoDnaMiddleClick = false;
+	/** Fossil Excavator (full edition): digs for you until the fossil is out. */
+	public boolean autoExcavator = false;
+	public int autoExcavatorDelay = 250;
+	public int autoExcavatorVariety = 100;
+	/** Spend the charges left after the fossil on the other tiles. */
+	public boolean autoExcavatorLoot = true;
 	public boolean gardenPlotsWidget = false;
 	public boolean gardenPlotsCloseOnClick = false;
 	public int gardenPlotsX = 0;
@@ -1977,6 +1983,8 @@ public final class StrayConfig {
 				loaded.autoDnaDelayVariety = json.has("autoDnaDelayVariety")
 					? Math.round(clamp(loaded.autoDnaDelayVariety, 0, 1000))
 					: 50;
+				loaded.autoExcavatorDelay = Math.round(clamp(loaded.autoExcavatorDelay, 100, 1000));
+				loaded.autoExcavatorVariety = Math.round(clamp(loaded.autoExcavatorVariety, 0, 1000));
 				if (!json.has("autoDnaAllowEnds")) {
 					loaded.autoDnaAllowEnds = true;
 				}
@@ -2242,6 +2250,7 @@ public final class StrayConfig {
 		autoClickerEnabled = false;
 		autoExperimentsEnabled = false;
 		autoDnaEnabled = false;
+		autoExcavator = false;
 		pestLoadoutSwap = false;
 		loadoutsEnabled = false;
 		wardrobeEnabled = false;
