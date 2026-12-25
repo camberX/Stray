@@ -148,7 +148,7 @@ public class StrayScreen extends Screen {
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
-		STORAGE_OVERLAY("Storage overlay", 1),
+		STORAGE_OVERLAY("Storage overlay", 2),
 		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		CHEST("Powder Mining", 4),
@@ -4391,8 +4391,11 @@ public class StrayScreen extends Screen {
 				dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "containervalue", "Value upgrades at", dev.stray.client.menu.ContainerValue.MODES,
 					config.containerValueMode, i -> config.containerValueMode = i);
 			}
-			case STORAGE_OVERLAY -> y = slider(graphics, font, ix, y, iw, "Columns", String.valueOf(config.storageOverlayColumns), (config.storageOverlayColumns - 1) / 5f,
-				v -> config.storageOverlayColumns = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 5));
+			case STORAGE_OVERLAY -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Big open page", config.storageOverlayBigPage, v -> config.storageOverlayBigPage = v);
+				y = slider(graphics, font, ix, y, iw, "Columns", String.valueOf(config.storageOverlayColumns), (config.storageOverlayColumns - 1) / 5f,
+					v -> config.storageOverlayColumns = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 5));
+			}
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
 			case SCOREBOARD -> {

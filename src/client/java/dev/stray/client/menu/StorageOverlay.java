@@ -25,7 +25,8 @@ import net.minecraft.world.item.DyeColor;
 /**
  * Storage overlay: opening /storage, an ender chest page or a backpack shows every storage page
  * at once in one scrollable window, Stray styled. The open page can be used like the normal
- * menu; clicking another page opens it. Pages show what they held when last opened.
+ * menu; clicking another page opens it. Pages show what they held when last opened. Optionally
+ * the open page also shows big in the middle of the screen, over the dimmed list.
  */
 public final class StorageOverlay {
 	private static final int PAGES = 27;
@@ -46,6 +47,17 @@ public final class StorageOverlay {
 
 	/** Layout of the frame being drawn, reused by clicks. */
 	private static int winX, winY, winW, winH, viewX, viewY, viewW, viewH, columns, invX, invY;
+
+	private static final float BIG_SCALE = 2f;
+	private static final long BIG_MS = 160L;
+	/** The open page shown big, as last drawn; used by clicks. */
+	private static boolean bigShown;
+	private static float bigX, bigY, bigScale;
+	private static int bigH;
+	/** Page the big view is for, when it opened, and whether it was clicked away. */
+	private static int bigPage = -1;
+	private static long bigSince;
+	private static boolean bigDismissed;
 
 	private StorageOverlay() {
 	}
@@ -259,6 +271,93 @@ public final class StorageOverlay {
 		return Math.max(0, y - GAP);
 	}
 
+	/** Works out where the big page is this frame: it grows from its place in the list to the middle. */
+	private static void layoutBig(AbstractContainerScreen<?> screen, List<Integer> list, int active) {
+		if (active != bigPage) {
+			bigPage = active;
+			bigSince = System.currentTimeMillis();
+			bigDismissed = false;
+		}
+		bigShown = StrayConfig.get().storageOverlayBigPage && active >= 0 && !bigDismissed;
+		if (!bigShown) {
+			return;
+		}
+		AbstractContainerMenu menu = screen.getMenu();
+		bigH = pageHeight(rows(active, active, menu));
+		float room = invY - 6 - 6;
+		float fit = Math.min(BIG_SCALE, Math.min(room / bigH, (screen.width - 16f) / PAGE_W));
+		// Whole screen pixels per pixel of the page, so items stay crisp.
+		float gui = Math.max(1, Minecraft.getInstance().getWindow().getGuiScale());
+		float target = Math.max(1f, (float) Math.floor(fit * gui) / gui);
+		float toX = Math.round((screen.width - PAGE_W * target) / 2f);
+		float toY = Math.round(Math.max(6f, Math.min((screen.height - bigH * target) / 2f, invY - 6 - bigH * target)));
+		float t = Math.min(1f, (System.currentTimeMillis() - bigSince) / (float) BIG_MS);
+		float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+		float[] from = {toX, toY};
+		eachPage(list, active, menu, (page, x, y, rows) -> {
+			if (page == active) {
+				from[0] = x;
+				from[1] = Math.max(viewY - bigH, Math.min(viewY + viewH, y));
+			}
+		});
+		bigScale = 1f + (target - 1f) * ease;
+		bigX = from[0] + (toX - from[0]) * ease;
+		bigY = from[1] + (toY - from[1]) * ease;
+	}
+
+	private static boolean inBig(double mx, double my) {
+		return bigShown && mx >= bigX && mx < bigX + PAGE_W * bigScale && my >= bigY && my < bigY + bigH * bigScale;
+	}
+
+	/** One page: its name and its slots. Returns the hovered item, or null. */
+	private static ItemStack drawPage(GuiGraphicsExtractor graphics, Font font, AbstractContainerMenu menu, int page, boolean isActive,
+			int x, int y, int rows, double mx, double my, boolean canRename) {
+		int h = pageHeight(rows);
+		boolean over = in(mx, my, x, y, PAGE_W, h);
+		int line = isActive ? Theme.ACCENT : over ? Theme.withAlpha(Theme.ACCENT, 0x80) : Theme.HUD_LINE;
+		GuiDraw.panel(graphics, x, y, PAGE_W, h, 4, over && !isActive ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, line);
+		if (page == renaming && canRename) {
+			GuiDraw.panel(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, 2, Theme.HUD_WINDOW, Theme.ACCENT);
+			dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
+			String shown = dev.stray.client.ui.TextKeys.shown(NAME_FIELD.key(), draft, true);
+			int room = PAGE_W - PAD * 2;
+			while (shown.length() > 1 && GuiDraw.smallWidth(font, shown) > room) {
+				shown = shown.substring(1); // keep the end (where typing happens) in view
+			}
+			GuiDraw.small(graphics, font, shown, x + PAD, y + 3, Theme.TEXT);
+		} else {
+			boolean overName = in(mx, my, x, y, PAGE_W, HEAD);
+			GuiDraw.small(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 3, isActive ? Theme.ACCENT : Theme.TEXT);
+			if (overName) {
+				GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, Theme.MUTED);
+			}
+		}
+		if (rows == 0) {
+			GuiDraw.small(graphics, font, "Click to load", x + PAD, y + HEAD + 1, Theme.MUTED);
+			return null;
+		}
+		ItemStack hovered = null;
+		List<ItemStack> saved = isActive ? null : StoragePreview.contents(page);
+		for (int i = 0; i < rows * 9; i++) {
+			int sx = x + PAD + (i % 9) * SLOT;
+			int sy = y + HEAD + (i / 9) * SLOT;
+			GuiDraw.well(graphics, sx, sy, SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
+			ItemStack stack;
+			if (isActive) {
+				int index = 9 + i;
+				stack = index < chestEnd(menu) ? menu.slots.get(index).getItem() : ItemStack.EMPTY;
+			} else {
+				stack = saved != null && i < saved.size() ? saved.get(i) : ItemStack.EMPTY;
+			}
+			boolean slotOver = in(mx, my, sx, sy, SLOT, SLOT);
+			drawStack(graphics, font, stack, sx, sy, slotOver);
+			if (slotOver && !stack.isEmpty()) {
+				hovered = stack;
+			}
+		}
+		return hovered;
+	}
+
 	public static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		Minecraft client = Minecraft.getInstance();
 		Font font = client.font;
@@ -310,6 +409,12 @@ public final class StorageOverlay {
 			scroll = scrollTarget;
 		}
 
+		layoutBig(screen, list, active);
+		boolean overBig = inBig(mouseX, mouseY);
+		boolean overList = !overBig && inView(mouseX, mouseY);
+		double listX = overList ? mouseX : -1e6;
+		double listY = overList ? mouseY : -1e6;
+
 		ItemStack[] hover = {null};
 		graphics.enableScissor(viewX - 1, viewY, viewX + viewW + 1, viewY + viewH);
 		if (list.isEmpty()) {
@@ -320,47 +425,9 @@ public final class StorageOverlay {
 			if (y + h < viewY || y > viewY + viewH) {
 				return;
 			}
-			boolean isActive = page == active;
-			boolean over = inView(mouseX, mouseY) && in(mouseX, mouseY, x, y, PAGE_W, h);
-			int line = isActive ? Theme.ACCENT : over ? Theme.withAlpha(Theme.ACCENT, 0x80) : Theme.HUD_LINE;
-			GuiDraw.panel(graphics, x, y, PAGE_W, h, 4, over && !isActive ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, line);
-			if (page == renaming) {
-				GuiDraw.panel(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, 2, Theme.HUD_WINDOW, Theme.ACCENT);
-				dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
-				String shown = dev.stray.client.ui.TextKeys.shown(NAME_FIELD.key(), draft, true);
-				int room = PAGE_W - PAD * 2;
-				while (shown.length() > 1 && GuiDraw.smallWidth(font, shown) > room) {
-					shown = shown.substring(1); // keep the end (where typing happens) in view
-				}
-				GuiDraw.small(graphics, font, shown, x + PAD, y + 3, Theme.TEXT);
-			} else {
-				boolean overName = inView(mouseX, mouseY) && in(mouseX, mouseY, x, y, PAGE_W, HEAD);
-				GuiDraw.small(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 3, isActive ? Theme.ACCENT : Theme.TEXT);
-				if (overName) {
-					GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, Theme.MUTED);
-				}
-			}
-			if (rows == 0) {
-				GuiDraw.small(graphics, font, "Click to load", x + PAD, y + HEAD + 1, Theme.MUTED);
-				return;
-			}
-			List<ItemStack> saved = isActive ? null : StoragePreview.contents(page);
-			for (int i = 0; i < rows * 9; i++) {
-				int sx = x + PAD + (i % 9) * SLOT;
-				int sy = y + HEAD + (i / 9) * SLOT;
-				GuiDraw.well(graphics, sx, sy, SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
-				ItemStack stack;
-				if (isActive) {
-					int index = 9 + i;
-					stack = index < chestEnd(menu) ? menu.slots.get(index).getItem() : ItemStack.EMPTY;
-				} else {
-					stack = saved != null && i < saved.size() ? saved.get(i) : ItemStack.EMPTY;
-				}
-				boolean slotOver = inView(mouseX, mouseY) && in(mouseX, mouseY, sx, sy, SLOT, SLOT);
-				drawStack(graphics, font, stack, sx, sy, slotOver);
-				if (slotOver && !stack.isEmpty()) {
-					hover[0] = stack;
-				}
+			ItemStack hovered = drawPage(graphics, font, menu, page, page == active, x, y, rows, listX, listY, !bigShown);
+			if (hovered != null) {
+				hover[0] = hovered;
 			}
 		});
 		graphics.disableScissor();
@@ -373,6 +440,11 @@ public final class StorageOverlay {
 			GuiDraw.fillSmooth(graphics, barX, knobY, SCROLLBAR, knobH, Theme.ACCENT);
 		}
 
+		if (bigShown) {
+			graphics.nextStratum(); // over the list's items
+			GuiDraw.roundedFine(graphics, winX, winY, winW, winH, 6, 0x90000000);
+		}
+
 		// Player inventory.
 		int invW = 9 * SLOT + PAD * 2;
 		int invH = 4 * SLOT + 4 + PAD * 2;
@@ -383,12 +455,32 @@ public final class StorageOverlay {
 				int[] pos = invSlot(i);
 				GuiDraw.well(graphics, pos[0], pos[1], SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
 				ItemStack stack = inventory.getItem(i);
-				boolean over = in(mouseX, mouseY, pos[0], pos[1], SLOT, SLOT);
+				boolean over = !overBig && in(mouseX, mouseY, pos[0], pos[1], SLOT, SLOT);
 				drawStack(graphics, font, stack, pos[0], pos[1], over);
 				if (over && !stack.isEmpty()) {
 					hover[0] = stack;
 				}
 			}
+		}
+
+		if (bigShown) {
+			graphics.nextStratum();
+			graphics.pose().pushMatrix();
+			graphics.pose().translate(bigX, bigY);
+			graphics.pose().scale(bigScale, bigScale);
+			float units = GuiDraw.exactUnits;
+			GuiDraw.exactUnits = bigScale; // sharp text at this size
+			try {
+				ItemStack hovered = drawPage(graphics, font, menu, active, true, 0, 0, rows(active, active, menu),
+					(mouseX - bigX) / bigScale, (mouseY - bigY) / bigScale, true);
+				if (hovered != null) {
+					hover[0] = hovered;
+				}
+			} finally {
+				GuiDraw.exactUnits = units;
+				graphics.pose().popMatrix();
+			}
+			graphics.nextStratum();
 		}
 
 		ItemStack carried = menu.getCarried();
@@ -430,7 +522,15 @@ public final class StorageOverlay {
 		AbstractContainerMenu menu = screen.getMenu();
 		int active = activePage(screen);
 		Slot[] hit = {null};
-		if (active >= 0 && inView(mx, my)) {
+		if (inBig(mx, my)) {
+			int col = (int) Math.floor(((mx - bigX) / bigScale - PAD) / SLOT);
+			int row = (int) Math.floor(((my - bigY) / bigScale - HEAD) / SLOT);
+			int index = 9 + row * 9 + col;
+			boolean onSlot = col >= 0 && col < 9 && row >= 0 && row < rows(active, active, menu);
+			return onSlot && index < chestEnd(menu) ? menu.slots.get(index) : null;
+		}
+		// While a page is big, its copy in the list behind is only a picture.
+		if (active >= 0 && !bigShown && inView(mx, my)) {
 			eachPage(pages(active), active, menu, (page, x, y, rows) -> {
 				if (page != active) {
 					return;
@@ -497,11 +597,18 @@ public final class StorageOverlay {
 		if (renaming >= 0) {
 			finishRename(true);
 		}
-		if (button == 1 && inView(mx, my)) {
+		if (inBig(mx, my) && System.currentTimeMillis() - bigSince < BIG_MS) {
+			return true; // still growing: a double click on a page shouldn't grab an item from it
+		}
+		if (button == 1 && inBig(mx, my) && (my - bigY) / bigScale < HEAD) {
+			startRename(activePage(screen));
+			return true;
+		}
+		if (button == 1 && !inBig(mx, my) && inView(mx, my)) {
 			int active0 = activePage(screen);
 			int[] header = {-1};
 			eachPage(pages(active0), active0, screen.getMenu(), (page, x, y, rows) -> {
-				if (in(mx, my, x, y, PAGE_W, HEAD)) {
+				if (in(mx, my, x, y, PAGE_W, HEAD) && !(bigShown && page == active0)) {
 					header[0] = page;
 				}
 			});
@@ -524,12 +631,19 @@ public final class StorageOverlay {
 			}
 			return true;
 		}
+		if (inBig(mx, my)) {
+			return true; // its name or border
+		}
 		int active = activePage(screen);
 		if (button == 0 && inView(mx, my)) {
 			int[] target = {-1};
+			boolean[] onActive = {false};
 			eachPage(pages(active), active, screen.getMenu(), (page, x, y, rows) -> {
 				if (page != active && in(mx, my, x, y, PAGE_W, pageHeight(rows))) {
 					target[0] = page;
+				}
+				if (page == active && in(mx, my, x, y, PAGE_W, pageHeight(rows))) {
+					onActive[0] = true;
 				}
 			});
 			if (target[0] >= 0 && Minecraft.getInstance().player != null) {
@@ -537,6 +651,11 @@ public final class StorageOverlay {
 				String command = page < 9 ? "enderchest " + (page + 1) : "backpack " + (page - 8);
 				debug("page {} clicked: sending /{}", page, command);
 				Minecraft.getInstance().player.connection.sendCommand(command);
+			} else if (bigShown) {
+				bigDismissed = true;
+			} else if (onActive[0] && bigDismissed) {
+				bigDismissed = false;
+				bigSince = System.currentTimeMillis();
 			} else {
 				debug("press inside the pages but on no page (pages {})", pages(active));
 			}
@@ -545,6 +664,8 @@ public final class StorageOverlay {
 		boolean inside = in(mx, my, winX, winY, winW, winH) || in(mx, my, invX, invY, 9 * SLOT + PAD * 2, 4 * SLOT + 4 + PAD * 2);
 		if (!inside && !screen.getMenu().getCarried().isEmpty() && button < 2) {
 			click(screen, null, button, ContainerInput.PICKUP);
+		} else if (!inside && button == 0) {
+			bigDismissed = true;
 		}
 		return true;
 	}
@@ -597,6 +718,8 @@ public final class StorageOverlay {
 		}
 		if (lastScreen != null && !(client.gui.screen() instanceof AbstractContainerScreen<?> open && handles(open))) {
 			lastScreen = null;
+			bigPage = -1;
+			bigShown = false;
 			finishRename(true);
 		}
 	}

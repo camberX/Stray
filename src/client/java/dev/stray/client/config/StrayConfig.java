@@ -783,6 +783,8 @@ public final class StrayConfig {
 	public boolean storagePreviewHoldShift = false;
 	public boolean storageOverlay = false;
 	public int storageOverlayColumns = 3;
+	/** The open storage page also shows big in the middle of the screen. */
+	public boolean storageOverlayBigPage = false;
 	/** Container value: what the open chest or storage page is worth (ContainerValue). */
 	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
 	public boolean lowestBinLore = false;
