@@ -348,6 +348,8 @@ public final class MenuFont {
 	public static final String GLOBE = "\uE80B";
 	public static final String EYE = "\uE8F4";
 	public static final String CUBE = "\uE1BD";
+	public static final String CHECK = "\uE5CA";
+	public static final String CROSS = "\uE5CD";
 	public static final String MONITOR = "\uE30C";
 	public static final String SIGNAL = "\uE01D";
 	public static final String CLOUD = "\uE2BD";

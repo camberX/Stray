@@ -128,6 +128,9 @@ public class ProfileViewerScreen extends Screen {
 	/** Shards tab: show maxed attributes too, and the sort (SHARD_SORTS). */
 	private static boolean shardShowAll;
 	private static int shardSort;
+	/** Shards tab: the dungeon priority list instead of every shard, and its class (-1: the profile's selected class). */
+	private static boolean shardByClass;
+	private static int shardClass = -1;
 	private float slot = 28;
 
 	public ProfileViewerScreen(String name) {
@@ -1449,6 +1452,15 @@ public class ProfileViewerScreen extends Screen {
 			GuiDraw.menu(graphics, font, "No attribute data on this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
+		float viewX = x + 10;
+		viewX = toggleChip(graphics, font, viewX, y + 8, mouseX, mouseY, "All shards", !shardByClass, () -> { shardByClass = false; listScroll = 0f; });
+		toggleChip(graphics, font, viewX, y + 8, mouseX, mouseY, "Dungeon priority", shardByClass, () -> { shardByClass = true; listScroll = 0f; });
+		y += 24;
+		h -= 24;
+		if (shardByClass) {
+			drawClassShards(graphics, font, mouseX, mouseY, x, y, w, h, profile, all);
+			return;
+		}
 		int maxed = 0;
 		int started = 0;
 		double toFinish = 0;
@@ -1513,7 +1525,7 @@ public class ProfileViewerScreen extends Screen {
 		// A gap under the last row too, so it doesn't end flush with the window.
 		float totalH = (float) Math.ceil(rows.size() / (double) columns) * rowH;
 		listScroll = Mth.clamp(listScroll, 0f, Math.max(0f, totalH - gridH));
-		boolean clip = GuiDraw.scissor(graphics, left, top, innerW, gridH);
+		boolean clip = GuiDraw.scissor(graphics, left - 2, top, innerW + 4, gridH);
 		for (int i = 0; i < rows.size(); i++) {
 			float bx = left + (i % columns) * (cardW + gap);
 			float by = top + (i / columns) * rowH - listScroll;
@@ -1565,6 +1577,163 @@ public class ProfileViewerScreen extends Screen {
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
 		}
+	}
+
+	/** One line of the dungeon priority list. */
+	private record ClassShard(dev.stray.client.profile.AttributeShards.Row row, String effect, int priority) {
+	}
+
+	private List<dev.stray.client.profile.AttributeShards.Row> classShardsOf;
+	private int classShardsFor = -1;
+	private List<ClassShard> classShards = List.of();
+
+	/** The dungeon shards for a class: highest priority first, then missing before maxed, then cheapest. */
+	private List<ClassShard> classShards(List<dev.stray.client.profile.AttributeShards.Row> all, int dungeonClass) {
+		if (all == classShardsOf && dungeonClass == classShardsFor) {
+			return classShards;
+		}
+		java.util.Map<String, dev.stray.client.profile.AttributeShards.Row> byId = new java.util.HashMap<>();
+		for (dev.stray.client.profile.AttributeShards.Row row : all) {
+			byId.put(row.shard().bazaarId(), row);
+		}
+		List<ClassShard> out = new ArrayList<>();
+		for (dev.stray.client.profile.DungeonShards.Entry entry : dev.stray.client.profile.DungeonShards.ENTRIES) {
+			dev.stray.client.profile.AttributeShards.Row row = byId.get(entry.bazaarId());
+			if (row != null) {
+				out.add(new ClassShard(row, entry.effect(), entry.priority().get(dungeonClass)));
+			}
+		}
+		out.sort(Comparator.comparingInt((ClassShard s) -> -s.priority())
+			.thenComparing(s -> s.row().maxed())
+			.thenComparingDouble(s -> s.row().priced() ? s.row().instant() : Double.MAX_VALUE));
+		classShardsOf = all;
+		classShardsFor = dungeonClass;
+		classShards = out;
+		return out;
+	}
+
+	/** Shards that matter in dungeons for one class, by priority, with a check when maxed. Left click runs /bz. */
+	private void drawClassShards(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile, List<dev.stray.client.profile.AttributeShards.Row> all) {
+		List<String> classes = dev.stray.client.profile.DungeonShards.CLASSES;
+		int current = shardClass;
+		if (current < 0) {
+			current = 0;
+			for (int i = 0; i < classes.size(); i++) {
+				if (classes.get(i).equalsIgnoreCase(profile.dungeons().selectedClass())) {
+					current = i;
+				}
+			}
+		}
+		float pad = 10;
+		float left = x + pad;
+		float top = y + pad;
+		float innerW = w - pad * 2;
+		float cx = left;
+		for (int i = 0; i < classes.size(); i++) {
+			int index = i;
+			cx = toggleChip(graphics, font, cx, top, mouseX, mouseY, classes.get(i), current == i, () -> { shardClass = index; listScroll = 0f; });
+		}
+		String credit = "Priorities by kix0n";
+		int creditW = GuiDraw.smallWidth(font, credit);
+		if (left + innerW - creditW > cx + 6) {
+			GuiDraw.small(graphics, font, credit, left + innerW - creditW, GuiDraw.middle(top, 18), StageUi.MUTED);
+		}
+		top += 26;
+
+		List<ClassShard> shards = classShards(all, current);
+		int gold = 0xFFFFAA00;
+		float listH = y + h - pad - top;
+		int columns = innerW >= 440 ? 2 : 1;
+		float gap = 6;
+		float cardW = (innerW - (columns - 1) * gap) / columns;
+		float cardH = 36;
+		float headH = 20;
+		float totalH = 0;
+		for (int i = 0; i < shards.size(); ) {
+			int end = sectionEnd(shards, i);
+			totalH += headH + (float) Math.ceil((end - i) / (double) columns) * (cardH + gap) + 4;
+			i = end;
+		}
+		listScroll = Mth.clamp(listScroll, 0f, Math.max(0f, totalH - listH));
+		boolean inList = GuiDraw.hovered(mouseX, mouseY, left, top, innerW, listH);
+		boolean clip = GuiDraw.scissor(graphics, left - 2, top, innerW + 4, listH);
+		float cursor = top - listScroll;
+		for (int start = 0; start < shards.size(); ) {
+			int end = sectionEnd(shards, start);
+			int priority = shards.get(start).priority();
+			int done = 0;
+			for (int i = start; i < end; i++) {
+				if (shards.get(i).row().maxed()) {
+					done++;
+				}
+			}
+			String title = priority == 0 ? "Not needed" : "Priority " + priority;
+			GuiDraw.menu(graphics, font, title, left, cursor + 5, priority == 0 ? StageUi.MUTED : StageUi.TEXT);
+			String count = done + " / " + (end - start) + " maxed";
+			GuiDraw.small(graphics, font, count, left + innerW - GuiDraw.smallWidth(font, count), cursor + 6, done == end - start ? gold : StageUi.MUTED);
+			cursor += headH;
+			for (int i = start; i < end; i++) {
+				float bx = left + ((i - start) % columns) * (cardW + gap);
+				float by = cursor + ((i - start) / columns) * (cardH + gap);
+				if (by + cardH <= top || by >= top + listH) {
+					continue;
+				}
+				ClassShard entry = shards.get(i);
+				dev.stray.client.profile.AttributeShards.Row row = entry.row();
+				dev.stray.client.profile.AttributeShards.Shard shard = row.shard();
+				boolean hover = inList && GuiDraw.hovered(mouseX, mouseY, bx, by, cardW, cardH);
+				card(graphics, bx, by, cardW, cardH, 8, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
+				GuiDraw.icon(graphics, font, row.maxed() ? MenuFont.CHECK : MenuFont.CROSS, bx + 7, by + cardH / 2f - 8, 1.7f, row.maxed() ? 0xFF3DDC84 : 0xFFFF5555);
+				float textX = bx + 28;
+				int have = Math.min(shard.need(), row.used() + row.owned());
+				String cost = row.maxed() ? "Maxed" : row.priced() ? compact(row.instant()) : "Not on Bazaar";
+				String progress = have + " / " + shard.need();
+				int costW = GuiDraw.menuWidth(font, cost);
+				int progressW = GuiDraw.smallWidth(font, progress);
+				float right = bx + cardW - 8;
+				GuiDraw.menu(graphics, font, clip(font, shard.name(), right - costW - 8 - textX), textX, by + 7, tierColor(shard.rarity()));
+				GuiDraw.menu(graphics, font, cost, right - costW, by + 7, row.maxed() ? gold : StageUi.TEXT);
+				GuiDraw.small(graphics, font, clip(font, entry.effect(), right - progressW - 8 - textX), textX, by + 21, StageUi.MUTED);
+				GuiDraw.small(graphics, font, progress, right - progressW, by + 21, StageUi.MUTED);
+				if (hover) {
+					StringBuilder tip = new StringBuilder(shard.name() + "  (" + shard.attribute() + ")");
+					tip.append("\nLevel 10: ").append(entry.effect());
+					tip.append("\nConsumed ").append(row.used()).append(" of ").append(shard.need())
+						.append(", ").append(row.owned()).append(" unused in the hunting box");
+					if (!row.maxed()) {
+						tip.append("\n").append(row.left()).append(" to go: ")
+							.append(row.priced() ? prettyCoins(row.instant()) + " instant buy" : "not enough on the Bazaar");
+						if (!Double.isNaN(row.order())) {
+							tip.append("\n").append(prettyCoins(row.order())).append(" by buy order");
+						}
+					}
+					tip.append("\nLeft click: /bz ").append(shard.name());
+					tooltip = tip.toString();
+				}
+				// Only the part inside the list, so a card scrolled under the class chips can't take their clicks.
+				float hitTop = Math.max(by, top);
+				String name = shard.name();
+				hits.add(new Hit(bx, hitTop, cardW, Math.min(by + cardH, top + listH) - hitTop, () -> {
+					if (minecraft != null && minecraft.player != null) {
+						minecraft.player.connection.sendCommand("bz " + name);
+					}
+				}));
+			}
+			cursor += (float) Math.ceil((end - start) / (double) columns) * (cardH + gap) + 4;
+			start = end;
+		}
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
+		}
+	}
+
+	/** The index after the last shard with the same priority as the one at {@code start}. */
+	private static int sectionEnd(List<ClassShard> shards, int start) {
+		int end = start;
+		while (end < shards.size() && shards.get(end).priority() == shards.get(start).priority()) {
+			end++;
+		}
+		return end;
 	}
 
 	private List<dev.stray.client.profile.AttributeShards.Row> shardViewOf;
