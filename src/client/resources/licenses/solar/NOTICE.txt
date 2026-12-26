@@ -1,0 +1,5 @@
+The cat icon (assets/stray/textures/font/cat.png) is "cat-bold" from the Solar icon set by
+480 Design, licensed under CC BY 4.0. It was recoloured to white, cropped and converted to PNG.
+
+Source:  https://www.figma.com/community/file/1166831539721848736
+Licence: https://creativecommons.org/licenses/by/4.0/
