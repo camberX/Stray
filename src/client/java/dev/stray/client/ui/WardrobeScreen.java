@@ -168,6 +168,15 @@ public class WardrobeScreen extends Screen {
 		}
 	}
 
+	/**
+	 * The title of the page that's open now. This screen can start from the cache or stay up
+	 * through a page turn, so the title it was made with can name another page.
+	 */
+	@Override
+	public Component getTitle() {
+		return vanilla != null ? vanilla.getTitle() : super.getTitle();
+	}
+
 	private void attach(AbstractContainerScreen<?> chest) {
 		attaching = true;
 		AbstractContainerScreen<?> prior = this.vanilla;
