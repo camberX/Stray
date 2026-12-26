@@ -326,52 +326,37 @@ public final class MiningTracker {
 		}
 		List<PlayerInfo> infos = new ArrayList<>(client.player.connection.getListedOnlinePlayers());
 		infos.sort(TAB_ORDER);
-		boolean section = false;
-		String name = null;
-		int seconds = -1;
-		boolean ready = false;
-		boolean saw = false;
-		int left = 0;
+		List<String> lines = new ArrayList<>(infos.size());
 		for (PlayerInfo info : infos) {
-			String line = cleanName(plain(TabList.displayName(info)));
+			lines.add(cleanName(plain(TabList.displayName(info))));
+		}
+		return abilityLine(lines);
+	}
+
+	/**
+	 * The widget is its header and one line ({@code Mining Speed Boost: 59s}). Only
+	 * that line counts: a time in whatever widget comes next is not the cooldown.
+	 */
+	private static AbilityLine abilityLine(List<String> lines) {
+		boolean section = false;
+		for (String line : lines) {
 			if (line.isEmpty()) {
 				continue;
 			}
-			if (ABILITY_HEADER.matcher(line).matches()) {
-				section = true;
-				saw = true;
-				left = 4;
-				continue;
-			}
 			if (!section) {
+				section = ABILITY_HEADER.matcher(line).matches();
 				continue;
 			}
-			if (isNewWidget(line) || left-- <= 0) {
+			if (isNewWidget(line)) {
 				break;
 			}
-			String found = abilityIn(line);
-			if (found != null) {
-				name = found;
-			}
 			String key = line.toLowerCase(Locale.ROOT);
-			int clock = clockSeconds(line);
-			if (clock >= 0) {
-				seconds = clock;
-				ready = false;
-				continue;
-			}
-			if (key.contains("not ready")) {
-				ready = false;
-				continue;
-			}
-			if (key.contains("available") || key.equals("ready") || key.equals("ready!")) {
-				ready = seconds < 0;
-			}
+			int seconds = clockSeconds(line);
+			boolean ready = seconds < 0 && !key.contains("not ready")
+				&& (key.contains("available") || key.endsWith("ready") || key.endsWith("ready!"));
+			return new AbilityLine(abilityIn(line), seconds, ready);
 		}
-		if (!saw) {
-			return null;
-		}
-		return new AbilityLine(name, seconds, ready && seconds < 0);
+		return section ? new AbilityLine(null, -1, false) : null;
 	}
 
 	private static void startCooldown(String name) {
