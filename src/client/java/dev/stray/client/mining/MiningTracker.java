@@ -3,6 +3,7 @@ package dev.stray.client.mining;
 import dev.stray.client.util.TabList;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.net.ServerTicks;
 import dev.stray.client.item.ItemText;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.ui.StrayScreen;
@@ -75,7 +76,9 @@ public final class MiningTracker {
 	private static long cooldownStarted;
 	/** The ability running right now (cast, not expired yet), or "" when none. */
 	private static String activeName = "";
+	/** The server tick it was cast on. */
 	private static long activeStarted;
+	private static final long MAX_ACTIVE_TICKS = 90 * 20L;
 	private static String trackedArea = "";
 	private static boolean sawArea;
 	private static String alertName = "";
@@ -138,9 +141,9 @@ public final class MiningTracker {
 			synchronized (LOCK) {
 				if (!activeName.isEmpty() && (expired == null || expired.equals(activeName))) {
 					// Learn how long this ability lasts, for the countdown next time.
-					int seconds = Math.round((System.currentTimeMillis() - activeStarted) / 1000f);
-					if (seconds >= 2 && seconds <= 90) {
-						StrayConfig.get().pickaxeAbilityDurations.put(activeName, seconds);
+					long ticks = ServerTicks.seen() - activeStarted;
+					if (ticks >= 40L && ticks <= MAX_ACTIVE_TICKS) {
+						StrayConfig.get().pickaxeAbilityTicks.put(activeName, (int) ticks);
 						dev.stray.client.config.UnloadState.markDirty();
 					}
 					activeName = "";
@@ -166,7 +169,7 @@ public final class MiningTracker {
 			startCooldown(name);
 			synchronized (LOCK) {
 				activeName = name;
-				activeStarted = System.currentTimeMillis();
+				activeStarted = ServerTicks.seen();
 			}
 		}
 	}
@@ -225,25 +228,35 @@ public final class MiningTracker {
 		return snap;
 	}
 
-	/** The ability's running time: name, seconds left (or -1 while its length is not known yet) and seconds since cast; null when none runs. */
+	/** The ability running right now, counted in server ticks so it slows down with lag; null when none runs. */
 	public static Active active() {
 		synchronized (LOCK) {
 			if (activeName.isEmpty()) {
 				return null;
 			}
-			long now = System.currentTimeMillis();
-			float since = (now - activeStarted) / 1000f;
-			Integer length = StrayConfig.get().pickaxeAbilityDurations.get(activeName);
-			if (since > 90f || length != null && since > length + 5f) {
+			long since = ServerTicks.seen() - activeStarted;
+			int length = activeTicks(activeName);
+			if (since > MAX_ACTIVE_TICKS || length > 0 && since > length + 100L) {
 				activeName = ""; // missed the "expired" line
 				return null;
 			}
-			float left = length == null ? -1f : Math.max(0f, length - since);
-			return new Active(activeName, left, since, length == null ? 0 : length);
+			return new Active(activeName, length <= 0 ? -1 : (int) Math.max(0L, length - since));
 		}
 	}
 
-	public record Active(String name, float left, float since, int length) {
+	/** How long this ability runs, as learned from its last use; 0 while that is not known yet. */
+	private static int activeTicks(String name) {
+		StrayConfig config = StrayConfig.get();
+		Integer ticks = config.pickaxeAbilityTicks.get(name);
+		if (ticks != null) {
+			return ticks;
+		}
+		Integer seconds = config.pickaxeAbilityDurations.get(name);
+		return seconds == null ? 0 : seconds * 20;
+	}
+
+	/** {@code ticksLeft} is -1 while the ability's length is not known yet. */
+	public record Active(String name, int ticksLeft) {
 	}
 
 	public static boolean inMiningIsland() {

@@ -253,6 +253,8 @@ public final class StrayConfig {
 	public boolean pickaxeAbilityHud = false;
 	/** Seconds each pickaxe ability lasts, learned from its "expired" message. */
 	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+	/** The same in server ticks. Used first; the seconds are only for abilities not timed in ticks yet. */
+	public java.util.Map<String, Integer> pickaxeAbilityTicks = new java.util.LinkedHashMap<>();
 	/** Custom storage page names (page index 0-8 ender chest, 9-26 backpack). */
 	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
 	/** HOTM helper: presets beside the HOTM menu; the picked one marks what to unlock, upgrade or toggle. Look only. */
@@ -2100,6 +2102,9 @@ public final class StrayConfig {
 				}
 				if (loaded.pickaxeAbilityDurations == null) {
 					loaded.pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+				}
+				if (loaded.pickaxeAbilityTicks == null) {
+					loaded.pickaxeAbilityTicks = new java.util.LinkedHashMap<>();
 				}
 				if (loaded.positionAreas == null) {
 					loaded.positionAreas = new java.util.ArrayList<>();
