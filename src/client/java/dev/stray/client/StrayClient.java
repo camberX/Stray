@@ -314,6 +314,7 @@ public final class StrayClient implements ClientModInitializer {
 					+ "§7: every packet you send (except movement and keep-alive) is shown in chat."));
 				return Command.SINGLE_SUCCESS;
 			}));
+			root.then(leapOrderCommand());
 			root.then(ClientCommands.literal("leaptest").executes(context -> {
 				boolean on = !dev.stray.client.dungeon.LeapMenu.testMode();
 				dev.stray.client.dungeon.LeapMenu.setTestMode(on);
@@ -1337,5 +1338,41 @@ public final class StrayClient implements ClientModInitializer {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> client.gui.setScreen(new ItemEditScreen()));
 		return Command.SINGLE_SUCCESS;
+	}
+
+	/** /stray leaporder: the setup screen, or with one to four names, sets the Custom order. */
+	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> leapOrderCommand() {
+		com.mojang.brigadier.builder.RequiredArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource, String> chain = null;
+		for (int i = 4; i >= 1; i--) {
+			int count = i;
+			var name = ClientCommands.argument("player" + i, StringArgumentType.word())
+				.suggests((context, builder) -> {
+					for (dev.stray.client.dungeon.DungeonParty.Member member : dev.stray.client.dungeon.DungeonParty.others()) {
+						if (member.name.toLowerCase(java.util.Locale.ROOT).startsWith(builder.getRemainingLowerCase())) {
+							builder.suggest(member.name);
+						}
+					}
+					return builder.buildFuture();
+				})
+				.executes(context -> {
+					java.util.List<String> names = new java.util.ArrayList<>();
+					for (int k = 1; k <= count; k++) {
+						names.add(StringArgumentType.getString(context, "player" + k));
+					}
+					StrayConfig config = StrayConfig.get();
+					dev.stray.client.dungeon.LeapMenu.setCustomOrder(names);
+					config.leapSorting = dev.stray.client.dungeon.LeapMenu.CUSTOM;
+					config.save();
+					context.getSource().sendFeedback(Component.literal("§bStray §7leap order set to §f" + String.join("§7, §f", names)
+						+ (config.leapMenuEnabled ? "" : "\n§7The leap menu itself is off: turn it on in Dungeons.")));
+					return Command.SINGLE_SUCCESS;
+				});
+			chain = chain == null ? name : name.then(chain);
+		}
+		return ClientCommands.literal("leaporder").executes(context -> {
+			Minecraft client = Minecraft.getInstance();
+			client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.LeapOrderScreen(null)));
+			return Command.SINGLE_SUCCESS;
+		}).then(chain);
 	}
 }

@@ -278,6 +278,9 @@ public class StrayScreen extends Screen {
 			if (this == M4_ALL) {
 				return m4Rows();
 			}
+			if (this == LEAP_MENU) {
+				return baseRows + (StrayConfig.get().leapSorting == dev.stray.client.dungeon.LeapMenu.CUSTOM ? 1 : 0);
+			}
 			if (this == POSITION_ALERTS) {
 				return baseRows + 6 * StrayConfig.get().positionAreas.size();
 			}
@@ -4202,6 +4205,9 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Teammate POV", config.leapPov, v -> config.leapPov = v);
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "leaporder", "Order", sorting,
 					Math.floorMod(config.leapSorting, sorting.length), i -> config.leapSorting = i);
+				if (config.leapSorting == dev.stray.client.dungeon.LeapMenu.CUSTOM) {
+					y = clickAction(graphics, font, ix, y, iw, "Edit order", () -> minecraft.gui.setScreen(new LeapOrderScreen(minecraft.gui.screen())));
+				}
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Left click only", config.leapLeftClickOnly, v -> config.leapLeftClickOnly = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keys 1-4 leap", config.leapKeybinds, v -> config.leapKeybinds = v);
 				if (!dev.stray.Edition.LEGIT) {

@@ -6,6 +6,10 @@ by Noamm9 (its `DungeonListener` and `LeapMenu`), which is dedicated to the publ
 sorting, the slot click and the close afterwards) is kept as in the original; the menu's look and
 the teammate POV are Stray's own.
 
+The leap menu's Custom order follows "Custom sorting" (`/od leaporder`) in
+[Odin](https://github.com/odtheking/Odin) by odtheking, under the BSD 3-Clause licence. Its licence
+text ships in the jar at `licenses/odin/LICENSE.txt`.
+
 `MaskTimers` is ported from NoammAddons' `MaskTimers` (same author and licence), as it was before
 commit `45679592` hid masks off cooldown in every style. Only the Zyryon style is kept.
 

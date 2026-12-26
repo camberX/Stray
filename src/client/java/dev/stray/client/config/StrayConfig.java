@@ -521,6 +521,8 @@ public final class StrayConfig {
 	/** Each panel shows what that teammate sees. */
 	public boolean leapPov = false;
 	public int leapSorting = 0;
+	/** The leap menu's Custom order: player names, first panel first. */
+	public java.util.List<String> leapOrder = new java.util.ArrayList<>();
 	public boolean leapLeftClickOnly = false;
 	public boolean leapKeybinds = false;
 	/**

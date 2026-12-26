@@ -29,7 +29,9 @@ import java.util.regex.Pattern;
  * close. Only the drawing ({@link LeapMenuView}) is Stray's own.
  */
 public final class LeapMenu {
-	public static final String[] SORTING = {"A-Z Class", "A-Z Name", "Odin Sorting", "No Sorting"};
+	public static final String[] SORTING = {"A-Z Class", "A-Z Name", "Odin Sorting", "No Sorting", "Custom"};
+	/** Custom order ({@link StrayConfig#leapOrder}), after Odin's "Custom sorting". */
+	public static final int CUSTOM = 4;
 
 	public record Entry(int slotIndex, DungeonParty.Member player) {
 	}
@@ -165,10 +167,36 @@ public final class LeapMenu {
 			case 2 -> {
 				return odinSorting(out);
 			}
+			case CUSTOM -> {
+				List<String> order = customOrder();
+				// Listed teammates in that order; everyone else after them, as they were.
+				out.sort(Comparator.comparingInt(m -> {
+					int at = order.indexOf(m.name.toLowerCase(Locale.ROOT));
+					return at < 0 ? Integer.MAX_VALUE : at;
+				}));
+			}
 			default -> {
 			}
 		}
 		return out;
+	}
+
+	/** The names of the Custom order, lower case. */
+	public static List<String> customOrder() {
+		List<String> order = StrayConfig.get().leapOrder;
+		return order == null ? List.of() : order;
+	}
+
+	/** Sets the Custom order: blanks and repeated names are dropped. Doesn't save the config. */
+	public static void setCustomOrder(List<String> names) {
+		List<String> order = new ArrayList<>();
+		for (String name : names) {
+			String clean = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+			if (!clean.isEmpty() && !order.contains(clean) && order.size() < PLAYERS.length) {
+				order.add(clean);
+			}
+		}
+		StrayConfig.get().leapOrder = order;
 	}
 
 	private static final Map<DungeonParty.DungeonClass, List<DungeonParty.DungeonClass>> ODIN = Map.of(
