@@ -18,6 +18,8 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
@@ -48,6 +50,21 @@ public final class NametagRenderer {
 	private static final String BADGE_BRAND = "STRAY";
 	private static final String BADGE_ROLE = "Dev";
 	private static final UUID DEV_UUID = UUID.fromString("f1b21931-667f-4be2-91bb-a06074978e0e");
+	/** tolecat: gets a "Stray - Dev" title of their own, between two symbols, with a shine passing over it. */
+	private static final UUID TOLECAT_UUID = UUID.fromString("dcaa8cce-51f1-4bda-a20e-3da8211c74ca");
+	/** Lilac to violet, spread over the whole line. */
+	private static final int DEV_FROM = 0xE6D4FF;
+	private static final int DEV_TO = 0x9466FF;
+	/** The cat's own colour, a warm orange against the violet. */
+	private static final int DEV_CAT = 0xFFA24D;
+	/** A stray cat in front of the title, a code sign behind it. */
+	private static final String DEV_ICON_LEFT = MenuFont.CAT;
+	private static final String DEV_ICON_RIGHT = "\uE86F";
+	private static final float DEV_ICON = 10f;
+	private static final float DEV_ICON_GAP = 3f;
+	/** Stray's bold smooth font; its glyphs are smaller than the pixel font's, so it is drawn larger. */
+	private static final int DEV_FONT = 16;
+	private static final float DEV_SCALE = 1.4f;
 	private static final int NPC_UUID_VERSION = 2;
 	private static final int PLAYER_UUID_VERSION = 4;
 
@@ -412,6 +429,10 @@ public final class NametagRenderer {
 	}
 
 	private static void drawTitleText(GuiGraphicsExtractor graphics, Font font, Component title, float x, float y, float w, float alpha) {
+		if (ownFont(title)) {
+			drawOwnFont(graphics, font, title, x + (w - titleWidth(font, title)) * 0.5f, y + BADGE_H * 0.5f, alpha);
+			return;
+		}
 		Component styled = MenuFont.vanilla(title);
 		float titleW = font.width(styled);
 		float tx = x + (w - titleW) * 0.5f;
@@ -428,7 +449,7 @@ public final class NametagRenderer {
 
 	private static float badgeWidth(Font font, Tag tag) {
 		if (tag.titled()) {
-			return PAD_X + font.width(MenuFont.vanilla(tag.title)) + PAD_X;
+			return PAD_X + titleWidth(font, tag.title) + PAD_X;
 		}
 		return PAD_X + GuiDraw.brandWidth(font, BADGE_BRAND) + 3f + GuiDraw.brandWidth(font, BADGE_ROLE) + PAD_X;
 	}
@@ -458,6 +479,14 @@ public final class NametagRenderer {
 			return;
 		}
 		int badgeTop = nameTop - 11;
+		if (tag.titled() && ownFont(tag.title)) {
+			int titleW = Math.round(titleWidth(font, tag.title));
+			int bx = Math.round(-titleW * 0.5f);
+			// A darker box than vanilla's, so the light colours stay readable against the sky.
+			graphics.fill(bx - 3, badgeTop - 2, bx + titleW + 3, badgeTop + 9, Anim.fade(0xA0101014, alpha));
+			drawOwnFont(graphics, font, tag.title, bx, badgeTop + 3.5f, alpha);
+			return;
+		}
 		if (tag.titled()) {
 			int titleW = font.width(MenuFont.vanilla(tag.title));
 			int bx = Math.round(-titleW * 0.5f);
@@ -492,15 +521,71 @@ public final class NametagRenderer {
 	}
 
 	public static boolean hasBadge(UUID uuid) {
-		return isDev(uuid) || ShopCape.hasTag(uuid);
+		return isDev(uuid) || TOLECAT_UUID.equals(uuid) || ShopCape.hasTag(uuid);
 	}
 
-	private static Component titleFor(UUID uuid) {
+	/** The head tag line above a player's name, empty for none. */
+	public static Component titleFor(UUID uuid) {
+		if (TOLECAT_UUID.equals(uuid)) {
+			return devTitle();
+		}
 		String raw = ShopCape.tag(uuid);
 		if (raw == null || raw.isBlank()) {
 			return Component.empty();
 		}
 		return NickHider.parseLegacy(raw);
+	}
+
+	private static Component devTitle() {
+		String text = "Stray - Dev";
+		MutableComponent out = Component.empty().withStyle(MenuFont.hyprStyle(DEV_FONT));
+		for (int i = 0; i < text.length(); i++) {
+			int rgb = devColor((i + 1.5f) / (text.length() + 2f));
+			out.append(Component.literal(text.substring(i, i + 1)).withStyle(style -> style.withColor(rgb)));
+		}
+		return out;
+	}
+
+	/** The colour at 0 (left symbol) to 1 (right symbol); a white shine crosses every 3 seconds. */
+	private static int devColor(float at) {
+		return shine(mix(DEV_FROM, DEV_TO, at), at);
+	}
+
+	private static int shine(int rgb, float at) {
+		float shine = (System.currentTimeMillis() % 3000L) / 3000f * 2.6f - 0.3f;
+		float glow = Math.max(0f, 1f - Math.abs(at - shine) / 0.22f);
+		return mix(rgb, 0xFFFFFF, glow * 0.85f);
+	}
+
+	/** The dev title keeps its own font; every other title is in the game's. */
+	private static boolean ownFont(Component title) {
+		return !FontDescription.DEFAULT.equals(title.getStyle().getFont());
+	}
+
+	private static float titleWidth(Font font, Component title) {
+		return ownFont(title)
+			? font.getSplitter().stringWidth(title) * DEV_SCALE + 2f * (DEV_ICON + DEV_ICON_GAP)
+			: font.width(MenuFont.vanilla(title));
+	}
+
+	/** Draws the dev title and its symbols with the middle of its capitals at {@code midY}. */
+	private static void drawOwnFont(GuiGraphicsExtractor graphics, Font font, Component title, float x, float midY, float alpha) {
+		float top = midY - TextMetrics.capMiddle(font, title.getStyle()) * DEV_SCALE;
+		GuiDraw.text(graphics, font, title, x + DEV_ICON + DEV_ICON_GAP, top, DEV_SCALE, Anim.fade(0xFFFFFFFF, alpha), false);
+		drawDevIcon(graphics, font, DEV_ICON_LEFT, x, midY, Anim.fade(0xFF000000 | shine(DEV_CAT, 0f), alpha));
+		drawDevIcon(graphics, font, DEV_ICON_RIGHT, x + titleWidth(font, title) - DEV_ICON, midY + 0.8f, Anim.fade(0xFF000000 | devColor(1f), alpha));
+	}
+
+	private static void drawDevIcon(GuiGraphicsExtractor graphics, Font font, String glyph, float x, float midY, int color) {
+		// Icon glyphs are 8 units square, from the top of the line down.
+		GuiDraw.text(graphics, font, MenuFont.icon(glyph), x, midY - DEV_ICON * 0.5f, DEV_ICON / 8f, color, false);
+	}
+
+	private static int mix(int a, int b, float t) {
+		int red = Math.round(Mth.lerp(t, a >> 16 & 0xFF, b >> 16 & 0xFF));
+		int green = Math.round(Mth.lerp(t, a >> 8 & 0xFF, b >> 8 & 0xFF));
+		int blue = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));
+		return red << 16 | green << 8 | blue;
 	}
 
 	/** Larger up close, smaller far away. Anchored so ~12m reads as 1.0 before the Size slider. */

@@ -262,14 +262,14 @@ public final class CosmeticsScreen extends SubScreen {
 	private float headTagCard(float x, float y, float w) {
 		float top = y;
 		LocalPlayer player = minecraft.player;
-		String tag = player == null ? null : ShopCape.tag(player.getUUID());
-		if (tag == null || tag.isBlank()) {
+		String tag = player == null ? "" : dev.stray.client.render.NametagRenderer.titleFor(player.getUUID()).getString();
+		if (tag.isBlank()) {
 			y = card("headtag", "Head tag", player == null ? "Join a world" : "No head tag", x, y, w, 0f);
 			return end(top, 0f);
 		}
 		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
 		float bodyH = 18f + 4f + 12f;
-		y = card("headtag", "Head tag", dev.stray.client.visual.NickHider.parseLegacy(tag).getString(), x, y, w, bodyH);
+		y = card("headtag", "Head tag", tag, x, y, w, bodyH);
 		float cx = x + CARD_PAD;
 		cx += chip("Show on me", cx, y, config.ownHeadTag, () -> {
 			config.ownHeadTag = true;
