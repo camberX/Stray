@@ -168,7 +168,7 @@ public final class SackLive {
 	}
 
 	/** Gemstone rows put the stat symbol before the name: {@code ✧ Rough Topaz Gemstone}. */
-	private static String idOf(String name) {
+	static String idOf(String name) {
 		String id = SkyblockItems.idFromName(name);
 		if (id != null) {
 			return id;

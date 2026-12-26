@@ -875,6 +875,8 @@ public final class StrayConfig {
 	public boolean rawmatsRemaining = false;
 	public String rawmatsItemId = "";
 	public long rawmatsCount = 1L;
+	/** How many of the tracked item were crafted since tracking it. */
+	public long rawmatsMade = 0L;
 	public boolean inventoryHudEnabled = false;
 	public boolean inventoryHudHotbar = false;
 	public boolean inventoryHudArmor = false;
@@ -1687,6 +1689,7 @@ public final class StrayConfig {
 					loaded.rawmatsItemId = "";
 				}
 				loaded.rawmatsCount = clampRawmatsCount(loaded.rawmatsCount);
+				loaded.rawmatsMade = Math.clamp(loaded.rawmatsMade, 0L, loaded.rawmatsCount);
 				loaded.musicHudLayout = normalizeMusicLayout(loaded.musicHudLayout);
 				loaded.watermarkStyle = normalizeWatermarkStyle(loaded.watermarkStyle);
 				if (loaded.musicApiToken == null) {

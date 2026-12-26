@@ -131,18 +131,18 @@ public final class RawmatsHudRenderer {
 		}
 
 		boolean remaining = config.rawmatsRemaining;
-		String title = ellipsize(font, titleOf(snap), WIDTH - PAD * 2 - 88, false);
-		GuiDraw.menu(graphics, font, title, PAD + 4, PAD + 12, Theme.TEXT);
 		String tally = snap.complete() + "/" + snap.total();
 		String extra = remaining
 			? format(remainingTotal(snap)) + " left"
 			: Math.round(snap.progress() * 100f) + "%";
-		String right = tally + "  " + extra;
-		GuiDraw.small(graphics, font, right, WIDTH - PAD - GuiDraw.smallWidth(font, right), PAD + 12, Theme.MUTED);
+		String right = snap.finished() ? "Done" : tally + "  " + extra;
+		float rightX = WIDTH - PAD - GuiDraw.smallWidth(font, right);
+		GuiDraw.small(graphics, font, right, rightX, PAD + 12, Theme.MUTED);
+		GuiDraw.menu(graphics, font, titleOf(font, snap, rightX - PAD - 12), PAD + 4, PAD + 12, Theme.TEXT);
 
 		List<RawmatsTracker.Line> lines = visible(snap);
 		if (snap.lines().isEmpty()) {
-			GuiDraw.small(graphics, font, snap.recipe() ? "No ingredients" : "No craft recipe", PAD + 4, HEAD + 2, Theme.MUTED);
+			GuiDraw.small(graphics, font, snap.finished() ? "All made" : snap.recipe() ? "No ingredients" : "No craft recipe", PAD + 4, HEAD + 2, Theme.MUTED);
 			graphics.pose().popMatrix();
 			return;
 		}
@@ -171,11 +171,15 @@ public final class RawmatsHudRenderer {
 		graphics.pose().popMatrix();
 	}
 
-	private static String titleOf(RawmatsTracker.Snapshot snap) {
-		if (snap.crafts() > 1L) {
-			return snap.name() + " ×" + snap.crafts();
+	/** The name gives way first, so the amount is always readable. */
+	private static String titleOf(Font font, RawmatsTracker.Snapshot snap, float max) {
+		String amount = "";
+		if (snap.made() > 0L) {
+			amount = " " + snap.made() + "/" + snap.crafts() + " made";
+		} else if (snap.crafts() > 1L) {
+			amount = " ×" + snap.crafts();
 		}
-		return snap.name();
+		return ellipsize(font, snap.name(), max - GuiDraw.menuWidth(font, amount), false) + amount;
 	}
 
 	private static void row(

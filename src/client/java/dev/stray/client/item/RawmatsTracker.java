@@ -21,8 +21,7 @@ import java.util.regex.Pattern;
 
 public final class RawmatsTracker {
 	private static final String[] CRIMSON = {"HOT_", "BURNING_", "FIERY_", "INFERNAL_"};
-	private static final Pattern CRAFT = Pattern.compile("(?i)^you (?:super)?crafted\\s+(.+?)\\s+x([\\d,]+)!?$");
-	private static final Map<String, Long> CRAFTED = new HashMap<>();
+	private static final Pattern CRAFT = Pattern.compile("(?i)^you (?:super)?crafted\\s+(.+?)(?:\\s+x([\\d,]+))?!?$");
 
 	public record Line(String id, String name, ItemStack icon, long have, long need, String note) {
 		public boolean done() {
@@ -53,17 +52,22 @@ public final class RawmatsTracker {
 		long complete,
 		long total,
 		long crafts,
+		long made,
 		boolean recipe,
 		boolean sawEnder,
 		boolean sawBackpack,
 		boolean sawSacks
 	) {
 		public static Snapshot none() {
-			return new Snapshot("", "", ItemStack.EMPTY, List.of(), 0L, 0L, 1L, false, false, false, false);
+			return new Snapshot("", "", ItemStack.EMPTY, List.of(), 0L, 0L, 1L, 0L, false, false, false, false);
 		}
 
 		public boolean present() {
 			return id != null && !id.isBlank();
+		}
+
+		public boolean finished() {
+			return present() && made >= crafts;
 		}
 
 		public float progress() {
@@ -99,16 +103,18 @@ public final class RawmatsTracker {
 	}
 
 	public static void clear() {
-		CRAFTED.clear();
 		StrayConfig config = StrayConfig.get();
+		config.rawmatsMade = 0L;
 		config.rawmatsItemId = "";
 		config.rawmatsCount = 1L;
 		config.save();
 	}
 
 	/**
-	 * {@code You Supercrafted Enchanted Sugar Cane x397!} uses those materials,
-	 * so that line leaves the list.
+	 * {@code You Supercrafted Enchanted Sugar Cane x397!}, without the count when
+	 * it is one. Only the tracked item is progress: the materials it used are
+	 * gone and fewer are left to make. Anything crafted on the way there is
+	 * already counted as an owned item.
 	 */
 	public static void onChat(Component message) {
 		if (!tracking() || message == null) {
@@ -119,23 +125,15 @@ public final class RawmatsTracker {
 		if (!matcher.find()) {
 			return;
 		}
-		String id = SkyblockItems.idFromName(matcher.group(1));
-		long count = Text.count(matcher.group(2));
-		if (id == null || id.isBlank() || count <= 0L) {
+		StrayConfig config = StrayConfig.get();
+		String tracked = SkyblockRecipes.normalize(config.rawmatsItemId);
+		String id = SackLive.idOf(matcher.group(1).trim());
+		long count = matcher.group(2) == null ? 1L : Text.count(matcher.group(2));
+		if (id == null || count <= 0L || !SkyblockRecipes.has(tracked) || !SkyblockRecipes.normalize(id).equals(tracked)) {
 			return;
 		}
-		SkyblockRecipes.Expand expand = StrayConfig.get().rawmatsEnchanted
-			? SkyblockRecipes.Expand.ENCHANTED
-			: SkyblockRecipes.Expand.RAW;
-		Map<String, Long> used = SkyblockRecipes.expand(id, count, expand);
-		if (used.isEmpty()) {
-			used = Map.of(SkyblockRecipes.normalize(id), count);
-		}
-		for (Map.Entry<String, Long> entry : used.entrySet()) {
-			if (entry.getValue() > 0L) {
-				CRAFTED.merge(entry.getKey(), entry.getValue(), Long::sum);
-			}
-		}
+		config.rawmatsMade = Math.min(StrayConfig.clampRawmatsCount(config.rawmatsCount), config.rawmatsMade + count);
+		config.save();
 		snapTick = Integer.MIN_VALUE;
 	}
 
@@ -148,8 +146,8 @@ public final class RawmatsTracker {
 		if (id.isBlank()) {
 			return "";
 		}
-		CRAFTED.clear();
 		StrayConfig config = StrayConfig.get();
+		config.rawmatsMade = 0L;
 		config.rawmatsItemId = id;
 		config.rawmatsCount = StrayConfig.clampRawmatsCount(count);
 		config.rawmatsHudEnabled = true;
@@ -197,26 +195,23 @@ public final class RawmatsTracker {
 		String goal = upgradeGoal(id, count, owned);
 		Map<String, LinkedHashSet<String>> converted = new LinkedHashMap<>();
 		Map<String, Long> need = new LinkedHashMap<>();
-		Map<String, Long> have = tally(goal, count, owned, expand, need, converted);
 		boolean recipe = SkyblockRecipes.has(goal);
-		if (need.isEmpty()) {
-			need.put(goal, count);
+		long made = recipe && goal.equals(id) ? Math.min(count, StrayConfig.get().rawmatsMade) : 0L;
+		long left = count - made;
+		Map<String, Long> have = tally(goal, left, owned, expand, need, converted);
+		if (need.isEmpty() && left > 0L) {
+			need.put(goal, left);
 		}
-		Map<String, List<String>> used = recipeMaterials(goal, count, owned, need, expand);
+		Map<String, List<String>> used = recipeMaterials(goal, left, owned, need, expand);
 		List<Line> lines = new ArrayList<>();
 		for (Map.Entry<String, Long> entry : need.entrySet()) {
-			// Without a recipe the item is the goal, so crafting with it is no progress.
-			long required = entry.getValue() - (recipe ? CRAFTED.getOrDefault(entry.getKey(), 0L) : 0L);
-			if (required <= 0L) {
-				continue;
-			}
 			String leaf = entry.getKey();
 			lines.add(new Line(
 				leaf,
 				nameOf(leaf),
 				iconOf(leaf),
 				have.getOrDefault(leaf, 0L),
-				required,
+				entry.getValue(),
 				noteOf(leaf, used.get(leaf), converted.get(leaf))
 			));
 		}
@@ -238,6 +233,7 @@ public final class RawmatsTracker {
 			complete,
 			lines.size(),
 			count,
+			made,
 			recipe,
 			ItemStorage.sawEnder(),
 			ItemStorage.sawBackpack(),
