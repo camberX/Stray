@@ -139,7 +139,8 @@ public final class MiningTracker {
 		if (key.contains("has expired")) {
 			String expired = abilityIn(text);
 			synchronized (LOCK) {
-				if (!activeName.isEmpty() && (expired == null || expired.equals(activeName))) {
+				// Only its own line: "Your Kill Combo has expired!" and potions say the same.
+				if (expired != null && expired.equals(activeName)) {
 					// Learn how long this ability lasts, for the countdown next time.
 					long ticks = ServerTicks.seen() - activeStarted;
 					if (ticks >= 40L && ticks <= MAX_ACTIVE_TICKS) {
@@ -236,7 +237,8 @@ public final class MiningTracker {
 			}
 			long since = ServerTicks.seen() - activeStarted;
 			int length = activeTicks(activeName);
-			if (since > MAX_ACTIVE_TICKS || length > 0 && since > length + 100L) {
+			// Not dropped when the learned length is over: the "expired" line still has to correct it.
+			if (since > MAX_ACTIVE_TICKS) {
 				activeName = ""; // missed the "expired" line
 				return null;
 			}
@@ -248,11 +250,10 @@ public final class MiningTracker {
 	private static int activeTicks(String name) {
 		StrayConfig config = StrayConfig.get();
 		Integer ticks = config.pickaxeAbilityTicks.get(name);
-		if (ticks != null) {
-			return ticks;
-		}
 		Integer seconds = config.pickaxeAbilityDurations.get(name);
-		return seconds == null ? 0 : seconds * 20;
+		int known = seconds == null ? 0 : seconds * 20;
+		// Under half the known length was learned from another "expired" line (Kill Combo): not used.
+		return ticks != null && ticks >= known / 2 ? ticks : known;
 	}
 
 	/** {@code ticksLeft} is -1 while the ability's length is not known yet. */
