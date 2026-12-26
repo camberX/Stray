@@ -786,7 +786,15 @@ public class LoadoutsScreen extends Screen {
 		suppressReopen();
 	}
 
+	private static int dropped;
+
+	/** How many resent menus were dropped so far. */
+	public static int dropped() {
+		return dropped;
+	}
+
 	private static Screen discardIncoming(AbstractContainerScreen<?> chest) {
+		dropped++;
 		if (silentFlush) {
 			silentFlush = false;
 			flushAgainst(chest);

@@ -427,6 +427,11 @@ public final class StrayClient implements ClientModInitializer {
 					context.getSource().sendFeedback(Component.literal(text));
 					return Command.SINGLE_SUCCESS;
 				})));
+				root.then(ClientCommands.literal("autopet").executes(context -> {
+					Minecraft mc = Minecraft.getInstance();
+					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoPetScreen(mc.gui.screen())));
+					return Command.SINGLE_SUCCESS;
+				}));
 				root.then(ClientCommands.literal("autohotbar").executes(context -> {
 					Minecraft mc = Minecraft.getInstance();
 					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoHotbarScreen(mc.gui.screen())));
@@ -594,6 +599,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.m4.M4Features.clientTick();
 			dev.stray.client.dungeon.RunSplits.tick();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.tick(client); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoPet.tick(client); }
 			if (!dev.stray.client.dungeon.LeapMenu.active()) {
 				dev.stray.client.dungeon.LeapMenu.onContainerClosed();
 			}
@@ -1099,7 +1105,7 @@ public final class StrayClient implements ClientModInitializer {
 			}));
 			node.then(ClientCommands.literal("screen").then(ClientCommands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
 				.suggests((context, builder) -> {
-					for (String name : new String[] {"autohotbar", "keys", "shortcuts", "titles", "blockmark", "itemedit", "account", "cosmetics", "cape", "filter"}) {
+					for (String name : new String[] {"autohotbar", "autopet", "keys", "shortcuts", "titles", "blockmark", "itemedit", "account", "cosmetics", "cape", "filter"}) {
 						builder.suggest(name);
 					}
 					return builder.buildFuture();
@@ -1110,6 +1116,7 @@ public final class StrayClient implements ClientModInitializer {
 					client.execute(() -> {
 						net.minecraft.client.gui.screens.Screen screen = switch (name) {
 							case "autohotbar" -> new dev.stray.client.ui.AutoHotbarScreen(null);
+							case "autopet" -> new dev.stray.client.ui.AutoPetScreen(null);
 							case "etherwarp" -> new dev.stray.client.ui.EtherwarpAimScreen(null);
 							case "routes" -> new dev.stray.client.ui.EtherwarpRoutesScreen(null);
 							case "keys" -> new dev.stray.client.ui.CommandKeysScreen(null);

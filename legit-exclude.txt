@@ -48,6 +48,10 @@ dev/stray/client/movement/EdgeJump*.class
 # Auto hotbar: chat-triggered hotbar swaps (NoammAddons)
 dev/stray/client/item/AutoHotbar*.class
 dev/stray/client/ui/AutoHotbarScreen*.class
+dev/stray/client/item/AutoPet*.class
+dev/stray/client/ui/AutoPetScreen*.class
+dev/stray/client/item/ChatTrigger*.class
+dev/stray/client/ui/ChatTriggerScreen*.class
 
 # Mixins that only serve the removed features. "mixin:" lines also drop the entry from
 # stray.client.mixins.json / stray.sodium.mixins.json in legit builds.

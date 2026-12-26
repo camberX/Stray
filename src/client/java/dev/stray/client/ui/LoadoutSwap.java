@@ -100,7 +100,7 @@ public final class LoadoutSwap {
 		boolean press = down && !wasHeld;
 		wasHeld = down;
 		if (queued >= 0) {
-			if (client.gui.screen() != null || client.player == null) {
+			if (client.gui.screen() != null || client.player == null || dev.stray.client.dungeon.autoleap.AutoRag.menuJob()) {
 				return;
 			}
 			int index = queued;
@@ -126,6 +126,11 @@ public final class LoadoutSwap {
 		if (phase == Phase.HELD || phase == Phase.RELEASED) {
 			suppress(client);
 		}
+	}
+
+	/** A hidden loadout swap is running. */
+	public static boolean busy() {
+		return phase != Phase.IDLE;
 	}
 
 	private static void start(Minecraft client, int index) {

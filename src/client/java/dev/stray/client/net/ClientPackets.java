@@ -153,6 +153,11 @@ public final class ClientPackets {
 			// before any mod can hide it, with § and & codes removed.
 			String text = dev.stray.client.item.AutoHotbar.removeFormatting(chat.content().getString());
 			Minecraft.getInstance().execute(() -> dev.stray.client.item.AutoHotbar.onChat(text));
+			if (!chat.overlay()) {
+				Minecraft.getInstance().execute(() -> {
+					dev.stray.client.item.AutoPet.onChat(text);
+				});
+			}
 		}
 		ChestEsp.onPacket(packet);
 		EspNamePackets.onPacket(packet);

@@ -198,6 +198,7 @@ public class StrayScreen extends Screen {
 		AUTO_CRIT("Auto crit", 1),
 		FAST_LEAP("Fast leap", 1),
 		AUTO_HOTBAR("Auto hotbar", 8),
+		AUTO_PET("Auto pet", 3),
 		SMOOTH_HOTBAR("Smooth hotbar", 1),
 		M4_ALL("M4 Features", 0),
 		M4_BEAR("Spirit Bear", 6),
@@ -4598,6 +4599,13 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open inventory automatically", config.autoHotbarAutoInventory, v -> config.autoHotbarAutoInventory = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close inventory when done", config.autoHotbarAutoClose, v -> config.autoHotbarAutoClose = v);
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "HUD info", config.autoHotbarHud, v -> config.autoHotbarHud = v);
+				}
+			}
+			case AUTO_PET -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = clickAction(graphics, font, ix, y, iw, "Edit triggers", () -> minecraft.gui.setScreen(new AutoPetScreen(minecraft.gui.screen())));
+					y = slider(graphics, font, ix, y, iw, "Base delay", config.autoPetDelay + "ms", config.autoPetDelay / 500f, v -> config.autoPetDelay = snapInt(v * 500f, 0, 500, 5));
+					slider(graphics, font, ix, y, iw, "Random delay", config.autoPetJitter + "ms", config.autoPetJitter / 300f, v -> config.autoPetJitter = snapInt(v * 300f, 0, 300, 5));
 				}
 			}
 			case RUN_SPLITS -> {

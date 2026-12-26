@@ -704,6 +704,10 @@ public final class StrayConfig {
 	public boolean autoHotbarAutoClose = false;
 	/** Swap with no screen open, like NoammAddons did (movement locked while swapping). */
 	public boolean autoHotbarNoInventory = false;
+	/** Auto pet: chat triggers swap to a pet through /pets. Not in Stray Legit. */
+	public boolean autoPet = false;
+	public int autoPetDelay = 150;
+	public int autoPetJitter = 100;
 	/** M4 (Thorn) features from BirdAddon. */
 	public dev.stray.client.dungeon.m4.M4Config m4 = new dev.stray.client.dungeon.m4.M4Config();
 	public boolean f7CrystalTitles = true;

@@ -87,9 +87,9 @@ public final class LeapRunner {
 		return leaping() || queued != null;
 	}
 
-	/** Auto Hotbar's swaps are in the middle of something: leap right after. */
+	/** Auto Pet's or Auto Loadout's menu, or Auto Hotbar's swaps, are in the middle of something: leap right after. */
 	private static boolean mustWait() {
-		return dev.stray.client.item.AutoHotbar.midSwap();
+		return AutoRag.chatMenu() || dev.stray.client.item.AutoHotbar.midSwap();
 	}
 
 	/** Set while a leap holds up your use key (quoi's suppressUseInput). */

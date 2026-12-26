@@ -51,6 +51,10 @@ public final class AutoRag {
 	private static final String WARDROBE = "wardrobe:";
 	/** Menu job for loadout N: "loadout:N". */
 	private static final String LOADOUT = "loadout:";
+	/** The same for Auto Loadout, with its own delay and queueing: "loadout:chat:N". */
+	private static final String CHAT_LOADOUT = LOADOUT + "chat:";
+	/** Menu job for Auto Pet's exact pet: "pet:key". */
+	private static final String PET = "pet:";
 	/** Settings dropdowns. */
 	public static final String[] MODES = {"Wardrobe", "Loadout"};
 	public static final String[] WARDROBE_SETS = numbered("Set ", 18);
@@ -78,9 +82,31 @@ public final class AutoRag {
 		Pets.queue(LOADOUT + number);
 	}
 
+	/** Auto Pet: swap to one exact pet ({@link dev.stray.client.item.AutoPet#keyOf}). */
+	public static void queuePet(String key) {
+		Pets.queue(PET + key);
+	}
+
+	/** Auto Loadout: swap to loadout {@code number}. */
+	public static void queueChatLoadout(int number) {
+		Pets.queue(CHAT_LOADOUT + number);
+	}
+
 	/** A menu for a pet, wardrobe or loadout swap was asked for or is open. */
 	public static boolean menuJob() {
-		return Pets.pstep == Pets.PStep.WAIT || Pets.pstep == Pets.PStep.SCAN || Pets.pstep == Pets.PStep.CLOSE;
+		return Pets.pstep == Pets.PStep.WAIT || Pets.pstep == Pets.PStep.SCAN || Pets.pstep == Pets.PStep.CLOSE
+			|| Pets.pstep == Pets.PStep.SETTLE;
+	}
+
+	/** Auto Pet's or Auto Loadout's menu was asked for or is open. */
+	static boolean chatMenu() {
+		return menuJob() && Pets.chatJob();
+	}
+
+	/** Another feature that uses the menu job is on. */
+	private static boolean othersOn() {
+		StrayConfig config = StrayConfig.get();
+		return config.autoCrit || config.autoPet;
 	}
 
 	private static boolean loadoutMode() {
@@ -150,7 +176,7 @@ public final class AutoRag {
 			started = false;
 			listening = false;
 			ticks = 0;
-			if (player == null || !StrayConfig.get().autoCrit) {
+			if (player == null || !othersOn()) {
 				Pets.clear();
 			}
 			return;
@@ -317,7 +343,7 @@ public final class AutoRag {
 
 	/** Tick start, also with a screen open (after Gui.tick): the pet swaps. */
 	public static void screenStep(Minecraft client) {
-		if (client.player == null || !StrayConfig.get().autoRag && !StrayConfig.get().autoCrit) {
+		if (client.player == null || !StrayConfig.get().autoRag && !othersOn()) {
 			Pets.clear();
 			return;
 		}
@@ -381,8 +407,16 @@ public final class AutoRag {
 		private static final int MISSING_WAIT = 20;
 		private static final int MISSING_CAP = 100;
 		private static final int MAX_PAGES = 6;
+		/**
+		 * Auto Loadout: after the click, how long to wait for the menu Hypixel sends again.
+		 * Dropping it sends a close, which would also close a menu opened in the meantime.
+		 */
+		private static final int SETTLE_WAIT = 10;
+		private static final int SETTLE_CAP = 30;
+		/** Chat jobs: give up when another menu stays open this long (client ticks). */
+		private static final int PET_WAIT = 200;
 
-		private enum PStep { IDLE, OPEN, WAIT, SCAN, CLOSE }
+		private enum PStep { IDLE, OPEN, WAIT, SCAN, CLOSE, SETTLE }
 
 		private static final ArrayDeque<String> QUEUE = new ArrayDeque<>();
 		/** The feature named in this job's chat messages. */
@@ -400,6 +434,10 @@ public final class AutoRag {
 		private static String turnTitle;
 		private static int turnPrint;
 		private static String turnPage;
+		/** {@link dev.stray.client.ui.LoadoutsScreen#dropped} at the click. */
+		private static int droppedBefore;
+		/** A chat job's delay: no click on this page before then. */
+		private static long clickAt;
 
 		private static void restart() {
 			waited = 0;
@@ -439,6 +477,7 @@ public final class AutoRag {
 			}
 			if (arrived || over(PAGE_WAIT, PAGE_CAP)) {
 				turned = false;
+				clickAt = clickTime();
 				restart();
 				return true;
 			}
@@ -477,7 +516,11 @@ public final class AutoRag {
 				case IDLE -> {
 					if (!QUEUE.isEmpty()) {
 						target = QUEUE.poll();
+						if (chatJob()) {
+							owner = exactPet() ? "Auto Pet" : "Auto Loadout";
+						}
 						pstep = PStep.OPEN;
+						restart();
 						open(client, player);
 					}
 				}
@@ -490,6 +533,7 @@ public final class AutoRag {
 							restart();
 							pages = 0;
 							turned = false;
+							clickAt = clickTime();
 							if (wardrobe()) {
 								scanWardrobe(client, player);
 							} else {
@@ -507,6 +551,7 @@ public final class AutoRag {
 						restart();
 						pages = 0;
 						turned = false;
+						clickAt = clickTime();
 						scan(client, player, menu);
 					} else if (over(OPEN_TIMEOUT, OPEN_CAP)) {
 						message("§c" + Pets.owner + ": the pets menu didn't open.");
@@ -554,6 +599,11 @@ public final class AutoRag {
 						pstep = PStep.IDLE;
 					}
 				}
+				case SETTLE -> {
+					if (dev.stray.client.ui.LoadoutsScreen.dropped() != droppedBefore || over(SETTLE_WAIT, SETTLE_CAP)) {
+						pstep = PStep.IDLE;
+					}
+				}
 				default -> {
 				}
 			}
@@ -561,7 +611,13 @@ public final class AutoRag {
 
 		private static void open(Minecraft client, LocalPlayer player) {
 			// Your own menu is open, or a leap is running: wait.
-			if (client.gui.screen() != null || LeapRunner.busy()) {
+			// Chat jobs also let a queued leap and Auto Hotbar's swaps go first.
+			if (client.gui.screen() != null || LeapRunner.busy()
+				|| chatJob() && (LeapRunner.wanted() || dev.stray.client.ui.LoadoutSwap.busy() || dev.stray.client.item.AutoHotbar.midSwap())) {
+				if (chatJob() && waited > PET_WAIT) {
+					message("§c" + Pets.owner + ": skipped, something else was in the way for too long.");
+					pstep = PStep.IDLE;
+				}
 				return;
 			}
 			// This open is wanted: lift the reopen block a previous swap left behind.
@@ -576,16 +632,20 @@ public final class AutoRag {
 		}
 
 		private static void scan(Minecraft client, LocalPlayer player, net.minecraft.world.inventory.AbstractContainerMenu menu) {
+			if (System.currentTimeMillis() < clickAt) {
+				return;
+			}
 			List<Slot> slots = menu.slots;
 			int size = slots.size() - 36;
 			int next = -1;
+			String key = exactPet() ? target.substring(PET.length()) : null;
 			for (int i = 0; i < size; i++) {
 				ItemStack stack = slots.get(i).getItem();
 				if (stack.isEmpty()) {
 					continue;
 				}
 				String name = name(stack);
-				if (name.contains(target)) {
+				if (key != null ? key.equals(dev.stray.client.item.AutoPet.keyOf(stack)) : name.contains(target)) {
 					if (lore(stack).contains("click to despawn")) {
 						// Already your active pet: clicking would despawn it.
 						player.closeContainer();
@@ -609,7 +669,7 @@ public final class AutoRag {
 			if (next < 0 && !over(MISSING_WAIT, MISSING_CAP)) {
 				return;
 			}
-			message("§c" + Pets.owner + ": no " + target + " in your pets menu.");
+			message("§c" + Pets.owner + (key != null ? ": couldn't find " + dev.stray.client.item.AutoPet.label(key) : ": no " + target) + " in your pets menu.");
 			player.closeContainer();
 			pstep = PStep.IDLE;
 		}
@@ -624,6 +684,20 @@ public final class AutoRag {
 
 		private static String loadoutsPage(Minecraft client, LocalPlayer player) {
 			return client.gui.screen() == null ? "" : dev.stray.client.item.LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle()).page();
+		}
+
+		private static boolean exactPet() {
+			return target != null && target.startsWith(PET);
+		}
+
+		/** Started by a chat message: Auto Pet or Auto Loadout. */
+		private static boolean chatJob() {
+			return exactPet() || target != null && target.startsWith(CHAT_LOADOUT);
+		}
+
+		private static long clickTime() {
+			return !chatJob() ? 0L : System.currentTimeMillis()
+				+ dev.stray.client.item.AutoPet.delay();
 		}
 
 		private static boolean petsJob() {
@@ -644,7 +718,10 @@ public final class AutoRag {
 		}
 
 		private static void scanLoadouts(Minecraft client, LocalPlayer player) {
-			int number = Integer.parseInt(target.substring(LOADOUT.length()));
+			if (System.currentTimeMillis() < clickAt) {
+				return;
+			}
+			int number = Integer.parseInt(target.substring(target.lastIndexOf(':') + 1));
 			dev.stray.client.item.LoadoutsMenus.Snapshot snap = dev.stray.client.item.LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle());
 			int page = 1;
 			String[] label = snap.page().split("/");
@@ -694,7 +771,9 @@ public final class AutoRag {
 			// Hypixel sends again a moment later, so it doesn't pop open a second time.
 			player.closeContainer();
 			dev.stray.client.ui.LoadoutsScreen.blockReopen();
-			pstep = PStep.IDLE;
+			pstep = chatJob() ? PStep.SETTLE : PStep.IDLE;
+			droppedBefore = dev.stray.client.ui.LoadoutsScreen.dropped();
+			restart();
 		}
 
 		/** The menu this job works in, if it's open. */
