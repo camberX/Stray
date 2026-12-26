@@ -168,6 +168,9 @@ public final class MiningTracker {
 		}
 		if (key.contains("you used") && key.contains("pickaxe ability")) {
 			startCooldown(name);
+			if (name.equals("Pickobulus")) {
+				return; // goes off at once: only a cooldown, nothing to count down
+			}
 			synchronized (LOCK) {
 				activeName = name;
 				activeStarted = ServerTicks.seen();
