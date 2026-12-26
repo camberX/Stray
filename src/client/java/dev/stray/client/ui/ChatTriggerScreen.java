@@ -14,26 +14,20 @@ import java.util.List;
  * triggers (a name and the exact chat message) on the left and what the selected one swaps to
  * on the right.
  */
-abstract class ChatTriggerScreen extends SubScreen {
-	private static final int MAX_NAME = 32;
-	private static final int MAX_MESSAGE = 256;
+abstract class ChatTriggerScreen extends TriggerScreen {
 	protected static final int COLS = 9;
 	protected static final float CELL = 20f;
 	protected static final float CELL_GAP = 2f;
 	/** Side by side when the screen is wide enough. */
 	private static final float WIDE = 500f;
 
-	private final Input name;
-	private final Input message;
 	/** The trigger being edited; null for a new one. */
 	protected ChatTrigger selected;
 	/** What's picked for the trigger being edited. */
 	protected String pick = "";
 
 	ChatTriggerScreen(String title, String key, Screen parent) {
-		super(title, parent, 500);
-		name = input(key + "-0", MAX_NAME, "Maxor start");
-		message = input(key + "-1", MAX_MESSAGE, "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!");
+		super(title, key, "Maxor start", parent);
 		if (!triggers().isEmpty()) {
 			select(triggers().getFirst());
 		}
@@ -64,6 +58,9 @@ abstract class ChatTriggerScreen extends SubScreen {
 	}
 
 	private float left(float x, float y, float w) {
+		if (presetsOpen()) {
+			return presets(x, y, w);
+		}
 		List<ChatTrigger> rows = new ArrayList<>(triggers());
 		y = section("Triggers", x, y);
 		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
@@ -90,7 +87,7 @@ abstract class ChatTriggerScreen extends SubScreen {
 		y = field(name, "Name", labelW, x, y, w) + GAP;
 		y = field(message, "Message", labelW, x, y, w) + 12f;
 		return buttons(x, y, w,
-			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}},
+			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
 			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
 	}
 

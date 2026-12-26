@@ -16,29 +16,30 @@ import java.util.Map;
  * Auto hotbar setup, after NoammAddons' AutoHotbarScreen: triggers (a name and the exact chat
  * message) and, for the selected trigger, which item goes to which hotbar slot.
  */
-public class AutoHotbarScreen extends SubScreen {
-	private static final int MAX_NAME = 32;
-	private static final int MAX_MESSAGE = 256;
+public class AutoHotbarScreen extends TriggerScreen {
 	private static final float CELL = 20f;
 	private static final float CELL_GAP = 2f;
 	/** Triggers on the left and the items on the right when the screen is wide enough. */
 	private static final float WIDE = 500f;
 
-	private final Input name = input("auto-hotbar-0", MAX_NAME, "Mask swap");
-	private final Input message = input("auto-hotbar-1", MAX_MESSAGE, "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!");
 	/** The trigger the fields edit and the grid maps; null for a new one. */
 	private String selected;
 	private ItemStack picked = ItemStack.EMPTY;
 	private ItemStack hovered = ItemStack.EMPTY;
 
 	public AutoHotbarScreen(Screen parent) {
-		super("Auto hotbar", parent, 500);
+		super("Auto hotbar", "auto-hotbar", "Mask swap", parent);
 		List<String> names = new ArrayList<>(AutoHotbar.setup().triggers.keySet());
 		if (!names.isEmpty()) {
 			select(names.getFirst());
 		}
 	}
 
+	/** Triggers are stored by name. */
+	@Override
+	protected boolean nameTaken(String name) {
+		return !name.equals(selected) && AutoHotbar.setup().triggers.containsKey(name);
+	}
 
 	@Override
 	protected void save() {
@@ -68,6 +69,9 @@ public class AutoHotbarScreen extends SubScreen {
 	}
 
 	private float triggers(float x, float y, float w) {
+		if (presetsOpen()) {
+			return presets(x, y, w);
+		}
 		AutoHotbar.Setup setup = AutoHotbar.setup();
 		List<Map.Entry<String, String>> rows = new ArrayList<>(setup.triggers.entrySet());
 		y = section("Triggers", x, y);
@@ -85,7 +89,7 @@ public class AutoHotbarScreen extends SubScreen {
 			}) - 8f;
 			// Name over the message, the pair centred in the row (capitals measured on the fonts).
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(key, right - rx - 8f)), rx + 8f, ry + 5f, on ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, rows.get(i).getValue(), (int) (right - rx - 8f)), rx + 8f, ry + 11f, FAINT);
+			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, rows.get(i).getValue(), (int) (right - rx - 14f)), rx + 8f, ry + 11f, FAINT);
 			hit(rx, ry, right - rx, rh, () -> select(key));
 		});
 		y += 4f + GAP;
@@ -94,7 +98,7 @@ public class AutoHotbarScreen extends SubScreen {
 		y = field(message, "Message", labelW, x, y, w) + 4f;
 		y += 8f;
 		return buttons(x, y, w,
-			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}},
+			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
 			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
 	}
 

@@ -220,7 +220,7 @@ public final class AutoHotbar {
 		// and only fall back to a switched-off one so debug can say why nothing happened.
 		String trigger = null;
 		for (Map.Entry<String, String> entry : setup().triggers.entrySet()) {
-			if (plain.equals(entry.getValue())) {
+			if (ChatTrigger.matches(entry.getValue(), plain)) {
 				if (!setup.disabled.contains(entry.getKey())) {
 					trigger = entry.getKey();
 					break;
