@@ -113,8 +113,8 @@ public final class RawmatsTracker {
 	/**
 	 * {@code You Supercrafted Enchanted Sugar Cane x397!}, without the count when
 	 * it is one. Only the tracked item is progress: the materials it used are
-	 * gone and fewer are left to make. Anything crafted on the way there is
-	 * already counted as an owned item.
+	 * gone and fewer are left to make. Every supercraft also takes its
+	 * materials off the sacks right away, before the sack message does.
 	 */
 	public static void onChat(Component message) {
 		if (!tracking() || message == null) {
@@ -129,6 +129,10 @@ public final class RawmatsTracker {
 		String tracked = SkyblockRecipes.normalize(config.rawmatsItemId);
 		String id = SackLive.idOf(matcher.group(1).trim());
 		long count = matcher.group(2) == null ? 1L : Text.count(matcher.group(2));
+		if (id != null && text.regionMatches(true, 0, "You Supercrafted", 0, 16)) {
+			ItemStorage.addSupercraft(id, count);
+			snapTick = Integer.MIN_VALUE;
+		}
 		if (id == null || count <= 0L || !SkyblockRecipes.has(tracked) || !SkyblockRecipes.normalize(id).equals(tracked)) {
 			return;
 		}

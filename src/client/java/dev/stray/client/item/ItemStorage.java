@@ -20,8 +20,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -52,6 +54,8 @@ public final class ItemStorage {
 	};
 
 	private static final Pattern STORED = Pattern.compile("(?i)stored:\\s*([\\d,.]+\\s*[kmb]?)");
+	private static final Pattern GEMSTONES = Pattern.compile("([A-Za-z]+) Gemstones$");
+	private static final Pattern GEM_TIER = Pattern.compile("(?i)^\\s*(rough|flawed|fine|flawless|perfect):\\s*([\\d,.]+\\s*[kmb]?)");
 	private static final Map<String, Map<String, Long>> PAGES = new HashMap<>();
 	private static final Map<String, Map<String, Long>> NAME_PAGES = new HashMap<>();
 	private static final Map<String, Long> OPENED_SACKS = new HashMap<>();
@@ -67,6 +71,16 @@ public final class ItemStorage {
 	private static final Map<String, Long> enderAdjust = new HashMap<>();
 	private static final Map<String, Long> backpackAdjust = new HashMap<>();
 	private static final Map<String, Long> sackAdjust = new HashMap<>();
+	/** A sack message covers up to 30 seconds, so by then it has reported the craft. */
+	private static final long PENDING_MS = 40_000L;
+	/** Supercrafts the sack messages have not reported yet. Game thread only. */
+	private static final List<Pending> PENDING = new ArrayList<>();
+	/** Every item the sacks were seen to hold: crafting one of these puts it in a sack. */
+	private static final Set<String> SACK_IDS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	private record Pending(long at, Map<String, Long> used, String made, long count) {
+	}
+
 	private static String openKind;
 	private static String openTitle = "";
 	private static Map<String, Long> openCounts = Map.of();
@@ -135,6 +149,7 @@ public final class ItemStorage {
 		}
 		if (sacks != null) {
 			apiSacks = Map.copyOf(sacks);
+			SACK_IDS.addAll(apiSacks.keySet());
 			apiSacksReady = true;
 			sackAdjust.clear();
 		}
@@ -152,6 +167,8 @@ public final class ItemStorage {
 		Map<String, Long> next = new HashMap<>(apiSacks);
 		next.putAll(seen);
 		apiSacks = Map.copyOf(next);
+		SACK_IDS.addAll(seen.keySet());
+		PENDING.clear();
 		sacksLive = true;
 		for (String id : seen.keySet()) {
 			sackAdjust.remove(id);
@@ -225,6 +242,49 @@ public final class ItemStorage {
 		return Math.max(0L, n);
 	}
 
+	/**
+	 * A supercraft uses up sack items at once, but the sack message saying so comes up to 30 seconds
+	 * later. Until then the craft is taken off here.
+	 */
+	public static void addSupercraft(String id, long count) {
+		String made = SkyblockRecipes.normalize(id);
+		SkyblockRecipes.Recipe recipe = SkyblockRecipes.get(made);
+		if (recipe == null || count <= 0L) {
+			return;
+		}
+		long output = Math.max(1L, recipe.output());
+		long crafts = (count + output - 1L) / output;
+		Map<String, Long> used = new HashMap<>();
+		recipe.ingredients().forEach((item, amount) -> used.merge(SkyblockRecipes.normalize(item), amount * crafts, Long::sum));
+		PENDING.add(new Pending(System.currentTimeMillis(), used, made, count));
+		countTick = Integer.MIN_VALUE;
+	}
+
+	/** A sack message came in: it has the real numbers for the crafts before it. */
+	public static void settleSupercrafts(Set<String> removed) {
+		long now = System.currentTimeMillis();
+		// One made just before the message may be too late for it, unless its materials are listed.
+		PENDING.removeIf(craft -> now - craft.at() > 1000L || !java.util.Collections.disjoint(craft.used().keySet(), removed));
+		countTick = Integer.MIN_VALUE;
+	}
+
+	private static Map<String, Long> sacksAfterCrafts() {
+		long now = System.currentTimeMillis();
+		PENDING.removeIf(craft -> now - craft.at() > PENDING_MS);
+		if (PENDING.isEmpty()) {
+			return apiSacks;
+		}
+		Map<String, Long> out = new HashMap<>(apiSacks);
+		for (Pending craft : PENDING) {
+			craft.used().forEach((id, amount) -> out.computeIfPresent(id, (key, have) -> have > amount ? have - amount : null));
+			// Anything else lands in the inventory, which is counted already.
+			if (SACK_IDS.contains(craft.made())) {
+				out.merge(craft.made(), craft.count(), Long::sum);
+			}
+		}
+		return out;
+	}
+
 	public static void applySackDelta(String id, long delta) {
 		if (id == null || id.isBlank() || delta == 0L) {
 			return;
@@ -233,6 +293,7 @@ public final class ItemStorage {
 		if (key.isBlank()) {
 			return;
 		}
+		SACK_IDS.add(key);
 		Map<String, Long> next = new HashMap<>(apiSacks);
 		long count = next.getOrDefault(key, 0L) + delta;
 		if (count > 0L) {
@@ -304,7 +365,7 @@ public final class ItemStorage {
 			addPages(out, "backpack");
 		}
 		if (apiSacksReady || sacksLive) {
-			mergeAdjusted(out, apiSacks, sackAdjust);
+			mergeAdjusted(out, sacksAfterCrafts(), sackAdjust);
 		} else {
 			addPages(out, "sack");
 		}
@@ -404,6 +465,9 @@ public final class ItemStorage {
 		if (stack == null || stack.isEmpty() || depth > 4) {
 			return;
 		}
+		if (captureNames != null && addGemstones(plainTitle(stack.getHoverName()), loreText(stack), out)) {
+			return;
+		}
 		String id = idOf(stack);
 		Long stored = storedAmount(stack);
 		long amount = stored != null ? stored : (long) Math.max(1, stack.getCount());
@@ -414,6 +478,10 @@ public final class ItemStorage {
 			out.merge(id, amount, Long::sum);
 			ItemIds.remember(stack);
 		} else if (id != null) {
+			if (captureNames != null) {
+				// An empty sack slot is a count too: it replaces an older one.
+				out.putIfAbsent(id, 0L);
+			}
 			ItemIds.remember(stack);
 		}
 		if (captureNames != null && amount > 0L) {
@@ -423,6 +491,49 @@ public final class ItemStorage {
 			}
 		}
 		addNested(extra(stack), out, depth + 1, nestStorage);
+	}
+
+	/**
+	 * The Gemstones Sack has one icon per gemstone, with a line for each tier: {@code Fine: 36 (230,400)}.
+	 * Its {@code Stored} line is all of them in rough ones, so it is not a count of any single item.
+	 */
+	private static boolean addGemstones(String name, List<String> lore, Map<String, Long> out) {
+		Matcher gem = GEMSTONES.matcher(name.trim());
+		if (!gem.find()) {
+			return false;
+		}
+		String suffix = "_" + gem.group(1).toUpperCase(Locale.ROOT) + "_GEM";
+		Map<String, Long> tiers = new HashMap<>();
+		boolean empty = false;
+		for (String line : lore) {
+			Matcher tier = GEM_TIER.matcher(line);
+			if (tier.find()) {
+				tiers.put(tier.group(1).toUpperCase(Locale.ROOT) + suffix, parseStored(tier.group(2)));
+			}
+			Matcher stored = STORED.matcher(line);
+			empty |= stored.find() && parseStored(stored.group(1)) == 0L;
+		}
+		if (!tiers.isEmpty() || empty) {
+			for (String tier : new String[]{"ROUGH", "FLAWED", "FINE"}) {
+				tiers.putIfAbsent(tier + suffix, 0L);
+			}
+		}
+		tiers.forEach((id, amount) -> out.merge(id, amount, Long::sum));
+		return true;
+	}
+
+	private static List<String> loreText(ItemStack stack) {
+		ItemLore lore = stack.get(DataComponents.LORE);
+		List<String> out = new ArrayList<>();
+		if (lore != null) {
+			for (Component line : lore.lines()) {
+				String text = ChatFormatting.stripFormatting(line.getString());
+				if (text != null) {
+					out.add(text);
+				}
+			}
+		}
+		return out;
 	}
 
 	private static void addNested(CompoundTag extra, Map<String, Long> out, int depth, boolean nestStorage) {

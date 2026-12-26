@@ -7,10 +7,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,27 +52,32 @@ public final class SackLive {
 		if (changes.isEmpty()) {
 			return;
 		}
-		apply(changes);
+		apply(changes, isSackLine(text));
 	}
 
-	private static void apply(List<Change> changes) {
+	private static void apply(List<Change> changes, boolean sackMessage) {
 		SkyblockItems.load();
 		SkyblockRecipes.load();
 		Map<String, Long> net = new LinkedHashMap<>();
-		boolean removed = false;
+		Set<String> removed = new HashSet<>();
 		for (Change change : changes) {
 			String id = idOf(change.name);
 			if (id == null) {
 				continue;
 			}
 			net.merge(id, change.delta, Long::sum);
-			removed |= change.delta < 0L;
+			if (change.delta < 0L) {
+				removed.add(SkyblockRecipes.normalize(id));
+			}
+		}
+		if (sackMessage) {
+			ItemStorage.settleSupercrafts(removed);
 		}
 		for (Map.Entry<String, Long> entry : net.entrySet()) {
 			long delta = entry.getValue();
 			ItemStorage.applySackDelta(entry.getKey(), delta);
 			// With removed rows a gain can be loot changing form, which is not profit.
-			if (delta > 0L && !removed) {
+			if (delta > 0L && removed.isEmpty()) {
 				dev.stray.client.slayer.SlayerProfit.onSackGain(entry.getKey(), delta);
 			}
 		}
