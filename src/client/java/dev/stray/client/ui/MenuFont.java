@@ -17,36 +17,54 @@ public final class MenuFont {
 	public static final Atlases SMOOTH_ATLASES = new Atlases();
 
 	/**
-	 * A handful of atlases, checked for every glyph drawn: a lock-free snapshot compared by
-	 * identity instead of a synchronized WeakHashMap. Atlases are still held weakly.
+	 * Checked for every glyph drawn, and there can be hundreds of atlases (one or more per font and
+	 * size): a lock-free snapshot, looked up by identity hash. Atlases are still held weakly.
 	 */
 	public static final class Atlases {
+		/** Open addressing: a power of two, at most half full; an empty slot ends a search. */
+		private volatile java.lang.ref.WeakReference<Object>[] slots = table(2);
+
 		@SuppressWarnings("unchecked")
-		private volatile java.lang.ref.WeakReference<Object>[] refs = new java.lang.ref.WeakReference[0];
+		private static java.lang.ref.WeakReference<Object>[] table(int size) {
+			return new java.lang.ref.WeakReference[size];
+		}
+
+		private static int start(Object atlas, int mask) {
+			int hash = System.identityHashCode(atlas);
+			return (hash ^ hash >>> 15) & mask;
+		}
 
 		public synchronized void add(Object atlas) {
-			java.util.ArrayList<java.lang.ref.WeakReference<Object>> next = new java.util.ArrayList<>(refs.length + 1);
-			for (java.lang.ref.WeakReference<Object> ref : refs) {
-				Object held = ref.get();
-				if (held == atlas) {
-					return;
-				}
-				if (held != null) {
-					next.add(ref);
+			if (atlas == null || contains(atlas)) {
+				return;
+			}
+			java.util.List<Object> held = new java.util.ArrayList<>();
+			held.add(atlas);
+			for (java.lang.ref.WeakReference<Object> ref : slots) {
+				Object known = ref == null ? null : ref.get();
+				if (known != null) {
+					held.add(known);
 				}
 			}
-			next.add(new java.lang.ref.WeakReference<>(atlas));
-			@SuppressWarnings("unchecked")
-			java.lang.ref.WeakReference<Object>[] array = next.toArray(new java.lang.ref.WeakReference[0]);
-			refs = array;
+			java.lang.ref.WeakReference<Object>[] next = table(Integer.highestOneBit(held.size()) * 4);
+			for (Object known : held) {
+				int i = start(known, next.length - 1);
+				while (next[i] != null) {
+					i = i + 1 & next.length - 1;
+				}
+				next[i] = new java.lang.ref.WeakReference<>(known);
+			}
+			slots = next;
 		}
 
 		public boolean contains(Object atlas) {
 			if (atlas == null) {
 				return false;
 			}
-			for (java.lang.ref.WeakReference<Object> ref : refs) {
-				if (ref.get() == atlas) {
+			java.lang.ref.WeakReference<Object>[] table = slots;
+			int mask = table.length - 1;
+			for (int i = start(atlas, mask); table[i] != null; i = i + 1 & mask) {
+				if (table[i].get() == atlas) {
 					return true;
 				}
 			}

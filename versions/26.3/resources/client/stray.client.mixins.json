@@ -38,6 +38,7 @@
 		"CommandSuggestionsMixin",
 		"ClientInputAccessor",
 		"ClientLevelAccessor",
+		"ClientLevelBlocksMixin",
 		"ClientPacketListenerMixin",
 		"ConnectionMixin",
 		"EditBoxMixin",

@@ -1,14 +1,18 @@
 package dev.stray.client.render;
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.RectGizmo;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -21,12 +25,15 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * outline lines only where the surface turns, so touching blocks read as one body.
  *
  * Full cubes are meshed per block; anything else, and full cubes next to it, at 1/16 block.
+ * That detail is slow for many panes (tens of milliseconds), so it is split in two: {@link #capture}
+ * reads the world on the render thread, {@link #build(Input)} does the work on any thread.
  */
 final class ShapeMesher {
 	private static final long[] FULL = new long[0];
 	private static final Direction[] DIRS = Direction.values();
 
-	record Face(Vec3 from, Vec3 to, Direction dir) {
+	/** A face's corners, in the order the game draws them. */
+	record Face(Vec3 a, Vec3 b, Vec3 c, Vec3 d) {
 	}
 
 	record Line(Vec3 from, Vec3 to) {
@@ -35,30 +42,52 @@ final class ShapeMesher {
 	record Mesh(List<Face> faces, List<Line> lines, boolean hasPartial) {
 	}
 
-	private record LineKey(int axis, int a, int b) {
+	static final Mesh EMPTY = new Mesh(List.of(), List.of(), false);
+
+	/** What the blocks looked like: their packed positions and shapes. */
+	record Input(long[] positions, long[][] shapes) {
 	}
 
+	private static final GizmoStyle ANY_FILL = GizmoStyle.fill(-1);
+	/** Render thread only: the bits of each shape seen so far (the game shares shape objects between blocks). */
+	private static final Map<VoxelShape, long[]> RASTERIZED = new IdentityHashMap<>();
+	private static final int MAX_RASTERIZED = 1024;
+
 	/** Block key → FULL, or a 16×16×16 bit set of the shape. */
-	private final Map<Long, long[]> shapes = new HashMap<>();
-	private final Set<Long> full = new HashSet<>();
+	private final Long2ObjectOpenHashMap<long[]> shapes = new Long2ObjectOpenHashMap<>();
+	private final LongOpenHashSet full = new LongOpenHashSet();
 	private final List<Face> faces = new ArrayList<>();
-	private final Map<LineKey, List<int[]>> segments = new HashMap<>();
-	private final Map<Long, Set<Long>> fineCells = new HashMap<>();
+	/** Per axis: the line's two other coordinates → its pieces, each packed as start and end. */
+	private final List<Long2ObjectOpenHashMap<LongArrayList>> segments = List.of(new Long2ObjectOpenHashMap<>(), new Long2ObjectOpenHashMap<>(), new Long2ObjectOpenHashMap<>());
+	private final Long2ObjectOpenHashMap<LongOpenHashSet> fineCells = new Long2ObjectOpenHashMap<>();
 	private long cacheKey = Long.MIN_VALUE;
 	private long[] cacheShape;
 
 	private ShapeMesher() {
 	}
 
-	static Mesh build(BlockGetter level, Collection<BlockPos> blocks) {
+	/** Reads the blocks' shapes from the world; render thread only. */
+	static Input capture(BlockGetter level, List<BlockPos> blocks) {
+		long[] positions = new long[blocks.size()];
+		long[][] shapes = new long[positions.length][];
+		for (int i = 0; i < positions.length; i++) {
+			BlockPos pos = blocks.get(i);
+			positions[i] = pos.asLong();
+			shapes[i] = level == null ? FULL : rasterize(level, pos);
+		}
+		return new Input(positions, shapes);
+	}
+
+	/** Builds the surface; touches nothing but its input, so any thread can run it. */
+	static Mesh build(Input input) {
 		ShapeMesher m = new ShapeMesher();
 		boolean partial = false;
-		for (BlockPos pos : blocks) {
-			long[] shape = level == null ? FULL : rasterize(level, pos);
+		for (int i = 0; i < input.positions().length; i++) {
+			long[] shape = input.shapes()[i];
 			if (shape == null) {
 				continue;
 			}
-			long key = pos.asLong();
+			long key = input.positions()[i];
 			m.shapes.put(key, shape);
 			if (shape == FULL) {
 				m.full.add(key);
@@ -79,6 +108,20 @@ final class ShapeMesher {
 		if (shape.isEmpty()) {
 			return null;
 		}
+		long[] known = RASTERIZED.get(shape);
+		if (known == null) {
+			known = rasterize(shape);
+			if (known != null) {
+				if (RASTERIZED.size() >= MAX_RASTERIZED) {
+					RASTERIZED.clear();
+				}
+				RASTERIZED.put(shape, known);
+			}
+		}
+		return known;
+	}
+
+	private static long[] rasterize(VoxelShape shape) {
 		long[] bits = new long[64];
 		int count = 0;
 		for (AABB box : shape.toAabbs()) {
@@ -150,11 +193,11 @@ final class ShapeMesher {
 	// ------------------------------------------------------------------ whole blocks
 
 	private void coarse() {
-		Set<Long> all = shapes.keySet();
+		LongSet all = shapes.keySet();
 		for (Direction dir : DIRS) {
 			coarseFaces(all, dir);
 		}
-		List<Set<Long>> edgeKeys = List.of(new HashSet<>(), new HashSet<>(), new HashSet<>());
+		List<LongOpenHashSet> edgeKeys = List.of(new LongOpenHashSet(), new LongOpenHashSet(), new LongOpenHashSet());
 		for (long packed : full) {
 			int x = BlockPos.getX(packed);
 			int y = BlockPos.getY(packed);
@@ -228,19 +271,21 @@ final class ShapeMesher {
 	}
 
 	/** Faces of full blocks open to nothing, greedy-merged; faces next to a non-cube go per 1/16. */
-	private void coarseFaces(Set<Long> all, Direction dir) {
+	private void coarseFaces(LongSet all, Direction dir) {
 		int dx = dir.getStepX();
 		int dy = dir.getStepY();
 		int dz = dir.getStepZ();
-		Set<Long> open = new HashSet<>();
+		LongOpenHashSet open = new LongOpenHashSet();
 		for (long packed : full) {
 			long next = BlockPos.asLong(BlockPos.getX(packed) + dx, BlockPos.getY(packed) + dy, BlockPos.getZ(packed) + dz);
 			if (!all.contains(next)) {
 				open.add(packed);
 			}
 		}
-		while (!open.isEmpty()) {
-			long packed = open.iterator().next();
+		for (long packed : open.toLongArray()) {
+			if (!open.contains(packed)) {
+				continue; // already part of an earlier face
+			}
 			int x = BlockPos.getX(packed);
 			int y = BlockPos.getY(packed);
 			int z = BlockPos.getZ(packed);
@@ -282,7 +327,7 @@ final class ShapeMesher {
 		};
 	}
 
-	private static boolean row(Set<Long> set, int axis, int x, int y, int z, int u0, int u1, int v) {
+	private static boolean row(LongOpenHashSet set, int axis, int x, int y, int z, int u0, int u1, int v) {
 		for (int u = u0; u <= u1; u++) {
 			if (!set.contains(at(axis, x, y, z, u, v))) {
 				return false;
@@ -294,18 +339,23 @@ final class ShapeMesher {
 	/** A face box: w along the face's axis, u and v across it, all scaled by {@code unit}. */
 	private static Face box(int axis, int w0, int w1, int u0, int u1, int v0, int v1, double unit, Direction dir) {
 		return switch (axis) {
-			case 0 -> new Face(new Vec3(w0 * unit, u0 * unit, v0 * unit), new Vec3(w1 * unit, u1 * unit, v1 * unit), dir);
-			case 1 -> new Face(new Vec3(u0 * unit, w0 * unit, v0 * unit), new Vec3(u1 * unit, w1 * unit, v1 * unit), dir);
-			default -> new Face(new Vec3(u0 * unit, v0 * unit, w0 * unit), new Vec3(u1 * unit, v1 * unit, w1 * unit), dir);
+			case 0 -> face(new Vec3(w0 * unit, u0 * unit, v0 * unit), new Vec3(w1 * unit, u1 * unit, v1 * unit), dir);
+			case 1 -> face(new Vec3(u0 * unit, w0 * unit, v0 * unit), new Vec3(u1 * unit, w1 * unit, v1 * unit), dir);
+			default -> face(new Vec3(u0 * unit, v0 * unit, w0 * unit), new Vec3(u1 * unit, v1 * unit, w1 * unit), dir);
 		};
+	}
+
+	private static Face face(Vec3 from, Vec3 to, Direction dir) {
+		RectGizmo rect = RectGizmo.fromCuboidFace(from, to, dir, ANY_FILL);
+		return new Face(rect.a(), rect.b(), rect.c(), rect.d());
 	}
 
 	// ------------------------------------------------------------------ 1/16 detail
 
 	private void fine() {
-		for (Map.Entry<Long, long[]> entry : shapes.entrySet()) {
+		for (Long2ObjectMap.Entry<long[]> entry : shapes.long2ObjectEntrySet()) {
 			long[] s = entry.getValue();
-			long packed = entry.getKey();
+			long packed = entry.getLongKey();
 			int bx = BlockPos.getX(packed) << 4;
 			int by = BlockPos.getY(packed) << 4;
 			int bz = BlockPos.getZ(packed) << 4;
@@ -341,8 +391,8 @@ final class ShapeMesher {
 				}
 			}
 		}
-		for (Map.Entry<Long, Set<Long>> plane : fineCells.entrySet()) {
-			mergePlane(plane.getKey(), plane.getValue());
+		for (Long2ObjectMap.Entry<LongOpenHashSet> plane : fineCells.long2ObjectEntrySet()) {
+			mergePlane(plane.getLongKey(), plane.getValue());
 		}
 	}
 
@@ -378,17 +428,19 @@ final class ShapeMesher {
 		int u = axis == 0 ? y : x;
 		int v = axis == 2 ? y : z;
 		long plane = ((long) dir.ordinal() << 32) | (w & 0xFFFFFFFFL);
-		fineCells.computeIfAbsent(plane, k -> new HashSet<>()).add(((long) u << 32) | (v & 0xFFFFFFFFL));
+		fineCells.computeIfAbsent(plane, k -> new LongOpenHashSet()).add(((long) u << 32) | (v & 0xFFFFFFFFL));
 	}
 
-	private void mergePlane(long plane, Set<Long> cells) {
+	private void mergePlane(long plane, LongOpenHashSet cells) {
 		Direction dir = DIRS[(int) (plane >>> 32)];
 		int w = (int) plane;
 		int axis = dir.getAxis().ordinal();
 		boolean positive = dir.getAxisDirection() == Direction.AxisDirection.POSITIVE;
 		int surface = positive ? w + 1 : w;
-		while (!cells.isEmpty()) {
-			long cell = cells.iterator().next();
+		for (long cell : cells.toLongArray()) {
+			if (!cells.contains(cell)) {
+				continue; // already part of an earlier face
+			}
 			int u = (int) (cell >> 32);
 			int v = (int) cell;
 			int u0 = u;
@@ -429,7 +481,7 @@ final class ShapeMesher {
 		return ((long) u << 32) | (v & 0xFFFFFFFFL);
 	}
 
-	private static boolean cellRow(Set<Long> cells, int u0, int u1, int v) {
+	private static boolean cellRow(LongOpenHashSet cells, int u0, int u1, int v) {
 		for (int u = u0; u <= u1; u++) {
 			if (!cells.contains(cellKey(u, v))) {
 				return false;
@@ -481,32 +533,37 @@ final class ShapeMesher {
 
 	/** A line piece along {@code axis}, at the two other coordinates (a, b), from start to end, in 1/16. */
 	private void addSegment(int axis, int a, int b, int start, int end) {
-		segments.computeIfAbsent(new LineKey(axis, a, b), k -> new ArrayList<>()).add(new int[] {start, end});
+		segments.get(axis).computeIfAbsent(cellKey(a, b), k -> new LongArrayList()).add(cellKey(start, end));
 	}
 
 	/** Joins touching pieces on the same line into one line each. */
 	private List<Line> lines() {
 		List<Line> out = new ArrayList<>();
 		double unit = 1.0 / 16.0;
-		for (Map.Entry<LineKey, List<int[]>> entry : segments.entrySet()) {
-			LineKey key = entry.getKey();
-			List<int[]> parts = entry.getValue();
-			parts.sort((p, q) -> Integer.compare(p[0], q[0]));
-			int start = parts.get(0)[0];
-			int end = parts.get(0)[1];
-			for (int i = 1; i <= parts.size(); i++) {
-				if (i < parts.size() && parts.get(i)[0] <= end) {
-					end = Math.max(end, parts.get(i)[1]);
-					continue;
-				}
-				out.add(switch (key.axis) {
-					case 0 -> new Line(new Vec3(start * unit, key.a * unit, key.b * unit), new Vec3(end * unit, key.a * unit, key.b * unit));
-					case 1 -> new Line(new Vec3(key.a * unit, start * unit, key.b * unit), new Vec3(key.a * unit, end * unit, key.b * unit));
-					default -> new Line(new Vec3(key.a * unit, key.b * unit, start * unit), new Vec3(key.a * unit, key.b * unit, end * unit));
-				});
-				if (i < parts.size()) {
-					start = parts.get(i)[0];
-					end = parts.get(i)[1];
+		for (int axis = 0; axis < 3; axis++) {
+			for (Long2ObjectMap.Entry<LongArrayList> entry : segments.get(axis).long2ObjectEntrySet()) {
+				double a = (int) (entry.getLongKey() >> 32) * unit;
+				double b = (int) entry.getLongKey() * unit;
+				LongArrayList parts = entry.getValue();
+				parts.sort(null);
+				int start = (int) (parts.getLong(0) >> 32);
+				int end = (int) parts.getLong(0);
+				for (int i = 1; i <= parts.size(); i++) {
+					if (i < parts.size() && (int) (parts.getLong(i) >> 32) <= end) {
+						end = Math.max(end, (int) parts.getLong(i));
+						continue;
+					}
+					double from = start * unit;
+					double to = end * unit;
+					out.add(switch (axis) {
+						case 0 -> new Line(new Vec3(from, a, b), new Vec3(to, a, b));
+						case 1 -> new Line(new Vec3(a, from, b), new Vec3(a, to, b));
+						default -> new Line(new Vec3(a, b, from), new Vec3(a, b, to));
+					});
+					if (i < parts.size()) {
+						start = (int) (parts.getLong(i) >> 32);
+						end = (int) parts.getLong(i);
+					}
 				}
 			}
 		}

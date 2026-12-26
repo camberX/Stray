@@ -164,7 +164,7 @@ public class StrayScreen extends Screen {
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 6),
 		CORPSE_ESP("Corpse ESP", 2),
-		GEMSTONE("Gemstone ESP", 7 + dev.stray.client.mining.GemstoneTracker.Gem.values().length),
+		GEMSTONE("Gemstone ESP", 8),
 		CRYSTAL("CH waypoints", 5),
 		CH_MAP("CH map", 1),
 		FARMING("Yaw / Pitch", 1),
@@ -309,6 +309,9 @@ public class StrayScreen extends Screen {
 				boolean full = !dev.stray.Edition.LEGIT;
 				return 32 + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
+			}
+			if (this == GEMSTONE) {
+				return baseRows + (foldedGroups.contains("gems") ? 0 : dev.stray.client.mining.GemstoneTracker.Gem.values().length);
 			}
 			if (this == TERM_HIGHLIGHT) {
 				return baseRows + ("termhighlight".equals(dropdownOpen) ? dev.stray.client.dungeon.TerminalHighlight.STYLES.length : 0);
@@ -721,6 +724,8 @@ public class StrayScreen extends Screen {
 	private float dt = 0.016f;
 	private float appear;
 	private static String dropdownOpen;
+	/** The {@link #pickGroup} lists that are folded shut; open until clicked. */
+	private static final java.util.Set<String> foldedGroups = new java.util.HashSet<>();
 	private final java.util.Map<String, Float> dropdownT = new java.util.HashMap<>();
 	private final java.util.Map<String, Float> dropdownH = new java.util.HashMap<>();
 	private boolean closing;
@@ -4754,10 +4759,13 @@ public class StrayScreen extends Screen {
 				if (!dev.stray.Edition.LEGIT) {
 					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Behind walls colour", "gemstoneEspHiddenColor");
 				}
-				for (dev.stray.client.mining.GemstoneTracker.Gem gem : dev.stray.client.mining.GemstoneTracker.Gem.values()) {
-					int bit = gem.bit();
-					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, gem.label, (config.gemstoneEspGems & bit) != 0, v -> config.gemstoneEspGems = v ? config.gemstoneEspGems | bit : config.gemstoneEspGems & ~bit);
+				dev.stray.client.mining.GemstoneTracker.Gem[] gems = dev.stray.client.mining.GemstoneTracker.Gem.values();
+				String[] gemLabels = new String[gems.length];
+				for (int i = 0; i < gems.length; i++) {
+					gemLabels[i] = gems[i].label;
 				}
+				pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "gems", "Gemstones", gemLabels,
+					i -> (config.gemstoneEspGems & gems[i].bit()) != 0, i -> config.gemstoneEspGems ^= gems[i].bit());
 			}
 			case CRYSTAL -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Find in chat", config.crystalHollowsFindChat, v -> config.crystalHollowsFindChat = v);
@@ -5251,6 +5259,95 @@ public class StrayScreen extends Screen {
 		}
 		GuiDraw.alphaScale = was;
 		return bottom + shownH + 2f;
+	}
+
+	/**
+	 * A list where any number of options can be on: a header that folds it, then a row per option,
+	 * with a bar on its left and its name in the accent colour while it is on.
+	 */
+	private float pickGroup(
+		GuiGraphicsExtractor graphics,
+		Font font,
+		float x,
+		float y,
+		float w,
+		int mouseX,
+		int mouseY,
+		String key,
+		String label,
+		String[] options,
+		java.util.function.IntPredicate on,
+		java.util.function.IntConsumer flip
+	) {
+		boolean signature = SignatureMenu.drawing();
+		// The menu search reads the option names from here, folded or not.
+		boolean collecting = GuiDraw.recorder != null;
+		boolean open = collecting || !foldedGroups.contains(key);
+		float t = collecting ? 1f : anim("group-" + fieldScope + "/" + key, open ? 1f : 0f);
+		if (!signature && !StrayConfig.get().uiAnimations) {
+			t = open ? 1f : 0f;
+		}
+		float row = rowH();
+		float boxX = x - 3f;
+		float boxW = w + 6f;
+		float shownH = options.length * row * t;
+		float boxH = row + shownH;
+		// Does nothing itself: the scroll ends below the lowest hit, so this leaves room for the bottom edge.
+		hits.add(new Hit(boxX, y, boxW, boxH + 4f, () -> {
+		}));
+		int accent = signature ? SignatureLook.accent() : Theme.ACCENT;
+		boolean headHot = GuiDraw.hovered(mouseX, mouseY, boxX, y, boxW, row);
+		if (signature) {
+			GuiDraw.roundedFine(graphics, boxX, y, boxW, boxH, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+			GuiDraw.hairline(graphics, boxX, y, boxW, boxH, SignatureLook.CONTROL_R, headHot ? SignatureLook.LINE_HOT : SignatureLook.LINE);
+		} else {
+			GuiDraw.rounded(graphics, boxX, y, boxW, row + shownH, 6, headHot ? 0x18FFFFFF : 0x10FFFFFF);
+		}
+		GuiDraw.menu(graphics, font, label, x + 3f, GuiDraw.middle(y, row), ink());
+		// A minus while open; folding it turns it into a plus.
+		float signX = x + w - 9f;
+		float signY = y + row * 0.5f;
+		int signColor = headHot ? accent : signature ? Theme.MUTED : fade();
+		GuiDraw.stroke(graphics, signX, signY, signX + 6f, signY, 1.2f, signColor);
+		if (t < 0.99f) {
+			float half = 3f * (1f - t);
+			GuiDraw.stroke(graphics, signX + 3f, signY - half, signX + 3f, signY + half, 1.2f, signColor);
+		}
+		hits.add(new Hit(boxX, y, boxW, row, () -> {
+			if (!foldedGroups.remove(key)) {
+				foldedGroups.add(key);
+			}
+		}));
+		float top = y + row;
+		for (int i = 0; i < options.length; i++) {
+			float iy = top + i * row;
+			if (iy + row > top + shownH + 0.5f) {
+				break;
+			}
+			boolean hot = GuiDraw.hovered(mouseX, mouseY, boxX, iy, boxW, row);
+			if (hot) {
+				if (signature) {
+					GuiDraw.roundedFine(graphics, boxX + 2f, iy, boxW - 4f, row, 2f, SignatureLook.PICKED);
+				} else {
+					GuiDraw.rounded(graphics, boxX + 2f, iy, boxW - 4f, row, 5, 0x18FFFFFF);
+				}
+			}
+			boolean picked = on.test(i);
+			float p = collecting ? 0f : anim("pick-" + fieldScope + "/" + key + "/" + i, picked ? 1f : 0f);
+			if (p > 0.02f) {
+				float barH = (row - 4f) * p;
+				GuiDraw.fillSmooth(graphics, x + 3f, iy + (row - barH) * 0.5f, 1.5f, barH, Anim.fade(accent, p));
+			}
+			GuiDraw.menu(graphics, font, options[i], x + 9f, GuiDraw.middle(iy, row), picked ? accent : hot ? ink() : signature ? Theme.MUTED : fade());
+			int index = i;
+			if (open) {
+				hits.add(new Hit(boxX, iy, boxW, row, () -> {
+					flip.accept(index);
+					UnloadState.markDirty();
+				}));
+			}
+		}
+		return top + shownH;
 	}
 
 	/** A small V that turns into a ^ as the dropdown opens. */

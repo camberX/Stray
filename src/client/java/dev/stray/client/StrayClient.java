@@ -741,6 +741,7 @@ public final class StrayClient implements ClientModInitializer {
 			MiningTracker.reset();
 			TitaniumTracker.get().clear();
 			dev.stray.client.mining.GemstoneTracker.get().clear();
+			dev.stray.client.render.MiningWorldRenderer.onWorldChange();
 			ChestEsp.get().clear();
 			PestEsp.reset();
 			PestCooldown.reset();
