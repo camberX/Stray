@@ -286,7 +286,8 @@ public final class RawmatsTracker {
 	 * SkyOcean's craft helper spends owned items on the recipe node itself.
 	 * A golden plate in the bag covers every material in that plate, including
 	 * plates made from more than one ingredient. Compacts that are not on this
-	 * tree still count when they break down into one listed material.
+	 * tree still count when they break down into one listed material. So do owned
+	 * steps of one material: a fine gemstone shows as the rough ones in it.
 	 */
 	private static Map<String, Long> tally(
 		String target,
@@ -304,9 +305,42 @@ public final class RawmatsTracker {
 			pool.merge(SkyblockRecipes.normalize(entry.getKey()), entry.getValue(), Long::sum);
 		}
 		Map<String, Long> have = new HashMap<>();
-		SkyblockRecipes.collect(target, count, expand, (id, quantity) -> RawmatsTracker.take(pool, id, quantity), need, have);
+		Map<String, Long> spent = new LinkedHashMap<>();
+		SkyblockRecipes.collect(target, count, expand, (id, quantity) -> {
+			long taken = RawmatsTracker.take(pool, id, quantity);
+			if (taken > 0L) {
+				spent.merge(id, taken, Long::sum);
+			}
+			return taken;
+		}, need, have);
+		creditSteps(spent, need, have, expand, converted);
 		creditLeftovers(target, need, pool, have, expand, converted);
 		return have;
+	}
+
+	/** Owned steps left the need smaller. Show them as progress on their one material instead. */
+	private static void creditSteps(
+		Map<String, Long> spent,
+		Map<String, Long> need,
+		Map<String, Long> have,
+		SkyblockRecipes.Expand expand,
+		Map<String, LinkedHashSet<String>> converted
+	) {
+		Set<String> materials = Set.copyOf(need.keySet());
+		for (Map.Entry<String, Long> entry : spent.entrySet()) {
+			String id = entry.getKey();
+			if (materials.contains(id) || !SkyblockRecipes.has(id)) {
+				continue;
+			}
+			Map<String, Long> leaves = SkyblockRecipes.expand(id, entry.getValue(), expand);
+			if (leaves.size() != 1) {
+				continue;
+			}
+			Map.Entry<String, Long> leaf = leaves.entrySet().iterator().next();
+			need.merge(leaf.getKey(), leaf.getValue(), Long::sum);
+			have.merge(leaf.getKey(), leaf.getValue(), Long::sum);
+			markConverted(converted, leaf.getKey(), id);
+		}
 	}
 
 	/** Spend {@code id} first, then starred and higher crimson tiers that count as it. */
