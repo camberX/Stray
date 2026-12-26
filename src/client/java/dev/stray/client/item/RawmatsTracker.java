@@ -205,7 +205,8 @@ public final class RawmatsTracker {
 		Map<String, List<String>> used = recipeMaterials(goal, count, owned, need, expand);
 		List<Line> lines = new ArrayList<>();
 		for (Map.Entry<String, Long> entry : need.entrySet()) {
-			long required = entry.getValue() - CRAFTED.getOrDefault(entry.getKey(), 0L);
+			// Without a recipe the item is the goal, so crafting with it is no progress.
+			long required = entry.getValue() - (recipe ? CRAFTED.getOrDefault(entry.getKey(), 0L) : 0L);
 			if (required <= 0L) {
 				continue;
 			}
@@ -247,8 +248,12 @@ public final class RawmatsTracker {
 	/**
 	 * A 355 you already own is the ingredient for a 455, not a pile of plates
 	 * to gather again. If that drill is only used by one recipe, follow it.
+	 * An item without a recipe is tracked for itself and stays the goal.
 	 */
 	private static String upgradeGoal(String id, long count, Map<String, Long> owned) {
+		if (!SkyblockRecipes.has(id)) {
+			return id;
+		}
 		String current = id;
 		LinkedHashSet<String> seen = new LinkedHashSet<>();
 		for (int step = 0; step < 8; step++) {
@@ -348,7 +353,8 @@ public final class RawmatsTracker {
 	/**
 	 * Stacks the tree did not visit. A single compact still covers its leaf
 	 * (enchanted iron toward iron). Raw cobble still crafts up into an
-	 * enchanted leaf. The target itself is not a material.
+	 * enchanted leaf. The target itself is not a material, unless it has no
+	 * recipe: then it is the only line, and owned copies fill it.
 	 */
 	private static void creditLeftovers(
 		String target,
@@ -358,12 +364,13 @@ public final class RawmatsTracker {
 		SkyblockRecipes.Expand expand,
 		Map<String, LinkedHashSet<String>> converted
 	) {
+		boolean crafted = SkyblockRecipes.has(target);
 		Map<String, Long> leftover = new HashMap<>();
 		List<Map.Entry<String, Long>> entries = new ArrayList<>(pool.entrySet());
 		for (Map.Entry<String, Long> entry : entries) {
 			String id = entry.getKey();
 			long count = entry.getValue();
-			if (count <= 0L || sameItem(id, target)) {
+			if (count <= 0L || crafted && sameItem(id, target)) {
 				continue;
 			}
 			boolean direct = false;

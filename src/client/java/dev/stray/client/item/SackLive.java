@@ -71,12 +71,19 @@ public final class SackLive {
 		SkyblockItems.load();
 		SkyblockRecipes.load();
 		Map<String, Long> net = new LinkedHashMap<>();
+		Map<String, Long> added = new LinkedHashMap<>();
+		Map<String, Long> removed = new LinkedHashMap<>();
 		for (Change change : changes) {
-			String id = SkyblockItems.idFromName(change.name);
+			String id = idOf(change.name);
 			if (id == null) {
 				continue;
 			}
 			net.merge(id, change.delta, Long::sum);
+			if (change.delta > 0L) {
+				added.merge(id, change.delta, Long::sum);
+			} else {
+				removed.merge(id, -change.delta, Long::sum);
+			}
 		}
 		if (net.isEmpty()) {
 			return;
@@ -91,7 +98,7 @@ public final class SackLive {
 			}
 		}
 		if (compact && gain) {
-			applyCompact(net);
+			applyCompact(added, removed);
 			return;
 		}
 		for (Map.Entry<String, Long> entry : net.entrySet()) {
@@ -115,15 +122,13 @@ public final class SackLive {
 	 * another. Raw Mats already counts that raw (and shows it as enchanted), so
 	 * crediting the full +N enchanted overshoots until you open the sack.
 	 * Only convert as many raw items as we currently have stored.
+	 * The same raw can be picked up and compacted in one message (+559 and
+	 * -576 Hard Stone), so its pickups go in before the conversion.
 	 */
-	private static void applyCompact(Map<String, Long> net) {
-		Map<String, Long> added = new LinkedHashMap<>();
-		Map<String, Long> removed = new LinkedHashMap<>();
-		for (Map.Entry<String, Long> entry : net.entrySet()) {
-			if (entry.getValue() > 0L) {
-				added.put(entry.getKey(), entry.getValue());
-			} else if (entry.getValue() < 0L) {
-				removed.put(entry.getKey(), -entry.getValue());
+	private static void applyCompact(Map<String, Long> added, Map<String, Long> removed) {
+		for (String id : removed.keySet()) {
+			if (added.containsKey(id) && compactIngredient(id, removed) == null) {
+				ItemStorage.applySackDelta(id, added.remove(id));
 			}
 		}
 		Iterator<Map.Entry<String, Long>> it = added.entrySet().iterator();
@@ -153,6 +158,19 @@ public final class SackLive {
 			long take = Math.min(ItemStorage.sackCount(entry.getKey()), entry.getValue());
 			ItemStorage.applySackDelta(entry.getKey(), -take);
 		}
+	}
+
+	/** Gemstone rows put the stat symbol before the name: {@code ✧ Rough Topaz Gemstone}. */
+	private static String idOf(String name) {
+		String id = SkyblockItems.idFromName(name);
+		if (id != null) {
+			return id;
+		}
+		int start = 0;
+		while (start < name.length() && !Character.isLetterOrDigit(name.charAt(start))) {
+			start++;
+		}
+		return start == 0 ? null : SkyblockItems.idFromName(name.substring(start));
 	}
 
 	private static String compactIngredient(String outputId, Map<String, Long> removed) {
