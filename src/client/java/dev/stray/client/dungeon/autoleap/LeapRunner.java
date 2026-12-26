@@ -77,6 +77,21 @@ public final class LeapRunner {
 		return step != Step.IDLE;
 	}
 
+	/** A leap is under way, whichever feature does it: its menu can be open without a screen. */
+	public static boolean leaping() {
+		return busy() || InstantLeap.leaping();
+	}
+
+	/** A leap is under way or next in line. */
+	public static boolean wanted() {
+		return leaping() || queued != null;
+	}
+
+	/** Auto Hotbar's swaps are in the middle of something: leap right after. */
+	private static boolean mustWait() {
+		return dev.stray.client.item.AutoHotbar.midSwap();
+	}
+
 	/** Set while a leap holds up your use key (quoi's suppressUseInput). */
 	private static boolean useHeld;
 
@@ -165,7 +180,7 @@ public final class LeapRunner {
 			startPreOpened(client, name, label);
 			return;
 		}
-		if (busy() || client.gui.screen() != null || client.player == null
+		if (busy() || mustWait() || client.gui.screen() != null || client.player == null
 			|| client.player.containerMenu != client.player.inventoryMenu) {
 			queued = name;
 			queuedLabel = label;
@@ -343,7 +358,7 @@ public final class LeapRunner {
 			return;
 		}
 		if (step == Step.IDLE) {
-			if (queued != null && client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
+			if (queued != null && !mustWait() && client.gui.screen() == null && player.containerMenu == player.inventoryMenu) {
 				String name = queued;
 				String label = queuedLabel;
 				queued = null;

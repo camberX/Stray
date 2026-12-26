@@ -78,6 +78,11 @@ public final class AutoRag {
 		Pets.queue(LOADOUT + number);
 	}
 
+	/** A menu for a pet, wardrobe or loadout swap was asked for or is open. */
+	public static boolean menuJob() {
+		return Pets.pstep == Pets.PStep.WAIT || Pets.pstep == Pets.PStep.SCAN || Pets.pstep == Pets.PStep.CLOSE;
+	}
+
 	private static boolean loadoutMode() {
 		StrayConfig config = StrayConfig.get();
 		return config.autoRagMode == 1 && config.autoRagLoadout > 0;

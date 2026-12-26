@@ -94,6 +94,11 @@ public final class InstantLeap {
 		return config.leapMenuEnabled && config.leapInstant;
 	}
 
+	/** A teammate was picked and the server's leap menu is still to come or to be clicked. */
+	static boolean leaping() {
+		return awaiting != null;
+	}
+
 	public static boolean isScreen(net.minecraft.client.gui.screens.Screen screen) {
 		return screen instanceof MenuScreen;
 	}

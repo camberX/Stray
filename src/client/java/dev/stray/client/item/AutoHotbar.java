@@ -386,6 +386,20 @@ public final class AutoHotbar {
 			}
 			return;
 		}
+		// A menu is being opened for a pet, wardrobe or loadout swap: a click now would go to the
+		// wrong menu.
+		if (dev.stray.client.dungeon.autoleap.AutoRag.menuJob() && !(client.gui.screen() instanceof InventoryScreen)) {
+			stillTicks = 0;
+			nextSwapAt = Math.max(nextSwapAt, now + config.autoHotbarStopDelay);
+			return;
+		}
+		// A leap is running (its menu can be open without a screen), or is next in line.
+		if (dev.stray.client.dungeon.autoleap.LeapRunner.leaping()
+			|| state != State.SWAPPING && client.gui.screen() == null && dev.stray.client.dungeon.autoleap.LeapRunner.wanted()) {
+			stillTicks = 0;
+			nextSwapAt = Math.max(nextSwapAt, now + config.autoHotbarStopDelay);
+			return;
+		}
 		// Only "Swap without inventory" waits for you to stand still (as NoammAddons did); swaps
 		// in the open inventory go ahead while you move.
 		if (config.autoHotbarNoInventory) {
@@ -481,6 +495,11 @@ public final class AutoHotbar {
 
 	public static State state() {
 		return state;
+	}
+
+	/** In the middle of its swaps: Auto Pet waits with opening its menu. */
+	public static boolean midSwap() {
+		return !queue.isEmpty() && state == State.SWAPPING || locked();
 	}
 
 	private static String statusText(boolean example) {
