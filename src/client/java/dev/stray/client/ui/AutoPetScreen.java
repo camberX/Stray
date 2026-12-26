@@ -57,7 +57,7 @@ public class AutoPetScreen extends ChatTriggerScreen {
 		int fits = Math.max(2, (int) ((room(y, after) + CELL_GAP) / step));
 		float h = Math.min(lines, Math.min(rows, fits)) * step - CELL_GAP;
 		float top = y;
-		scrollArea("pets", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h + 1f, (ax, ay, aw) -> {
+		scrollArea("pets", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h, (ax, ay, aw) -> {
 			for (int i = 0; i < all.size(); i++) {
 				String key = all.get(i).getKey();
 				float cx = ax + (i % COLS) * step;

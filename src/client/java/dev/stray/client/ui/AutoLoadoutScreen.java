@@ -52,7 +52,7 @@ public class AutoLoadoutScreen extends ChatTriggerScreen {
 		float top = y;
 		float boxW = (w - CELL_GAP * (PER_ROW - 1)) / PER_ROW;
 		int[] hot = {0};
-		scrollArea("loadouts", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h + 1f, (ax, ay, aw) -> {
+		scrollArea("loadouts", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h, (ax, ay, aw) -> {
 			for (int i = 0; i < count; i++) {
 				int number = i + 1;
 				float cx = ax + (i % PER_ROW) * (boxW + CELL_GAP);

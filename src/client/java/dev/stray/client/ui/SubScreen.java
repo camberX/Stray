@@ -525,7 +525,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			GuiDraw.small(graphics, font, empty, x + (w - GuiDraw.smallWidth(font, empty)) * 0.5f, smallMiddle(y, h), MUTED);
 			return y + h;
 		}
-		boolean clip = GuiDraw.scissor(graphics, x, y, w + 6f, h);
+		boolean clip = clip(x, y, w + 6f, h);
 		int mark = hits.size();
 		try {
 			boolean bar = scroll.max > 0f;
@@ -554,6 +554,18 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return y + h;
 	}
 
+	/**
+	 * Clips to an area. The game rounds a clip down to whole GUI pixels after this screen's own
+	 * scale, which would shave the bottom edge off the last row, so the height is rounded up.
+	 */
+	private boolean clip(float x, float y, float w, float h) {
+		float scale = Math.abs(graphics.pose().m11());
+		if (scale > 0.01f && scale < 1f) {
+			h = (float) Math.ceil((Math.ceil((y + h) * scale) - Math.floor(y * scale)) / scale);
+		}
+		return GuiDraw.scissor(graphics, x, y, w, h);
+	}
+
 	/** Rows scrolled out of an area must not take clicks; the rest are cut to it. */
 	private void clipHits(int mark, float y, float h) {
 		for (int i = hits.size() - 1; i >= mark; i--) {
@@ -580,7 +592,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	protected float scrollArea(String id, float x, float y, float w, float h, AreaDrawer content) {
 		Scroll scroll = scrolls.computeIfAbsent(id, k -> new Scroll());
 		scroll.set(x, y, w, h, scroll.max, 9f);
-		boolean clip = GuiDraw.scissor(graphics, x, y, w + 6f, h);
+		boolean clip = clip(x, y, w + 6f, h);
 		int mark = hits.size();
 		boolean bar = scroll.max > 0f;
 		float cw = bar ? w - 6f : w;
