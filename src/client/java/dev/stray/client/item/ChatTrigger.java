@@ -5,7 +5,7 @@ import com.google.gson.annotations.SerializedName;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A chat message that swaps to something: a trigger of {@link AutoPet}. */
+/** A chat message that swaps to something: a trigger of {@link AutoPet} or {@link AutoLoadout}. */
 public final class ChatTrigger {
 	/** The same trigger can't run again within this time. */
 	private static final long REPEAT_MS = 2000L;

@@ -48,6 +48,7 @@ public class MinecraftMixin {
 	private void stray$screenTickStart(CallbackInfo ci) {
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.autoleap.LeapRunner.screenStep((Minecraft) (Object) this);
+			dev.stray.client.item.AutoLoadout.step((Minecraft) (Object) this);
 			dev.stray.client.item.AutoPet.step((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoRag.screenStep((Minecraft) (Object) this);
 		}

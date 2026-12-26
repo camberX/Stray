@@ -106,7 +106,7 @@ public final class AutoRag {
 	/** Another feature that uses the menu job is on. */
 	private static boolean othersOn() {
 		StrayConfig config = StrayConfig.get();
-		return config.autoCrit || config.autoPet;
+		return config.autoCrit || config.autoPet || config.autoLoadout;
 	}
 
 	private static boolean loadoutMode() {
@@ -697,7 +697,7 @@ public final class AutoRag {
 
 		private static long clickTime() {
 			return !chatJob() ? 0L : System.currentTimeMillis()
-				+ dev.stray.client.item.AutoPet.delay();
+				+ (exactPet() ? dev.stray.client.item.AutoPet.delay() : dev.stray.client.item.AutoLoadout.delay());
 		}
 
 		private static boolean petsJob() {

@@ -155,6 +155,7 @@ public final class ClientPackets {
 			Minecraft.getInstance().execute(() -> dev.stray.client.item.AutoHotbar.onChat(text));
 			if (!chat.overlay()) {
 				Minecraft.getInstance().execute(() -> {
+					dev.stray.client.item.AutoLoadout.onChat(text);
 					dev.stray.client.item.AutoPet.onChat(text);
 				});
 			}

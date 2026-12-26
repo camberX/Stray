@@ -412,7 +412,7 @@ public final class AutoPet {
 			lastLevel = client.level;
 			pending = null;
 		}
-		if (pending == null || client.player == null || System.currentTimeMillis() < pendingAt || AutoHotbar.midSwap()) {
+		if (pending == null || client.player == null || System.currentTimeMillis() < pendingAt || AutoHotbar.midSwap() || AutoLoadout.waiting()) {
 			return;
 		}
 		String key = pending;

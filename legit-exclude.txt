@@ -50,7 +50,9 @@ dev/stray/client/item/AutoHotbar*.class
 dev/stray/client/ui/AutoHotbarScreen*.class
 dev/stray/client/item/AutoPet*.class
 dev/stray/client/ui/AutoPetScreen*.class
+dev/stray/client/item/AutoLoadout*.class
 dev/stray/client/item/ChatTrigger*.class
+dev/stray/client/ui/AutoLoadoutScreen*.class
 dev/stray/client/ui/ChatTriggerScreen*.class
 
 # Mixins that only serve the removed features. "mixin:" lines also drop the entry from

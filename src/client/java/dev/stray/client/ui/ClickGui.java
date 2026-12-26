@@ -529,6 +529,7 @@ public final class ClickGui {
 		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it. The Stand hitbox style only boxes the terminal's armor stand."),
 		java.util.Map.entry("Auto hotbar", "A chat message you pick moves your mapped items into their hotbar slots. Swaps while your inventory is open (it can open and close it for you), or with Swap without inventory like NoammAddons did. Not in Stray Legit."),
 		java.util.Map.entry("Auto pet", "A chat message you pick swaps to the pet you chose for it: opens /pets, clicks the pet and closes the menu. Open your pets menu once so it knows your pets. Not in Stray Legit."),
+		java.util.Map.entry("Auto loadout", "A chat message you pick swaps to the loadout you chose for it: opens /loadouts, clicks the loadout and closes the menu. Waits its turn with Auto pet, Auto leap and Auto hotbar. Not in Stray Legit."),
 		java.util.Map.entry("Run splits", "Dungeon splits HUD timed like NoammAddons: blood, portal, boss entry and each boss phase, in real time with the server-tick time in brackets and the lag, plus Overall and Estimated."),
 		java.util.Map.entry("F7 titles", "Short titles in the F7 boss: crystals, wither phases, Storm's lightning timer and who did which terminal. Also shown over the leap menu."),
 		java.util.Map.entry("Align triggerbot", "F7 arrow align: while you look at an arrow that is not right yet, it right clicks it with your delay until it is. Before phase 3 the first arrow you click stops one short so the device is not done early; after Goldor's first line it finishes that one too. Clicks go through the normal use key."),
@@ -858,6 +859,7 @@ public final class ClickGui {
 			mods.add(mod("Auto harp", "Menus", StrayScreen.Feature.AUTO_HARP, null, () -> config.autoHarp, v -> config.autoHarp = v, true, false));
 			mods.add(mod("Auto hotbar", "Player", StrayScreen.Feature.AUTO_HOTBAR, null, () -> config.autoHotbar, v -> config.autoHotbar = v, true, false));
 			mods.add(mod("Auto pet", "Player", StrayScreen.Feature.AUTO_PET, null, () -> config.autoPet, v -> config.autoPet = v, true, false));
+			mods.add(mod("Auto loadout", "Player", StrayScreen.Feature.AUTO_LOADOUT, null, () -> config.autoLoadout, v -> config.autoLoadout = v, true, false));
 		}
 		mods.add(new Mod(CUSTOMIZE, "Player", null, null, () -> true, v -> { }, false, false, false, true, null));
 		mods.add(hold("Cosmetics", "Player", StrayScreen.Feature.COSMETICS));

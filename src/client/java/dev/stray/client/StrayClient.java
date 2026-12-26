@@ -427,6 +427,11 @@ public final class StrayClient implements ClientModInitializer {
 					context.getSource().sendFeedback(Component.literal(text));
 					return Command.SINGLE_SUCCESS;
 				})));
+				root.then(ClientCommands.literal("autoloadout").executes(context -> {
+					Minecraft mc = Minecraft.getInstance();
+					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoLoadoutScreen(mc.gui.screen())));
+					return Command.SINGLE_SUCCESS;
+				}));
 				root.then(ClientCommands.literal("autopet").executes(context -> {
 					Minecraft mc = Minecraft.getInstance();
 					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoPetScreen(mc.gui.screen())));
@@ -600,6 +605,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.RunSplits.tick();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.tick(client); }
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoPet.tick(client); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoLoadout.tick(client); }
 			if (!dev.stray.client.dungeon.LeapMenu.active()) {
 				dev.stray.client.dungeon.LeapMenu.onContainerClosed();
 			}

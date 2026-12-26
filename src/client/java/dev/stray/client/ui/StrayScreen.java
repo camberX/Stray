@@ -199,6 +199,7 @@ public class StrayScreen extends Screen {
 		FAST_LEAP("Fast leap", 1),
 		AUTO_HOTBAR("Auto hotbar", 8),
 		AUTO_PET("Auto pet", 3),
+		AUTO_LOADOUT("Auto loadout", 3),
 		SMOOTH_HOTBAR("Smooth hotbar", 1),
 		M4_ALL("M4 Features", 0),
 		M4_BEAR("Spirit Bear", 6),
@@ -4599,6 +4600,13 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open inventory automatically", config.autoHotbarAutoInventory, v -> config.autoHotbarAutoInventory = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Close inventory when done", config.autoHotbarAutoClose, v -> config.autoHotbarAutoClose = v);
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "HUD info", config.autoHotbarHud, v -> config.autoHotbarHud = v);
+				}
+			}
+			case AUTO_LOADOUT -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = clickAction(graphics, font, ix, y, iw, "Edit triggers", () -> minecraft.gui.setScreen(new AutoLoadoutScreen(minecraft.gui.screen())));
+					y = slider(graphics, font, ix, y, iw, "Base delay", config.autoLoadoutDelay + "ms", config.autoLoadoutDelay / 500f, v -> config.autoLoadoutDelay = snapInt(v * 500f, 0, 500, 5));
+					slider(graphics, font, ix, y, iw, "Random delay", config.autoLoadoutJitter + "ms", config.autoLoadoutJitter / 300f, v -> config.autoLoadoutJitter = snapInt(v * 300f, 0, 300, 5));
 				}
 			}
 			case AUTO_PET -> {
