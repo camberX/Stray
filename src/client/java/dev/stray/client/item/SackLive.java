@@ -2,6 +2,7 @@ package dev.stray.client.item;
 
 import dev.stray.client.util.Text;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 
@@ -48,6 +49,12 @@ public final class SackLive {
 	}
 
 	public static void onChat(Component message) {
+		// The packet handler runs twice per message: on the network thread, which
+		// only passes it on, and then on the game thread. Count it once.
+		Minecraft client = Minecraft.getInstance();
+		if (client != null && !client.isSameThread()) {
+			return;
+		}
 		if (message == null || ItemStorage.sackScreenOpen()) {
 			return;
 		}
