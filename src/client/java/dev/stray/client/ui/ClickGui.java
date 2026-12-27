@@ -601,6 +601,7 @@ public final class ClickGui {
 		java.util.Map.entry("Button textures", "Minecraft's buttons, sliders, text fields and menu backgrounds in the Stray look."),
 		java.util.Map.entry(HUD_LOOK, "Menu size, layout (one window or a panel per category), theme, accent colour, corners, density, motion, glass and the main menu background."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
+		java.util.Map.entry("Visual words", "Shows your own text in place of any text: chat, items, menus, the scoreboard, nametags, titles. Color codes work (&6). Also /stray words. Client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, and can show every other player under a made-up name too: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),
 		java.util.Map.entry("Skin", "A skin only you see, from a PNG on your computer."),
 		java.util.Map.entry("Slayer alerts", "Boss soon, wrong quest, cocoon, kill times and personal bests."),
@@ -866,6 +867,7 @@ public final class ClickGui {
 		mods.add(new Mod(CUSTOMIZE, "Player", null, null, () -> true, v -> { }, false, false, false, true, null));
 		mods.add(hold("Cosmetics", "Player", StrayScreen.Feature.COSMETICS));
 		mods.add(mod("Nick hider", "Player", StrayScreen.Feature.NICK, null, () -> config.nickEnabled, v -> config.nickEnabled = v, true, false));
+		mods.add(mod("Visual words", "Player", StrayScreen.Feature.VISUAL_WORDS, null, () -> config.visualWordsEnabled, v -> config.visualWordsEnabled = v, true, false));
 		mods.add(mod("Skin", "Player", StrayScreen.Feature.SKIN, null, () -> config.skinEnabled, v -> config.skinEnabled = v, true, false));
 		mods.add(mod("Player size", "Player", StrayScreen.Feature.PLAYER_SIZE, null, () -> config.playerSize, v -> config.playerSize = v, true, false));
 		if (!dev.stray.Edition.LEGIT) {

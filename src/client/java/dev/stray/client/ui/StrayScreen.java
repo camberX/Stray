@@ -234,6 +234,7 @@ public class StrayScreen extends Screen {
 		SHORTCUTS("Shortcuts", 2),
 		COMMAND_KEYS("Command keys", 2),
 		CHAT_FILTER("Chat filter", 2),
+		VISUAL_WORDS("Visual words", 3),
 		CHAT_STACK("Stack messages", 2),
 		CHEST_LOOT("Chest loot", 2),
 		SKIN("Client skin", 4),
@@ -674,6 +675,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Ping", Tab.STATUS, "Status"),
 		new SearchEntry("Hypixel", Tab.STATUS, "Status"),
 		new SearchEntry("Nick hider", Tab.PLAYER, "Player"),
+		new SearchEntry("Visual words", Tab.PLAYER, "Player"),
 		new SearchEntry("Cape", Tab.PLAYER, "Player"),
 		new SearchEntry("Cape creator", Tab.PLAYER, "Player"),
 		new SearchEntry("Cape shop", Tab.PLAYER, "Player"),
@@ -4915,6 +4917,11 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide junk chests", config.compactChestHideJunk, v -> config.compactChestHideJunk = v);
 				slider(graphics, font, ix, y, iw, "Below powder", String.format(java.util.Locale.ROOT, "%,d", config.compactChestMinPowder), config.compactChestMinPowder / 10000f,
 					v -> config.compactChestMinPowder = Math.round(StrayConfig.clamp(v, 0f, 1f) * 100) * 100);
+			}
+			case VISUAL_WORDS -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit words", () -> minecraft.gui.setScreen(new VisualWordsScreen(minecraft.gui.screen())));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Match case", config.visualWordsMatchCase, v -> config.visualWordsMatchCase = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Whole words only", config.visualWordsWhole, v -> config.visualWordsWhole = v);
 			}
 			case CHAT_FILTER -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit filters", () -> minecraft.gui.setScreen(new ChatFilterScreen(minecraft.gui.screen())));

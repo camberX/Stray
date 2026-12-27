@@ -134,12 +134,13 @@ public final class NickHider {
 		return DEPTH.get().value > 0 ? out : OtherNames.rewrite(out);
 	}
 
+	/** Names, then your visual words: every line of text the game draws comes through here. */
 	public static FormattedCharSequence rewrite(FormattedCharSequence sequence) {
 		if (idle()) {
-			return sequence;
+			return VisualWords.rewrite(sequence);
 		}
 		FormattedCharSequence out = rewriteSelf(sequence);
-		return DEPTH.get().value > 0 ? out : OtherNames.rewrite(out);
+		return VisualWords.rewrite(DEPTH.get().value > 0 ? out : OtherNames.rewrite(out));
 	}
 
 	/** Reused per thread: the characters and styles of the sequence being checked. */

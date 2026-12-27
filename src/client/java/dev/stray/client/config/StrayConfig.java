@@ -1082,6 +1082,11 @@ public final class StrayConfig {
 	public boolean skinEnabled = false;
 	public String skinPath = "";
 	public boolean skinSlim = false;
+	/** Your own text in place of other text, wherever it is drawn. */
+	public boolean visualWordsEnabled = false;
+	public boolean visualWordsMatchCase = false;
+	public boolean visualWordsWhole = false;
+	public java.util.List<VisualWord> visualWords = new java.util.ArrayList<>();
 	public boolean nickEnabled = false;
 	public String nick = "";
 	public String nickStealTarget = "";
@@ -1706,6 +1711,7 @@ public final class StrayConfig {
 					loaded.commandShortcuts = new java.util.ArrayList<>();
 				}
 				CommandShortcuts.normalize(loaded);
+				dev.stray.client.visual.VisualWords.normalize(loaded);
 				if (!json.has("nucleusAlertParts")) {
 					loaded.nucleusAlertParts = false;
 				}
@@ -2907,6 +2913,12 @@ public final class StrayConfig {
 		/** InputConstants key name, e.g. key.keyboard.g or key.mouse.4. */
 		public String key = "";
 		public String command = "";
+	}
+
+	public static final class VisualWord {
+		public String from = "";
+		/** Shown instead, with & colour codes; empty hides the text. */
+		public String to = "";
 	}
 
 	public static final class CommandShortcut {

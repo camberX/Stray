@@ -422,6 +422,11 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ProfileCommands.command());
 			if (!dev.stray.Edition.LEGIT) { root.then(CommandRingCommands.command()); }
 			root.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
+			root.then(ClientCommands.literal("words").executes(context -> {
+				Minecraft client = Minecraft.getInstance();
+				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.VisualWordsScreen(null)));
+				return Command.SINGLE_SUCCESS;
+			}));
 			root.then(ClientCommands.literal("filter").executes(context -> {
 				Minecraft client = Minecraft.getInstance();
 				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.ChatFilterScreen(null)));
@@ -1181,6 +1186,7 @@ public final class StrayClient implements ClientModInitializer {
 							case "routes" -> new dev.stray.client.ui.EtherwarpRoutesScreen(null);
 							case "keys" -> new dev.stray.client.ui.CommandKeysScreen(null);
 							case "shortcuts" -> new dev.stray.client.ui.CommandShortcutScreen(null);
+							case "words" -> new dev.stray.client.ui.VisualWordsScreen(null);
 							case "filter" -> new dev.stray.client.ui.ChatFilterScreen(null);
 							case "titles" -> new dev.stray.client.ui.CustomTitleScreen(null);
 							case "itemedit" -> new dev.stray.client.ui.ItemEditScreen();
