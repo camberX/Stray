@@ -41,10 +41,10 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static final int ROW = 22;
 	private static final int SIDE = 128;
 	private static final int ITEM_H = 14;
-	private static final String[] COLOR_MODES = {"None", "Hex", "Gradient", "Dye", "Animated"};
+	private static final String[] COLOR_MODES = {"None", "Hex", "Gradient", "Dye", "Animated", "Armor"};
 	private static final String[] SKIN_MODES = {"None", "Animated", "SkyBlock", "Texture"};
 
-	private enum ListKind { NONE, DYE, ANIMATED_DYE, SKULL, MODEL }
+	private enum ListKind { NONE, DYE, ANIMATED_DYE, ARMOR_COLOR, SKULL, MODEL }
 
 	private final ItemStack stack;
 	private final CustomItems.Data data;
@@ -68,6 +68,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private EditBox modelBox;
 	private EditBox colorBox;
 	private EditBox skinBox;
+	private Button setButton;
 
 	private ListKind listKind = ListKind.NONE;
 	private List<String> listItems = List.of();
@@ -95,7 +96,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		CustomItems.ColorSpec color = data.color;
 		if (color != null) {
 			colorMode = switch (color.type == null ? "" : color.type) {
-				case "static" -> 1;
+				case "static" -> color.fromArmor() ? 5 : 1;
 				case "gradient" -> 2;
 				case "dye" -> 3;
 				case "animated" -> 4;
@@ -197,15 +198,24 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 				colorBox.setValue("");
 				applyColor("");
 				colorBox.setHint(Component.literal(colorHint()));
-				showList(colorMode == 3 ? ListKind.DYE : colorMode == 4 ? ListKind.ANIMATED_DYE : ListKind.NONE, "");
+				showList(colorList(), "");
+				layoutColor();
 			}).bounds(fieldX, y, 70, 18).build());
 			colorBox = box(fieldX + 74, y, fieldW - 74, "Color", colorHint(), colorText());
 			colorBox.setResponder(value -> {
 				applyColor(value);
-				if (colorMode == 3 || colorMode == 4) {
-					showList(colorMode == 3 ? ListKind.DYE : ListKind.ANIMATED_DYE, value);
+				if (colorList() != ListKind.NONE) {
+					showList(colorList(), value);
 				}
 			});
+			setButton = addRenderableWidget(Button.builder(Component.literal("Whole set"), button -> {
+				int pieces = data.color == null || !data.color.fromArmor() ? 0 : CustomItems.applyArmorSet(stack, slot, data.color.id);
+				button.setMessage(Component.literal(pieces == 1 ? "1 piece" : pieces + " pieces"));
+			}).bounds(fieldX + fieldW - 62, y, 62, 18)
+				.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+					"Gives every piece of this set you wear or carry the matching piece's color.")))
+				.build());
+			layoutColor();
 			y += ROW;
 		}
 
@@ -274,12 +284,30 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			.build());
 
 		if (listKind == ListKind.NONE) {
-			if (dyeable && (colorMode == 3 || colorMode == 4)) {
-				showList(colorMode == 3 ? ListKind.DYE : ListKind.ANIMATED_DYE, "");
+			if (dyeable && colorList() != ListKind.NONE) {
+				showList(colorList(), "");
 			} else if (head && skinMode == 1) {
 				showList(ListKind.SKULL, "");
 			}
 		}
+	}
+
+	/** The list that goes with the color mode. */
+	private ListKind colorList() {
+		return switch (colorMode) {
+			case 3 -> ListKind.DYE;
+			case 4 -> ListKind.ANIMATED_DYE;
+			case 5 -> ListKind.ARMOR_COLOR;
+			default -> ListKind.NONE;
+		};
+	}
+
+	/** The search box makes room for "Whole set", which only goes with armor colors. */
+	private void layoutColor() {
+		int fieldW = W - SIDE - 12 - 48;
+		setButton.visible = colorMode == 5;
+		setButton.setMessage(Component.literal("Whole set"));
+		colorBox.setWidth(fieldW - 74 - (setButton.visible ? 66 : 0));
 	}
 
 	private EditBox box(int x, int y, int w, String name, String hint, String value) {
@@ -319,7 +347,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 				}
 				data.color = colors.size() < 2 ? null : CustomItems.ColorSpec.gradient(colors, time);
 			}
-			case 3, 4 -> {
+			case 3, 4, 5 -> {
 				// The list sets the dye; typing only filters it.
 			}
 			default -> data.color = null;
@@ -357,6 +385,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			case 1 -> "#RRGGBB";
 			case 2 -> "#a #b #c, then ticks per loop";
 			case 3, 4 -> "Search dyes";
+			case 5 -> "Search";
 			default -> "";
 		};
 	}
@@ -387,6 +416,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		List<String> pool = switch (kind) {
 			case DYE -> CustomItems.staticDyes();
 			case ANIMATED_DYE -> CustomItems.animatedDyes();
+			case ARMOR_COLOR -> CustomItems.armorColors(slot);
 			case SKULL -> CustomItems.animatedSkulls();
 			case MODEL -> CustomItems.itemIds();
 			default -> List.of();
@@ -398,11 +428,16 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		List<String> hits = new ArrayList<>();
 		for (String id : pool) {
 			String hay = id.toLowerCase(Locale.ROOT);
-			if (needle.isEmpty() || hay.contains(needle) || CustomItems.displayName(id).toLowerCase(Locale.ROOT).contains(needle.replace('_', ' '))) {
+			if (needle.isEmpty() || hay.contains(needle) || kind == ListKind.ARMOR_COLOR && CustomItems.armorColor(id).name().toLowerCase(Locale.ROOT).contains(needle.replace('_', ' '))
+				|| CustomItems.displayName(id).toLowerCase(Locale.ROOT).contains(needle.replace('_', ' '))) {
 				hits.add(id);
 			}
 		}
 		listItems = hits;
+		if (kind == ListKind.ARMOR_COLOR && needle.isEmpty() && data.color != null && data.color.fromArmor()) {
+			// A long list: start at the picked piece.
+			listScroll = Math.max(0, hits.indexOf(data.color.id) / columns()) * (ITEM_H + 2f);
+		}
 	}
 
 	private static String withNamespace(String id) {
@@ -410,13 +445,14 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	}
 
 	private int columns() {
-		return listKind == ListKind.MODEL || listKind == ListKind.SKULL ? 2 : 3;
+		return listKind == ListKind.MODEL || listKind == ListKind.SKULL || listKind == ListKind.ARMOR_COLOR ? 2 : 3;
 	}
 
 	private boolean selected(String id) {
 		return switch (listKind) {
 			case DYE -> data.color != null && "dye".equals(data.color.type) && id.equals(data.color.id);
 			case ANIMATED_DYE -> data.color != null && "animated".equals(data.color.type) && id.equals(data.color.id);
+			case ARMOR_COLOR -> data.color != null && data.color.fromArmor() && id.equals(data.color.id);
 			case SKULL -> data.skin != null && "animated".equals(data.skin.type) && id.equals(data.skin.value);
 			case MODEL -> data.model != null && withNamespace(data.model).equals(id);
 			default -> false;
@@ -427,6 +463,10 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		switch (listKind) {
 			case DYE -> pickDye(id, false);
 			case ANIMATED_DYE -> pickDye(id, true);
+			case ARMOR_COLOR -> {
+				data.color = CustomItems.ColorSpec.armor(CustomItems.armorColor(id));
+				setButton.setMessage(Component.literal("Whole set"));
+			}
 			case SKULL -> data.skin = CustomItems.SkinSpec.of("animated", id);
 			case MODEL -> {
 				data.model = id;
@@ -473,8 +513,8 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			}
 			float tx = cx + 4;
 			switch (listKind) {
-				case DYE, ANIMATED_DYE -> {
-					Integer rgb = listKind == ListKind.DYE ? CustomItems.staticDye(id) : CustomItems.animatedDyePreview(id);
+				case DYE, ANIMATED_DYE, ARMOR_COLOR -> {
+					Integer rgb = listKind == ListKind.ARMOR_COLOR ? Integer.valueOf(CustomItems.armorColor(id).rgb()) : listKind == ListKind.DYE ? CustomItems.staticDye(id) : CustomItems.animatedDyePreview(id);
 					GuiDraw.rounded(graphics, cx + 3, cy + 2, 10, 10, 2f, 0xFF000000 | (rgb == null ? 0 : rgb));
 					tx = cx + 17;
 				}
@@ -490,12 +530,25 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 				default -> {
 				}
 			}
-			String name = listKind == ListKind.MODEL ? shortId(id) : CustomItems.displayName(id);
+			String name = listKind == ListKind.MODEL ? shortId(id) : listKind == ListKind.ARMOR_COLOR ? armorLabel(CustomItems.armorColor(id)) : CustomItems.displayName(id);
 			label(graphics, fit(name, (int) (cx + cellW - tx - 2)), (int) tx, (int) (cy + 3), on ? accent : ink);
 		}
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
 		}
+	}
+
+	/** "Goldor's" for the slot being edited (its list only holds chestplates), else the full name. */
+	private String armorLabel(CustomItems.ArmorColor piece) {
+		String name = piece.name();
+		if (piece.slot() == slot) {
+			for (String word : new String[]{" Helmet", " Chestplate", " Leggings", " Boots"}) {
+				if (name.endsWith(word)) {
+					return name.substring(0, name.length() - word.length());
+				}
+			}
+		}
+		return name;
 	}
 
 	private static ItemStack iconFor(String id) {
@@ -574,7 +627,13 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		int ph = 128;
 		SignatureLook.control(graphics, px, py, pw, ph, false, false);
 		if (stand != null) {
-			InventoryScreen.extractEntityInInventoryFollowsMouse(graphics, px, py + 4, px + pw, py + ph - 4, 46, 0.0625f, mouseX, mouseY, stand);
+			// Entities are drawn in plain GUI units, not through this screen's own scale.
+			float k = MenuScale.wholeUnit();
+			graphics.pose().pushMatrix();
+			graphics.pose().scale(1f / k, 1f / k);
+			InventoryScreen.extractEntityInInventoryFollowsMouse(graphics, Math.round(px * k), Math.round((py + 4) * k),
+				Math.round((px + pw) * k), Math.round((py + ph - 4) * k), Math.round(46 * k), 0.0625f, mouseX * k, mouseY * k, stand);
+			graphics.pose().popMatrix();
 		} else {
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(px + (pw - 64) / 2f, py + (ph - 64) / 2f);

@@ -5,6 +5,8 @@ dyes.json and skulls.json come from meowdding-repo
 dye_marks.json (the colour of each dye's name, used for the ✿ mark) is taken from
 NotEnoughUpdates-REPO (https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO),
 MIT licensed, Copyright (c) 2020 Moulberry.
+armor_colors.json (each armor piece's own colour) is taken from Hypixel's public API
+(https://api.hypixel.net/v2/resources/skyblock/items).
 
 MIT License
 

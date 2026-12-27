@@ -272,7 +272,8 @@ public final class SharedCustomize {
 			}
 			item.addProperty("item", data.item);
 			if (data.color != null) {
-				item.add("color", GSON.toJsonTree(data.color));
+				// An armor colour is shared as the plain colour it is.
+				item.add("color", GSON.toJsonTree(data.color.fromArmor() ? CustomItems.ColorSpec.hex(data.color.rgb) : data.color));
 			}
 			if (data.skin != null) {
 				item.add("skin", GSON.toJsonTree(data.skin));

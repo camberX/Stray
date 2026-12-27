@@ -160,6 +160,18 @@ public final class CustomItems {
 			return spec;
 		}
 
+		/** The colour of another armor piece; the id only remembers which one was picked. */
+		public static ColorSpec armor(ArmorColor piece) {
+			ColorSpec spec = hex(piece.rgb());
+			spec.id = piece.id();
+			return spec;
+		}
+
+		/** A copied armor colour rather than a typed hex one. */
+		public boolean fromArmor() {
+			return "static".equals(type) && id != null;
+		}
+
 		public static ColorSpec gradient(List<Integer> colors, int time) {
 			ColorSpec spec = new ColorSpec();
 			spec.type = "gradient";
@@ -584,6 +596,10 @@ public final class CustomItems {
 		}
 		switch (spec.type) {
 			case "static" -> {
+				if (spec.fromArmor()) {
+					// An armor piece's own colour is not a dye: no mark.
+					return null;
+				}
 				return TextColor.fromRgb(spec.rgb & 0xFFFFFF);
 			}
 			case "gradient" -> {
@@ -925,6 +941,113 @@ public final class CustomItems {
 	public static List<String> animatedSkulls() {
 		loadData();
 		return new ArrayList<>(SKULLS.keySet());
+	}
+
+	/** A SkyBlock armor piece with its own leather colour (Hypixel's item list). */
+	public record ArmorColor(String id, String name, EquipmentSlot slot, int rgb) {
+		/** WISE_WITHER for WISE_WITHER_BOOTS, or null when the id doesn't end in its slot. */
+		String set() {
+			return setOf(id, slot);
+		}
+	}
+
+	private static final Map<String, ArmorColor> ARMOR_COLORS = new LinkedHashMap<>();
+	private static boolean armorLoaded;
+
+	private static String setOf(String id, EquipmentSlot slot) {
+		String suffix = switch (slot) {
+			case HEAD -> "_HELMET";
+			case CHEST -> "_CHESTPLATE";
+			case LEGS -> "_LEGGINGS";
+			case FEET -> "_BOOTS";
+			default -> null;
+		};
+		return id == null || suffix == null || !id.endsWith(suffix) ? null : id.substring(0, id.length() - suffix.length());
+	}
+
+	private static synchronized void loadArmorColors() {
+		if (armorLoaded) {
+			return;
+		}
+		armorLoaded = true;
+		JsonObject json = readJson("/assets/stray/customization/armor_colors.json");
+		if (json == null) {
+			return;
+		}
+		Map<String, EquipmentSlot> slots = Map.of("HELMET", EquipmentSlot.HEAD, "CHESTPLATE", EquipmentSlot.CHEST,
+			"LEGGINGS", EquipmentSlot.LEGS, "BOOTS", EquipmentSlot.FEET);
+		for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+			EquipmentSlot slot = slots.get(entry.getKey());
+			if (slot == null) {
+				continue;
+			}
+			for (JsonElement element : entry.getValue().getAsJsonArray()) {
+				JsonObject piece = element.getAsJsonObject();
+				Integer rgb = hex(piece.get("rgb").getAsString());
+				if (rgb != null) {
+					String id = piece.get("id").getAsString();
+					ARMOR_COLORS.put(id, new ArmorColor(id, piece.get("name").getAsString(), slot, rgb));
+				}
+			}
+		}
+	}
+
+	/** Ids of every armor piece with a colour: the ones for this slot first. */
+	public static List<String> armorColors(EquipmentSlot slot) {
+		loadArmorColors();
+		List<String> out = new ArrayList<>();
+		for (ArmorColor piece : ARMOR_COLORS.values()) {
+			if (piece.slot() == slot) {
+				out.add(piece.id());
+			}
+		}
+		for (ArmorColor piece : ARMOR_COLORS.values()) {
+			if (piece.slot() != slot) {
+				out.add(piece.id());
+			}
+		}
+		return out;
+	}
+
+	public static ArmorColor armorColor(String id) {
+		loadArmorColors();
+		return id == null ? null : ARMOR_COLORS.get(id);
+	}
+
+	/**
+	 * Gives every piece of this item's set that you wear or carry the colour of the matching piece
+	 * of another set (Storm in Goldor's shades). Returns how many pieces were changed.
+	 */
+	public static int applyArmorSet(ItemStack item, EquipmentSlot itemSlot, String pieceId) {
+		ArmorColor picked = armorColor(pieceId);
+		String from = picked == null ? null : picked.set();
+		String mine = setOf(ItemIds.skyblockId(item), itemSlot);
+		Minecraft client = Minecraft.getInstance();
+		if (from == null || mine == null || client.player == null) {
+			return 0;
+		}
+		Map<EquipmentSlot, ArmorColor> shades = new HashMap<>();
+		for (ArmorColor piece : ARMOR_COLORS.values()) {
+			if (from.equals(piece.set())) {
+				shades.put(piece.slot(), piece);
+			}
+		}
+		int changed = 0;
+		var inventory = client.player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			ItemStack stack = inventory.getItem(i);
+			Equippable equippable = stack.isEmpty() ? null : stack.get(DataComponents.EQUIPPABLE);
+			ArmorColor shade = equippable == null || stack.is(Items.PLAYER_HEAD) ? null : shades.get(equippable.slot());
+			if (shade == null || !mine.equals(setOf(ItemIds.skyblockId(stack), equippable.slot()))) {
+				continue;
+			}
+			Data data = getOrCreate(stack);
+			if (data != null) {
+				data.color = ColorSpec.armor(shade);
+				changed++;
+			}
+		}
+		return changed;
 	}
 
 	public static Integer staticDye(String id) {
