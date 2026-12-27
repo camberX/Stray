@@ -312,13 +312,31 @@ public final class ProfileViewer {
 		}
 	}
 
-	public record Pet(String name, String type, String tier, int level, boolean active, String held, int candy) {
+	public record Pet(String name, String type, String tier, int level, boolean active, String held, int candy, String skin) {
 		public Pet(String name, String type, String tier, int level, boolean active) {
-			this(name, type, tier, level, active, "", 0);
+			this(name, type, tier, level, active, "", 0, "");
 		}
 	}
 
-	public record SlotItem(int slot, String id, String name, int count, List<String> lore, String valueId) {
+	/**
+	 * How an item really looks: its colour (null for none), base64 head texture, the applied
+	 * dye's and skin's SkyBlock ids, and the leather piece it is drawn as (0 to 3 from the head
+	 * down, -1 for anything else).
+	 */
+	public record Look(Integer rgb, String texture, String dye, String skin, int leather) {
+		public static final Look PLAIN = new Look(null, "", "", "", -1);
+	}
+
+	public record SlotItem(int slot, String id, String name, int count, List<String> lore, String valueId, Look look) {
+		public SlotItem(int slot, String id, String name, int count, List<String> lore, String valueId) {
+			this(slot, id, name, count, lore, valueId, Look.PLAIN);
+		}
+
+		/** The same item in another slot. */
+		public SlotItem at(int slot) {
+			return new SlotItem(slot, id, name, count, lore, valueId, look);
+		}
+
 		public SlotItem(int slot, String id, String name, int count) {
 			this(slot, id, name, count, List.of(), id == null ? "" : id);
 		}
@@ -1717,7 +1735,7 @@ public final class ProfileViewer {
 				for (SlotItem item : one.slots()) {
 					if (item != null && !item.empty()) {
 						int index = page * 36 + row * 9 + col;
-						slots.set(index, new SlotItem(index, item.id(), item.name(), item.count(), item.lore(), item.valueId()));
+						slots.set(index, item.at(index));
 						break;
 					}
 				}
@@ -2315,7 +2333,7 @@ public final class ProfileViewer {
 			int level = SkyblockPetLore.level(type, string(pet, "tier"), num(pet, "exp"));
 			String held = string(pet, "heldItem");
 			int candy = (int) num(pet, "candyUsed");
-			out.add(new Pet(pretty(type), type, tier, level, Json.bool(pet, "active"), held, candy));
+			out.add(new Pet(pretty(type), type, tier, level, Json.bool(pet, "active"), held, candy, string(pet, "skin")));
 			int rarity = switch (string(pet, "tier").toUpperCase(Locale.ROOT)) {
 				case "UNCOMMON" -> 1;
 				case "RARE" -> 2;
@@ -2582,7 +2600,7 @@ public final class ProfileViewer {
 			List<SlotItem> slice = new ArrayList<>();
 			for (int i = 0; i < pageSize; i++) {
 				SlotItem item = bag.at(p * pageSize + i);
-				slice.add(new SlotItem(i, item.id(), item.name(), item.count(), item.lore(), item.valueId()));
+				slice.add(item.at(i));
 			}
 			pages.add(new Bag(label + " " + (p + 1), bag.columns(), List.copyOf(slice)));
 		}
@@ -2666,7 +2684,44 @@ public final class ProfileViewer {
 			count = Math.max(1, (int) num(compound, "count"));
 		}
 		String valueId = valueId(id == null ? "" : id, extraAttributes(compound));
-		return new SlotItem(slot, id == null ? "" : id, name, count, lore, valueId);
+		return new SlotItem(slot, id == null ? "" : id, name, count, lore, valueId, look(compound));
+	}
+
+	private static Look look(CompoundTag item) {
+		CompoundTag tag = item.getCompoundOrEmpty("tag");
+		CompoundTag components = item.getCompoundOrEmpty("components");
+		CompoundTag extra = extraAttributes(item);
+		Integer rgb = null;
+		CompoundTag display = tag.getCompoundOrEmpty("display");
+		if (display.contains("color")) {
+			rgb = display.getIntOr("color", 0) & 0xFFFFFF;
+		} else if (components.contains("minecraft:dyed_color")) {
+			CompoundTag dyed = components.getCompoundOrEmpty("minecraft:dyed_color");
+			rgb = (dyed.isEmpty() ? components.getIntOr("minecraft:dyed_color", 0) : dyed.getIntOr("rgb", 0)) & 0xFFFFFF;
+		}
+		String texture = "";
+		ListTag textures = tag.getCompoundOrEmpty("SkullOwner").getCompoundOrEmpty("Properties").getListOrEmpty("textures");
+		if (!textures.isEmpty()) {
+			texture = textures.getCompoundOrEmpty(0).getStringOr("Value", "");
+		} else {
+			ListTag properties = components.getCompoundOrEmpty("minecraft:profile").getListOrEmpty("properties");
+			for (int i = 0; i < properties.size() && texture.isEmpty(); i++) {
+				CompoundTag property = properties.getCompoundOrEmpty(i);
+				if ("textures".equals(property.getStringOr("name", ""))) {
+					texture = property.getStringOr("value", "");
+				}
+			}
+		}
+		// Old item ids are numbers: 298 to 301 are the leather armor pieces.
+		int number = item.getIntOr("id", 0);
+		int leather = number >= 298 && number <= 301 ? number - 298 : switch (item.getStringOr("id", "")) {
+			case "minecraft:leather_helmet" -> 0;
+			case "minecraft:leather_chestplate" -> 1;
+			case "minecraft:leather_leggings" -> 2;
+			case "minecraft:leather_boots" -> 3;
+			default -> -1;
+		};
+		return new Look(rgb, texture, extra.getStringOr("dye_item", ""), extra.getStringOr("skin", ""), leather);
 	}
 
 	private static boolean isAir(CompoundTag tag) {

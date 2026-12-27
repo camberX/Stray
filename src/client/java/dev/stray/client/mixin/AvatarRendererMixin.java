@@ -34,6 +34,9 @@ public class AvatarRendererMixin {
 			return;
 		}
 		dev.stray.client.visual.PlayerSize.extract(entity, state);
+		if (state instanceof dev.stray.client.visual.NoammHolder noamm) {
+			noamm.stray$setNoamm(null);
+		}
 		if (entity instanceof net.minecraft.client.player.AbstractClientPlayer player) {
 			dev.stray.client.visual.Schizophrenia.applyPlayer(player, state, tickDelta);
 		}
@@ -62,6 +65,7 @@ public class AvatarRendererMixin {
 	private void stray$addWings(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
 		((LivingEntityRendererInvoker) this).stray$addLayer(new WingsLayer((AvatarRenderer<?>) (Object) this));
 		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.ChestLayer((AvatarRenderer<?>) (Object) this, context.getEquipmentAssets()));
+		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.NoammLayer((AvatarRenderer<?>) (Object) this));
 	}
 
 	@Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z", at = @At("HEAD"), cancellable = true)

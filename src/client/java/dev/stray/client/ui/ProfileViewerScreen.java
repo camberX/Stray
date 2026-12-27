@@ -13,10 +13,20 @@ import dev.stray.client.item.SkyblockLore;
 import dev.stray.client.item.SkyblockPetLore;
 import dev.stray.client.profile.ProfileViewer;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.render.PlayerPreview;
 import dev.stray.client.util.Utils;
+import dev.stray.client.item.custom.CustomItems;
 import dev.stray.client.visual.NickHider;
+import dev.stray.client.visual.NoammCosmetics;
+import dev.stray.client.visual.ShopCape;
+import dev.stray.client.visual.ShopSkin;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -513,7 +523,7 @@ public class ProfileViewerScreen extends Screen {
 		ProfileViewer.Profile profile
 	) {
 		float stageH = Math.min(h - 2, w * 1.55f);
-		StageUi.floor(graphics, x + w * 0.5f, PlayerPreview.equippedFeet(y + 2, stageH - 12, 74f), Math.min(64f, w * 0.3f));
+		StageUi.floor(graphics, x + w * 0.5f, PlayerPreview.equippedFeet(y + 2, w - 4, stageH - 12, 74f, snap.uuid()), Math.min(64f, w * 0.3f));
 		hits.add(new Hit(x, y, w, stageH, () -> rotating = true));
 		Component tag = nametag(snap, profile);
 		PlayerPreview.Drawn drawn = PlayerPreview.drawEquipped(
@@ -527,10 +537,11 @@ public class ProfileViewerScreen extends Screen {
 			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift),
 			gearOf(profile.armor()),
 			74f,
-			skinOf(snap)
+			skinOf(snap),
+			snap.uuid()
 		);
 		if (drawn != null) {
-			NametagRenderer.drawVanilla(graphics, font, drawn.nameX(), drawn.nameY(), tag);
+			drawNametag(graphics, font, drawn.nameX(), drawn.nameY(), tag, snap);
 		} else {
 			String name = snap.name().isBlank() ? "?" : snap.name();
 			GuiDraw.title(graphics, font, name.substring(0, 1).toUpperCase(Locale.ROOT), x + (w - 12) * 0.5f - 4, y + stageH * 0.38f, ACC);
@@ -538,7 +549,30 @@ public class ProfileViewerScreen extends Screen {
 		}
 	}
 
+	/** The name over the model, with their NoammAddons badges in front of it. */
+	private static void drawNametag(GuiGraphicsExtractor graphics, Font font, float x, float y, Component tag, ProfileViewer.Snapshot snap) {
+		NoammCosmetics.Look noamm = NoammCosmetics.get(snap.uuid());
+		List<net.minecraft.resources.Identifier> badges = noamm == null ? List.of() : noamm.badges();
+		float shift = badges.size() * 11 * 0.5f;
+		NametagRenderer.drawVanilla(graphics, font, x + shift, y, tag);
+		int left = Math.round(x + shift - font.width(MenuFont.vanilla(tag)) * 0.5f) - 1 - badges.size() * 11;
+		for (net.minecraft.resources.Identifier badge : badges) {
+			graphics.blit(RenderPipelines.GUI_TEXTURED, badge, left, Math.round(y) - 1, 0f, 0f, 10, 10, 1, 1, 1, 1);
+			left += 11;
+		}
+	}
+
+	/** Their skin as others see it: Stray's own skin and cape cosmetics included. */
 	private PlayerSkin skinOf(ProfileViewer.Snapshot snap) {
+		PlayerSkin skin = accountSkin(snap);
+		if (skin == null || minecraft.player != null && minecraft.player.getUUID().equals(snap.uuid())) {
+			return skin;
+		}
+		ShopCape.lookUp(snap.uuid());
+		return ShopCape.patch(snap.uuid(), ShopSkin.patch(snap.uuid(), skin));
+	}
+
+	private PlayerSkin accountSkin(ProfileViewer.Snapshot snap) {
 		if (minecraft == null) {
 			return null;
 		}
@@ -2004,7 +2038,7 @@ public class ProfileViewerScreen extends Screen {
 			caption = "Wardrobe slot " + (wardrobePage * 9 + hovered + 1);
 		}
 		float stageH = h - 18;
-		StageUi.floor(graphics, x + modelW * 0.5f, PlayerPreview.equippedFeet(y + 2, stageH - 10, 70f), Math.min(56f, modelW * 0.34f));
+		StageUi.floor(graphics, x + modelW * 0.5f, PlayerPreview.equippedFeet(y + 2, modelW - 4, stageH - 10, 70f, snap.uuid()), Math.min(56f, modelW * 0.34f));
 		hits.add(new Hit(x, y, modelW, stageH, () -> rotating = true));
 		PlayerPreview.drawEquipped(
 			graphics,
@@ -2017,7 +2051,8 @@ public class ProfileViewerScreen extends Screen {
 			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift),
 			gear,
 			70f,
-			skinOf(snap)
+			skinOf(snap),
+			snap.uuid()
 		);
 		GuiDraw.menu(graphics, font, caption, x + (modelW - GuiDraw.menuWidth(font, caption)) * 0.5f, y + h - 12, StageUi.FAINT);
 	}
@@ -2311,7 +2346,7 @@ public class ProfileViewerScreen extends Screen {
 		if (stack == null || stack.isEmpty()) {
 			return ItemStack.EMPTY;
 		}
-		stack = stack.copy();
+		stack = dressed(stack.copy(), item.look());
 		stack.setCount(Math.max(1, item.count()));
 		List<String> lore = item.lore();
 		if (lore != null && !lore.isEmpty()) {
@@ -2329,6 +2364,37 @@ public class ProfileViewerScreen extends Screen {
 			}
 		}
 		return stack;
+	}
+
+	/** Gives an item the dye and skin that player put on it (moving, for animated ones). */
+	private static ItemStack dressed(ItemStack stack, ProfileViewer.Look look) {
+		if (look == null || look == ProfileViewer.Look.PLAIN) {
+			return stack;
+		}
+		if (!look.texture().isBlank()) {
+			ResolvableProfile skin = CustomItems.animatedSkin(look.skin());
+			ItemStack head = stack.is(Items.PLAYER_HEAD) ? stack : new ItemStack(Items.PLAYER_HEAD);
+			head.set(DataComponents.PROFILE, skin != null ? skin : CustomItems.headTexture(look.texture()));
+			return head;
+		}
+		if (look.leather() < 0) {
+			return stack;
+		}
+		Item leather = switch (look.leather()) {
+			case 0 -> Items.LEATHER_HELMET;
+			case 1 -> Items.LEATHER_CHESTPLATE;
+			case 2 -> Items.LEATHER_LEGGINGS;
+			default -> Items.LEATHER_BOOTS;
+		};
+		ItemStack piece = stack.is(leather) ? stack : new ItemStack(leather);
+		Integer moving = CustomItems.animatedDye(look.dye(), 3 - look.leather());
+		Integer rgb = moving != null ? moving : look.rgb();
+		if (rgb == null) {
+			piece.remove(DataComponents.DYED_COLOR);
+		} else {
+			piece.set(DataComponents.DYED_COLOR, new DyedItemColor(rgb));
+		}
+		return piece;
 	}
 
 	private PlayerPreview.Gear gearOf(ProfileViewer.Bag armor) {
@@ -2795,15 +2861,28 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	private static Component nametag(ProfileViewer.Snapshot snap, ProfileViewer.Profile profile) {
+		String legacy = legacyNametag(snap, profile);
+		NoammCosmetics.Look noamm = snap == null ? null : NoammCosmetics.get(snap.uuid());
+		int at = noamm == null || noamm.name() == null || snap.name() == null || snap.name().isBlank() ? -1 : legacy.lastIndexOf(snap.name());
+		if (at < 0) {
+			return NickHider.parseLegacy(legacy);
+		}
+		return Component.empty()
+			.append(NickHider.parseLegacy(legacy.substring(0, at)))
+			.append(noamm.name())
+			.append(NickHider.parseLegacy(legacy.substring(at + snap.name().length())));
+	}
+
+	private static String legacyNametag(ProfileViewer.Snapshot snap, ProfileViewer.Profile profile) {
 		if (snap != null && snap.taggedName() != null && !snap.taggedName().isBlank()) {
-			return NickHider.parseLegacy(snap.taggedName());
+			return snap.taggedName();
 		}
 		String name = snap != null && snap.name() != null && !snap.name().isBlank() ? snap.name() : "?";
 		int level = profile == null ? 0 : profile.skyblockLevel();
 		if (level <= 0) {
-			return Component.literal(name);
+			return name;
 		}
-		return NickHider.parseLegacy("§8[" + dev.stray.client.profile.ProfileViewer.levelColor(level) + level + "§8] §7" + name);
+		return "§8[" + dev.stray.client.profile.ProfileViewer.levelColor(level) + level + "§8] §7" + name;
 	}
 
 	private static ItemStack sky(String id) {
@@ -2837,6 +2916,19 @@ public class ProfileViewerScreen extends Screen {
 
 	private static ItemStack petIcon(ProfileViewer.Pet pet) {
 		String type = petType(pet);
+		if (pet != null && pet.skin() != null && !pet.skin().isBlank()) {
+			String skinId = "PET_SKIN_" + pet.skin().trim().toUpperCase(Locale.ROOT);
+			ResolvableProfile moving = CustomItems.animatedSkin(skinId);
+			if (moving != null) {
+				ItemStack head = new ItemStack(Items.PLAYER_HEAD);
+				head.set(DataComponents.PROFILE, moving);
+				return head;
+			}
+			SkyblockItems.Entry skin = SkyblockItems.get(skinId);
+			if (skin != null && skin.skinHash() != null && !skin.skinHash().isBlank()) {
+				return ItemIds.skull(skinId, skin.skinHash());
+			}
+		}
 		String loreId = petLoreId(pet);
 		SkyblockLore.request(loreId);
 		if (!loreId.endsWith(";4")) {

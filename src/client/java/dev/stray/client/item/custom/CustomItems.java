@@ -1062,6 +1062,25 @@ public final class CustomItems {
 		return frames == null || frames.length == 0 ? null : frames[(int) ((ticks / 2) % frames.length)];
 	}
 
+	/** An animated dye's colour right now for armor in {@code slot}, or null when the dye isn't animated. */
+	public static Integer animatedDye(String id, int slot) {
+		loadData();
+		int[] frames = id == null ? null : ANIMATED_DYES.get(id.toUpperCase(Locale.ROOT));
+		return frames == null || frames.length == 0 ? null : frames[(int) ((ticks / 2 + slot * 5L) % frames.length)];
+	}
+
+	/** An animated head or pet skin's texture right now, or null when the skin isn't animated. */
+	public static ResolvableProfile animatedSkin(String id) {
+		loadData();
+		Skull skull = id == null ? null : SKULLS.get(id.toUpperCase(Locale.ROOT));
+		return skull == null ? null : texture(skull.textures[(int) ((ticks / skull.ticks) % skull.textures.length)]);
+	}
+
+	/** The head profile for a base64 texture value. */
+	public static ResolvableProfile headTexture(String base64) {
+		return texture(base64);
+	}
+
 	private static synchronized void loadData() {
 		if (dataLoaded) {
 			return;

@@ -328,6 +328,21 @@ public final class ShopCape {
 		QUEUE.add(uuid);
 	}
 
+	/** Looks up somebody who isn't around you (the profile viewer), also when they are offline. */
+	public static void lookUp(UUID uuid) {
+		if (uuid == null || shopUrl().isEmpty()) {
+			return;
+		}
+		Slot slot = SLOTS.computeIfAbsent(uuid, id -> new Slot());
+		synchronized (slot) {
+			if (slot.kind == Kind.LOADING || slot.kind == Kind.QUEUED || slot.kind == Kind.READY) {
+				return;
+			}
+			slot.kind = Kind.QUEUED;
+		}
+		QUEUE.add(uuid);
+	}
+
 	/** stray.gay sent who's online: the players around you that are Stray users get looked up. */
 	public static void onOnlineList() {
 		Minecraft client = Minecraft.getInstance();

@@ -1,5 +1,12 @@
 package dev.stray.client.render;
 
+import dev.stray.client.visual.ChestHolder;
+import dev.stray.client.visual.NoammCosmetics;
+import dev.stray.client.visual.NoammHolder;
+import dev.stray.client.visual.PlayerSizeHolder;
+import dev.stray.client.visual.ShopChest;
+import dev.stray.client.visual.ShopWings;
+import dev.stray.client.visual.WingsHolder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.HumanoidModel;
@@ -22,6 +29,8 @@ import net.minecraft.world.level.block.SkullBlock;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.util.UUID;
+
 /**
  * Inventory-style player in the click GUI. {@code graphics.entity} scale is
  * pixels per block (vanilla inventory uses 30), and the clip box is only as
@@ -32,6 +41,8 @@ import org.joml.Vector3f;
 public final class PlayerPreview {
 	private static final float NAME_PAD = 20f;
 	private static final float HINT_PAD = 16f;
+	/** A standing player's height in blocks. */
+	private static final float BODY = 1.8f;
 
 	private PlayerPreview() {
 	}
@@ -97,6 +108,7 @@ public final class PlayerPreview {
 		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, maxSize, null);
 	}
 
+	/** Your own model in that skin, with your own cosmetics. */
 	public static Drawn drawEquipped(
 		GuiGraphicsExtractor graphics,
 		float x,
@@ -109,6 +121,25 @@ public final class PlayerPreview {
 		Gear gear,
 		float maxSize,
 		PlayerSkin skin
+	) {
+		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, maxSize, skin, null);
+	}
+
+	/** The player {@code who}, wearing their cosmetics instead of yours. */
+
+	public static Drawn drawEquipped(
+		GuiGraphicsExtractor graphics,
+		float x,
+		float y,
+		float w,
+		float h,
+		float yaw,
+		float pitch,
+		View view,
+		Gear gear,
+		float maxSize,
+		PlayerSkin skin,
+		UUID who
 	) {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
@@ -136,8 +167,62 @@ public final class PlayerPreview {
 			avatar.showLeftSleeve = true;
 			avatar.showRightSleeve = true;
 			avatar.isSpectator = false;
+			if (who != null) {
+				dress(avatar, who, who.equals(player.getUUID()));
+				Fit fit = fit(who, w, maxSize);
+				avatar.boundingBoxHeight = fit.height;
+				return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 0.3f, fit.size, 16f, 10f, w, 7f);
+			}
 		}
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, maxSize, 16f, 10f, 44f);
+		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, maxSize, 16f, 10f, 44f, 4.5f);
+	}
+
+	/** Swaps your cosmetics on the model for the ones {@code who} has. */
+	private static void dress(AvatarRenderState state, UUID who, boolean self) {
+		NoammCosmetics.Look noamm = NoammCosmetics.get(who);
+		NoammCosmetics.detach(state);
+		if (state instanceof NoammHolder holder) {
+			holder.stray$setNoamm(noamm);
+		}
+		if (state instanceof PlayerSizeHolder holder) {
+			holder.stray$setSize(noamm == null ? null : noamm.size());
+		}
+		if (self) {
+			return;
+		}
+		if (state instanceof WingsHolder holder) {
+			holder.stray$setWings(ShopWings.get(who));
+		}
+		if (state instanceof ChestHolder holder) {
+			holder.stray$setChest(ShopChest.has(who));
+			holder.stray$setChestLook(ShopChest.get(who));
+		}
+		state.showCape = true;
+		state.isInvisible = false;
+		state.isInvisibleToPlayer = false;
+		state.arrowCount = 0;
+		state.stingerCount = 0;
+		state.parrotOnLeftShoulder = null;
+		state.parrotOnRightShoulder = null;
+		clearHands(state);
+	}
+
+	/** How tall the model is in blocks and the biggest size it still fits the column at. */
+	private record Fit(float height, float size) {
+	}
+
+	private static Fit fit(UUID who, float w, float maxSize) {
+		NoammCosmetics.Look noamm = NoammCosmetics.get(who);
+		if (noamm == null) {
+			return new Fit(BODY, maxSize);
+		}
+		float[] size = noamm.size();
+		float tall = size == null ? 1f : Math.abs(size[1]);
+		float wide = size == null ? 1f : Math.max(Math.abs(size[0]), Math.abs(size[2]) * 0.6f);
+		// The head reaches a little over BODY, which only shows on models made bigger.
+		float height = BODY * tall + Math.max(0f, tall - 1f) * 0.15f + (noamm.halo() == null ? 0f : 0.4f * tall);
+		float span = (noamm.wings() == null ? 1.1f : 2.2f) * wide;
+		return new Fit(height, Math.min(maxSize, (w - 4f) / span));
 	}
 
 	public static Drawn draw(
@@ -167,7 +252,7 @@ public final class PlayerPreview {
 		state.outlineColor = 0;
 		state.nameTag = null;
 		freeze(state, yaw, pitch, strip ? Gear.none() : gear, strip);
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, 62f, 20f, 16f, 44f);
+		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, 62f, 20f, 16f, 44f, 4.5f);
 	}
 
 	public static Drawn drawEntity(
@@ -189,7 +274,7 @@ public final class PlayerPreview {
 		state.outlineColor = 0;
 		state.nameTag = null;
 		freeze(state, yaw, pitch, Gear.none(), true);
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, Math.max(0.35f, view.scale), minBody, 48f, NAME_PAD, HINT_PAD, 44f);
+		return paint(graphics, state, x, y, w, h, yaw, pitch, view, Math.max(0.35f, view.scale), minBody, 48f, NAME_PAD, HINT_PAD, 44f, 4.5f);
 	}
 
 	/**
@@ -197,7 +282,16 @@ public final class PlayerPreview {
 	 * floor shadow can be painted under them before the model.
 	 */
 	public static float equippedFeet(float y, float h, float maxSize) {
-		float body = 1.8f;
+		return feet(y, h, maxSize, BODY);
+	}
+
+	/** The same for the player {@code who}, whose cosmetics can change their size. */
+	public static float equippedFeet(float y, float w, float h, float maxSize, UUID who) {
+		Fit fit = fit(who, w, maxSize);
+		return feet(y, h, fit.size, fit.height);
+	}
+
+	private static float feet(float y, float h, float maxSize, float body) {
 		float namePad = 16f;
 		float hintPad = 10f;
 		float size = Math.min(maxSize, Math.max(16f, h * 0.34f));
@@ -227,9 +321,10 @@ public final class PlayerPreview {
 		float maxSize,
 		float namePad,
 		float hintPad,
-		float minBoxW
+		float minBoxW,
+		float maxBody
 	) {
-		float body = Math.max(minBody, Math.min(4.5f, state.boundingBoxHeight));
+		float body = Math.max(minBody, Math.min(maxBody, state.boundingBoxHeight));
 		float size = Math.min(maxSize, Math.max(16f, h * 0.34f));
 		float visH = size * body;
 		float boxW = Math.min(w - 4f, Math.max(minBoxW, size * 1.2f));
@@ -275,18 +370,7 @@ public final class PlayerPreview {
 			applyWornHead(living, gear, stripHands);
 		}
 		if (state instanceof ArmedEntityRenderState armed && stripHands) {
-			armed.rightHandItemStack = ItemStack.EMPTY;
-			armed.leftHandItemStack = ItemStack.EMPTY;
-			armed.rightHandItemState.clear();
-			armed.leftHandItemState.clear();
-			armed.rightArmPose = HumanoidModel.ArmPose.EMPTY;
-			armed.leftArmPose = HumanoidModel.ArmPose.EMPTY;
-			//? if >=26.3 {
-			armed.swingAnimation = 0f;
-			armed.currentSwing = null;
-			//?} else {
-			/*armed.attackTime = 0f;
-			armed.swingAnimationType = SwingAnimationType.NONE;*///?}
+			clearHands(armed);
 		}
 		if (state instanceof HumanoidRenderState humanoid) {
 			humanoid.isCrouching = false;
@@ -317,6 +401,21 @@ public final class PlayerPreview {
 			avatar.isSpectator = false;
 			avatar.heldOnHead.clear();
 		}
+	}
+
+	private static void clearHands(ArmedEntityRenderState armed) {
+		armed.rightHandItemStack = ItemStack.EMPTY;
+		armed.leftHandItemStack = ItemStack.EMPTY;
+		armed.rightHandItemState.clear();
+		armed.leftHandItemState.clear();
+		armed.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+		armed.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+		//? if >=26.3 {
+		armed.swingAnimation = 0f;
+		armed.currentSwing = null;
+		//?} else {
+		/*armed.attackTime = 0f;
+		armed.swingAnimationType = SwingAnimationType.NONE;*///?}
 	}
 
 	private static void applyWornHead(LivingEntityRenderState living, Gear gear, boolean stripHands) {
