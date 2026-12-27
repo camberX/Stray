@@ -244,6 +244,7 @@ public class StrayScreen extends Screen {
 		SLAYER_KILLS("Remaining kills", 4),
 		SLAYER_ALERTS("Slayer alerts", 12),
 		SLAYER_ESP("Slayer ESP", 18),
+		SLAYER_WOLF("Sven Packmaster", 8),
 		SLAYER_VOID("Voidgloom", 7),
 		SLAYER_INFERNO("Inferno", 9),
 		SLAYER_VAMPIRE("Bloodfiend", 20),
@@ -3641,6 +3642,16 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invincible Tarantula", s.invincible, v -> s.invincible = v);
 				slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Invincible color", "invincible");
 			}
+			case SLAYER_WOLF -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight boss", s.wolfHighlight, v -> s.wolfHighlight = v);
+				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight color", "wolf");
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line to boss", s.wolfLine, v -> s.wolfLine = v);
+				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Line color", "wolfLine");
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Bloodfrenzy display", s.frenzyDisplay, v -> s.frenzyDisplay = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Bloodfrenzy alert", s.frenzyAlert, v -> s.frenzyAlert = v);
+				y = slider(graphics, font, ix, y, iw, "Alert at", s.frenzyAlertStacks + (s.frenzyAlertStacks == 1 ? " stack" : " stacks"), (s.frenzyAlertStacks - 1) / 19f, v -> s.frenzyAlertStacks = snapInt(1 + v * 19f, 1, 20, 1));
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mute Wolf Repellent", s.muteRepellent, v -> s.muteRepellent = v);
+			}
 			case SLAYER_VOID -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Beacon highlight", s.beaconHighlight, v -> s.beaconHighlight = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Beacon warning", s.beaconWarning, v -> s.beaconWarning = v);
@@ -4217,7 +4228,7 @@ public class StrayScreen extends Screen {
 					y = alertLine(graphics, font, ix, y, iw, mouseX, mouseY, "Swap at", at, 3);
 				}
 			}
-			case SLAYER_HUD, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_ALERTS, SLAYER_ESP, SLAYER_VOID, SLAYER_INFERNO, SLAYER_VAMPIRE, SLAYER_CLEANUP ->
+			case SLAYER_HUD, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_ALERTS, SLAYER_ESP, SLAYER_WOLF, SLAYER_VOID, SLAYER_INFERNO, SLAYER_VAMPIRE, SLAYER_CLEANUP ->
 				drawSlayerFields(graphics, font, mouseX, mouseY, ix, y, iw, feature);
 			case LEAP_MENU -> {
 				String[] sorting = dev.stray.client.dungeon.LeapMenu.SORTING;

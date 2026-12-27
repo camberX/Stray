@@ -55,6 +55,15 @@ public class ClientPacketListenerMixin {
 		}
 	}
 
+	/** Sven helper: mutes the Wolf Repellent. */
+	@Inject(method = "handleSoundEvent", at = @At("HEAD"), cancellable = true)
+	private void stray$muteRepellent(net.minecraft.network.protocol.game.ClientboundSoundPacket packet, CallbackInfo ci) {
+		if (net.minecraft.client.Minecraft.getInstance().isSameThread()
+			&& dev.stray.client.slayer.SlayerWolf.mutes(packet.getSound().value(), packet.getPitch())) {
+			ci.cancel();
+		}
+	}
+
 	@Inject(method = "setActionBarText", at = @At("HEAD"))
 	private void stray$actionBar(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
 		if (packet != null) {

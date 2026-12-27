@@ -45,6 +45,7 @@ public final class HudLayout {
 		SLAYER_KILLS("Slayer kills"),
 		SLAYER_DAGGER("Blaze daggers"),
 		SLAYER_PILLAR("Fire pillar"),
+		SLAYER_FRENZY("Bloodfrenzy"),
 		DUNGEON_MAP("Dungeon map"),
 		F7_TITLE("F7 titles"),
 		F7_LIGHTNING("Lightning timer"),
@@ -434,7 +435,7 @@ public final class HudLayout {
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
 			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> false;
 			case SCOREBOARD -> config.hudScoreboard;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR -> SlayerHudRenderer.configured(id);
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> SlayerHudRenderer.configured(id);
 		};
 	}
 
@@ -525,6 +526,7 @@ public final class HudLayout {
 			case SLAYER_KILLS -> config.slotSlayerKills;
 			case SLAYER_DAGGER -> config.slotSlayerDagger;
 			case SLAYER_PILLAR -> config.slotSlayerPillar;
+			case SLAYER_FRENZY -> config.slotSlayerFrenzy;
 			default -> null;
 		};
 	}
@@ -563,7 +565,7 @@ public final class HudLayout {
 			case SCOREBOARD, DUNGEON_MAP, RUN_SPLITS -> guiW - w - MARGIN;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED, AUTO_HOTBAR, P3_START -> (guiW - w) * 0.5f;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS -> guiW - w - MARGIN;
-			case SLAYER_DAGGER, SLAYER_PILLAR -> (guiW - w) * 0.5f;
+			case SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> (guiW - w) * 0.5f;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultX(id, guiW, w);
 			default -> MARGIN;
 		};
@@ -595,6 +597,7 @@ public final class HudLayout {
 			case F7_LEAPED -> guiH * 0.5f + 56f;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS -> slayerDefaultY(id, font, guiH);
 			case SLAYER_DAGGER -> guiH * 0.5f + 18f;
+			case SLAYER_FRENZY -> guiH * 0.5f + 62f;
 			case SLAYER_PILLAR -> guiH * 0.5f + 18f + (enabled(Id.SLAYER_DAGGER) ? height(Id.SLAYER_DAGGER, font) + 4f : 0f);
 			default -> MARGIN;
 		};
@@ -663,7 +666,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_W * scale;
 			case EXPERIENCE -> StatusHudRenderer.xpWidth() * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawWidth(font) * scale;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR -> SlayerHudRenderer.width(id, font) * scale;
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> SlayerHudRenderer.width(id, font) * scale;
 		};
 	}
 
@@ -696,7 +699,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_H * scale;
 			case EXPERIENCE -> StatusHudRenderer.XP_BOX_H * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawHeight(font) * scale;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR -> SlayerHudRenderer.height(id) * scale;
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> SlayerHudRenderer.height(id) * scale;
 		};
 	}
 

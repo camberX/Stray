@@ -178,11 +178,13 @@ public final class SlayerApi {
 			if (type != null || state != State.NONE) {
 				reset();
 			}
+			SlayerWolf.reset();
 			return;
 		}
 		tickCount++;
 		areaType = SlayerType.forArea(SkyblockLocation.area, SkyblockLocation.poi);
 		SlayerTags.tick(client);
+		SlayerWolf.tick(client, playerName());
 		if (tickCount % 4 == 0) {
 			readSidebar(client);
 		}
@@ -443,9 +445,19 @@ public final class SlayerApi {
 	private static void trackBoss(Minecraft client) {
 		String me = playerName();
 		BOSS_TAGS.clear();
-		LivingEntity found = null;
+		// A Packmaster Soul leaves its tags over the wolf it is in, so it is tracked on its own.
+		LivingEntity found = SlayerWolf.boss();
+		if (found != null) {
+			bossReason = "Packmaster Soul";
+		}
 		// The own boss: the mob whose tags say "Spawned by: <me>".
 		for (SlayerTags.Tag tag : SlayerTags.all()) {
+			if (found != null) {
+				break;
+			}
+			if (SlayerWolf.minion(tag.owner())) {
+				continue;
+			}
 			for (String line : tag.lines()) {
 				Matcher m = SPAWNED_BY.matcher(line);
 				if (m.find() && m.group(1).equalsIgnoreCase(me)) {
@@ -453,9 +465,6 @@ public final class SlayerApi {
 					bossReason = found == null ? "spawned-by tag without a mob" : "spawned-by tag";
 					break;
 				}
-			}
-			if (found != null) {
-				break;
 			}
 		}
 		if (found == null && type != null && (state == State.BOSS_FIGHT || state == State.COCOONED)) {
@@ -507,6 +516,9 @@ public final class SlayerApi {
 		// Every tag of the boss (name + health, phase, hits, shield, timer...), plus loose tags right
 		// above it that were not matched to any mob.
 		BOSS_TAGS.addAll(SlayerTags.of(found));
+		if (found == SlayerWolf.boss()) {
+			BOSS_TAGS.addAll(SlayerWolf.nameLines());
+		}
 		AABB above = found.getBoundingBox().inflate(1.5, 3.5, 1.5);
 		for (SlayerTags.Tag tag : SlayerTags.all()) {
 			if (tag.owner() == null && above.contains(tag.entity().position())) {

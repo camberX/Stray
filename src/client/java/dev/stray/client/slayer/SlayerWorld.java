@@ -256,7 +256,8 @@ public final class SlayerWorld {
 				SlayerBosses.Shield shield = SlayerBosses.bossShield();
 				rgb = shield == null ? 0 : shield.rgb;
 			}
-			if (rgb == 0 && s.esp && s.bossGlow) {
+			// The wolf helper marks the Packmaster Soul or the wolf it is in (below).
+			if (rgb == 0 && s.esp && s.bossGlow && !(s.wolf && s.wolfHighlight && boss == SlayerWolf.boss())) {
 				rgb = s.bossRgb;
 			}
 			if (rgb != 0) {
@@ -271,6 +272,19 @@ public final class SlayerWorld {
 		// see-through fill and the shield, hits left on it and the boss phase above it.
 		List<Fill> nextFills = new ArrayList<>();
 		IntOpenHashSet nextHidden = new IntOpenHashSet();
+		LivingEntity wolf = s.wolf ? SlayerWolf.target() : null;
+		if (wolf != null) {
+			boolean seen = wolf.distanceTo(client.player) < 30 && visible(client, wolf.getEyePosition());
+			if (s.wolfHighlight) {
+				nextGlow.put(wolf.getId(), 0xFF000000 | s.wolfRgb);
+				if (seen && wolf != SlayerWolf.boss()) {
+					nextFills.add(new Fill(wolf, 0xFF55FF, "§lPOSSESSED"));
+				}
+			}
+			if (s.wolfLine && seen) {
+				nextLines.add(new Line(wolf, null, s.wolfLineRgb, 0.5));
+			}
+		}
 		if (s.inferno && (s.shieldColors || s.shieldText)) {
 			java.util.Set<Integer> seen = new java.util.HashSet<>();
 			for (SlayerTags.Tag tag : SlayerTags.all()) {

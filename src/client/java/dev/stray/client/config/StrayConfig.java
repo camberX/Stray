@@ -1042,6 +1042,7 @@ public final class StrayConfig {
 	public HudSlot slotSlayerKills = new HudSlot();
 	public HudSlot slotSlayerDagger = new HudSlot();
 	public HudSlot slotSlayerPillar = new HudSlot();
+	public HudSlot slotSlayerFrenzy = new HudSlot();
 	/** Slayer features (ported from SkyHanni). */
 	public SlayerSettings slayer = new SlayerSettings();
 	public String inventoryHudAnchor = "bottom_right";
@@ -2225,6 +2226,7 @@ public final class StrayConfig {
 				loaded.slotSlayerKills = hudSlot(loaded.slotSlayerKills);
 				loaded.slotSlayerDagger = hudSlot(loaded.slotSlayerDagger);
 				loaded.slotSlayerPillar = hudSlot(loaded.slotSlayerPillar);
+				loaded.slotSlayerFrenzy = hudSlot(loaded.slotSlayerFrenzy);
 				if (loaded.slayer == null) {
 					loaded.slayer = new SlayerSettings();
 				}

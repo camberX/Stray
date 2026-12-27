@@ -134,6 +134,7 @@ public final class ClientPackets {
 				dev.stray.client.dungeon.m4.M4.onParticle(options, x, y, z);
 				dev.stray.client.visual.combat.SalvationBeam.onParticle(type, x, y, z);
 				dev.stray.client.diana.DianaGuess.onParticle(type, x, y, z, count, maxSpeed);
+				dev.stray.client.slayer.SlayerWolf.onParticle(type, x, y, z, count);
 			});
 		}
 		m4(packet);
@@ -149,9 +150,13 @@ public final class ClientPackets {
 			var event = sound.getSound().value();
 			float volume = sound.getVolume();
 			float pitch = sound.getPitch();
+			double soundX = sound.getX();
+			double soundY = sound.getY();
+			double soundZ = sound.getZ();
 			Minecraft.getInstance().execute(() -> {
 				dev.stray.client.dungeon.RunSplits.onSound(event, volume, pitch);
 				dev.stray.client.dungeon.P3StartTimer.onSound(event, volume, pitch);
+				dev.stray.client.slayer.SlayerWolf.onSound(event, soundX, soundY, soundZ);
 			});
 		}
 		if (!dev.stray.Edition.LEGIT && packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) {

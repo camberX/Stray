@@ -501,7 +501,7 @@ public final class ClickGui {
 		java.util.Map.entry("Hotbar", "A smooth slot change and the hotbar in Stray's look."),
 		java.util.Map.entry("1.8 animations", "Sword blocking, skull holding, the backwards walk turn and hand-only bobbing the 1.8 way."),
 		java.util.Map.entry("Slayer HUD", "Your slayer quest, boss health, profit, RNG meter and remaining kills."),
-		java.util.Map.entry("Boss helpers", "Helpers for Voidgloom Seraph, Inferno Demonlord and Riftstalker Bloodfiend."),
+		java.util.Map.entry("Boss helpers", "Helpers for Sven Packmaster (T5), Voidgloom Seraph, Inferno Demonlord and Riftstalker Bloodfiend."),
 		java.util.Map.entry("World tint", "Tints the world's lighting in a colour of your choice."),
 		java.util.Map.entry("Skybox", "Recolours the sky, or swaps in the End sky."),
 		java.util.Map.entry("Fog", "Custom fog colour and distance."),
@@ -900,6 +900,7 @@ public final class ClickGui {
 		mods.add(mod("Slayer alerts", "Slayer", StrayScreen.Feature.SLAYER_ALERTS, null, () -> s.alerts, v -> s.alerts = v, true, false));
 		mods.add(mod("Slayer ESP", "Slayer", StrayScreen.Feature.SLAYER_ESP, null, () -> s.esp, v -> s.esp = v, true, false));
 		mods.add(group("Boss helpers", "Slayer",
+			part("Sven Packmaster", StrayScreen.Feature.SLAYER_WOLF, null, () -> s.wolf, v -> s.wolf = v),
 			part("Voidgloom", StrayScreen.Feature.SLAYER_VOID, null, () -> s.voidgloom, v -> s.voidgloom = v),
 			part("Inferno", StrayScreen.Feature.SLAYER_INFERNO, null, () -> s.inferno, v -> s.inferno = v),
 			part("Bloodfiend", StrayScreen.Feature.SLAYER_VAMPIRE, null, () -> s.bloodfiend, v -> s.bloodfiend = v)));

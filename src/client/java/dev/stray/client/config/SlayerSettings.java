@@ -90,6 +90,17 @@ public final class SlayerSettings {
 	public boolean pillar = true;
 	public boolean clearView = false;
 
+	// ---- Sven Packmaster
+	public boolean wolf = false;
+	public boolean wolfHighlight = true;
+	public int wolfRgb = 0x00FFFF;
+	public boolean wolfLine = false;
+	public int wolfLineRgb = 0x00FF00;
+	public boolean frenzyDisplay = true;
+	public boolean frenzyAlert = false;
+	public int frenzyAlertStacks = 5;
+	public boolean muteRepellent = false;
+
 	// ---- Riftstalker Bloodfiend
 	public boolean bloodfiend = false;
 	public boolean ownBoss = true;
@@ -157,6 +168,8 @@ public final class SlayerSettings {
 			case "eggSac" -> eggSacRgb;
 			case "invincible" -> invincibleRgb;
 			case "beacon" -> beaconRgb;
+			case "wolf" -> wolfRgb;
+			case "wolfLine" -> wolfLineRgb;
 			case "own" -> ownRgb;
 			case "others" -> othersRgb;
 			case "coop" -> coopRgb;
@@ -177,6 +190,8 @@ public final class SlayerSettings {
 			case "eggSac" -> eggSacRgb = c;
 			case "invincible" -> invincibleRgb = c;
 			case "beacon" -> beaconRgb = c;
+			case "wolf" -> wolfRgb = c;
+			case "wolfLine" -> wolfLineRgb = c;
 			case "own" -> ownRgb = c;
 			case "others" -> othersRgb = c;
 			case "coop" -> coopRgb = c;

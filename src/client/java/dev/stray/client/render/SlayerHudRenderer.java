@@ -8,6 +8,7 @@ import dev.stray.client.slayer.SlayerBosses;
 import dev.stray.client.slayer.SlayerKills;
 import dev.stray.client.slayer.SlayerProfit;
 import dev.stray.client.slayer.SlayerRng;
+import dev.stray.client.slayer.SlayerWolf;
 import dev.stray.client.slayer.SlayerType;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
@@ -72,6 +73,7 @@ public final class SlayerHudRenderer {
 			case SLAYER_KILLS -> s.kills;
 			case SLAYER_DAGGER -> s.inferno && s.daggers;
 			case SLAYER_PILLAR -> s.inferno && s.pillar;
+			case SLAYER_FRENZY -> s.wolf && s.frenzyDisplay;
 			default -> false;
 		};
 	}
@@ -88,6 +90,7 @@ public final class SlayerHudRenderer {
 			case SLAYER_KILLS -> SlayerApi.hasQuest() && !SlayerKills.snapshot().lines().isEmpty();
 			case SLAYER_DAGGER -> SlayerBosses.daggerLines() != null;
 			case SLAYER_PILLAR -> SlayerBosses.pillar() != null;
+			case SLAYER_FRENZY -> SlayerWolf.frenzy() >= 0;
 			default -> false;
 		};
 	}
@@ -104,6 +107,7 @@ public final class SlayerHudRenderer {
 				yield PAD * 2f + 2f + Math.max(GuiDraw.smallWidth(font, lines[0]), GuiDraw.smallWidth(font, lines[1]));
 			}
 			case SLAYER_PILLAR -> PAD * 2f + 2f + GuiDraw.smallWidth(font, pillarText());
+			case SLAYER_FRENZY -> PAD * 2f + 2f + GuiDraw.smallWidth(font, frenzyText());
 			case SLAYER_PROFIT -> 170f;
 			default -> WIDTH;
 		};
@@ -112,7 +116,7 @@ public final class SlayerHudRenderer {
 	public static float height(HudLayout.Id id) {
 		return switch (id) {
 			case SLAYER_DAGGER -> PAD * 2f + LINE * 2f;
-			case SLAYER_PILLAR -> PAD * 2f + LINE;
+			case SLAYER_PILLAR, SLAYER_FRENZY -> PAD * 2f + LINE;
 			default -> heightOf(rows(id));
 		};
 	}
@@ -138,7 +142,7 @@ public final class SlayerHudRenderer {
 		}
 		Font font = client.font;
 		for (HudLayout.Id id : new HudLayout.Id[] {HudLayout.Id.SLAYER, HudLayout.Id.SLAYER_PROFIT, HudLayout.Id.SLAYER_RNG,
-			HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR}) {
+			HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR, HudLayout.Id.SLAYER_FRENZY}) {
 			if (!configured(id) || !(editing || live(id))) {
 				continue;
 			}
@@ -159,6 +163,10 @@ public final class SlayerHudRenderer {
 		}
 		if (id == HudLayout.Id.SLAYER_PILLAR) {
 			GuiDraw.small(graphics, font, pillarText(), PAD + 1, PAD, GOLD);
+			return;
+		}
+		if (id == HudLayout.Id.SLAYER_FRENZY) {
+			GuiDraw.small(graphics, font, frenzyText(), PAD + 1, PAD, RED);
 			return;
 		}
 		float y = PAD;
@@ -376,6 +384,11 @@ public final class SlayerHudRenderer {
 	private static String pillarText() {
 		String left = SlayerBosses.pillar();
 		return "Fire pillar: " + (left == null ? "4.5" : left) + "s";
+	}
+
+	private static String frenzyText() {
+		int stacks = SlayerWolf.frenzy();
+		return "Bloodfrenzy: " + (stacks < 0 ? 3 : stacks);
 	}
 
 	// ---------------------------------------------------------------- alert banner
