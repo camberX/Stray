@@ -57,6 +57,8 @@ public final class MiningTracker {
 	private static final Pattern CLOCK = Pattern.compile(
 		"(?i)(?:(\\d{1,2})\\s*m(?:in(?:ute)?s?)?(?:\\s*(\\d{1,2})\\s*s(?:ec(?:ond)?s?)?)?|(\\d{1,3})\\s*s(?:ec(?:ond)?s?)?|(\\d{1,2}):(\\d{2}))"
 	);
+	/** How long an ability runs, in its tooltip: "Increases ... by 40% for 30s." */
+	private static final Pattern RUNS_FOR = Pattern.compile("(?i)\\bfor (\\d{1,3})\\s*s(?:ec(?:ond)?s?)?\\b");
 	private static final Pattern ABILITY_HEADER = Pattern.compile("(?i)^pickaxe ability:?$");
 
 	private static final Object LOCK = new Object();
@@ -78,11 +80,18 @@ public final class MiningTracker {
 	private static String activeName = "";
 	/** The server tick it was cast on. */
 	private static long activeStarted;
+	/** Its length from the pickaxe's tooltip, in ticks; 0 when that wasn't found. */
+	private static int activeLength;
 	private static final long MAX_ACTIVE_TICKS = 90 * 20L;
 	private static String trackedArea = "";
 	private static boolean sawArea;
 	private static String alertName = "";
 	private static long alertUntil;
+	/** The READY title, to take down when the ability is used. */
+	private static Object readyTitle;
+	private static long castAt;
+	/** "is now available" can come this long after the next cast. */
+	private static final long LATE_READY_MS = 5000L;
 	private static int parseTick = Integer.MIN_VALUE;
 	private static int snapTick = Integer.MIN_VALUE;
 	private static Snapshot snapCache;
@@ -163,16 +172,22 @@ public final class MiningTracker {
 			return;
 		}
 		if (key.contains("is now available")) {
+			if (justCast()) {
+				return; // about the last cooldown, not the one that just started
+			}
 			markReady(name, true);
 			return;
 		}
 		if (key.contains("you used") && key.contains("pickaxe ability")) {
 			startCooldown(name);
+			hideReady();
 			if (name.equals("Pickobulus")) {
 				return; // goes off at once: only a cooldown, nothing to count down
 			}
+			int length = tooltipSeconds(name) * 20;
 			synchronized (LOCK) {
 				activeName = name;
+				activeLength = length;
 				activeStarted = ServerTicks.seen();
 			}
 		}
@@ -239,7 +254,7 @@ public final class MiningTracker {
 				return null;
 			}
 			long since = ServerTicks.seen() - activeStarted;
-			int length = activeTicks(activeName);
+			int length = activeLength > 0 ? activeLength : activeTicks(activeName);
 			// Not dropped when the learned length is over: the "expired" line still has to correct it.
 			if (since > MAX_ACTIVE_TICKS) {
 				activeName = ""; // missed the "expired" line
@@ -249,7 +264,7 @@ public final class MiningTracker {
 		}
 	}
 
-	/** How long this ability runs, as learned from its last use; 0 while that is not known yet. */
+	/** Without a tooltip: how long this ability runs, as learned from its last use; 0 while that is not known yet. */
 	private static int activeTicks(String name) {
 		StrayConfig config = StrayConfig.get();
 		Integer ticks = config.pickaxeAbilityTicks.get(name);
@@ -419,6 +434,27 @@ public final class MiningTracker {
 		snapTick = Integer.MIN_VALUE;
 	}
 
+	private static void hideReady() {
+		synchronized (LOCK) {
+			castAt = System.currentTimeMillis();
+			alertName = "";
+			alertUntil = 0L;
+			dev.stray.client.hud.StrayTitle.clear(readyTitle);
+			readyTitle = null;
+		}
+	}
+
+	private static boolean justCast() {
+		synchronized (LOCK) {
+			return System.currentTimeMillis() - castAt < LATE_READY_MS;
+		}
+	}
+
+	private static boolean running() {
+		Active active = active();
+		return active != null && active.ticksLeft() != 0;
+	}
+
 	private static void markReady(String name, boolean alert) {
 		boolean wasReady;
 		synchronized (LOCK) {
@@ -429,10 +465,11 @@ public final class MiningTracker {
 			abilityReady = true;
 			cooldownUntil = 0L;
 			cooldownStarted = 0L;
-			if (alert && !wasReady && StrayConfig.get().miningAbilityAlert) {
+			if (alert && !wasReady && StrayConfig.get().miningAbilityAlert && !justCast() && !running()) {
 				alertName = ability;
 				alertUntil = System.currentTimeMillis() + ALERT_MS;
 				dev.stray.client.hud.StrayTitle.show("§b§lREADY", "§f" + ability, (int) ALERT_MS);
+				readyTitle = dev.stray.client.hud.StrayTitle.current();
 			}
 		}
 		snapTick = Integer.MIN_VALUE;
@@ -504,6 +541,60 @@ public final class MiningTracker {
 			}
 		}
 		return found;
+	}
+
+	/** How long this ability runs, from the tooltip of the held pickaxe or another one in the hotbar; 0 if none says. */
+	private static int tooltipSeconds(String name) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null) {
+			return 0;
+		}
+		int seconds = tooltipSeconds(client.player.getMainHandItem(), name);
+		for (int slot = 0; slot < 9 && seconds == 0; slot++) {
+			seconds = tooltipSeconds(client.player.getInventory().getItem(slot), name);
+		}
+		return seconds;
+	}
+
+	private static int tooltipSeconds(ItemStack stack, String name) {
+		if (stack == null || stack.isEmpty()) {
+			return 0;
+		}
+		ItemText text = ItemText.capture(stack);
+		if (text.lore() == null) {
+			return 0;
+		}
+		List<String> lines = new ArrayList<>();
+		for (Component line : text.lore().lines()) {
+			lines.add(plain(line));
+		}
+		return runsFor(lines, name);
+	}
+
+	/** Reads from the "Ability: name" line to its cooldown; joined, as the sentence wraps anywhere. */
+	private static int runsFor(List<String> lines, String name) {
+		StringBuilder about = null;
+		for (String line : lines) {
+			String key = line.trim().toLowerCase(Locale.ROOT);
+			if (about == null) {
+				if (key.contains("ability:") && name.equals(abilityIn(line))) {
+					about = new StringBuilder();
+				}
+				continue;
+			}
+			if (key.isEmpty() || key.startsWith("cooldown")) {
+				break;
+			}
+			about.append(line.trim()).append(' ');
+		}
+		int seconds = 0;
+		if (about != null) {
+			Matcher matcher = RUNS_FOR.matcher(about);
+			while (matcher.find()) {
+				seconds = Integer.parseInt(matcher.group(1));
+			}
+		}
+		return seconds * 20L <= MAX_ACTIVE_TICKS ? seconds : 0;
 	}
 
 	private static int clockSeconds(String text) {

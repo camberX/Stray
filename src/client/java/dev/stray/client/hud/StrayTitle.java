@@ -60,6 +60,18 @@ public final class StrayTitle {
 		shown = null;
 	}
 
+	/** The title showing now, to take down later with {@link #clear(Object)}; null when none is. */
+	public static Object current() {
+		return shown;
+	}
+
+	/** Takes down this one title, unless another has replaced it. */
+	public static void clear(Object title) {
+		if (title != null && shown == title) {
+			shown = null;
+		}
+	}
+
 	/** True while a title is showing (vanilla titles are hidden meanwhile so they don't overlap). */
 	public static boolean active() {
 		Shown current = shown;
