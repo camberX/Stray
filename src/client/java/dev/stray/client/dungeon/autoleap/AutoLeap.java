@@ -63,6 +63,11 @@ public final class AutoLeap {
 	private AutoLeap() {
 	}
 
+	/** Who said they are on melody in party chat this run, or null. */
+	public static String melodyTarget() {
+		return melodyTarget;
+	}
+
 	public static List<Target> targets() {
 		if (targets == null) {
 			targets = List.of(

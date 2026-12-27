@@ -217,6 +217,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.init(); }
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.init(); }
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.autoleap.AutoLeap.init(); }
+		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AutoI4.init(); }
 		dev.stray.client.dungeon.map.Rooms.start();
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
 			if (!overlay) {
@@ -231,6 +232,7 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.autoleap.F7Phase.onChat(plain);
 					dev.stray.client.dungeon.autoleap.LeapRunner.onChat(plain);
 					dev.stray.client.dungeon.autoleap.AutoLeap.onChat(plain);
+					dev.stray.client.dungeon.AutoI4.onChat(plain);
 				}
 			}
 			CropFever.onMessage(message, overlay);
@@ -325,6 +327,24 @@ public final class StrayClient implements ClientModInitializer {
 				return Command.SINGLE_SUCCESS;
 			}));
 			if (!dev.stray.Edition.LEGIT) {
+				root.then(ClientCommands.literal("i4test").executes(context -> {
+					Minecraft client = Minecraft.getInstance();
+					if (client.player == null) {
+						return 0;
+					}
+					if (dev.stray.client.dungeon.AutoI4.testMode()) {
+						dev.stray.client.dungeon.AutoI4.stopTest(client);
+						context.getSource().sendFeedback(Component.literal("§bStray §7I4 test §coff§7."));
+						return Command.SINGLE_SUCCESS;
+					}
+					if (!StrayConfig.get().autoI4) {
+						StrayConfig.get().autoI4 = true;
+						StrayConfig.get().save();
+					}
+					dev.stray.client.dungeon.AutoI4.startTest(client);
+					context.getSource().sendFeedback(Component.literal("§bStray §7I4 test §aon§7: a client-only device 15 blocks south of you lights up block by block. Hold a bow (shortbow) and stand still. Run again to stop."));
+					return Command.SINGLE_SUCCESS;
+				}));
 				root.then(ClientCommands.literal("aligntest")
 					.executes(context -> {
 						if (dev.stray.client.dungeon.AlignTriggerbot.testMode()) {
@@ -359,7 +379,25 @@ public final class StrayClient implements ClientModInitializer {
 				.then(ClientCommands.argument("name", StringArgumentType.greedyString())
 					.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.presetNames(), builder))
 					.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.loadPreset(StringArgumentType.getString(c, "name")))))));
-			root.then(ClientCommands.literal("debug").then(debugDev()));
+			root.then(ClientCommands.literal("debug").then(debugDev())
+				// Noamm's /na sim: a chat line as if the server sent it (Goldor's line on a P3 sim server).
+				.then(ClientCommands.literal("sim").then(ClientCommands.argument("message", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
+					String text = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "message").replace('&', '§');
+					Minecraft client = Minecraft.getInstance();
+					client.execute(() -> client.gui.chatListener().handleSystemMessage(Component.literal(text), false));
+					return Command.SINGLE_SUCCESS;
+				})))
+				.then(ClientCommands.literal("i4").executes(context -> {
+					if (dev.stray.Edition.LEGIT) {
+						return 0;
+					}
+					boolean on = dev.stray.client.dungeon.AutoI4.toggleDebug();
+					context.getSource().sendFeedback(Component.literal("§bStray §7I4 debug " + (on ? "§aon§7: rod swap, mask swap and leap print here. With §f/stray debug dev§7 on, Auto I4 works on a P3 sim server; §f/stray debug sim [BOSS] Goldor: Who dares trespass into my domain?§7 starts the timings." : "§coff§7.")));
+					if (on) {
+						context.getSource().sendFeedback(Component.literal("§bStray §8[i4] " + dev.stray.client.dungeon.AutoI4.status()));
+					}
+					return Command.SINGLE_SUCCESS;
+				})));
 			root.then(ClientCommands.literal("edit").executes(context -> openItemEdit()));
 			root.then(ClientCommands.literal("casino").executes(context -> {
 				Minecraft client = Minecraft.getInstance();
@@ -585,6 +623,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.dungeon.autoleap.F7Phase.tick(client);
 				dev.stray.client.dungeon.autoleap.LeapRunner.tick(client);
 				dev.stray.client.dungeon.autoleap.AutoLeap.tick(client);
+				dev.stray.client.dungeon.AutoI4.tick(client);
 				dev.stray.client.dungeon.autoleap.InstantLeap.tick(client);
 			}
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.terminal.TerminalSession.tick(client); }
@@ -1027,6 +1066,20 @@ public final class StrayClient implements ClientModInitializer {
 			return Command.SINGLE_SUCCESS;
 		}));
 		if (!dev.stray.Edition.LEGIT) {
+			node.then(ClientCommands.literal("terror").executes(context -> {
+				boolean on = dev.stray.client.dungeon.AutoI4.toggleTerror();
+				context.getSource().sendFeedback(Component.literal("§bStray §7Auto I4 Terror armor " + (on
+					? "§aforced on§7: it aims as if you wear Terror boots (middle column, up and down only)."
+					: "§coff§7: back to checking your real armor.")));
+				return Command.SINGLE_SUCCESS;
+			}));
+			node.then(ClientCommands.literal("i4cps").executes(context -> {
+				boolean on = dev.stray.client.dungeon.AutoI4.toggleCps();
+				context.getSource().sendFeedback(Component.literal("§bStray §7I4 cps mode " + (on
+					? "§aon§7: right clicks every tick (20 cps) the whole time it aims, while moving too. A lit block moves on after two clicks on it; a prediction is held until something lights up."
+					: "§coff§7: one click per shot again.")));
+				return Command.SINGLE_SUCCESS;
+			}));
 			node.then(ClientCommands.literal("rag").executes(context -> {
 				context.getSource().sendFeedback(Component.literal("§bStray §7Auto Rag: acting as if you just placed your relic."));
 				dev.stray.client.dungeon.autoleap.AutoRag.simulate();

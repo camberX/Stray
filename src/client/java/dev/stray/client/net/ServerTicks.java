@@ -128,6 +128,9 @@ public final class ServerTicks {
 				seen++;
 				dev.stray.client.dungeon.LagTracker.serverTick(at);
 				dev.stray.client.dungeon.m4.M4.serverTick();
+				if (!dev.stray.Edition.LEGIT) {
+					dev.stray.client.dungeon.AutoI4.serverTick();
+				}
 				dev.stray.client.dungeon.RunSplits.serverTick();
 				dev.stray.client.dungeon.P3StartTimer.serverTick();
 			}

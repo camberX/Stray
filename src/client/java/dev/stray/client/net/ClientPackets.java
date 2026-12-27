@@ -40,6 +40,9 @@ public final class ClientPackets {
 			client.execute(() -> {
 				if (client.level != null) {
 					dev.stray.client.dungeon.m4.M4.onBlockUpdate(update.getPos(), client.level.getBlockState(update.getPos()), update.getBlockState());
+					if (!dev.stray.Edition.LEGIT) {
+						dev.stray.client.dungeon.AutoI4.onBlockUpdate(update.getPos(), client.level.getBlockState(update.getPos()), update.getBlockState());
+					}
 					titaniumBroken(client, update.getPos(), client.level.getBlockState(update.getPos()), update.getBlockState());
 					dev.stray.client.visual.SpaceRoof.onBlockChanged(update.getPos());
 					dev.stray.client.mining.GemstoneTracker.get().onBlockChanged(update.getPos(), update.getBlockState());
@@ -51,6 +54,9 @@ public final class ClientPackets {
 					section.runUpdates((pos, state) -> {
 						net.minecraft.core.BlockPos at = pos.immutable();
 						dev.stray.client.dungeon.m4.M4.onBlockUpdate(at, client.level.getBlockState(at), state);
+						if (!dev.stray.Edition.LEGIT) {
+							dev.stray.client.dungeon.AutoI4.onBlockUpdate(at, client.level.getBlockState(at), state);
+						}
 						titaniumBroken(client, at, client.level.getBlockState(at), state);
 						dev.stray.client.visual.SpaceRoof.onBlockChanged(at);
 						dev.stray.client.mining.GemstoneTracker.get().onBlockChanged(at, state);

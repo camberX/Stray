@@ -532,6 +532,7 @@ public final class ClickGui {
 		java.util.Map.entry("Auto loadout", "A chat message you pick swaps to the loadout you chose for it: opens /loadouts, clicks the loadout and closes the menu. Waits its turn with Auto pet, Auto leap and Auto hotbar. Not in Stray Legit."),
 		java.util.Map.entry("Run splits", "Dungeon splits HUD timed like NoammAddons: blood, portal, boss entry and each boss phase, in real time with the server-tick time in brackets and the lag, plus Overall and Estimated."),
 		java.util.Map.entry("F7 titles", "Short titles in the F7 boss: crystals, wither phases, Storm's lightning timer and who did which terminal. Also shown over the leap menu."),
+		java.util.Map.entry("Auto I4", "F7 fourth device, from NoammAddons: aims at each lit emerald and shoots it with your shortbow, pre-aims the predicted next one, then rod swap, mask swap and a leap on Noamm's timings. The aim glides at a steady speed set by your Attack Speed: even the longest move takes about one shot, so more Attack Speed is a faster sweep, and Aim speed scales it. It is read from the tab list when shown there, otherwise from the slider. Hold right click keeps the button down the whole time and times the shots by aiming; off, it clicks once per block. With Terror armor it aims only at the middle column, moving up and down. /stray i4test to try it anywhere."),
 		java.util.Map.entry("Align triggerbot", "F7 arrow align: while you look at an arrow that is not right yet, it right clicks it with your delay until it is. Before phase 3 the first arrow you click stops one short so the device is not done early; after Goldor's first line it finishes that one too. Clicks go through the normal use key."),
 		java.util.Map.entry("M4 Features", "Everything for the Thorn fight in one place: Spirit Bear timers and splits, mob highlight, waypoints, stun, titles, counters, decoy, tac, rabbits and clean-up. From BirdAddon."),
 		java.util.Map.entry("Dungeon map", "NoammAddons' dungeon map in the theme's look: rooms, doors, checkmarks or names, and where your teammates are. Move and scale it in the HUD editor."),
@@ -680,7 +681,7 @@ public final class ClickGui {
 	/** Modules Stray Legit leaves out: they automate input or are the loadouts / wardrobe menus. */
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
-		"Command rings", "Movement rings", "Align triggerbot", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
+		"Command rings", "Movement rings", "Align triggerbot", "Auto I4", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
 		"Build triggerbot", "Supply triggerbot", "Auto excavator"
 	);
 
@@ -735,6 +736,7 @@ public final class ClickGui {
 		mods.add(mod("Terminal highlight", "Dungeons", StrayScreen.Feature.TERM_HIGHLIGHT, null, () -> config.terminalHighlight, v -> config.terminalHighlight = v, true, false));
 		mods.add(mod("P3 start timer", "Dungeons", null, null, () -> config.p3StartTimer, v -> config.p3StartTimer = v, true, false));
 		mods.add(mod(ALIGN, "Dungeons", StrayScreen.Feature.ALIGN_BOT, null, () -> config.alignTriggerbot, v -> config.alignTriggerbot = v, true, false));
+		mods.add(mod("Auto I4", "Dungeons", StrayScreen.Feature.AUTO_I4, null, () -> config.autoI4, v -> config.autoI4 = v, true, false));
 		mods.add(mod("Hitboxes", "Dungeons", StrayScreen.Feature.SECRET_HITBOXES, null, () -> config.secretHitboxes, v -> config.secretHitboxes = v, true, false));
 		mods.add(mod(ETHERWARP_AIM, "Dungeons", StrayScreen.Feature.ETHERWARP_AIM, null, () -> config.etherwarpAim, v -> config.etherwarpAim = v, true, false));
 		mods.add(mod(AUTO_LEAP, "Dungeons", StrayScreen.Feature.AUTO_LEAP, null, () -> config.autoLeap, v -> config.autoLeap = v, true, false));

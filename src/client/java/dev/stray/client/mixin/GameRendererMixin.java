@@ -26,6 +26,7 @@ public class GameRendererMixin {
 		dev.stray.client.ui.SignatureLook.sync();
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.EtherwarpAim.frame(net.minecraft.client.Minecraft.getInstance());
+			dev.stray.client.dungeon.AutoI4.frame(net.minecraft.client.Minecraft.getInstance());
 		}
 	}
 

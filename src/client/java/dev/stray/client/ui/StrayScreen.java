@@ -187,6 +187,7 @@ public class StrayScreen extends Screen {
 		ALIGN_BOT("Align triggerbot", 2),
 		AUTO_HARP("Auto harp", 1),
 		DIANA("Diana", 3 + 7 + dev.stray.client.diana.DianaWarp.WARPS.length),
+		AUTO_I4("Auto I4", 10),
 		SECRET_HITBOXES("Hitboxes", 6),
 		ETHERWARP_AIM("Etherwarp aim", 1),
 		F7_TITLES("F7 titles", 6),
@@ -328,6 +329,15 @@ public class StrayScreen extends Screen {
 			if (this == AUTO_LEAP || this == FAST_LEAP) {
 				return leapRows(this == AUTO_LEAP);
 			}
+			if (this == AUTO_I4) {
+				StrayConfig c = StrayConfig.get();
+				int rows = 8;
+				rows += c.autoI4Humanize ? 2 : 0;
+				rows += c.autoI4Rod && c.autoI4Mask ? 1 + ("i4order".equals(dropdownOpen) ? 2 : 0) : 0;
+				rows += c.autoI4Leap ? 2 + ("i4leapclass".equals(dropdownOpen) ? 4 : 0) : 0;
+				rows += c.autoI4Highlight ? (c.autoI4Accent ? 1 : 2) : 0;
+				return rows + 1;
+			}
 			if (this == SECRET_HITBOXES) {
 				StrayConfig config = StrayConfig.get();
 				return dev.stray.Edition.LEGIT ? 1 : baseRows + (config.secretHitboxLever ? 1 : 0) + (config.secretHitboxButton ? 1 : 0)
@@ -348,7 +358,7 @@ public class StrayScreen extends Screen {
 	}
 
 	private enum PickerTarget {
-		WORLD, SKY, FOG, NODE, THEME, PANE, CONTROL, PILL, MOB, STAR, BLOCK, TITANIUM, CHEST, PEST, HELD_ITEM, HELD_ITEM_OUTLINE, FILL, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, BOX, SLAYER, TERMINAL, TERM_HIGHLIGHT, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, SPACE_ROOF, ARGB_FIELD, HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION
+		WORLD, SKY, FOG, NODE, THEME, PANE, CONTROL, PILL, MOB, STAR, BLOCK, TITANIUM, CHEST, PEST, HELD_ITEM, HELD_ITEM_OUTLINE, FILL, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, BOX, SLAYER, TERMINAL, TERM_HIGHLIGHT, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, SPACE_ROOF, ARGB_FIELD, HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION, AUTO_I4
 	}
 
 	/** Which slayer colour the SLAYER picker edits (see SlayerSettings.color). */
@@ -4343,6 +4353,39 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_HARP -> slider(graphics, font, ix, y, iw, "Timing offset", (config.autoHarpOffset > 0 ? "+" : "") + config.autoHarpOffset + "ms",
 				(config.autoHarpOffset + 250) / 500f, v -> config.autoHarpOffset = snapInt(-250 + v * 500f, -250, 250, 5));
+			case AUTO_I4 -> {
+				y = slider(graphics, font, ix, y, iw, "Attack speed", dev.stray.client.dungeon.AutoI4.attackSpeedLabel(), config.autoI4AttackSpeed / 150f,
+					v -> config.autoI4AttackSpeed = snapInt(v * 150f, 0, 150, 1));
+				y = slider(graphics, font, ix, y, iw, "Aim speed", config.autoI4AimSpeed + "%", (config.autoI4AimSpeed - 50) / 150f,
+					v -> config.autoI4AimSpeed = snapInt(50 + v * 150f, 50, 200, 5));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Predictions", config.autoI4Predict, v -> config.autoI4Predict = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hold right click", config.autoI4Hold, v -> config.autoI4Hold = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Humanize", config.autoI4Humanize, v -> config.autoI4Humanize = v);
+				if (config.autoI4Humanize) {
+					y = slider(graphics, font, ix + 8, y, iw - 8, "Overaim chance", config.autoI4Overaim + "%", config.autoI4Overaim / 100f,
+						v -> config.autoI4Overaim = snapInt(v * 100f, 0, 100, 5));
+					y = slider(graphics, font, ix + 8, y, iw - 8, "Reaction time", config.autoI4ReactionMs + "ms", config.autoI4ReactionMs / 400f,
+						v -> config.autoI4ReactionMs = snapInt(v * 400f, 0, 400, 10));
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Rod swap", config.autoI4Rod, v -> config.autoI4Rod = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mask swap", config.autoI4Mask, v -> config.autoI4Mask = v);
+				if (config.autoI4Rod && config.autoI4Mask) {
+					y = dropdown(graphics, font, ix + 8, y, iw - 8, mouseX, mouseY, "i4order", "Swap order", dev.stray.client.dungeon.AutoI4.SWAP_ORDER,
+						Math.floorMod(config.autoI4SwapOrder, 2), i -> config.autoI4SwapOrder = i);
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Leap when done", config.autoI4Leap, v -> config.autoI4Leap = v);
+				if (config.autoI4Leap) {
+					y = toggle(graphics, font, ix + 8, y, iw - 8, mouseX, mouseY, "Leap to melody", config.autoI4LeapMelody, v -> config.autoI4LeapMelody = v);
+					y = dropdown(graphics, font, ix + 8, y, iw - 8, mouseX, mouseY, "i4leapclass", "Leap priority", dev.stray.client.dungeon.AutoI4.LEAP_LABELS,
+						Math.floorMod(config.autoI4LeapClass, 4), i -> config.autoI4LeapClass = i);
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight blocks", config.autoI4Highlight, v -> config.autoI4Highlight = v);
+				if (config.autoI4Highlight) {
+					y = colorChoice(graphics, font, ix + 8, y, iw - 8, mouseX, mouseY, config.autoI4Accent, v -> config.autoI4Accent = v, config.autoI4Rgb, PickerTarget.AUTO_I4);
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chat messages", config.autoI4Chat, v -> config.autoI4Chat = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Time in party chat", config.autoI4Party, v -> config.autoI4Party = v);
+			}
 			case ALIGN_BOT -> {
 				y = slider(graphics, font, ix, y, iw, "Delay", config.alignTriggerbotDelay + "ms", (config.alignTriggerbotDelay - 10) / 390f, v -> config.alignTriggerbotDelay = snapInt(10 + v * 390f, 10, 400, 5));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Random spread", config.alignTriggerbotRandom, v -> config.alignTriggerbotRandom = v);
@@ -5679,6 +5722,7 @@ public class StrayScreen extends Screen {
 			case SWING_TRAIL -> config.swingTrailRgb = packed == 0 ? 0xFF6A3D : packed;
 			case TRAJECTORIES -> config.trajectoriesRgb = packed == 0 ? 0xFF6A3D : packed;
 			case SALVATION -> config.salvationBeamRgb = packed == 0 ? 0xFF6A3D : packed;
+			case AUTO_I4 -> config.autoI4Rgb = packed == 0 ? 0x3DDC84 : packed;
 			case HEALTH_FULL -> config.visuals(pickerKind).healthFullRgb = packed == 0 ? 0x17EB17 : packed;
 			case HEALTH_EMPTY -> config.visuals(pickerKind).healthEmptyRgb = packed == 0 ? 0xEB1717 : packed;
 			case BOX -> config.visuals(pickerKind).boxRgb = packed == 0 ? 0x2FB5FF : packed;
@@ -5713,7 +5757,7 @@ public class StrayScreen extends Screen {
 			case MOB, STAR, BLOCK, TERM_HIGHLIGHT -> 0.15f;
 			case NODE, HELD_ITEM, FILL, CHEST, TITANIUM, PEST, BOX -> 0.08f;
 			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL,
-				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION -> 1f;
+				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION, AUTO_I4 -> 1f;
 			default -> 0f;
 		};
 	}
@@ -5750,7 +5794,7 @@ public class StrayScreen extends Screen {
 			case FOG -> config.fogDensity;
 			case ARGB_FIELD -> (config.argbField(argbFieldKey) >>> 24) / 255f;
 			case THEME, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, HELD_ITEM_OUTLINE, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, SLAYER, TERMINAL,
-				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION -> 1f;
+				HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION, AUTO_I4 -> 1f;
 		};
 	}
 

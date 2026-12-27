@@ -128,6 +128,12 @@ public final class LeapRunner {
 		request(member, name);
 	}
 
+	/** Leap to a teammate by name for another feature, shown with that feature's name. */
+	public static void leapAs(String from, String name) {
+		source = from;
+		leapToName(name);
+	}
+
 	/** Debug: leap to this player by name on any server, e.g. a test server with your alt. */
 	public static void debugLeap(String name) {
 		loose = true;

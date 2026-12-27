@@ -65,6 +65,32 @@ public final class OdinClicks {
 		KeyMapping.set(key, isPressed(key));
 	}
 
+	/** Presses the use key and keeps it down, like a finger on the button. */
+	public static void holdUse() {
+		Minecraft client = Minecraft.getInstance();
+		if (client.options == null || client.options.keyUse.isDown()) {
+			return;
+		}
+		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyUse).stray$boundKey();
+		KeyMapping.set(key, true);
+		KeyMapping.click(key);
+	}
+
+	/** Use goes back to whatever the physical use button is doing. */
+	public static void releaseUse() {
+		Minecraft client = Minecraft.getInstance();
+		if (client.options == null) {
+			return;
+		}
+		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyUse).stray$boundKey();
+		boolean pressed = isPressed(key);
+		KeyMapping.set(key, pressed);
+		if (!pressed && client.options.keyUse.isDown()) {
+			// "Use: Toggle" in the controls: a second press lets go.
+			KeyMapping.set(key, true);
+		}
+	}
+
 	/**
 	 * Right-click with the held item the way vanilla's use key does: the same packet, then a
 	 * swing only when vanilla would swing for that result (on 26.2 the swing is its own packet,

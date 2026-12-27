@@ -16,6 +16,8 @@ dev/stray/client/farming/EmptyVacuum*.class
 dev/stray/client/farming/PestLoadoutSwap*.class
 # Dungeon automation: the F7 arrow align triggerbot
 dev/stray/client/dungeon/AlignTriggerbot*.class
+# Auto I4 (NoammAddons): shoots the F7 fourth device, rod / mask swap, leap
+dev/stray/client/dungeon/AutoI4*.class
 dev/stray/client/dungeon/EtherwarpAim*.class
 dev/stray/client/debug/MenuSwapTest*.class
 dev/stray/client/ui/EtherwarpAimScreen*.class

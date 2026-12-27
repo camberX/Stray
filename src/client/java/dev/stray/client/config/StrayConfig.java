@@ -590,6 +590,31 @@ public final class StrayConfig {
 	public int leapScale = 100;
 	/** Leap menu backdrop darkness, 0-100 (69 is the old fixed look). */
 	public int leapBgOpacity = 69;
+	/** Auto I4 (full edition): shoots the F7 fourth device, rod and mask swap, leap (NoammAddons). */
+	public boolean autoI4 = false;
+	/** Bonus Attack Speed the aim is paced by when the tab list does not show it. */
+	public int autoI4AttackSpeed = 100;
+	/** Aim speed in percent of the pace the attack speed gives. */
+	public int autoI4AimSpeed = 100;
+	public boolean autoI4Predict = true;
+	/** Keeps right click held for the whole device; off = one click per block. */
+	public boolean autoI4Hold = true;
+	public boolean autoI4Humanize = true;
+	/** Chance in percent that a turn goes past the target and comes back. */
+	public int autoI4Overaim = 40;
+	/** How long before it reacts to a block lighting up, in ms (each reaction varies by 25 %). */
+	public int autoI4ReactionMs = 160;
+	public boolean autoI4Rod = true;
+	public boolean autoI4Mask = true;
+	public int autoI4SwapOrder = 0;
+	public boolean autoI4Leap = true;
+	public boolean autoI4LeapMelody = true;
+	public int autoI4LeapClass = 0;
+	public boolean autoI4Highlight = true;
+	public boolean autoI4Accent = true;
+	public int autoI4Rgb = 0x3DDC84;
+	public boolean autoI4Chat = true;
+	public boolean autoI4Party = false;
 	/** F7 arrow align: right clicks the arrow you look at until it points the right way. */
 	public boolean alignTriggerbot = false;
 	/** Kuudra: when the ballista is built, sends this command (default: 32 toxic arrow poison from your sacks). */
@@ -2173,6 +2198,10 @@ public final class StrayConfig {
 					loaded.etherwarpAimNextRgb = 0x52E08A;
 				}
 				loaded.alignTriggerbotDelay = Math.max(10, Math.min(400, loaded.alignTriggerbotDelay));
+				loaded.autoI4AttackSpeed = Math.max(0, Math.min(150, loaded.autoI4AttackSpeed));
+				loaded.autoI4AimSpeed = Math.max(50, Math.min(200, loaded.autoI4AimSpeed));
+				loaded.autoI4Overaim = Math.max(0, Math.min(100, loaded.autoI4Overaim));
+				loaded.autoI4ReactionMs = Math.max(0, Math.min(400, loaded.autoI4ReactionMs));
 				loaded.dungeonMapRoomInfo = Math.floorMod(loaded.dungeonMapRoomInfo, 5);
 				loaded.dungeonMapStyle = Math.floorMod(loaded.dungeonMapStyle, 2);
 				loaded.uidAnimMs = clamp(loaded.uidAnimMs, 0, 600);

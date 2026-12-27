@@ -29,6 +29,7 @@ public class MinecraftMixin {
 			dev.stray.client.dungeon.autoleap.LeapRunner.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoRag.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoCrit.beforeKeybinds((Minecraft) (Object) this);
+			dev.stray.client.dungeon.AutoI4.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.debug.MenuSwapTest.beforeKeybinds((Minecraft) (Object) this);
 		}
 		Minecraft client = (Minecraft) (Object) this;
@@ -51,6 +52,7 @@ public class MinecraftMixin {
 			dev.stray.client.item.AutoLoadout.step((Minecraft) (Object) this);
 			dev.stray.client.item.AutoPet.step((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoRag.screenStep((Minecraft) (Object) this);
+			dev.stray.client.dungeon.AutoI4.screenStep((Minecraft) (Object) this);
 		}
 	}
 
@@ -66,6 +68,9 @@ public class MinecraftMixin {
 
 	@Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
 	private void stray$aotvSim(CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.AutoI4.onUse((Minecraft) (Object) this);
+		}
 		if (AotvSim.use((Minecraft) (Object) this)) {
 			ci.cancel();
 		}
