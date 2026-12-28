@@ -841,6 +841,8 @@ public final class StrayConfig {
 	/** 0 = resale value, 1 = full cost (ItemValue). */
 	public int containerValueMode = 0;
 	public boolean themedGuisEnabled = false;
+	/** Themed GUIs: draw the item tooltip border in the theme accent instead of vanilla purple. */
+	public boolean themedTooltipBorder = false;
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;
 	public boolean npcChatClean = false;

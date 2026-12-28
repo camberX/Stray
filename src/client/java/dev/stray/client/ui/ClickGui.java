@@ -855,7 +855,7 @@ public final class ClickGui {
 		mods.add(mod("Lowest BIN", "Menus", null, null, () -> config.lowestBinLore, v -> config.lowestBinLore = v, true, false));
 		mods.add(mod("Container value", "Menus", StrayScreen.Feature.CONTAINER_VALUE, null, () -> config.containerValue, v -> config.containerValue = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
-		mods.add(mod("Themed GUIs", "Menus", null, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
+		mods.add(mod("Themed GUIs", "Menus", StrayScreen.Feature.THEMED_GUIS, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
 		mods.add(mod("No cursor reset", "Menus", null, null, () -> config.noCursorReset, v -> config.noCursorReset = v, true, true));
 
 		if (!dev.stray.Edition.LEGIT) {

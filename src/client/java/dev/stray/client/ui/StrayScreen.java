@@ -151,6 +151,7 @@ public class StrayScreen extends Screen {
 		STORAGE_OVERLAY("Storage overlay", 2),
 		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
+		THEMED_GUIS("Themed GUIs", 1),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts", 13),
@@ -4455,6 +4456,7 @@ public class StrayScreen extends Screen {
 					}
 				}
 			}
+			case THEMED_GUIS -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Theme colour tooltip border", config.themedTooltipBorder, v -> config.themedTooltipBorder = v, Feature.THEMED_GUIS);
 			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
 			case CONTAINER_VALUE -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "My inventory too", config.containerValueInventory, v -> config.containerValueInventory = v);

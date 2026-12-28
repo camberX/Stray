@@ -27,6 +27,7 @@
 		"LivingEntityRendererInvoker",
 		"BossHealthOverlayAccessor",
 		"BossHealthOverlayMixin",
+		"TooltipRenderUtilMixin",
 		"LoadingOverlayAccessor",
 		"CameraAccessor",
 		"CameraMixin",
