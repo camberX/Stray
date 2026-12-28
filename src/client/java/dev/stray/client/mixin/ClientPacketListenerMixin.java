@@ -9,6 +9,7 @@ import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(value = ClientPacketListener.class, priority = 2000)
@@ -18,6 +19,12 @@ public class ClientPacketListenerMixin {
 		if (ProfileCommands.handleTyped(command) || CommandShortcuts.handleTyped(command)) {
 			ci.cancel();
 		}
+	}
+
+	/** Sums in /gfs: Hypixel gets the result. */
+	@ModifyVariable(method = "sendCommand", at = @At("HEAD"), argsOnly = true)
+	private String stray$sackMath(String command) {
+		return dev.stray.client.item.SackMath.apply(command);
 	}
 
 	@Inject(method = "handleSystemChat", at = @At("HEAD"))

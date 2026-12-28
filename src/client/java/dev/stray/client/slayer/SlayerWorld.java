@@ -425,7 +425,7 @@ public final class SlayerWorld {
 					}
 					continue;
 				}
-				if (s.skulls && texture(helmet).equals(NUKEKUBI)) {
+				if (s.skulls && nukekubi(stand) && !SlayerSeraph.hidden(stand)) {
 					nextGlow.put(stand.getId(), 0xFFFFAA00);
 					nextLabels.add(new Label(stand.position().add(0, 2.0, 0), "Nukekubi Skull", 0xFFAA00, false));
 					if (s.skullLine && stand.distanceTo(client.player) < 20 && visible(client, stand.position().add(0, 1.5, 0))) {
@@ -640,6 +640,11 @@ public final class SlayerWorld {
 			}
 		}
 		return false;
+	}
+
+	/** One of a Voidgloom's flying heads. */
+	static boolean nukekubi(ArmorStand stand) {
+		return texture(stand.getItemBySlot(EquipmentSlot.HEAD)).equals(NUKEKUBI);
 	}
 
 	private static String texture(ItemStack stack) {

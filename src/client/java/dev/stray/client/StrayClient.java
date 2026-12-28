@@ -410,6 +410,14 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("fk").executes(context -> FarmKeys.toggle())); }
 			root.then(musicCommand());
 			root.then(RawmatsCommands.command());
+			root.then(ClientCommands.literal("calc").then(ClientCommands.argument("sum", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
+				String sum = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "sum");
+				java.util.OptionalDouble value = dev.stray.client.util.MathText.eval(sum);
+				context.getSource().sendFeedback(Component.literal("§bStray §8» §7" + (value.isPresent()
+					? sum + " = §f" + dev.stray.client.util.MathText.format(value.getAsDouble())
+					: "Can't work that out. Try §f/stray calc 5*64§7: + - * / ^ ( ), and s (64), e (160), k, m, b, t after a number.")));
+				return Command.SINGLE_SUCCESS;
+			})));
 			root.then(EspCommands.command());
 			root.then(ClientCommands.literal("slayer").executes(context -> {
 				for (String line : dev.stray.client.slayer.SlayerApi.debug(Minecraft.getInstance())) {

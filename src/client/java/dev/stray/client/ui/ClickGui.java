@@ -549,8 +549,8 @@ public final class ClickGui {
 		java.util.Map.entry("Watermark", "The Stray watermark in a corner of the screen."),
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
-		java.util.Map.entry("Raw mats", "Tracks raw materials you gather."),
-		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count]) broken down into the materials you need, with what you have, and each forge step with its forge time."),
+		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),
+		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count], where the count can be a sum like 5*2) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
 		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar."),
@@ -572,7 +572,7 @@ public final class ClickGui {
 		java.util.Map.entry("Yaw / Pitch", "Shows your yaw and pitch for farming."),
 		java.util.Map.entry("Garden plots", "A quick plot overview on the Garden."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
-		java.util.Map.entry("Auto excavator", "Fossil Excavator: once you start it, digs the tile most likely to hold the fossil until it is out, then spends the charges left on loot."),
+		java.util.Map.entry("Auto excavator", "Fossil Excavator: digs the tile most likely to hold the fossil until it is out, then spends the charges left on loot. Keep digging also starts, closes and reopens it until you are out of Suspicious Scrap. Stop and Stop after are next to the menu."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
@@ -584,7 +584,7 @@ public final class ClickGui {
 		java.util.Map.entry("Wardrobe", "Wardrobe: with Custom GUI, a cleaner wardrobe menu with slot keys."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
-		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it. Big open page shows the page you pick large in the middle; click beside it to put it away."),
+		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it. Storage menu slots shows the menu's own ender chest and backpack slots beside your inventory, to open a page or put backpacks in. Big open page shows the page you pick large in the middle; click beside it to put it away."),
 		java.util.Map.entry("Lowest BIN", "Adds the cheapest BIN on the auction house to the bottom of an item's lore, matched on enchants, stars, skins, gems, recombs and pet level. With no exact match it shows the average of recent sales instead. Prices from Coflnet, cached for 5 minutes. Look only."),
 		java.util.Map.entry("Container value", "What everything in the open chest, ender chest, backpack or bag is worth, in a list on its left you can scroll. Counts enchants, stars, gems, drill and rod parts, skins, dyes, runes, and pets by XP, held item and skin. Hover a row for its breakdown. Look only."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
@@ -606,7 +606,7 @@ public final class ClickGui {
 		java.util.Map.entry("Skin", "A skin only you see, from a PNG on your computer."),
 		java.util.Map.entry("Slayer alerts", "Boss soon, wrong quest, cocoon, kill times and personal bests."),
 		java.util.Map.entry("Slayer ESP", "Highlights your boss, mini-bosses, egg sacs and valuable drops."),
-		java.util.Map.entry("Slayer cleanup", "Hides clutter while you slay.")
+		java.util.Map.entry("Slayer cleanup", "Hides clutter while you slay, such as the lasers and flying heads of other people's Voidglooms. Yours always stay.")
 	);
 
 	/** One line on what a module does, shown under its settings. */

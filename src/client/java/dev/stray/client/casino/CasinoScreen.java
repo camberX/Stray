@@ -1559,10 +1559,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		dev.stray.client.ui.SignatureLook.field(g, x, y, w, h, hot, focused);
 		String value = fields[idx];
 		boolean empty = value.isEmpty();
-		String shown = empty ? placeholder : (idx == 2 ? value : grouped(value));
+		String shown = empty ? placeholder : (idx == 2 ? value : sum(value) ? value + " = " + grouped(value) : grouped(value));
 		label(g, shown, x + 10, y, h, empty ? FAINT : TEXT, T.BODY);
 		if (focused && (int) (time * 2) % 2 == 0) {
-			float cxp = x + 10 + (empty ? 0 : tw(shown, T.BODY)) + 1;
+			float cxp = x + 10 + (empty ? 0 : tw(idx != 2 && sum(value) ? value : shown, T.BODY)) + 1;
 			RoundRect.fill(g, cxp, y + 6, 1, 12, 0.5f, primary);
 		}
 		hit(x, y, w, h, () -> focus = idx);
@@ -1805,10 +1805,12 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			if (s.matches("[A-Za-z0-9_]") && v.length() < 16) {
 				fields[focus] = v + s;
 			}
-		} else if (s.matches("[0-9]") && v.length() < 12) {
+		} else if (s.matches("[0-9]") && v.length() < (sum(v) ? 24 : 12)) {
 			fields[focus] = (v.equals("0") ? "" : v) + s;
-		} else if ((s.equals("k") || s.equals("K")) && !v.isEmpty() && v.length() < 9) {
+		} else if ((s.equals("k") || s.equals("K")) && !v.isEmpty() && Character.isDigit(v.charAt(v.length() - 1)) && v.length() < (sum(v) ? 21 : 9)) {
 			fields[focus] = v + "000";
+		} else if (s.matches("[-+*/().xX]") && v.length() < 24) {
+			fields[focus] = (v.equals("0") ? "" : v) + s;
 		}
 		return true;
 	}
@@ -1968,9 +1970,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return n == 0 ? "green" : isRed(n) ? "red" : "black";
 	}
 
+	/** Whether an amount is typed as a sum, like 5*64. */
+	private static boolean sum(String s) {
+		return !s.isBlank() && !s.trim().chars().allMatch(Character::isDigit);
+	}
+
 	private static long parse(String s) {
 		try {
-			return s == null || s.isBlank() ? 0 : Long.parseLong(s.trim());
+			return s == null || s.isBlank() ? 0 : sum(s) ? Math.max(0, dev.stray.client.util.MathText.whole(s, false, 0)) : Long.parseLong(s.trim());
 		} catch (NumberFormatException e) {
 			return 0;
 		}

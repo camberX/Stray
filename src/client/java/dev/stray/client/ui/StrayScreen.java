@@ -148,7 +148,7 @@ public class StrayScreen extends Screen {
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
 		BLOCK("Block outline", 1),
-		STORAGE_OVERLAY("Storage overlay", 2),
+		STORAGE_OVERLAY("Storage overlay", 3),
 		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		CHEST("Powder Mining", 4),
@@ -159,7 +159,7 @@ public class StrayScreen extends Screen {
 		WATERMARK("Watermark", 4),
 		MUSIC("Music", 4),
 		PIP("Picture in picture", 3),
-		RAWMATS("Raw mats", 2),
+		RAWMATS("Raw mats", 3),
 		MINING("Mining HUDs", 24),
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 9),
@@ -220,7 +220,7 @@ public class StrayScreen extends Screen {
 		M4_RABBITS("Rabbits", 10),
 		DUNGEON_MAP("Dungeon map", dev.stray.Edition.LEGIT ? 8 : 9),
 		AUTO_DNA("Auto DNA", 5),
-		AUTO_EXCAVATOR("Auto excavator", 3),
+		AUTO_EXCAVATOR("Auto excavator", 5),
 		NAMETAGS("Nametags", 6),
 		HEALTH("Health bar", 7),
 		BOX("2D box", 5),
@@ -248,7 +248,7 @@ public class StrayScreen extends Screen {
 		SLAYER_VOID("Voidgloom", 7),
 		SLAYER_INFERNO("Inferno", 9),
 		SLAYER_VAMPIRE("Bloodfiend", 20),
-		SLAYER_CLEANUP("Slayer cleanup", 7);
+		SLAYER_CLEANUP("Slayer cleanup", 9);
 
 		final String title;
 		private final int baseRows;
@@ -3099,18 +3099,20 @@ public class StrayScreen extends Screen {
 		return y + row;
 	}
 
-	/** Keeps digits and one colon, at most 5 characters, and updates the parsed seconds. */
+	private static final int SWAP_AT_LENGTH = 12;
+
+	/** Keeps digits, one colon and what a sum needs, and updates the parsed seconds. */
 	private static void setSwapAt(String value) {
 		StrayConfig config = StrayConfig.get();
 		String current = value == null ? "" : value;
 		StringBuilder kept = new StringBuilder();
 		boolean colon = false;
-		for (int i = 0; i < current.length() && kept.length() < 5; i++) {
+		for (int i = 0; i < current.length() && kept.length() < SWAP_AT_LENGTH; i++) {
 			char c = current.charAt(i);
 			if (c == ':' && !colon) {
 				colon = true;
 				kept.append(c);
-			} else if (c >= '0' && c <= '9') {
+			} else if (c >= '0' && c <= '9' || "+-*/().xX".indexOf(c) >= 0) {
 				kept.append(c);
 			}
 		}
@@ -3695,6 +3697,8 @@ public class StrayScreen extends Screen {
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Spring lines", s.springLines, v -> s.springLines = v);
 			}
 			case SLAYER_CLEANUP -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide others' lasers", s.hideOthersLasers, v -> s.hideOthersLasers = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide others' heads", s.hideOthersSkulls, v -> s.hideOthersSkulls = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide mob names", s.hideMobNames, v -> s.hideMobNames = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide white spawn fx", s.hideSpawnWhite, v -> s.hideSpawnWhite = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide purple spawn fx", s.hideSpawnPurple, v -> s.hideSpawnPurple = v);
@@ -4121,7 +4125,8 @@ public class StrayScreen extends Screen {
 			}
 			case RAWMATS -> {
 				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Materials", () -> config.rawmatsModeLabel(), config::cycleRawmatsMode);
-				cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Display", () -> config.rawmatsDisplayLabel(), config::cycleRawmatsDisplay);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Display", () -> config.rawmatsDisplayLabel(), config::cycleRawmatsDisplay);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Count ones you have", config.rawmatsCountOwned, v -> config.rawmatsCountOwned = v);
 			}
 			case COMMISSIONS -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight completed", config.commissionsHighlight, v -> config.commissionsHighlight = v);
@@ -4466,6 +4471,7 @@ public class StrayScreen extends Screen {
 			}
 			case STORAGE_OVERLAY -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Big open page", config.storageOverlayBigPage, v -> config.storageOverlayBigPage = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Storage menu slots", config.storageOverlaySlots, v -> config.storageOverlaySlots = v);
 				y = slider(graphics, font, ix, y, iw, "Columns", String.valueOf(config.storageOverlayColumns), (config.storageOverlayColumns - 1) / 5f,
 					v -> config.storageOverlayColumns = 1 + Math.round(StrayConfig.clamp(v, 0f, 1f) * 5));
 			}
@@ -4788,7 +4794,9 @@ public class StrayScreen extends Screen {
 				if (!dev.stray.Edition.LEGIT) {
 					y = slider(graphics, font, ix, y, iw, "Click delay", config.autoExcavatorDelay + "ms", (config.autoExcavatorDelay - 100) / 900f, v -> config.autoExcavatorDelay = snapInt(100 + v * 900f, 100, 1000, 10));
 					y = slider(graphics, font, ix, y, iw, "Delay variety", config.autoExcavatorVariety + "ms", config.autoExcavatorVariety / 1000f, v -> config.autoExcavatorVariety = snapInt(v * 1000f, 0, 1000, 10));
-					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dig for loot after", config.autoExcavatorLoot, v -> config.autoExcavatorLoot = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dig for loot after", config.autoExcavatorLoot, v -> config.autoExcavatorLoot = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keep digging", config.autoExcavatorRepeat, v -> config.autoExcavatorRepeat = v);
+					slider(graphics, font, ix, y, iw, "Close delay", config.autoExcavatorReopen + "ms", (config.autoExcavatorReopen - 300) / 2700f, v -> config.autoExcavatorReopen = snapInt(300 + v * 2700f, 300, 3000, 50));
 				}
 			}
 			case CORPSE_ESP -> {
@@ -6366,7 +6374,7 @@ public class StrayScreen extends Screen {
 	}, 2048, raw -> TextKeys.singleLine(raw).trim());
 	private final TextKeys.Field pestAlertField = new TextKeys.Field("pest-alert", () -> StrayConfig.get().pestCooldownAlert, v -> StrayConfig.get().pestCooldownAlert = v, 48);
 	private final TextKeys.Field pestAlertSubField = new TextKeys.Field("pest-alert-sub", () -> StrayConfig.get().pestCooldownAlertSub, v -> StrayConfig.get().pestCooldownAlertSub = v, 48);
-	private final TextKeys.Field swapAtField = new TextKeys.Field("swap-at", () -> StrayConfig.get().pestLoadoutAt, StrayScreen::setSwapAt, 5);
+	private final TextKeys.Field swapAtField = new TextKeys.Field("swap-at", () -> StrayConfig.get().pestLoadoutAt, StrayScreen::setSwapAt, SWAP_AT_LENGTH);
 	private final TextKeys.Field lagField = new TextKeys.Field("lag-message", () -> StrayConfig.get().lagMessage, v -> StrayConfig.get().lagMessage = v, 64);
 	private final TextKeys.Field coopField = new TextKeys.Field("coop", () -> StrayConfig.get().slayer.coopMembers, v -> StrayConfig.get().slayer.coopMembers = v, 96);
 	private final TextKeys.Field nickField = new TextKeys.Field("nick", () -> StrayConfig.get().nick, v -> StrayConfig.get().nick = v, 48);

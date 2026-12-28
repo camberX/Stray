@@ -146,7 +146,7 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		seedBox = box(sideX() + 34, seedY() + 5, 50, "0-1000", String.valueOf(c.cs2Seed));
 		seedBox.setResponder(v -> {
 			try {
-				c.cs2Seed = v.isEmpty() ? 0 : Math.max(0, Math.min(1000, Integer.parseInt(v.trim())));
+				c.cs2Seed = v.isEmpty() ? 0 : (int) Math.max(0, Math.min(1000, dev.stray.client.util.MathText.whole(v, false, c.cs2Seed)));
 			} catch (NumberFormatException ignored) {
 			}
 			schedulePreview();

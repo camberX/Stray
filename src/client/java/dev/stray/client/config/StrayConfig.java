@@ -343,6 +343,10 @@ public final class StrayConfig {
 	public int autoExcavatorVariety = 100;
 	/** Spend the charges left after the fossil on the other tiles. */
 	public boolean autoExcavatorLoot = true;
+	/** Start, close and reopen the excavator until the Suspicious Scrap runs out. */
+	public boolean autoExcavatorRepeat = true;
+	/** Wait between the last charge and closing the menu. */
+	public int autoExcavatorReopen = 700;
 	public boolean gardenPlotsWidget = false;
 	public boolean gardenPlotsCloseOnClick = false;
 	public int gardenPlotsX = 0;
@@ -837,6 +841,8 @@ public final class StrayConfig {
 	public int storageOverlayColumns = 3;
 	/** The open storage page also shows big in the middle of the screen. */
 	public boolean storageOverlayBigPage = false;
+	/** Storage overlay: the storage menu's own ender chest and backpack slots, beside the inventory. */
+	public boolean storageOverlaySlots = true;
 	/** Container value: what the open chest or storage page is worth (ContainerValue). */
 	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
 	public boolean lowestBinLore = false;
@@ -917,6 +923,8 @@ public final class StrayConfig {
 	public float titaniumEspOpacity = 0.38f;
 	public boolean rawmatsEnchanted = false;
 	public boolean rawmatsRemaining = false;
+	/** Raw mats: finished ones of the tracked item you already have count toward the goal. */
+	public boolean rawmatsCountOwned = true;
 	public String rawmatsItemId = "";
 	public long rawmatsCount = 1L;
 	/** How many of the tracked item were crafted since tracking it. */
@@ -2039,6 +2047,7 @@ public final class StrayConfig {
 					: 50;
 				loaded.autoExcavatorDelay = Math.round(clamp(loaded.autoExcavatorDelay, 100, 1000));
 				loaded.autoExcavatorVariety = Math.round(clamp(loaded.autoExcavatorVariety, 0, 1000));
+				loaded.autoExcavatorReopen = Math.round(clamp(loaded.autoExcavatorReopen, 300, 3000));
 				if (!json.has("autoDnaAllowEnds")) {
 					loaded.autoDnaAllowEnds = true;
 				}
@@ -2742,7 +2751,7 @@ public final class StrayConfig {
 		int colon = trimmed.indexOf(':');
 		try {
 			if (colon < 0) {
-				int seconds = Integer.parseInt(trimmed);
+				int seconds = pestNumber(trimmed);
 				return seconds < 0 ? -1 : seconds;
 			}
 			if (trimmed.indexOf(':', colon + 1) >= 0) {
@@ -2753,8 +2762,8 @@ public final class StrayConfig {
 			if (minutesText.isEmpty() || secondsText.isEmpty()) {
 				return -1;
 			}
-			int minutes = Integer.parseInt(minutesText);
-			int seconds = Integer.parseInt(secondsText);
+			int minutes = pestNumber(minutesText);
+			int seconds = pestNumber(secondsText);
 			if (minutes < 0 || seconds < 0 || seconds >= 60) {
 				return -1;
 			}
@@ -2762,6 +2771,11 @@ public final class StrayConfig {
 		} catch (NumberFormatException ignored) {
 			return -1;
 		}
+	}
+
+	/** A number of the clock, which can be a sum; -1 when it isn't complete. */
+	private static int pestNumber(String text) {
+		return (int) Math.max(-1, Math.min(6000, dev.stray.client.util.MathText.whole(text, false, -1)));
 	}
 
 	public static String formatPestClock(int totalSeconds) {

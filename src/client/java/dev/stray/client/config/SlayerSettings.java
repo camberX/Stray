@@ -133,6 +133,9 @@ public final class SlayerSettings {
 	public boolean hideIrrelevant = false;
 	public boolean hideDamageNear = false;
 	public boolean blockNotSpawnable = true;
+	/** Voidgloom: lasers and Nukekubi skulls of other people's bosses (SlayerSeraph). */
+	public boolean hideOthersLasers = true;
+	public boolean hideOthersSkulls = true;
 
 	// ---- tracked data
 	/** Profit per quest category ("Voidgloom Seraph IV"), across sessions. */

@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.MathText;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
@@ -12,13 +13,9 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** /forgecraft add <item> [count] | remove <item> | list | clear: the Forge planner's list. */
 public final class ForgeCraftCommands {
-	private static final Pattern COUNT_TAIL = Pattern.compile("(?i)^(.+?)(?:\\s+[x×*]\\s*(\\d+)|\\s+(\\d+))$");
-
 	private ForgeCraftCommands() {
 	}
 
@@ -35,17 +32,13 @@ public final class ForgeCraftCommands {
 				.executes(c -> say(c.getSource(), () -> ForgeCraft.remove(StringArgumentType.getString(c, "item"))))));
 	}
 
-	/** "Refined Mithril 3", "Refined Mithril x3" or just the item. */
+	/** "Refined Mithril 3", "Refined Mithril 5*2" or just the item. */
 	private static String add(String raw) {
-		String text = raw.trim();
-		long count = 1L;
-		Matcher m = COUNT_TAIL.matcher(text);
-		if (m.matches()) {
-			text = m.group(1).trim();
-			String number = m.group(2) != null ? m.group(2) : m.group(3);
-			count = Math.max(1L, Math.min(100_000L, Long.parseLong(number)));
+		MathText.Amount amount = MathText.amount(raw);
+		if (amount == null) {
+			return ForgeCraft.add(raw.trim(), 1L);
 		}
-		return ForgeCraft.add(text, count);
+		return ForgeCraft.add(amount.item(), Math.max(1L, Math.min(100_000L, amount.count())));
 	}
 
 	private static SuggestionProvider<FabricClientCommandSource> suggest(Supplier<List<String>> names) {

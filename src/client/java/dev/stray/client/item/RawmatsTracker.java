@@ -156,6 +156,7 @@ public final class RawmatsTracker {
 		config.rawmatsCount = StrayConfig.clampRawmatsCount(count);
 		config.rawmatsHudEnabled = true;
 		config.save();
+		snapTick = Integer.MIN_VALUE;
 		SkyblockProfileApi.refresh();
 		return id;
 	}
@@ -201,6 +202,10 @@ public final class RawmatsTracker {
 		Map<String, Long> need = new LinkedHashMap<>();
 		boolean recipe = SkyblockRecipes.has(goal);
 		long made = recipe && goal.equals(id) ? Math.min(count, StrayConfig.get().rawmatsMade) : 0L;
+		if (recipe && StrayConfig.get().rawmatsCountOwned) {
+			// Not added together: one you just made is usually also one you have.
+			made = Math.max(made, Math.min(count, ownedCount(owned, goal)));
+		}
 		long left = count - made;
 		Map<String, Long> have = tally(goal, left, owned, expand, need, converted);
 		if (need.isEmpty() && left > 0L) {
@@ -251,8 +256,8 @@ public final class RawmatsTracker {
 	 * An item without a recipe is tracked for itself and stays the goal.
 	 */
 	private static String upgradeGoal(String id, long count, Map<String, Long> owned) {
-		if (!SkyblockRecipes.has(id)) {
-			return id;
+		if (!SkyblockRecipes.has(id) || StrayConfig.get().rawmatsCountOwned && id.endsWith("_GEM")) {
+			return id; // enough gems of a tier are a finished goal, not a start on the next tier
 		}
 		String current = id;
 		LinkedHashSet<String> seen = new LinkedHashSet<>();

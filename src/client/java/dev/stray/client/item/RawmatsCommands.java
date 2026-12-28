@@ -7,6 +7,7 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.MathText;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
@@ -18,12 +19,8 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 public final class RawmatsCommands {
-	private static final Pattern COUNT_TAIL = Pattern.compile("(?i)^(.+?)(?:\\s+[x×*]\\s*(\\d+)|\\s+(\\d+))$");
-
 	private RawmatsCommands() {
 	}
 
@@ -125,6 +122,9 @@ public final class RawmatsCommands {
 		if (parsed.count() > 1L) {
 			line.append(Component.literal(" ×" + parsed.count()).withStyle(style(Theme.ACCENT)));
 		}
+		if (snap.made() > 0L) {
+			line.append(Component.literal("  " + snap.made() + " done").withStyle(style(Theme.MUTED)));
+		}
 		if (snap.recipe()) {
 			line.append(Component.literal("  " + StrayConfig.get().rawmatsModeLabel().toLowerCase(Locale.ROOT) + "  " + snap.complete() + "/" + snap.total() + " materials").withStyle(style(Theme.MUTED)));
 		} else {
@@ -151,22 +151,11 @@ public final class RawmatsCommands {
 	}
 
 	private static Query parse(String trimmed) {
-		Matcher matcher = COUNT_TAIL.matcher(trimmed);
-		if (!matcher.matches()) {
+		MathText.Amount amount = MathText.amount(trimmed);
+		if (amount == null || keyword(amount.item())) {
 			return new Query(trimmed, 1L);
 		}
-		String id = matcher.group(1).trim();
-		if (id.isEmpty() || keyword(id)) {
-			return new Query(trimmed, 1L);
-		}
-		String digits = matcher.group(2) != null ? matcher.group(2) : matcher.group(3);
-		long count = 1L;
-		try {
-			count = Long.parseLong(digits);
-		} catch (NumberFormatException ignored) {
-			return new Query(trimmed, 1L);
-		}
-		return new Query(id, StrayConfig.clampRawmatsCount(count));
+		return new Query(amount.item(), StrayConfig.clampRawmatsCount(amount.count()));
 	}
 
 	private static boolean keyword(String value) {

@@ -1,12 +1,11 @@
 package dev.stray.client.dungeon;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import dev.stray.client.util.MathArgument;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.config.StrayConfig;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -39,9 +38,9 @@ public final class PositionAlertCommands {
 				() -> addBox(name(c), block(c, "x1"), block(c, "y1"), block(c, "z1"), block(c, "x2"), block(c, "y2"), block(c, "z2")))))))))));
 		var at = ClientCommands.literal("at").then(coord("x", 0).then(coord("y", 1).then(coord("z", 2)
 			.then(radiusArg().then(nameArg().executes(c -> say(c.getSource(),
-				() -> addAround(name(c), block(c, "x"), block(c, "y"), block(c, "z"), IntegerArgumentType.getInteger(c, "radius")))))))));
+				() -> addAround(name(c), block(c, "x"), block(c, "y"), block(c, "z"), block(c, "radius")))))))));
 		var here = ClientCommands.literal("here").then(radiusArg().then(nameArg().executes(c -> say(c.getSource(),
-			() -> addHere(name(c), IntegerArgumentType.getInteger(c, "radius"))))));
+			() -> addHere(name(c), block(c, "radius"))))));
 		var remove = ClientCommands.literal("remove").then(ClientCommands.argument("which", StringArgumentType.greedyString())
 			.suggests(suggest(PositionAlertCommands::removeSuggestions))
 			.executes(c -> say(c.getSource(), () -> remove(StringArgumentType.getString(c, "which")))));
@@ -55,7 +54,7 @@ public final class PositionAlertCommands {
 
 	/** A coordinate, suggesting your own block coordinate on that axis. */
 	private static RequiredArgumentBuilder<FabricClientCommandSource, Double> coord(String name, int axis) {
-		return ClientCommands.argument(name, DoubleArgumentType.doubleArg()).suggests((context, builder) -> {
+		return ClientCommands.argument(name, MathArgument.number()).suggests((context, builder) -> {
 			LocalPlayer player = Minecraft.getInstance().player;
 			if (player != null) {
 				BlockPos pos = player.blockPosition();
@@ -65,8 +64,8 @@ public final class PositionAlertCommands {
 		});
 	}
 
-	private static RequiredArgumentBuilder<FabricClientCommandSource, Integer> radiusArg() {
-		return ClientCommands.argument("radius", IntegerArgumentType.integer(0, 64));
+	private static RequiredArgumentBuilder<FabricClientCommandSource, Double> radiusArg() {
+		return ClientCommands.argument("radius", MathArgument.between(0, 64));
 	}
 
 	private static RequiredArgumentBuilder<FabricClientCommandSource, String> nameArg() {
@@ -78,7 +77,7 @@ public final class PositionAlertCommands {
 	}
 
 	private static int block(CommandContext<FabricClientCommandSource> c, String arg) {
-		return (int) Math.floor(DoubleArgumentType.getDouble(c, arg));
+		return (int) Math.floor(c.getArgument(arg, Double.class));
 	}
 
 	private static String addBox(String name, int x1, int y1, int z1, int x2, int y2, int z2) {

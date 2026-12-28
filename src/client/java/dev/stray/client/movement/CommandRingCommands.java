@@ -1,7 +1,6 @@
 package dev.stray.client.movement;
 
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -40,10 +39,10 @@ public final class CommandRingCommands {
 						return Command.SINGLE_SUCCESS;
 					})))
 			.then(ClientCommands.argument("command", StringArgumentType.string())
-				.then(ClientCommands.argument("size", FloatArgumentType.floatArg(0.5f, 16f))
+				.then(ClientCommands.argument("size", dev.stray.client.util.MathArgument.between(0.5, 16))
 					.executes(context -> {
 						String command = StringArgumentType.getString(context, "command");
-						float size = FloatArgumentType.getFloat(context, "size");
+						float size = context.getArgument("size", Double.class).floatValue();
 						tell(CommandRings.place(command, size), ChatFormatting.GREEN);
 						return Command.SINGLE_SUCCESS;
 					})));

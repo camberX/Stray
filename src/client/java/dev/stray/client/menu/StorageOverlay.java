@@ -27,6 +27,8 @@ import net.minecraft.world.item.DyeColor;
  * at once in one scrollable window, Stray styled. The open page can be used like the normal
  * menu; clicking another page opens it. Pages show what they held when last opened. Optionally
  * the open page also shows big in the middle of the screen, over the dimmed list.
+ * Beside the inventory are the slots of the storage menu itself, to open a page with one click
+ * and, while that menu is open, to put backpacks in and take them out.
  */
 public final class StorageOverlay {
 	private static final int PAGES = 27;
@@ -47,6 +49,12 @@ public final class StorageOverlay {
 
 	/** Layout of the frame being drawn, reused by clicks. */
 	private static int winX, winY, winW, winH, viewX, viewY, viewW, viewH, columns, invX, invY;
+	private static final int INV_W = 9 * SLOT + PAD * 2;
+	private static final int INV_H = 4 * SLOT + 4 + PAD * 2;
+	/** The storage menu's slots: left edge of their panel, or -1 while not shown. */
+	private static int slotsX = -1;
+	/** What the storage menu showed for each page when last open (null until seen this session). */
+	private static ItemStack[] menuItems;
 
 	private static final float BIG_SCALE = 2f;
 	private static final long BIG_MS = 160L;
@@ -107,7 +115,8 @@ public final class StorageOverlay {
 
 	/** Left edge of the overlay's window. */
 	static int left() {
-		return Math.min(winX, invX);
+		int left = Math.min(winX, invX);
+		return slotsX < 0 ? left : Math.min(left, slotsX);
 	}
 
 	private static int activePage(AbstractContainerScreen<?> screen) {
@@ -133,6 +142,8 @@ public final class StorageOverlay {
 	private static void readOverview(AbstractContainerScreen<?> screen) {
 		AbstractContainerMenu menu = screen.getMenu();
 		boolean[] seen = new boolean[PAGES];
+		ItemStack[] items = new ItemStack[PAGES];
+		boolean any = false;
 		int end = chestEnd(menu);
 		for (int slot = 0; slot < end; slot++) {
 			int page = slot >= 9 && slot < 18 ? slot - 9 : slot >= 27 && slot < 45 ? slot - 18 : -1;
@@ -141,6 +152,11 @@ public final class StorageOverlay {
 			}
 			ItemStack stack = menu.slots.get(slot).getItem();
 			seen[page] = !stack.isEmpty() && !lockedMarker(stack);
+			items[page] = stack.copy();
+			any |= !stack.isEmpty();
+		}
+		if (any) { // not while the menu is still filling
+			menuItems = items;
 		}
 		unlocked = seen;
 	}
@@ -245,7 +261,17 @@ public final class StorageOverlay {
 		viewX = winX + PAD;
 		viewY = winY + PAD;
 		viewH = winH - PAD * 2;
-		invX = (width - (9 * SLOT + PAD * 2)) / 2;
+		invX = (width - INV_W) / 2;
+		slotsX = -1;
+		int both = INV_W * 2 + GAP;
+		if (StrayConfig.get().storageOverlaySlots && both <= width - 8) {
+			// The inventory stays in the middle if there is room beside it.
+			slotsX = invX - GAP - INV_W;
+			if (slotsX < 4) {
+				slotsX = (width - both) / 2;
+				invX = slotsX + INV_W + GAP;
+			}
+		}
 		invY = winY + winH + 6;
 	}
 
@@ -463,6 +489,11 @@ public final class StorageOverlay {
 			}
 		}
 
+		ItemStack inMenu = drawMenuSlots(graphics, font, menu, active, overBig ? -1e6 : mouseX, overBig ? -1e6 : mouseY);
+		if (inMenu != null) {
+			hover[0] = inMenu;
+		}
+
 		if (bigShown) {
 			graphics.nextStratum();
 			graphics.pose().pushMatrix();
@@ -490,6 +521,99 @@ public final class StorageOverlay {
 		} else if (hover[0] != null) {
 			graphics.setTooltipForNextFrame(font, hover[0], mouseX, mouseY);
 		}
+	}
+
+	/** Where page {@code page} is in the storage menu. */
+	private static int menuSlot(int page) {
+		return page < 9 ? page + 9 : page + 18;
+	}
+
+	/** Screen position of a page's slot in the panel: ender chests in the first row, backpacks below. */
+	private static int[] menuSlotPos(int page) {
+		return new int[] {slotsX + PAD + (page % 9) * SLOT, invY + HEAD + 2 + (page / 9) * SLOT + (page < 9 ? 0 : 4)};
+	}
+
+	/** The page whose slot in the panel is under the mouse, or -1. */
+	private static int menuPageAt(double mx, double my) {
+		if (slotsX < 0 || inBig(mx, my)) {
+			return -1;
+		}
+		for (int page = 0; page < PAGES; page++) {
+			int[] pos = menuSlotPos(page);
+			if (in(mx, my, pos[0], pos[1], SLOT, SLOT)) {
+				return page;
+			}
+		}
+		return -1;
+	}
+
+	/** The storage menu's slots; returns the hovered item, or null. */
+	private static ItemStack drawMenuSlots(GuiGraphicsExtractor graphics, Font font, AbstractContainerMenu menu, int active, double mx, double my) {
+		if (slotsX < 0) {
+			return null;
+		}
+		GuiDraw.panel(graphics, slotsX, invY, INV_W, INV_H, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		int over = menuPageAt(mx, my);
+		GuiDraw.small(graphics, font, over < 0 ? "Storage" : fit(font, name(over), INV_W - PAD * 2), slotsX + PAD, invY + 5, over < 0 ? Theme.TEXT : Theme.ACCENT);
+		ItemStack hovered = null;
+		for (int page = 0; page < PAGES; page++) {
+			int[] pos = menuSlotPos(page);
+			GuiDraw.well(graphics, pos[0], pos[1], SLOT, Theme.HUD_TRACK, page == active ? Theme.ACCENT : Theme.HUD_LINE);
+			ItemStack stack = menuItem(menu, active, page);
+			if (stack.isEmpty()) {
+				String number = Integer.toString(page < 9 ? page + 1 : page - 8);
+				GuiDraw.small(graphics, font, number, pos[0] + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, pos[1] + 5, Theme.MUTED);
+			}
+			drawStack(graphics, font, stack, pos[0], pos[1], page == over);
+			if (page == over && !stack.isEmpty()) {
+				hovered = stack;
+			}
+		}
+		return hovered;
+	}
+
+	/** A page's item in the storage menu: the real one while that is open, else as last seen. */
+	private static ItemStack menuItem(AbstractContainerMenu menu, int active, int page) {
+		if (active < 0) {
+			int slot = menuSlot(page);
+			return slot < chestEnd(menu) ? menu.slots.get(slot).getItem() : ItemStack.EMPTY;
+		}
+		return menuItems == null || menuItems[page] == null ? ItemStack.EMPTY : menuItems[page];
+	}
+
+	/**
+	 * In the storage menu a click goes to the real slot (open, put in, take out). From a page only
+	 * opening another works directly; for the rest it goes to the storage menu first.
+	 */
+	private static void clickMenuSlot(AbstractContainerScreen<?> screen, int page, int button, boolean shift) {
+		AbstractContainerMenu menu = screen.getMenu();
+		int active = activePage(screen);
+		if (active < 0) {
+			int slot = menuSlot(page);
+			if (slot < chestEnd(menu) && button < 2) {
+				click(screen, menu.slots.get(slot), button, shift ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
+			}
+			return;
+		}
+		ItemStack seen = menuItem(menu, active, page);
+		boolean there = seen.isEmpty() ? StoragePreview.contents(page) != null : !lockedMarker(seen);
+		if (button == 0 && there) {
+			if (page != active) {
+				openPage(page);
+			}
+		} else if (button < 2 && Minecraft.getInstance().player != null) {
+			debug("slot of page {} clicked: sending /storage", page);
+			Minecraft.getInstance().player.connection.sendCommand("storage");
+		}
+	}
+
+	private static void openPage(int page) {
+		if (Minecraft.getInstance().player == null) {
+			return;
+		}
+		String command = page < 9 ? "enderchest " + (page + 1) : "backpack " + (page - 8);
+		debug("page {} clicked: sending /{}", page, command);
+		Minecraft.getInstance().player.connection.sendCommand(command);
 	}
 
 	private static void drawStack(GuiGraphicsExtractor graphics, Font font, ItemStack stack, int sx, int sy, boolean over) {
@@ -522,6 +646,10 @@ public final class StorageOverlay {
 		AbstractContainerMenu menu = screen.getMenu();
 		int active = activePage(screen);
 		Slot[] hit = {null};
+		int menuPage = active < 0 ? menuPageAt(mx, my) : -1;
+		if (menuPage >= 0) {
+			return menuSlot(menuPage) < chestEnd(menu) ? menu.slots.get(menuSlot(menuPage)) : null;
+		}
 		if (inBig(mx, my)) {
 			int col = (int) Math.floor(((mx - bigX) / bigScale - PAD) / SLOT);
 			int row = (int) Math.floor(((my - bigY) / bigScale - HEAD) / SLOT);
@@ -617,6 +745,11 @@ public final class StorageOverlay {
 				return true;
 			}
 		}
+		int menuPage = menuPageAt(mx, my);
+		if (menuPage >= 0) {
+			clickMenuSlot(screen, menuPage, button, shift);
+			return true;
+		}
 		Slot slot = slotAt(screen, mx, my);
 		debug("press at {},{} button {} shift {} doubled {} -> slot {} | view {},{} {}x{} scroll {}", Math.round(mx), Math.round(my), button, shift, doubled,
 			slot == null ? "none" : slot.index + (slot.container instanceof Inventory ? " (inventory " + slot.getContainerSlot() + ")" : ""),
@@ -646,11 +779,8 @@ public final class StorageOverlay {
 					onActive[0] = true;
 				}
 			});
-			if (target[0] >= 0 && Minecraft.getInstance().player != null) {
-				int page = target[0];
-				String command = page < 9 ? "enderchest " + (page + 1) : "backpack " + (page - 8);
-				debug("page {} clicked: sending /{}", page, command);
-				Minecraft.getInstance().player.connection.sendCommand(command);
+			if (target[0] >= 0) {
+				openPage(target[0]);
 			} else if (bigShown) {
 				bigDismissed = true;
 			} else if (onActive[0] && bigDismissed) {
@@ -661,7 +791,8 @@ public final class StorageOverlay {
 			}
 			return true;
 		}
-		boolean inside = in(mx, my, winX, winY, winW, winH) || in(mx, my, invX, invY, 9 * SLOT + PAD * 2, 4 * SLOT + 4 + PAD * 2);
+		boolean inside = in(mx, my, winX, winY, winW, winH) || in(mx, my, invX, invY, INV_W, INV_H)
+			|| slotsX >= 0 && in(mx, my, slotsX, invY, INV_W, INV_H);
 		if (!inside && !screen.getMenu().getCarried().isEmpty() && button < 2) {
 			click(screen, null, button, ContainerInput.PICKUP);
 		} else if (!inside && button == 0) {

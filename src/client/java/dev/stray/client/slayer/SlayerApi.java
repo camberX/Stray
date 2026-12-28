@@ -137,6 +137,12 @@ public final class SlayerApi {
 	}
 
 	/** Every name tag above the own boss this tick (colour codes removed). */
+	/** The boss whose "Spawned by" tag names you; null when there is none or it is only a guess. */
+	public static LivingEntity ownBoss() {
+		LivingEntity current = boss();
+		return current != null && current.getId() == taggedBoss ? current : null;
+	}
+
 	public static List<String> bossTags() {
 		return BOSS_TAGS;
 	}
@@ -270,6 +276,8 @@ public final class SlayerApi {
 
 	private static List<String> lastLines = List.of();
 	private static String bossReason = "none";
+	/** Entity id of the last boss found by its own "Spawned by" tag. */
+	private static int taggedBoss = -1;
 
 	/** The tab list lines under the "Slayer:" header (empty when the widget is off). */
 	static List<String> tabSlayer(Minecraft client) {
@@ -463,6 +471,7 @@ public final class SlayerApi {
 				if (m.find() && m.group(1).equalsIgnoreCase(me)) {
 					found = tag.owner() != null ? tag.owner() : bossNear(client, tag.entity());
 					bossReason = found == null ? "spawned-by tag without a mob" : "spawned-by tag";
+					taggedBoss = found == null ? -1 : found.getId();
 					break;
 				}
 			}

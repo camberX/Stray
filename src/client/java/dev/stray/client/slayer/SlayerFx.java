@@ -53,6 +53,7 @@ public final class SlayerFx {
 	}
 
 	public static void tick(Minecraft client) {
+		SlayerSeraph.tick(client);
 		if (client.player == null || client.level == null || !SkyblockLocation.inSkyblock) {
 			DEATHS.clear();
 			nearBlaze = false;
@@ -106,6 +107,9 @@ public final class SlayerFx {
 				return true;
 			}
 		}
+		if (s.cleanup && s.hideOthersLasers && type == ParticleTypes.BUBBLE && SlayerSeraph.hidesAny()) {
+			return true; // guardian lasers trail bubbles, drawn or not
+		}
 		if (s.cleanup && !DEATHS.isEmpty()) {
 			boolean wanted = type == ParticleTypes.ENCHANT && s.hideSpawnWhite
 				|| type == ParticleTypes.WITCH && s.hideSpawnPurple
@@ -136,6 +140,9 @@ public final class SlayerFx {
 		}
 		if (!s.cleanup) {
 			return false;
+		}
+		if (SlayerSeraph.hidden(entity)) {
+			return true;
 		}
 		if ((s.hideMobNames || s.hideDamageNear) && SlayerTags.isTag(entity)) {
 			Entity stand = entity;

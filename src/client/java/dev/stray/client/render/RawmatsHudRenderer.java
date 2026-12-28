@@ -142,7 +142,7 @@ public final class RawmatsHudRenderer {
 
 		List<RawmatsTracker.Line> lines = visible(snap);
 		if (snap.lines().isEmpty()) {
-			GuiDraw.small(graphics, font, snap.finished() ? "All made" : snap.recipe() ? "No ingredients" : "No craft recipe", PAD + 4, HEAD + 2, Theme.MUTED);
+			GuiDraw.small(graphics, font, snap.finished() ? (StrayConfig.get().rawmatsCountOwned ? "You have them all" : "All made") : snap.recipe() ? "No ingredients" : "No craft recipe", PAD + 4, HEAD + 2, Theme.MUTED);
 			graphics.pose().popMatrix();
 			return;
 		}
@@ -175,7 +175,7 @@ public final class RawmatsHudRenderer {
 	private static String titleOf(Font font, RawmatsTracker.Snapshot snap, float max) {
 		String amount = "";
 		if (snap.made() > 0L) {
-			amount = " " + snap.made() + "/" + snap.crafts() + " made";
+			amount = " " + snap.made() + "/" + snap.crafts() + (StrayConfig.get().rawmatsCountOwned ? "" : " made");
 		} else if (snap.crafts() > 1L) {
 			amount = " ×" + snap.crafts();
 		}
