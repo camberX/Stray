@@ -111,7 +111,10 @@ public final class TitaniumTracker {
 	private void rebuildView() {
 		ArrayList<BlockPos> copy = new ArrayList<>(blocks.values());
 		copy.sort(Comparator.comparingLong(BlockPos::asLong));
-		view = List.copyOf(copy);
+		// The same list while nothing changed, so the renderer can tell.
+		if (!copy.equals(view)) {
+			view = List.copyOf(copy);
+		}
 	}
 
 	public static boolean isTitanium(BlockState state) {
