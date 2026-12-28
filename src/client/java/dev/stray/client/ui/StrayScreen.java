@@ -151,6 +151,7 @@ public class StrayScreen extends Screen {
 		STORAGE_OVERLAY("Storage overlay", 3),
 		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
+		THEMED_GUIS("Themed GUIs", 6),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts", 13),
@@ -4459,6 +4460,14 @@ public class StrayScreen extends Screen {
 							config.autoCritWardrobe, i -> config.autoCritWardrobe = i);
 					}
 				}
+			}
+			case THEMED_GUIS -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Theme colour tooltip border", config.themedTooltipBorder, v -> config.themedTooltipBorder = v, Feature.THEMED_GUIS);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Tooltip style", dev.stray.client.render.TooltipStyle::styleLabel, dev.stray.client.render.TooltipStyle::nextStyle);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style from rarity", dev.stray.client.render.TooltipStyle::fromLabel, dev.stray.client.render.TooltipStyle::nextFrom);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animated style", config.tooltipStyleAnimated, v -> config.tooltipStyleAnimated = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line under the name", config.tooltipStyleLine, v -> config.tooltipStyleLine = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Centred name", config.tooltipStyleCentered, v -> config.tooltipStyleCentered = v);
 			}
 			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
 			case CONTAINER_VALUE -> {
