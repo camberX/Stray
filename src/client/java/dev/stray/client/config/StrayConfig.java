@@ -420,10 +420,17 @@ public final class StrayConfig {
 	public int gemstoneEspStyle = 0;
 	/** Gemstone ESP: visible blocks in their gem's own colour (else {@link #gemstoneEspVisibleColor}). */
 	public boolean gemstoneEspGemColors = true;
-	/** Gemstone ESP: colour of blocks you can see (when gem colours are off). */
+	/** Gemstone ESP: colour of blocks you can see but not reach (when gem colours are off). */
 	public int gemstoneEspVisibleColor = 0xFF55FF55;
 	/** Gemstone ESP: colour of blocks behind walls (through walls on). Visible blocks draw over it. */
 	public int gemstoneEspHiddenColor = 0xFFFF5555;
+	/** Gemstone ESP: colour of what you can see and mine from where you stand. */
+	public int gemstoneEspReachColor = 0xFF55FFFF;
+	/** Commission ESP: the same three; the visible one is {@link #titaniumEspRgb}. */
+	public int commissionEspReachColor = 0xFF55FFFF;
+	public int commissionEspHiddenColor = 0xFFFF5555;
+	/** Commission ESP: gemstones you can see (out of range) in their gem's own colour. */
+	public boolean commissionEspGemColors = true;
 	public int titaniumEspStyle = 0;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;

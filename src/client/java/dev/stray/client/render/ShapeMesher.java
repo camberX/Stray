@@ -56,6 +56,8 @@ final class ShapeMesher {
 	/** Block key → FULL, or a 16×16×16 bit set of the shape. */
 	private final Long2ObjectOpenHashMap<long[]> shapes = new Long2ObjectOpenHashMap<>();
 	private final LongOpenHashSet full = new LongOpenHashSet();
+	/** The blocks to draw; the others are only there to know where the surface ends. */
+	private final LongOpenHashSet own = new LongOpenHashSet();
 	private final List<Face> faces = new ArrayList<>();
 	/** Per axis: the line's two other coordinates → its pieces, each packed as start and end. */
 	private final List<Long2ObjectOpenHashMap<LongArrayList>> segments = List.of(new Long2ObjectOpenHashMap<>(), new Long2ObjectOpenHashMap<>(), new Long2ObjectOpenHashMap<>());
@@ -66,21 +68,37 @@ final class ShapeMesher {
 	private ShapeMesher() {
 	}
 
-	/** Reads the blocks' shapes from the world; render thread only. */
-	static Input capture(BlockGetter level, List<BlockPos> blocks) {
+	/** Reads the blocks' shapes from the world, except those already in {@code known}; render thread only. */
+	static Input capture(BlockGetter level, List<BlockPos> blocks, Input known) {
+		Long2ObjectOpenHashMap<long[]> old = new Long2ObjectOpenHashMap<>(known.positions().length);
+		for (int i = 0; i < known.positions().length; i++) {
+			if (known.shapes()[i] != null) {
+				old.put(known.positions()[i], known.shapes()[i]);
+			}
+		}
 		long[] positions = new long[blocks.size()];
 		long[][] shapes = new long[positions.length][];
 		for (int i = 0; i < positions.length; i++) {
 			BlockPos pos = blocks.get(i);
 			positions[i] = pos.asLong();
-			shapes[i] = level == null ? FULL : rasterize(level, pos);
+			long[] shape = old.get(positions[i]);
+			shapes[i] = shape != null ? shape : level == null ? FULL : rasterize(level, pos);
 		}
 		return new Input(positions, shapes);
 	}
 
-	/** Builds the surface; touches nothing but its input, so any thread can run it. */
-	static Mesh build(Input input) {
+	/**
+	 * Builds the surface of {@code blocks} as part of everything in {@code input}: where they touch
+	 * the rest there is neither a face nor a line. Touches nothing but its input, so any thread can run it.
+	 */
+	static Mesh build(Input input, List<BlockPos> blocks) {
 		ShapeMesher m = new ShapeMesher();
+		for (BlockPos pos : blocks) {
+			m.own.add(pos.asLong());
+		}
+		if (m.own.isEmpty()) {
+			return EMPTY;
+		}
 		boolean partial = false;
 		for (int i = 0; i < input.positions().length; i++) {
 			long[] shape = input.shapes()[i];
@@ -199,6 +217,9 @@ final class ShapeMesher {
 		}
 		List<LongOpenHashSet> edgeKeys = List.of(new LongOpenHashSet(), new LongOpenHashSet(), new LongOpenHashSet());
 		for (long packed : full) {
+			if (!own.contains(packed)) {
+				continue;
+			}
 			int x = BlockPos.getX(packed);
 			int y = BlockPos.getY(packed);
 			int z = BlockPos.getZ(packed);
@@ -278,7 +299,7 @@ final class ShapeMesher {
 		LongOpenHashSet open = new LongOpenHashSet();
 		for (long packed : full) {
 			long next = BlockPos.asLong(BlockPos.getX(packed) + dx, BlockPos.getY(packed) + dy, BlockPos.getZ(packed) + dz);
-			if (!all.contains(next)) {
+			if (own.contains(packed) && !all.contains(next)) {
 				open.add(packed);
 			}
 		}
@@ -356,6 +377,9 @@ final class ShapeMesher {
 		for (Long2ObjectMap.Entry<long[]> entry : shapes.long2ObjectEntrySet()) {
 			long[] s = entry.getValue();
 			long packed = entry.getLongKey();
+			if (!own.contains(packed)) {
+				continue;
+			}
 			int bx = BlockPos.getX(packed) << 4;
 			int by = BlockPos.getY(packed) << 4;
 			int bz = BlockPos.getZ(packed) << 4;

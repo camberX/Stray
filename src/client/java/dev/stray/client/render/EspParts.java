@@ -24,12 +24,15 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *
  * Everything in the way is made of boxes, and what a box hides of a flat face is a convex shape, so
  * it is cut out of the face exactly. {@link #scan} reads the world on the render thread,
- * {@link #find} does the work on any thread.
+ * {@link #find} does the work on any thread. What is open is cut again where your reach ends: a
+ * sphere around your eye, so a circle on every flat face.
  */
 final class EspParts {
 	static final byte OPEN = 1;
 	static final byte COVERED = 2;
 	static final byte PARTLY = 3;
+	/** Fully open and in reach. */
+	static final byte REACHED = 4;
 	/** Blocks up to this far from your eye are cut up. */
 	static final double RADIUS = 8.0;
 
@@ -38,6 +41,9 @@ final class EspParts {
 	private static final double MIN_AREA = 1.0e-5;
 	/** A block counts as fully open or covered when less than this share of it is not. */
 	private static final double IGNORED_SHARE = 0.02;
+
+	/** Corners of the edge of your reach on a face. */
+	private static final int CIRCLE_POINTS = 64;
 
 	private static final double[][] NO_BOXES = new double[0][];
 	private static final Map<VoxelShape, double[][]> BOXES = new IdentityHashMap<>();
@@ -57,11 +63,11 @@ final class EspParts {
 		}
 	}
 
-	/** What each near block is, and the pieces of the partly covered ones. */
-	record Result(Long2ByteOpenHashMap states, ShapeMesher.Mesh open, ShapeMesher.Mesh covered) {
+	/** What each near block is, and the pieces of the partly covered ones (open ones in and out of reach). */
+	record Result(Long2ByteOpenHashMap states, ShapeMesher.Mesh reached, ShapeMesher.Mesh open, ShapeMesher.Mesh covered) {
 	}
 
-	static final Result NONE = new Result(new Long2ByteOpenHashMap(), ShapeMesher.EMPTY, ShapeMesher.EMPTY);
+	static final Result NONE = new Result(new Long2ByteOpenHashMap(), ShapeMesher.EMPTY, ShapeMesher.EMPTY, ShapeMesher.EMPTY);
 
 	private EspParts() {
 	}
@@ -182,89 +188,217 @@ final class EspParts {
 
 	/**
 	 * Cuts up the blocks near the eye. Blocks of {@code vein} never cover each other (gemstone is
-	 * glass: you see through it), but where they touch there is no surface at all.
+	 * glass: you see through it) unless {@code solid} (titanium; only blocks that touch count as one
+	 * body then), but where they touch there is no surface at all. Without {@code walls} nothing
+	 * covers anything (the walls do that on screen) and only your reach cuts. {@code seen} says
+	 * whether a block behind others of its vein is in the open; safe to call from any thread.
 	 */
-	static Result find(Vec3 eye, List<BlockPos> blocks, LongOpenHashSet vein, Scan scan, List<AABB> mobs) {
-		Long2ByteOpenHashMap states = new Long2ByteOpenHashMap();
-		Map<Plane, List<List<Point>>> open = new HashMap<>();
-		Map<Plane, List<List<Point>>> covered = new HashMap<>();
-		double[] from = {eye.x, eye.y, eye.z};
-		List<double[]> mobBoxes = new ArrayList<>();
+	static Result find(Vec3 eye, List<BlockPos> blocks, LongOpenHashSet vein, Scan scan, List<AABB> mobs, double reach, boolean solid, boolean walls,
+		java.util.function.Predicate<BlockPos> seen) {
+		Cutter cutter = new Cutter(new double[] {eye.x, eye.y, eye.z}, vein, scan, reach, solid, walls, seen);
 		for (AABB mob : mobs) {
-			mobBoxes.add(new double[] {mob.minX, mob.minY, mob.minZ, mob.maxX, mob.maxY, mob.maxZ});
+			cutter.mobs.add(new double[] {mob.minX, mob.minY, mob.minZ, mob.maxX, mob.maxY, mob.maxZ});
 		}
+		Long2ByteOpenHashMap states = new Long2ByteOpenHashMap();
 		for (BlockPos pos : blocks) {
-			if (pos.distToCenterSqr(eye) > RADIUS * RADIUS) {
-				continue;
-			}
-			byte state = cut(from, pos, vein, scan, mobBoxes, open, covered);
-			if (state != 0) {
-				states.put(pos.asLong(), state);
+			double distance = pos.distToCenterSqr(eye);
+			if (distance <= RADIUS * RADIUS) {
+				byte state = cutter.cut(pos);
+				if (state != 0) {
+					states.put(pos.asLong(), state);
+				}
+			} else if (distance <= (RADIUS + 1) * (RADIUS + 1)) {
+				cutter.addWhole(cutter.faces(pos));
 			}
 		}
-		// Lines both share go to the open side.
+		// Lines two of them share go to the first.
 		Set<ShapeMesher.Line> drawn = new HashSet<>();
-		ShapeMesher.Mesh openMesh = mesh(open, drawn);
-		return new Result(states, openMesh, mesh(covered, drawn));
+		ShapeMesher.Mesh reached = mesh(cutter.reached, cutter.whole, drawn);
+		ShapeMesher.Mesh open = mesh(cutter.open, cutter.whole, drawn);
+		return new Result(states, reached, open, mesh(cutter.covered, cutter.whole, drawn));
 	}
 
-	private static byte cut(double[] eye, BlockPos pos, LongOpenHashSet vein, Scan scan, List<double[]> mobs,
-		Map<Plane, List<List<Point>>> open, Map<Plane, List<List<Point>>> covered) {
-		double[][] own = scan.at(pos.getX(), pos.getY(), pos.getZ());
-		List<Plane> planes = new ArrayList<>();
-		List<List<List<Point>>> openParts = new ArrayList<>();
-		List<List<List<Point>>> coveredParts = new ArrayList<>();
-		double openArea = 0;
-		double coveredArea = 0;
-		for (double[] local : own) {
-			double[] box = moved(local, pos.getX(), pos.getY(), pos.getZ());
-			for (int axis = 0; axis < 3; axis++) {
-				for (int sign = -1; sign <= 1; sign += 2) {
-					double plane = sign > 0 ? box[axis + 3] : box[axis];
-					double distance = sign * (eye[axis] - plane);
-					if (distance <= EPSILON) {
-						continue; // faces away
+	/** One flat side of a block (without what touches it): {@code distance} from the eye, below 0 if it faces away. */
+	private record Side(Plane plane, double at, double distance, double[] box, List<List<Point>> surface) {
+	}
+
+	private static final class Cutter {
+		final double[] eye;
+		final LongOpenHashSet vein;
+		final Scan scan;
+		final double reach;
+		final boolean solid;
+		final boolean walls;
+		final java.util.function.Predicate<BlockPos> seen;
+		final List<double[]> mobs = new ArrayList<>();
+		final Map<Plane, List<List<Point>>> reached = new HashMap<>();
+		final Map<Plane, List<List<Point>>> open = new HashMap<>();
+		final Map<Plane, List<List<Point>>> covered = new HashMap<>();
+		/** Sides of blocks that are not cut: no line where a piece goes on into them. */
+		final Map<Plane, List<List<Point>>> whole = new HashMap<>();
+
+		Cutter(double[] eye, LongOpenHashSet vein, Scan scan, double reach, boolean solid, boolean walls, java.util.function.Predicate<BlockPos> seen) {
+			this.eye = eye;
+			this.vein = vein;
+			this.scan = scan;
+			this.reach = reach;
+			this.solid = solid;
+			this.walls = walls;
+			this.seen = seen;
+		}
+
+		List<Side> faces(BlockPos pos) {
+			double[][] own = scan.at(pos.getX(), pos.getY(), pos.getZ());
+			List<Side> sides = new ArrayList<>();
+			for (double[] local : own) {
+				double[] box = moved(local, pos.getX(), pos.getY(), pos.getZ());
+				for (int axis = 0; axis < 3; axis++) {
+					for (int sign = -1; sign <= 1; sign += 2) {
+						double plane = sign > 0 ? box[axis + 3] : box[axis];
+						int u = (axis + 1) % 3;
+						int v = (axis + 2) % 3;
+						List<Point> square = List.of(new Point(box[u], box[v]), new Point(box[u + 3], box[v]),
+							new Point(box[u + 3], box[v + 3]), new Point(box[u], box[v + 3]));
+						List<List<Point>> surface = surface(square, box, local, own, pos, vein, scan, axis, sign, plane);
+						if (!surface.isEmpty()) {
+							sides.add(new Side(new Plane(axis, sign, Math.round(plane * 4096.0)), plane, sign * (eye[axis] - plane), box, surface));
+						}
 					}
-					int u = (axis + 1) % 3;
-					int v = (axis + 2) % 3;
-					List<Point> square = List.of(new Point(box[u], box[v]), new Point(box[u + 3], box[v]),
-						new Point(box[u + 3], box[v + 3]), new Point(box[u], box[v + 3]));
-					List<List<Point>> surface = surface(square, box, local, own, pos, vein, scan, axis, sign, plane);
-					if (surface.isEmpty()) {
-						continue;
-					}
-					List<List<Point>> parts = surface;
-					for (double[] mob : mobs) {
-						parts = subtract(parts, shadow(mob, eye, axis, sign, plane, distance, box));
-					}
-					parts = cutBlocks(parts, eye, pos, vein, scan, axis, sign, plane, distance, box);
-					List<List<Point>> rest = surface;
-					for (List<Point> part : parts) {
-						rest = subtract(rest, part);
-					}
-					openArea += area(parts);
-					coveredArea += area(rest);
-					planes.add(new Plane(axis, sign, Math.round(plane * 4096.0)));
-					openParts.add(parts);
-					coveredParts.add(rest);
 				}
 			}
+			return sides;
 		}
-		double total = openArea + coveredArea;
-		if (total < MIN_AREA) {
-			return 0;
+
+		void addWhole(List<Side> sides) {
+			for (Side side : sides) {
+				add(whole, side.plane, side.surface);
+			}
 		}
-		if (coveredArea < total * IGNORED_SHARE) {
-			return OPEN;
+
+		byte cut(BlockPos pos) {
+			List<Side> sides = faces(pos);
+			List<List<List<Point>>> openParts = new ArrayList<>();
+			List<List<List<Point>>> coveredParts = new ArrayList<>();
+			double openArea = 0;
+			double coveredArea = 0;
+			for (Side side : sides) {
+				List<List<Point>> parts = List.of();
+				List<List<Point>> rest = List.of();
+				if (side.distance > EPSILON) {
+					parts = side.surface;
+					if (walls) {
+						int axis = side.plane.axis;
+						int sign = side.plane.sign;
+						for (double[] mob : mobs) {
+							parts = subtract(parts, shadow(mob, eye, axis, sign, side.at, side.distance, side.box));
+						}
+						parts = cutBlocks(parts, eye, pos, vein, solid, scan, axis, sign, side.at, side.distance, side.box);
+						rest = side.surface;
+						for (List<Point> part : parts) {
+							rest = subtract(rest, part);
+						}
+					}
+				}
+				openArea += area(parts);
+				coveredArea += area(rest);
+				openParts.add(parts);
+				coveredParts.add(rest);
+			}
+			double total = openArea + coveredArea;
+			// Only its far sides are left: you see those through the rest of the vein, if it is glass.
+			boolean behind = total < MIN_AREA;
+			if (behind && (solid || !seen.test(pos))) {
+				addWhole(sides);
+				return 0;
+			}
+			if (!behind && openArea < total * IGNORED_SHARE) {
+				addWhole(sides);
+				return COVERED;
+			}
+			boolean covers = !behind && coveredArea >= total * IGNORED_SHARE;
+			// In the open the sides facing away are drawn too (you see them through the block).
+			double in = 0;
+			double out = 0;
+			List<List<List<Point>>> near = new ArrayList<>();
+			List<List<List<Point>>> far = new ArrayList<>();
+			for (int i = 0; i < sides.size(); i++) {
+				List<List<List<Point>>> split = byReach(covers ? openParts.get(i) : sides.get(i).surface, sides.get(i));
+				near.add(split.get(0));
+				far.add(split.get(1));
+				in += area(split.get(0));
+				out += area(split.get(1));
+			}
+			if (in + out < MIN_AREA) {
+				return 0;
+			}
+			if (!covers && (in < MIN_AREA || out < MIN_AREA)) {
+				addWhole(sides);
+				return in < MIN_AREA ? OPEN : REACHED;
+			}
+			for (int i = 0; i < sides.size(); i++) {
+				Plane plane = sides.get(i).plane;
+				add(reached, plane, near.get(i));
+				add(open, plane, far.get(i));
+				if (covers) {
+					add(covered, plane, coveredParts.get(i));
+				}
+			}
+			return PARTLY;
 		}
-		if (openArea < total * IGNORED_SHARE) {
-			return COVERED;
+
+		/** The pieces of a side in reach, and those out of it. */
+		private List<List<List<Point>>> byReach(List<List<Point>> parts, Side side) {
+			double left = reach * reach - side.distance * side.distance;
+			if (parts.isEmpty() || left <= 0) {
+				return List.of(List.of(), parts);
+			}
+			double u = eye[(side.plane.axis + 1) % 3];
+			double v = eye[(side.plane.axis + 2) % 3];
+			List<List<Point>> in = new ArrayList<>();
+			List<List<Point>> out = new ArrayList<>();
+			List<Point> circle = null;
+			for (List<Point> part : parts) {
+				boolean inside = true;
+				for (Point p : part) {
+					inside &= (p.u - u) * (p.u - u) + (p.v - v) * (p.v - v) <= left;
+				}
+				if (inside) {
+					in.add(part);
+					continue;
+				}
+				if (distanceSqr(part, u, v) >= left) {
+					out.add(part);
+					continue;
+				}
+				if (circle == null) {
+					circle = circle(u, v, Math.sqrt(left));
+				}
+				List<Point> piece = part;
+				for (int i = 0; i < circle.size() && piece != null; i++) {
+					piece = half(piece, circle.get(i), circle.get((i + 1) % circle.size()));
+				}
+				if (piece != null) {
+					in.add(piece);
+				}
+				out.addAll(subtract(List.of(part), circle));
+			}
+			return List.of(in, out);
 		}
-		for (int i = 0; i < planes.size(); i++) {
-			open.computeIfAbsent(planes.get(i), k -> new ArrayList<>()).addAll(openParts.get(i));
-			covered.computeIfAbsent(planes.get(i), k -> new ArrayList<>()).addAll(coveredParts.get(i));
+	}
+
+	private static List<Point> circle(double u, double v, double radius) {
+		List<Point> out = new ArrayList<>(CIRCLE_POINTS);
+		for (int i = 0; i < CIRCLE_POINTS; i++) {
+			double angle = 2 * Math.PI * i / CIRCLE_POINTS;
+			out.add(new Point(u + radius * Math.cos(angle), v + radius * Math.sin(angle)));
 		}
-		return PARTLY;
+		return out;
+	}
+
+	private static void add(Map<Plane, List<List<Point>>> to, Plane plane, List<List<Point>> parts) {
+		if (!parts.isEmpty()) {
+			to.computeIfAbsent(plane, k -> new ArrayList<>()).addAll(parts);
+		}
 	}
 
 	/** The face without what touches it of the block's own other boxes and of the vein's next block. */
@@ -300,7 +434,7 @@ final class EspParts {
 	}
 
 	/** Cuts away what the blocks between the eye and the face hide, nearest to the face first. */
-	private static List<List<Point>> cutBlocks(List<List<Point>> parts, double[] eye, BlockPos pos, LongOpenHashSet vein, Scan scan,
+	private static List<List<Point>> cutBlocks(List<List<Point>> parts, double[] eye, BlockPos pos, LongOpenHashSet vein, boolean solid, Scan scan,
 		int axis, int sign, double plane, double distance, double[] box) {
 		int[] at = {pos.getX(), pos.getY(), pos.getZ()};
 		int[] eyeAt = {(int) Math.floor(eye[0]), (int) Math.floor(eye[1]), (int) Math.floor(eye[2])};
@@ -316,7 +450,7 @@ final class EspParts {
 					cell[u] = cu;
 					cell[v] = cv;
 					double[][] boxes = scan.at(cell[0], cell[1], cell[2]);
-					if (boxes.length == 0 || vein.contains(BlockPos.asLong(cell[0], cell[1], cell[2])) || w == at[axis] && cu == at[u] && cv == at[v]) {
+					if (boxes.length == 0 || vein.contains(BlockPos.asLong(cell[0], cell[1], cell[2])) && (!solid || touches(pos, cell[0], cell[1], cell[2])) || w == at[axis] && cu == at[u] && cv == at[v]) {
 						continue;
 					}
 					for (double[] local : boxes) {
@@ -333,6 +467,11 @@ final class EspParts {
 			}
 		}
 		return parts;
+	}
+
+	/** Whether a block is next to this one, corners included. */
+	static boolean touches(BlockPos pos, int x, int y, int z) {
+		return Math.abs(pos.getX() - x) <= 1 && Math.abs(pos.getY() - y) <= 1 && Math.abs(pos.getZ() - z) <= 1;
 	}
 
 	private static double[] moved(double[] box, int x, int y, int z) {
@@ -439,6 +578,26 @@ final class EspParts {
 		return out.size() < 3 || size(out) < MIN_AREA ? null : out;
 	}
 
+	/** From a point in the same plane to the nearest point of the piece; 0 inside it. */
+	private static double distanceSqr(List<Point> part, double u, double v) {
+		Point p = new Point(u, v);
+		boolean inside = true;
+		double best = Double.MAX_VALUE;
+		for (int i = 0; i < part.size(); i++) {
+			Point a = part.get(i);
+			Point b = part.get((i + 1) % part.size());
+			inside &= cross(a, b, p) >= 0;
+			double du = b.u - a.u;
+			double dv = b.v - a.v;
+			double length = du * du + dv * dv;
+			double t = length == 0 ? 0 : Math.clamp(((u - a.u) * du + (v - a.v) * dv) / length, 0.0, 1.0);
+			double eu = a.u + du * t - u;
+			double ev = a.v + dv * t - v;
+			best = Math.min(best, eu * eu + ev * ev);
+		}
+		return inside ? 0 : best;
+	}
+
 	private static double size(List<Point> part) {
 		double sum = 0;
 		Point a = part.get(0);
@@ -458,22 +617,49 @@ final class EspParts {
 
 	// ------------------------------------------------------------------ mesh
 
-	private static ShapeMesher.Mesh mesh(Map<Plane, List<List<Point>>> planes, Set<ShapeMesher.Line> drawn) {
+	private static ShapeMesher.Mesh mesh(Map<Plane, List<List<Point>>> planes, Map<Plane, List<List<Point>>> whole, Set<ShapeMesher.Line> drawn) {
 		List<ShapeMesher.Face> faces = new ArrayList<>();
 		List<ShapeMesher.Line> lines = new ArrayList<>();
 		planes.forEach((plane, parts) -> {
+			List<List<Point>> around = new ArrayList<>(parts);
+			around.addAll(whole.getOrDefault(plane, List.of()));
+			double[][] bounds = new double[around.size()][];
+			for (int i = 0; i < bounds.length; i++) {
+				bounds[i] = bounds(around.get(i));
+			}
+			int at = 0;
 			for (List<Point> part : parts) {
 				int n = part.size();
+				// Only pieces that touch this one can go on behind its sides.
+				double[] mine = bounds[at++];
+				List<List<Point>> next = new ArrayList<>();
+				for (int i = 0; i < bounds.length; i++) {
+					double[] other = bounds[i];
+					if (other[0] <= mine[2] + EPSILON && other[2] >= mine[0] - EPSILON && other[1] <= mine[3] + EPSILON && other[3] >= mine[1] - EPSILON) {
+						next.add(around.get(i));
+					}
+				}
 				for (int i = 1; i < n - 1; i += 2) {
 					faces.add(new ShapeMesher.Face(world(plane, part.get(0)), world(plane, part.get(i)),
 						world(plane, part.get(i + 1)), world(plane, part.get(Math.min(i + 2, n - 1)))));
 				}
 				for (int i = 0; i < n; i++) {
-					border(plane, part, part.get(i), part.get((i + 1) % n), parts, lines, drawn);
+					border(plane, part, part.get(i), part.get((i + 1) % n), next, lines, drawn);
 				}
 			}
 		});
 		return faces.isEmpty() ? ShapeMesher.EMPTY : new ShapeMesher.Mesh(List.copyOf(faces), List.copyOf(lines), false);
+	}
+
+	private static double[] bounds(List<Point> part) {
+		double[] out = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+		for (Point p : part) {
+			out[0] = Math.min(out[0], p.u);
+			out[1] = Math.min(out[1], p.v);
+			out[2] = Math.max(out[2], p.u);
+			out[3] = Math.max(out[3], p.v);
+		}
+		return out;
 	}
 
 	/** Adds a side of a piece, without the stretches where another piece goes on behind it. */
