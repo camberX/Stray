@@ -487,6 +487,21 @@ public final class AutoExcavator {
 	}
 
 	private static void solve() {
+		if (StrayConfig.get().autoExcavatorFossils) {
+			solveFossil();
+		} else {
+			status = "§eDigging for loot";
+			target = dirt == 0 ? -1 : randomTile(dirt);
+		}
+		if (marked != 0) {
+			target = Long.numberOfTrailingZeros(marked);
+		}
+		if (charges >= 0) {
+			status += " §7(" + charges + " charges)";
+		}
+	}
+
+	private static void solveFossil() {
 		FossilSolver.Move move = FossilSolver.next(found, FULL & ~dirt & ~found, fossils == null ? ALL : fossils);
 		target = move.slot();
 		if (target >= 0) {
@@ -497,12 +512,6 @@ public final class AutoExcavator {
 			if ((StrayConfig.get().autoExcavatorLoot || StrayConfig.get().autoExcavatorRepeat) && dirt != 0) {
 				target = randomTile(dirt);
 			}
-		}
-		if (marked != 0) {
-			target = Long.numberOfTrailingZeros(marked);
-		}
-		if (charges >= 0) {
-			status += " §7(" + charges + " charges)";
 		}
 	}
 

@@ -572,7 +572,7 @@ public final class ClickGui {
 		java.util.Map.entry("Yaw / Pitch", "Shows your yaw and pitch for farming."),
 		java.util.Map.entry("Garden plots", "A quick plot overview on the Garden."),
 		java.util.Map.entry("Lasso", "Shows the lasso's pull bar and reels in for you."),
-		java.util.Map.entry("Auto excavator", "Fossil Excavator: digs the tile most likely to hold the fossil until it is out, then spends the charges left on loot. Keep digging also starts, closes and reopens it until you are out of Suspicious Scrap. Stop and Stop after are next to the menu."),
+		java.util.Map.entry("Auto excavator", "Fossil Excavator: digs the tile most likely to hold the fossil until it is out, then spends the charges left on loot. Turn off Go for fossils to only dig random tiles. Keep digging also starts, closes and reopens it until you are out of Suspicious Scrap. Stop and Stop after are next to the menu."),
 		java.util.Map.entry("Auto DNA", "Solves the DNA puzzle."),
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),

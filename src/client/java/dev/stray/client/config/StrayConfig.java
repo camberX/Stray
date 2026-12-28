@@ -341,6 +341,8 @@ public final class StrayConfig {
 	public boolean autoExcavator = false;
 	public int autoExcavatorDelay = 250;
 	public int autoExcavatorVariety = 100;
+	/** Look for the fossil; off digs random tiles instead (green ones first either way). */
+	public boolean autoExcavatorFossils = true;
 	/** Spend the charges left after the fossil on the other tiles. */
 	public boolean autoExcavatorLoot = true;
 	/** Start, close and reopen the excavator until the Suspicious Scrap runs out. */

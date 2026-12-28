@@ -221,7 +221,7 @@ public class StrayScreen extends Screen {
 		M4_RABBITS("Rabbits", 10),
 		DUNGEON_MAP("Dungeon map", dev.stray.Edition.LEGIT ? 8 : 9),
 		AUTO_DNA("Auto DNA", 5),
-		AUTO_EXCAVATOR("Auto excavator", 5),
+		AUTO_EXCAVATOR("Auto excavator", 6),
 		NAMETAGS("Nametags", 6),
 		HEALTH("Health bar", 7),
 		BOX("2D box", 5),
@@ -4803,6 +4803,7 @@ public class StrayScreen extends Screen {
 				if (!dev.stray.Edition.LEGIT) {
 					y = slider(graphics, font, ix, y, iw, "Click delay", config.autoExcavatorDelay + "ms", (config.autoExcavatorDelay - 100) / 900f, v -> config.autoExcavatorDelay = snapInt(100 + v * 900f, 100, 1000, 10));
 					y = slider(graphics, font, ix, y, iw, "Delay variety", config.autoExcavatorVariety + "ms", config.autoExcavatorVariety / 1000f, v -> config.autoExcavatorVariety = snapInt(v * 1000f, 0, 1000, 10));
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Go for fossils", config.autoExcavatorFossils, v -> config.autoExcavatorFossils = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dig for loot after", config.autoExcavatorLoot, v -> config.autoExcavatorLoot = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keep digging", config.autoExcavatorRepeat, v -> config.autoExcavatorRepeat = v);
 					slider(graphics, font, ix, y, iw, "Close delay", config.autoExcavatorReopen + "ms", (config.autoExcavatorReopen - 300) / 2700f, v -> config.autoExcavatorReopen = snapInt(300 + v * 2700f, 300, 3000, 50));
