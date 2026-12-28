@@ -28,6 +28,8 @@
 		"BossHealthOverlayAccessor",
 		"BossHealthOverlayMixin",
 		"TooltipRenderUtilMixin",
+		"TooltipStyleMixin",
+		"ClientTextTooltipAccessor",
 		"LoadingOverlayAccessor",
 		"CameraAccessor",
 		"CameraMixin",

@@ -483,6 +483,55 @@ public final class GuiDraw {
 			net.minecraft.client.gui.render.TextureSetup.singleTexture(view, tex.getSampler()), pose, quads, count, fade(color), scissor, bounds));
 	}
 
+	/**
+	 * Many plain rectangles as a single GUI element, for the same reason as {@link #quads}:
+	 * (x0, y0, x1, y1, colour at the top, colour at the bottom) per rectangle.
+	 */
+	public static void rects(GuiGraphicsExtractor graphics, int[] rects, int count) {
+		if (count <= 0) {
+			return;
+		}
+		int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+		for (int i = 0; i < count * 6; i += 6) {
+			minX = Math.min(minX, rects[i]);
+			minY = Math.min(minY, rects[i + 1]);
+			maxX = Math.max(maxX, rects[i + 2]);
+			maxY = Math.max(maxY, rects[i + 3]);
+		}
+		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
+		net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
+		net.minecraft.client.gui.navigation.ScreenRectangle bounds =
+			new net.minecraft.client.gui.navigation.ScreenRectangle(minX, minY, maxX - minX, maxY - minY).transformMaxBounds(pose);
+		if (scissor != null) {
+			bounds = scissor.intersection(bounds);
+			if (bounds == null) {
+				return;
+			}
+		}
+		graphics.guiRenderState.addGuiElement(new Rects(RenderPipelines.GUI, net.minecraft.client.gui.render.TextureSetup.noTexture(), pose, rects, count, scissor, bounds));
+	}
+
+	private record Rects(
+		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+		net.minecraft.client.gui.render.TextureSetup textureSetup,
+		org.joml.Matrix3x2f pose,
+		int[] rects,
+		int count,
+		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
+		net.minecraft.client.gui.navigation.ScreenRectangle bounds
+	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
+		@Override
+		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+			for (int i = 0; i < count * 6; i += 6) {
+				int x0 = rects[i], y0 = rects[i + 1], x1 = rects[i + 2], y1 = rects[i + 3];
+				out.addVertexWith2DPose(pose, x0, y0).setColor(rects[i + 4]);
+				out.addVertexWith2DPose(pose, x0, y1).setColor(rects[i + 5]);
+				out.addVertexWith2DPose(pose, x1, y1).setColor(rects[i + 5]);
+				out.addVertexWith2DPose(pose, x1, y0).setColor(rects[i + 4]);
+			}
+		}
+	}
+
 	private record Quads(
 		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
 		net.minecraft.client.gui.render.TextureSetup textureSetup,

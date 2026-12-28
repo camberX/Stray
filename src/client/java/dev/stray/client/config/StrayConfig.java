@@ -850,6 +850,14 @@ public final class StrayConfig {
 	public boolean themedGuisEnabled = false;
 	/** Themed GUIs: draw the item tooltip border in the theme accent instead of vanilla purple. */
 	public boolean themedTooltipBorder = false;
+	/** Themed GUIs: the frame of item tooltips, a number of {@code TooltipFrames} (0 = the game's own). */
+	public int tooltipStyle = 0;
+	/** Lowest rarity that gets it: 0 every tooltip, 1 common, 2 uncommon and so on. */
+	public int tooltipStyleFrom = 1;
+	public boolean tooltipStyleAnimated = true;
+	/** A line under the item's name. */
+	public boolean tooltipStyleLine = true;
+	public boolean tooltipStyleCentered = false;
 	public boolean themedChatEnabled = false;
 	public boolean stashChatCompact = false;
 	public boolean npcChatClean = false;

@@ -588,7 +588,7 @@ public final class ClickGui {
 		java.util.Map.entry("Lowest BIN", "Adds the cheapest BIN on the auction house to the bottom of an item's lore, matched on enchants, stars, skins, gems, recombs and pet level. With no exact match it shows the average of recent sales instead. Prices from Coflnet, cached for 5 minutes. Look only."),
 		java.util.Map.entry("Container value", "What everything in the open chest, ender chest, backpack or bag is worth, in a list on its left you can scroll. Counts enchants, stars, gems, drill and rod parts, skins, dyes, runes, and pets by XP, held item and skin. Hover a row for its breakdown. Look only."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
-		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus."),
+		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus, and styles for item tooltips."),
 		java.util.Map.entry("Themed chat", "Stray's look for chat."),
 		java.util.Map.entry("Compact chat", "Shorter chat. Stack messages: a repeated message replaces the old copy and counts up (2), (3)..., like Patcher. Stash pickups: stash spam in one line. NPC chat: shorter NPC lines. Chest loot: the boxed chest-loot message as one line with the rewards in its hover; Hide junk chests leaves out chests below a powder amount whose other loot is only junk: rough/flawed gemstones, oil barrels, gold/diamond essence, Treasurite, Wishing Compass, Ascension Rope, Sludge Juice, Yoggie or goblin eggs."),
 		java.util.Map.entry("Chat filter", "Hide chat messages that fully match one of your regexes (Blade Addons). Also /stray filter."),
