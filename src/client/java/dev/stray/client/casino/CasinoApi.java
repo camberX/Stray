@@ -97,7 +97,7 @@ public final class CasinoApi {
 		boolean joined = join(user, server);
 		// Second proof for when the Worker can't reach Mojang: the chat signing key Mojang
 		// issued for this account signs the login.
-		JsonObject proof = keyProof(client, user, server);
+		JsonObject proof = keyProof("stray-casino", server);
 		if (!joined && proof == null) {
 			return new Result(null, "Mojang refused the login. Try again in a moment.");
 		}
@@ -170,7 +170,13 @@ public final class CasinoApi {
 		return response;
 	}
 
-	private static JsonObject keyProof(Minecraft client, User user, String server) {
+	/**
+	 * Proof that this is your Minecraft account, for one {@code purpose} and one login: the chat
+	 * key Mojang issued for it, and that key's signature. Blocking; null when there is no key.
+	 */
+	public static JsonObject keyProof(String purpose, String server) {
+		Minecraft client = Minecraft.getInstance();
+		User user = client.getUser();
 		try {
 			var pair = client.getProfileKeyPairManager().prepareKeyPair().get(10, java.util.concurrent.TimeUnit.SECONDS);
 			if (pair.isEmpty()) {
@@ -182,7 +188,7 @@ public final class CasinoApi {
 			long time = System.currentTimeMillis();
 			java.security.Signature sign = java.security.Signature.getInstance("SHA256withRSA");
 			sign.initSign(pair.get().privateKey());
-			sign.update(("stray-casino|" + user.getName() + "|" + server + "|" + time + "|" + uuid).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			sign.update((purpose + "|" + user.getName() + "|" + server + "|" + time + "|" + uuid).getBytes(java.nio.charset.StandardCharsets.UTF_8));
 			JsonObject cert = new JsonObject();
 			cert.addProperty("key", b64.encodeToString(data.key().getEncoded()));
 			cert.addProperty("expires", data.expiresAt().toEpochMilli());
@@ -194,7 +200,7 @@ public final class CasinoApi {
 			body.add("cert", cert);
 			return body;
 		} catch (Exception e) {
-			Stray.LOGGER.warn("Casino key proof unavailable", e);
+			Stray.LOGGER.warn("Account key proof unavailable", e);
 			return null;
 		}
 	}

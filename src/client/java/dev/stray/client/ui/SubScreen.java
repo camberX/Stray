@@ -382,6 +382,22 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			cursor = value.length();
 		}
 
+		/** Puts text in at the cursor, if it still fits. */
+		public void insert(String text) {
+			if (value.length() + text.length() <= max) {
+				int at = Mth.clamp(cursor, 0, value.length());
+				value = value.substring(0, at) + text + value.substring(at);
+				cursor = at + text.length();
+			}
+		}
+
+		/** Focus with the cursor left where it is. */
+		public void focusHere() {
+			int at = cursor;
+			focusInput(this);
+			cursor = at;
+		}
+
 		public boolean focused() {
 			return focused == this;
 		}
@@ -673,8 +689,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/**
 	 * A colour row: label, swatch (with its opacity over a checkerboard) and hex. Clicking it
-	 * opens hue, saturation, brightness and opacity sliders under it. {@code alpha} is 0-255.
-	 * Returns the next y.
+	 * opens hue, saturation, brightness and opacity sliders under it. {@code alpha} is 0-255;
+	 * no opacity is shown without {@code setAlpha}. Returns the next y.
 	 */
 	protected float colorPicker(String id, String label, int rgb, int alpha, float x, float y, float w,
 			java.util.function.IntConsumer setRgb, java.util.function.IntConsumer setAlpha) {
@@ -682,7 +698,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		boolean open = id.equals(openPicker);
 		boolean hot = hovered(x, y, w, h);
 		text(label, x, y, h, open || hot ? TEXT : MUTED);
-		String hex = String.format(java.util.Locale.ROOT, "#%06X · %d%%", rgb & 0xFFFFFF, Math.round(alpha / 2.55f));
+		String hex = String.format(java.util.Locale.ROOT, "#%06X", rgb & 0xFFFFFF)
+			+ (setAlpha == null ? "" : " · " + Math.round(alpha / 2.55f) + "%");
 		float sw = 26f;
 		float sx = x + w - sw;
 		text(hex, sx - 8f - textWidth(hex), y, h, open ? TEXT : MUTED);
@@ -713,7 +730,9 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		y = gradientSlider("Hue", hsv[0], ix, y, iw, setters[0], t -> rgbOf((float) t, 1f, 1f), false);
 		y = gradientSlider("Saturation", hsv[1], ix, y, iw, setters[1], t -> rgbOf(hsv[0], (float) t, Math.max(0.35f, hsv[2])), false);
 		y = gradientSlider("Brightness", hsv[2], ix, y, iw, setters[2], t -> rgbOf(hsv[0], hsv[1], (float) t), false);
-		y = gradientSlider("Opacity", alpha / 255f, ix, y, iw, setters[3], t -> rgb & 0xFFFFFF, true);
+		if (setAlpha != null) {
+			y = gradientSlider("Opacity", alpha / 255f, ix, y, iw, setters[3], t -> rgb & 0xFFFFFF, true);
+		}
 		return y + 4f;
 	}
 
@@ -945,20 +964,21 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		blinkAt = System.currentTimeMillis();
 		String value = in.value;
 		switch (key) {
-			case InputConstants.KEY_LEFT -> in.cursor = Math.max(0, in.cursor - 1);
-			case InputConstants.KEY_RIGHT -> in.cursor = Math.min(value.length(), in.cursor + 1);
+			case InputConstants.KEY_LEFT -> in.cursor = before(value, in.cursor);
+			case InputConstants.KEY_RIGHT -> in.cursor = after(value, in.cursor);
 			case InputConstants.KEY_HOME -> in.cursor = 0;
 			case InputConstants.KEY_END -> in.cursor = value.length();
 			case InputConstants.KEY_BACKSPACE -> {
 				if (in.cursor > 0) {
-					in.value = value.substring(0, in.cursor - 1) + value.substring(in.cursor);
-					in.cursor--;
+					int from = before(value, in.cursor);
+					in.value = value.substring(0, from) + value.substring(in.cursor);
+					in.cursor = from;
 					changed(in);
 				}
 			}
 			case InputConstants.KEY_DELETE -> {
 				if (in.cursor < value.length()) {
-					in.value = value.substring(0, in.cursor) + value.substring(in.cursor + 1);
+					in.value = value.substring(0, in.cursor) + value.substring(after(value, in.cursor));
 					changed(in);
 				}
 			}
@@ -997,7 +1017,16 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return true;
 	}
 
-	private void insert(Input in, String add) {
+	/** One character back; an emoji is two chars but one character. */
+	private static int before(String value, int at) {
+		return at <= 0 ? 0 : value.offsetByCodePoints(at, -1);
+	}
+
+	private static int after(String value, int at) {
+		return at >= value.length() ? value.length() : value.offsetByCodePoints(at, 1);
+	}
+
+	protected void insert(Input in, String add) {
 		if (add == null || add.isEmpty()) {
 			return;
 		}

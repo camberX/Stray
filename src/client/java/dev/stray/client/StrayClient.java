@@ -511,6 +511,17 @@ public final class StrayClient implements ClientModInitializer {
 					}))));
 			root.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
 			root.then(customizeCommand());
+			// Only there on the owner's account; stray.gay checks who it really is.
+			root.then(ClientCommands.literal("admin").requires(source -> dev.stray.client.visual.DevTag.mine()).executes(context -> {
+				Minecraft mc = Minecraft.getInstance();
+				mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AdminScreen(mc.gui.screen())));
+				return Command.SINGLE_SUCCESS;
+			}));
+			root.then(ClientCommands.literal("devtag").requires(source -> dev.stray.client.visual.DevTag.mine()).executes(context -> {
+				Minecraft mc = Minecraft.getInstance();
+				mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.DevTagScreen(mc.gui.screen())));
+				return Command.SINGLE_SUCCESS;
+			}));
 			root.then(LiveCommands.irc());
 			root.then(stealCommand());
 			root.then(PartyFinderStats.command());

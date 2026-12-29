@@ -64,6 +64,7 @@ public final class SessionApplier {
 		access.stray$profileKeys(keys);
 		// The stray.gay login belongs to the old account: log in again as the new one.
 		dev.stray.client.casino.CasinoApi.dropToken();
+		dev.stray.client.admin.OwnerApi.lock();
 	}
 
 	public static Snapshot snapshot(Minecraft client) {
@@ -89,6 +90,7 @@ public final class SessionApplier {
 		}
 		access.stray$profileKeys(snapshot.keys == null ? ProfileKeyPairManager.EMPTY_KEY_MANAGER : snapshot.keys);
 		dev.stray.client.casino.CasinoApi.dropToken();
+		dev.stray.client.admin.OwnerApi.lock();
 	}
 
 	private static UserApiService userApi(Minecraft client) {

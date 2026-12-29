@@ -275,10 +275,13 @@ public final class CosmeticsScreen extends SubScreen {
 			config.ownHeadTag = true;
 			config.save();
 		}) + 3f;
-		chip("Hide on me", cx, y, !config.ownHeadTag, () -> {
+		cx += chip("Hide on me", cx, y, !config.ownHeadTag, () -> {
 			config.ownHeadTag = false;
 			config.save();
-		});
+		}) + 3f;
+		if (dev.stray.client.visual.DevTag.mine()) {
+			chip("Edit", cx, y, false, () -> minecraft.gui.setScreen(new DevTagScreen(this)));
+		}
 		note("Above you in third person (F5). Others always see it.", x, y + 18f + 4f, w);
 		return end(top, bodyH);
 	}

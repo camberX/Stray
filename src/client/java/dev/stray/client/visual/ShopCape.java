@@ -504,7 +504,11 @@ public final class ShopCape {
 				boolean listedCopy = listed;
 				Minecraft.getInstance().execute(() -> setAllowed(listedCopy));
 			}
-			boolean empty = !has && tag.isBlank() && jsonField(json, "wings").isBlank() && !json.contains("\"chest\":true")
+			if (uuid.equals(DevTag.OWNER)) {
+				com.google.gson.JsonElement title = com.google.gson.JsonParser.parseString(json).getAsJsonObject().get("devTag");
+				Minecraft.getInstance().execute(() -> DevTag.set(title != null && title.isJsonObject() ? title.getAsJsonObject() : null));
+			}
+			boolean empty = !has && !json.contains("\"devTag\"") && tag.isBlank() && jsonField(json, "wings").isBlank() && !json.contains("\"chest\":true")
 				&& jsonField(json, "skin").isBlank() && jsonField(json, "customize").isBlank();
 			if (empty) {
 				CapeMisses.mark(uuid);
