@@ -619,6 +619,7 @@ public final class RunSplits {
 		HudLayout.apply(graphics, font, HudLayout.Id.RUN_SPLITS, () -> {
 			// No panel, like Blade Addons, unless Background is on.
 			if (StrayConfig.get().runSplitsPanel) {
+				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0f, 1f);
 				GuiDraw.fill(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0x80000000);
 			}
 			int y = 0;

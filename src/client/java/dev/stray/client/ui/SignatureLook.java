@@ -126,7 +126,14 @@ public final class SignatureLook {
 		}
 		float r = Math.min(WINDOW_R, Math.min(w, h) * 0.5f);
 		int a = (fill >>> 24) & 0xFF;
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, Theme.withAlpha(BG, a == 0 ? 0xF5 : a));
+		int ink = Theme.withAlpha(BG, a == 0 ? 0xF5 : a);
+		// Glass: the HUD, chat and tags are see-through and frosted like the windows. A solid fill
+		// (0xFE and up) stays solid.
+		if (glass() > 0f && a < 0xFE) {
+			glassBackdrop(graphics, x, y, w, h, r, Math.max(0f, Math.min(1f, GuiDraw.alphaScale)));
+			ink = glassFill(ink);
+		}
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, ink);
 		GuiDraw.hairline(graphics, x, y, w, h, r, LINE);
 	}
 

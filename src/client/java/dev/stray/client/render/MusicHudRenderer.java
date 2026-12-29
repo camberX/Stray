@@ -480,8 +480,8 @@ public final class MusicHudRenderer {
 		float w = barWidth(font, track);
 		float r = BAR_H * 0.5f;
 		if (HudChrome.background()) {
-			GuiFrostBlur.blitWindow(graphics, 0, 0, w, BAR_H, r);
-			GuiDraw.roundedFine(graphics, 0, 0, w, BAR_H, r, dev.stray.client.ui.ShadowLook.FILL);
+			dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, w, BAR_H, r, 1f);
+			GuiDraw.roundedFine(graphics, 0, 0, w, BAR_H, r, dev.stray.client.ui.SignatureLook.glassFill(dev.stray.client.ui.ShadowLook.FILL));
 		}
 		float pr = BAR_PILL * 0.5f;
 
@@ -493,7 +493,7 @@ public final class MusicHudRenderer {
 		// track pill: cover, text, progress
 		float px = BAR_PAD + BAR_PILL + 3f;
 		float pw = w - px - BAR_PAD;
-		GuiDraw.roundedFine(graphics, px, BAR_PAD, pw, BAR_PILL, pr, dev.stray.client.ui.ShadowLook.FILL);
+		GuiDraw.roundedFine(graphics, px, BAR_PAD, pw, BAR_PILL, pr, dev.stray.client.ui.SignatureLook.glassFill(dev.stray.client.ui.ShadowLook.FILL));
 		float cover = BAR_PILL - 2f;
 		float cx = px + 2f;
 		CoverArt.bind(track);

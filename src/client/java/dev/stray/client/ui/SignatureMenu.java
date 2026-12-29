@@ -184,13 +184,13 @@ public final class SignatureMenu {
 		try {
 			GuiDraw.alphaScale = fade;
 			if (listLayout()) {
-				GuiDraw.fill(graphics, 0, 0, sw, sh, 0x60000000);
+				dim(graphics, sw, sh);
 				drawList(screen, graphics, font, mx, my, sw, sh, (1f - in) * 10f + out * 6f, now);
 				GuiDraw.alphaScale = fade;
 				screen.clickPicker(graphics, font);
 				return;
 			}
-			GuiDraw.fill(graphics, 0, 0, sw, sh, 0x8C000000);
+			dim(graphics, sw, sh);
 			float w = Math.min(W_MAX, sw - MARGIN * 2f);
 			float h = Math.min(H_MAX, sh - MARGIN * 2f);
 			// Dragged windows stay whole on screen, also after the window or menu scale changes.
@@ -1237,6 +1237,33 @@ public final class SignatureMenu {
 	private static float winX = Float.NaN;
 	private static float winY;
 	private static final float[] winBox = new float[4];
+
+	/** This frame's dim is already down, under the HUD. */
+	private static boolean dimmed;
+
+	/** The world darkened behind the menu, unless {@link #dimUnderHud} already did it this frame. */
+	private static void dim(GuiGraphicsExtractor graphics, float w, float h) {
+		if (!dimmed) {
+			GuiDraw.fill(graphics, 0, 0, w, h, listLayout() ? 0x60000000 : 0x8C000000);
+		}
+		dimmed = false;
+	}
+
+	/**
+	 * With Glass on, the dim goes under Stray's HUD instead of over it: over it, the HUD's glass
+	 * came out much darker than the menu's right next to it.
+	 */
+	public static void dimUnderHud(GuiGraphicsExtractor graphics) {
+		dimmed = false;
+		if (SignatureLook.glass() <= 0f || !StrayConfig.get().clickGui || !(Minecraft.getInstance().gui.screen() instanceof StrayScreen screen)) {
+			return;
+		}
+		float was = GuiDraw.alphaScale;
+		GuiDraw.alphaScale = screen == fadeScreen ? fade : 0f;
+		dim(graphics, graphics.guiWidth(), graphics.guiHeight());
+		GuiDraw.alphaScale = was;
+		dimmed = true;
+	}
 
 	/** Look → Layout: 0 is the window, 1 the list of panels. */
 	static boolean listLayout() {

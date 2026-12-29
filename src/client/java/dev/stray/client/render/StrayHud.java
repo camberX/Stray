@@ -56,6 +56,7 @@ public final class StrayHud {
 			dev.stray.client.editor.EditorHud.extract(graphics, delta);
 			return;
 		}
+		dev.stray.client.ui.SignatureMenu.dimUnderHud(graphics);
 		HudChrome.beginHud();
 		try {
 			extractHud(graphics, delta);

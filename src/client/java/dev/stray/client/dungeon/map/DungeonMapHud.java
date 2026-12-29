@@ -42,7 +42,13 @@ public final class DungeonMapHud {
 		Minecraft client = Minecraft.getInstance();
 		float partial = delta.getGameTimeDeltaPartialTick(false);
 		GuiCanvas canvas = new GuiCanvas(graphics, client.font);
-		HudLayout.apply(graphics, client.font, HudLayout.Id.DUNGEON_MAP, () -> MapRenderer.draw(canvas, example(), partial));
+		HudLayout.apply(graphics, client.font, HudLayout.Id.DUNGEON_MAP, () -> {
+			if (StrayConfig.get().dungeonMapStyle != 0 && StrayConfig.get().dungeonMapBackground >>> 24 != 0) {
+				// The other styles fill their own background; frost it like the panels.
+				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.SIZE, 0f, 1f);
+			}
+			MapRenderer.draw(canvas, example(), partial);
+		});
 	}
 
 	/** Overlay pass: the canvas is in GUI units already. */
