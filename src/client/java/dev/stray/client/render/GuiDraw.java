@@ -200,6 +200,11 @@ public final class GuiDraw {
 	 * {@code xy} holds {@code n} points (x, y, x, y, ...).
 	 */
 	public static void polyline(GuiGraphicsExtractor graphics, float[] xy, int n, float width, int color) {
+		polyline(graphics, xy, n, width, color, true);
+	}
+
+	/** Without {@code caps} the ends are cut flat, so a see-through line has no darker dots on them. */
+	public static void polyline(GuiGraphicsExtractor graphics, float[] xy, int n, float width, int color, boolean caps) {
 		if (n < 2 || width <= 0f || (color >>> 24) < 2) {
 			return;
 		}
@@ -269,8 +274,10 @@ public final class GuiDraw {
 					net.minecraft.client.gui.render.TextureSetup.singleTexture(view, tex.getSampler()), pose, xy.clone(), nx, ny, n, fade(color), scissor, bounds));
 			}
 		}
-		dot(graphics, xy[0], xy[1], half, color);
-		dot(graphics, xy[n * 2 - 2], xy[n * 2 - 1], half, color);
+		if (caps) {
+			dot(graphics, xy[0], xy[1], half, color);
+			dot(graphics, xy[n * 2 - 2], xy[n * 2 - 1], half, color);
+		}
 	}
 
 	private record Ribbon(

@@ -694,6 +694,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.slayer.SlayerProfit.tick();
 				dev.stray.client.slayer.SlayerRng.tick(client);
 				dev.stray.client.slayer.SlayerKills.tick(client);
+				dev.stray.client.slayer.SlayerLevel.tick(client);
 				dev.stray.client.slayer.SlayerAlerts.tick();
 				dev.stray.client.slayer.SlayerBosses.tick(client);
 			}

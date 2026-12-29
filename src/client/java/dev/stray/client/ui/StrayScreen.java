@@ -244,6 +244,7 @@ public class StrayScreen extends Screen {
 		SLAYER_PROFIT("Profit tracker", 5),
 		SLAYER_RNG("RNG meter", 2),
 		SLAYER_KILLS("Remaining kills", 4),
+		SLAYER_LEVEL("Level progress", 4),
 		SLAYER_ALERTS("Slayer alerts", 12),
 		SLAYER_ESP("Slayer ESP", 18),
 		SLAYER_WOLF("Sven Packmaster", 8),
@@ -3612,6 +3613,12 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "XP per kill", s.killsXp, v -> s.killsXp = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mark overkill", s.killsOverkill, v -> s.killsOverkill = v);
 			}
+			case SLAYER_LEVEL -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mayor bonus", s.levelMayor, v -> s.levelMayor = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Time to next level", s.levelTime, v -> s.levelTime = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "XP per boss popup", s.levelGain, v -> s.levelGain = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only in slayer area", s.levelAreaOnly, v -> s.levelAreaOnly = v);
+			}
 			case SLAYER_ALERTS -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Boss spawn soon", s.spawnSoon, v -> s.spawnSoon = v);
 				y = slider(graphics, font, ix, y, iw, "Spawn soon at", s.spawnSoonPercent + "%", (s.spawnSoonPercent - 50) / 49f, v -> s.spawnSoonPercent = snapInt(50 + v * 49f, 50, 99, 1));
@@ -4236,7 +4243,7 @@ public class StrayScreen extends Screen {
 					y = alertLine(graphics, font, ix, y, iw, mouseX, mouseY, "Swap at", at, 3);
 				}
 			}
-			case SLAYER_HUD, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_ALERTS, SLAYER_ESP, SLAYER_WOLF, SLAYER_VOID, SLAYER_INFERNO, SLAYER_VAMPIRE, SLAYER_CLEANUP ->
+			case SLAYER_HUD, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_LEVEL, SLAYER_ALERTS, SLAYER_ESP, SLAYER_WOLF, SLAYER_VOID, SLAYER_INFERNO, SLAYER_VAMPIRE, SLAYER_CLEANUP ->
 				drawSlayerFields(graphics, font, mouseX, mouseY, ix, y, iw, feature);
 			case LEAP_MENU -> {
 				String[] sorting = dev.stray.client.dungeon.LeapMenu.SORTING;

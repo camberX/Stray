@@ -6,6 +6,7 @@ import dev.stray.client.slayer.SlayerAlerts;
 import dev.stray.client.slayer.SlayerApi;
 import dev.stray.client.slayer.SlayerBosses;
 import dev.stray.client.slayer.SlayerKills;
+import dev.stray.client.slayer.SlayerLevel;
 import dev.stray.client.slayer.SlayerProfit;
 import dev.stray.client.slayer.SlayerRng;
 import dev.stray.client.slayer.SlayerWolf;
@@ -71,6 +72,7 @@ public final class SlayerHudRenderer {
 			case SLAYER_PROFIT -> s.profit;
 			case SLAYER_RNG -> s.rng;
 			case SLAYER_KILLS -> s.kills;
+			case SLAYER_LEVEL -> s.level;
 			case SLAYER_DAGGER -> s.inferno && s.daggers;
 			case SLAYER_PILLAR -> s.inferno && s.pillar;
 			case SLAYER_FRENZY -> s.wolf && s.frenzyDisplay;
@@ -91,6 +93,7 @@ public final class SlayerHudRenderer {
 			case SLAYER_DAGGER -> SlayerBosses.daggerLines() != null;
 			case SLAYER_PILLAR -> SlayerBosses.pillar() != null;
 			case SLAYER_FRENZY -> SlayerWolf.frenzy() >= 0;
+			case SLAYER_LEVEL -> SlayerLevel.visible() && (!s.levelAreaOnly || SlayerApi.inAnyArea());
 			default -> false;
 		};
 	}
@@ -117,6 +120,7 @@ public final class SlayerHudRenderer {
 		return switch (id) {
 			case SLAYER_DAGGER -> PAD * 2f + LINE * 2f;
 			case SLAYER_PILLAR, SLAYER_FRENZY -> PAD * 2f + LINE;
+			case SLAYER_LEVEL -> PAD * 2f + RING + (levelFooter(levelOrSample()) ? LINE + 4f : 0f);
 			default -> heightOf(rows(id));
 		};
 	}
@@ -142,7 +146,8 @@ public final class SlayerHudRenderer {
 		}
 		Font font = client.font;
 		for (HudLayout.Id id : new HudLayout.Id[] {HudLayout.Id.SLAYER, HudLayout.Id.SLAYER_PROFIT, HudLayout.Id.SLAYER_RNG,
-			HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR, HudLayout.Id.SLAYER_FRENZY}) {
+			HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR, HudLayout.Id.SLAYER_FRENZY,
+			HudLayout.Id.SLAYER_LEVEL}) {
 			if (!configured(id) || !(editing || live(id))) {
 				continue;
 			}
@@ -167,6 +172,10 @@ public final class SlayerHudRenderer {
 		}
 		if (id == HudLayout.Id.SLAYER_FRENZY) {
 			GuiDraw.small(graphics, font, frenzyText(), PAD + 1, PAD, RED);
+			return;
+		}
+		if (id == HudLayout.Id.SLAYER_LEVEL) {
+			drawLevel(graphics, font, w);
 			return;
 		}
 		float y = PAD;
@@ -372,6 +381,143 @@ public final class SlayerHudRenderer {
 		rows.add(Row.text("[Lv130] Zealot 13k❤", "27", Theme.TEXT, Theme.ACCENT));
 		rows.add(Row.text("[Lv100] Voidling Devotee", "2", Theme.TEXT, Theme.ACCENT));
 		return rows;
+	}
+
+	// ---------------------------------------------------------------- level progress
+
+	private static final float RING = 34f;
+	private static final int RING_POINTS = 64;
+	private static final long GAIN_MS = 4000L;
+	private static float shownFraction = -1f;
+	private static SlayerType shownType;
+	private static int shownLevel;
+	private static long shownAt;
+
+	private static SlayerLevel.Snapshot levelOrSample() {
+		SlayerLevel.Snapshot snap = live(HudLayout.Id.SLAYER_LEVEL) ? SlayerLevel.snapshot() : null;
+		return snap != null ? snap : SlayerLevel.snapshot(SlayerType.VOID, 4, 63_500, 1.25, "Aatrox", false);
+	}
+
+	/** The line under the ring: mayor bonus on the left, time left on the right. */
+	private static boolean levelFooter(SlayerLevel.Snapshot snap) {
+		SlayerSettings s = settings();
+		return snap.known() && !snap.maxed() && (s.levelMayor || s.levelTime && snap.etaMs() > 0);
+	}
+
+	private static int levelColor(SlayerType type) {
+		return switch (type) {
+			case REVENANT -> 0xFF5FD67A;
+			case TARANTULA -> 0xFFE0564F;
+			case SVEN -> 0xFF7CCBF5;
+			case VOID -> 0xFFC07BFF;
+			case INFERNO -> 0xFFFF9A3D;
+			case VAMPIRE -> 0xFFFF4D7A;
+		};
+	}
+
+	/** The ring's fill, easing to its new value (and starting over on a new level or slayer). */
+	private static float easedFraction(SlayerLevel.Snapshot snap) {
+		long now = System.currentTimeMillis();
+		float target = snap.fraction();
+		if (shownFraction < 0f || shownType != snap.type() || shownLevel != snap.level()) {
+			shownFraction = shownType == snap.type() && shownLevel < snap.level() ? 0f : target;
+		} else {
+			float dt = Math.min(100, now - shownAt) / 1000f;
+			shownFraction += (target - shownFraction) * (1f - (float) Math.exp(-dt * 6f));
+		}
+		shownType = snap.type();
+		shownLevel = snap.level();
+		shownAt = now;
+		return shownFraction;
+	}
+
+	private static void arc(GuiGraphicsExtractor graphics, float cx, float cy, float radius, float to, float width, int color) {
+		int n = Math.max(2, (int) Math.ceil(RING_POINTS * to) + 1);
+		float[] xy = new float[n * 2];
+		for (int i = 0; i < n; i++) {
+			double a = Math.PI * 2 * to * i / (n - 1) - Math.PI / 2;
+			xy[i * 2] = cx + radius * (float) Math.cos(a);
+			xy[i * 2 + 1] = cy + radius * (float) Math.sin(a);
+		}
+		GuiDraw.polyline(graphics, xy, n, width, color, color >>> 24 == 0xFF);
+	}
+
+	private static void drawLevel(GuiGraphicsExtractor graphics, Font font, float w) {
+		SlayerSettings s = settings();
+		SlayerLevel.Snapshot snap = levelOrSample();
+		boolean sample = !live(HudLayout.Id.SLAYER_LEVEL);
+		int color = snap.maxed() ? GOLD : levelColor(snap.type());
+		boolean popup = !sample && s.levelGain && SlayerLevel.gain() > 0 && SlayerLevel.sinceGainMs() < GAIN_MS;
+		boolean up = !sample && SlayerLevel.leveledUp() && SlayerLevel.sinceGainMs() < GAIN_MS;
+
+		// The ring, with the level in it.
+		float r = RING * 0.5f - 3f;
+		float cx = PAD + RING * 0.5f;
+		float cy = PAD + RING * 0.5f;
+		float t = easedFraction(snap);
+		arc(graphics, cx, cy, r, 1f, 3.5f, 0x26FFFFFF);
+		if (t > 0.002f) {
+			float pulse = popup || up ? 0.5f + 0.5f * (float) Math.sin(SlayerLevel.sinceGainMs() / 130d) : 0f;
+			arc(graphics, cx, cy, r, t, 6.5f, Theme.withAlpha(color, Math.round(0x30 + 0x40 * pulse)));
+			arc(graphics, cx, cy, r, t, 3.5f, color);
+		}
+		String level = snap.known() ? String.valueOf(snap.level()) : "?";
+		GuiDraw.title(graphics, font, level, cx - GuiDraw.titleWidth(font, level) * 0.5f, cy - 4.5f, Theme.TEXT);
+
+		// Slayer and tier, bosses left, XP left.
+		float x = PAD + RING + 6f;
+		float right = w - PAD;
+		String tier = snap.tier() > 0 ? "T" + snap.tier() : "";
+		GuiDraw.small(graphics, font, shortName(snap.type().displayName), x, PAD + 1f, color);
+		rightText(graphics, font, up ? "LEVEL UP!" : popup ? "+" + compact(SlayerLevel.gain()) + " XP" : tier, right, PAD + 1f,
+			up ? GOLD : popup ? GREEN : Theme.MUTED);
+		float y2 = PAD + 12f;
+		float y3 = PAD + 24f;
+		if (!snap.known()) {
+			GuiDraw.small(graphics, font, snap.loading() ? "Loading your level..." : "Level unknown", x, y2, Theme.TEXT);
+			GuiDraw.small(graphics, font, "Claim a boss to update", x, y3, Theme.MUTED);
+			return;
+		}
+		if (snap.maxed()) {
+			GuiDraw.menu(graphics, font, "Max level", x, y2, Theme.TEXT);
+			GuiDraw.small(graphics, font, compact(snap.xp()) + " XP", x, y3, Theme.MUTED);
+			return;
+		}
+		String to = "to LVL " + (snap.level() + 1);
+		if (snap.bosses() > 0) {
+			String bosses = compact(snap.bosses()) + (snap.bosses() == 1 ? " boss" : " bosses");
+			GuiDraw.menu(graphics, font, bosses, x, y2, Theme.TEXT);
+			GuiDraw.small(graphics, font, to, x + GuiDraw.menuWidth(font, bosses) + 4f, y2 - 1f, Theme.MUTED);
+		} else {
+			GuiDraw.menu(graphics, font, to, x, y2, Theme.TEXT);
+		}
+		GuiDraw.small(graphics, font, compact(snap.left()) + " XP left", x, y3, Theme.MUTED);
+		rightText(graphics, font, String.format(Locale.ROOT, "%.1f%%", Math.min(99.9f, snap.fraction() * 100f)), right, y3, color);
+
+		if (!levelFooter(snap)) {
+			return;
+		}
+		float fy = PAD + RING + 4f;
+		GuiDraw.fill(graphics, PAD, fy - 1f, w - PAD * 2f, 0.5f, 0x26FFFFFF);
+		if (s.levelMayor) {
+			boolean bonus = !snap.from().isEmpty();
+			GuiDraw.small(graphics, font, bonus ? String.format(Locale.ROOT, "%s +%.0f%% XP", snap.from(), (snap.multiplier() - 1d) * 100d)
+				: "No mayor XP bonus", PAD + 1f, fy + 2f, bonus ? GOLD : Theme.MUTED);
+		}
+		long eta = sample ? 5_400_000L : snap.etaMs();
+		if (s.levelTime && eta > 0) {
+			rightText(graphics, font, "~" + span(eta), right, fy + 2f, Theme.TEXT);
+		}
+	}
+
+	private static void rightText(GuiGraphicsExtractor graphics, Font font, String value, float right, float y, int color) {
+		GuiDraw.small(graphics, font, value, right - GuiDraw.smallWidth(font, value), y, color);
+	}
+
+	private static String span(long ms) {
+		long minutes = Math.max(1, Math.round(ms / 60_000d));
+		return minutes < 60 ? minutes + "m" : minutes < 60 * 24 ? minutes / 60 + "h " + minutes % 60 + "m"
+			: minutes / (60 * 24) + "d " + minutes / 60 % 24 + "h";
 	}
 
 	// ---------------------------------------------------------------- dagger + pillar

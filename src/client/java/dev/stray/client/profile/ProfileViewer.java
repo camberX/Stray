@@ -694,6 +694,37 @@ public final class ProfileViewer {
 		snapshot = current.withSelected(index);
 	}
 
+	/** Total XP needed for each level of a slayer ("Zombie"), or null for an unknown name. */
+	public static int[] slayerTable(String name) {
+		return switch (name) {
+			case "Zombie" -> SLAYER_ZOMBIE;
+			case "Spider" -> SLAYER_SPIDER;
+			case "Wolf" -> SLAYER_WOLF;
+			case "Enderman" -> SLAYER_ENDER;
+			case "Blaze" -> SLAYER_BLAZE;
+			case "Vampire" -> SLAYER_VAMP;
+			default -> null;
+		};
+	}
+
+	/**
+	 * Slayer XP by name of one profile (the selected one without an id), or null when it could not
+	 * be loaded. Blocks: call it off the game thread.
+	 */
+	public static Map<String, Long> slayerXp(UUID uuid, String profileId) {
+		JsonObject root = SkyblockPvApi.profiles(Minecraft.getInstance(), uuid);
+		String compact = compact(uuid);
+		JsonObject member = profileId.isBlank() ? memberFrom(root, compact) : dumpMember(root, profileId, compact);
+		if (member == null) {
+			return null;
+		}
+		Map<String, Long> out = new HashMap<>();
+		for (Slayer slayer : parseSlayers(member, null)) {
+			out.put(slayer.name(), (long) slayer.xp());
+		}
+		return out;
+	}
+
 	public record RawMember(String name, JsonObject member) {
 	}
 

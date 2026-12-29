@@ -505,7 +505,7 @@ public final class ClickGui {
 		java.util.Map.entry("Pests", "Highlights pests, alerts you when they spawn and shows when the next one can."),
 		java.util.Map.entry("Hotbar", "A smooth slot change and the hotbar in Stray's look."),
 		java.util.Map.entry("1.8 animations", "Sword blocking, skull holding, the backwards walk turn and hand-only bobbing the 1.8 way."),
-		java.util.Map.entry("Slayer HUD", "Your slayer quest, boss health, profit, RNG meter and remaining kills."),
+		java.util.Map.entry("Slayer HUD", "Your slayer quest, boss health, bosses to the next level, profit, RNG meter and remaining kills."),
 		java.util.Map.entry("Boss helpers", "Helpers for Sven Packmaster (T5), Voidgloom Seraph, Inferno Demonlord and Riftstalker Bloodfiend."),
 		java.util.Map.entry("World tint", "Tints the world's lighting in a colour of your choice."),
 		java.util.Map.entry("Skybox", "Recolours the sky, or swaps in the End sky."),
@@ -899,6 +899,7 @@ public final class ClickGui {
 		var s = config.slayer;
 		mods.add(group("Slayer HUD", "Slayer",
 			part("Quest and boss", StrayScreen.Feature.SLAYER_HUD, null, () -> s.hud, v -> s.hud = v),
+			part("Level progress", StrayScreen.Feature.SLAYER_LEVEL, null, () -> s.level, v -> s.level = v),
 			part("Profit", StrayScreen.Feature.SLAYER_PROFIT, null, () -> s.profit, v -> s.profit = v),
 			part("RNG meter", StrayScreen.Feature.SLAYER_RNG, null, () -> s.rng, v -> s.rng = v),
 			part("Remaining kills", StrayScreen.Feature.SLAYER_KILLS, null, () -> s.kills, v -> s.kills = v)));

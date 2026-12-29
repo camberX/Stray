@@ -31,6 +31,13 @@ public final class SlayerSettings {
 	public boolean killsXp = false;
 	public boolean killsOverkill = true;
 
+	// ---- level progress
+	public boolean level = false;
+	public boolean levelMayor = true;
+	public boolean levelTime = true;
+	public boolean levelGain = true;
+	public boolean levelAreaOnly = false;
+
 	// ---- alerts
 	public boolean alerts = false;
 	public boolean spawnSoon = true;
@@ -142,6 +149,8 @@ public final class SlayerSettings {
 	public Map<String, Profit> profitData = new HashMap<>();
 	/** RNG meter per slayer ("Voidgloom Seraph"). */
 	public Map<String, Rng> rngData = new HashMap<>();
+	/** Slayer XP per profile and slayer. */
+	public Map<String, Long> levelXp = new HashMap<>();
 	/** Fastest kill per boss ("VOID 4"), in milliseconds. */
 	public Map<String, Long> personalBests = new HashMap<>();
 

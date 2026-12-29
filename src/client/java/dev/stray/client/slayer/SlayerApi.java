@@ -420,10 +420,14 @@ public final class SlayerApi {
 
 	/** Called for every chat line (not the action bar); returns false to hide it. */
 	public static boolean onChat(Component message) {
-		if (!SkyblockLocation.inSkyblock || message == null) {
+		if (message == null) {
 			return true;
 		}
 		String text = Text.strip(message.getString());
+		SlayerLevel.onChat(text);
+		if (!SkyblockLocation.inSkyblock) {
+			return true;
+		}
 		if (QUEST_START.matcher(text).find()) {
 			questStartMs = System.currentTimeMillis();
 			SlayerProfit.onQuestStart();
