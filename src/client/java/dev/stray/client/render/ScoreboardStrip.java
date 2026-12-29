@@ -22,8 +22,8 @@ import java.util.regex.Pattern;
 
 /**
  * The scoreboard as one slim bar at the top of the screen: the place, then an icon and a value for
- * each thing Hypixel's SkyBlock sidebar shows. Lines it doesn't know keep their own text in a
- * smaller row, so nothing on the sidebar is lost. Outside SkyBlock the box is drawn instead.
+ * each thing Hypixel's SkyBlock sidebar shows, except SkyBlock's date and time. Lines it doesn't
+ * know keep their own text in a smaller row. Outside SkyBlock the box is drawn instead.
  */
 public final class ScoreboardStrip {
 	public static final String[] STYLES = {"Box", "Top strip"};
@@ -38,7 +38,6 @@ public final class ScoreboardStrip {
 	private static final float TOP = 4f;
 
 	private static final String COIN = "\uF041";
-	private static final String CALENDAR = "\uE935";
 	private static final String CLOCK = "\uE8B5";
 	private static final String KEY = "\uE73C";
 	private static final String MAP = "\uE9B0";
@@ -306,6 +305,31 @@ public final class ScoreboardStrip {
 		}
 	}
 
+	/** "99,194,867" as "99.19M". Rounds down, so it never shows more than there is. */
+	static String compact(String amount) {
+		long value;
+		try {
+			value = (long) Double.parseDouble(amount.replace(",", ""));
+		} catch (NumberFormatException e) {
+			return amount;
+		}
+		if (value >= 1_000_000_000L) {
+			return decimals(value / 10_000_000L, 2) + "B";
+		}
+		if (value >= 1_000_000L) {
+			return decimals(value / 10_000L, 2) + "M";
+		}
+		if (value >= 1_000L) {
+			return decimals(value / 100L, 1) + "k";
+		}
+		return String.valueOf(value);
+	}
+
+	/** {@code scaled} with its last {@code places} digits after the point, without trailing zeros. */
+	private static String decimals(long scaled, int places) {
+		return java.math.BigDecimal.valueOf(scaled, places).stripTrailingZeros().toPlainString();
+	}
+
 	private static Layout read(Font font, List<Component> lines, float room) {
 		StrayConfig config = StrayConfig.get();
 		boolean dungeon = SkyblockLocation.inDungeon;
@@ -329,14 +353,14 @@ public final class ScoreboardStrip {
 				if (m.group(1) != null) {
 					cells.add(cell(font, 90, null, 0, plain(m.group(1)), Theme.MUTED));
 				}
-			} else if (SEASON.matcher(text).matches()) {
-				cells.add(cell(font, 50, CALENDAR, Theme.MUTED, text));
-			} else if ((m = TIME.matcher(text)).matches()) {
-				cells.add(cell(font, 51, CLOCK, Theme.MUTED, m.group(1)));
+			} else if (SEASON.matcher(text).matches() || TIME.matcher(text).matches()) {
+				// SkyBlock's date and clock are left out.
+				header = null;
+				continue;
 			} else if ((m = PURSE.matcher(text)).matches()) {
-				cells.add(cell(font, 30, COIN, GOLD, m.group(1)));
+				cells.add(cell(font, 30, COIN, GOLD, compact(m.group(1))));
 			} else if ((m = BITS.matcher(text)).matches()) {
-				cells.add(cell(font, 31, MenuFont.DIAMOND, AQUA, m.group(1)));
+				cells.add(cell(font, 31, MenuFont.DIAMOND, AQUA, compact(m.group(1))));
 			} else if ((m = CLEARED.matcher(text)).matches()) {
 				cells.add(cell(font, 20, MAP, Theme.MUTED, m.group(1) + "%"));
 				if (m.group(2) != null) {
@@ -375,8 +399,8 @@ public final class ScoreboardStrip {
 			header = null;
 		}
 		if (dungeon) {
-			// The date, clock and lobby id don't matter in a run, and the bar needs the space.
-			cells.removeIf(cell -> cell.order() == 50 || cell.order() == 51 || cell.order() == 90);
+			// The lobby id doesn't matter in a run, and the bar needs the space.
+			cells.removeIf(cell -> cell.order() == 90);
 			if (SkyblockLocation.inBoss && SkyblockLocation.dungeonFloor == 7 && phase > 0) {
 				cells.add(labelled(font, 12, "Phase", plain(String.valueOf(phase)), Theme.TEXT));
 				if (phase == 3 && section > 0) {
