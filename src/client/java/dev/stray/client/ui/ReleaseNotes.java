@@ -15,6 +15,18 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.22", new String[]{
+			"Profile viewer: a new look on every tab. Home shows level, networth, Catacombs and skill average at a glance, skills and slayers have progress bars, and profiles are picked from a dropdown.",
+			"Profile viewer, Mining: the Heart of the Mountain is drawn as a connected tree, with buttons for every saved tree. Powder counts no longer add spent powder twice.",
+			"Powder Mining: an optional HUD with your powder per hour and how much is left until powder stops giving SkyBlock XP.",
+			"Metal detector (Mining) is back: it marks the treasure in the Mines of Divan. Stand still for a moment; a second spot narrows it down.",
+			"Party stats (Dungeons): a new card and chat message for whoever joins from the party finder. Pick which stats and pets show, and how long the card stays.",
+			"Trajectories (full edition): an outline width, and a blurry haze inside the boxes with its own colour.",
+			"Glass now blurs behind the submenus, leap cards and the wardrobe and loadout screens too.",
+			"Nametags drawn by Stray keep the icons other mods add to names, such as NoammAddons badges.",
+			"/stray debug opens a menu that explains what each tool does.",
+			"Raw mats keeps its live count when you swap lobbies. The Top strip scoreboard shortens coins and bits and leaves out the SkyBlock date and time."
+		}),
 		new Entry("1.6.21", new String[]{
 			"Player HUD (HUD): health, defense, mana, overflow, vitality, effective HP, speed, armor stacks and skill XP as single elements with your own colours. It can hide the vanilla hearts, absorption hearts, armor, food and air.",
 			"Scoreboard: a new Top strip style, a slim bar at the top of the screen. In a dungeon it shows your team.",
