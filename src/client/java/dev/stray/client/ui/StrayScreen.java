@@ -183,7 +183,7 @@ public class StrayScreen extends Screen {
 		LAG_TRACKER("Lag tracker", 4),
 		PLAYER_SIZE("Player size", 5),
 		HIT_FLASH("Hit flash", 3),
-		TRAJECTORIES("Trajectories", 6),
+		TRAJECTORIES("Trajectories", 8),
 		KILL_BURST("Kill burst", 4),
 		SALVATION_BEAM("Salvation beam", 4),
 		HIT_SOUNDS("Arrow hit sounds", 5),
@@ -281,7 +281,7 @@ public class StrayScreen extends Screen {
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case DIANA -> 3;
-				case TRAJECTORIES -> 6;
+				case TRAJECTORIES -> 8;
 				case COMMISSIONS -> 3;
 				case WAYPOINTS -> 1;
 				case ROUTES -> 1;
@@ -296,6 +296,9 @@ public class StrayScreen extends Screen {
 			}
 			if (this == LEAP_MENU) {
 				return baseRows + (StrayConfig.get().leapSorting == dev.stray.client.dungeon.LeapMenu.CUSTOM ? 1 : 0);
+			}
+			if (this == TRAJECTORIES) {
+				return baseRows + (!dev.stray.Edition.LEGIT && StrayConfig.get().trajectoriesHaze ? 3 : 0);
 			}
 			if (this == POSITION_ALERTS) {
 				return baseRows + 6 * StrayConfig.get().positionAreas.size();
@@ -4313,7 +4316,14 @@ public class StrayScreen extends Screen {
 						y = slider(graphics, font, ix + 8, y, iw - 8, "Beam range", config.trajectoriesMageRange + " blocks", (config.trajectoriesMageRange - 5) / 55f,
 							v -> config.trajectoriesMageRange = snapInt(5 + v * 55f, 5, 60, 1));
 					}
-					colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.trajectoriesAccent, v -> config.trajectoriesAccent = v, config.trajectoriesRgb, PickerTarget.TRAJECTORIES);
+					y = colorChoice(graphics, font, ix, y, iw, mouseX, mouseY, config.trajectoriesAccent, v -> config.trajectoriesAccent = v, config.trajectoriesRgb, PickerTarget.TRAJECTORIES);
+					y = slider(graphics, font, ix, y, iw, "Outline width", config.trajectoriesWidth == 0f ? "Off" : String.format(Locale.ROOT, "%.1f", config.trajectoriesWidth), config.trajectoriesWidth / 8f, v -> config.trajectoriesWidth = Math.round(v * 16f) / 2f);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Blurry haze", config.trajectoriesHaze, v -> config.trajectoriesHaze = v);
+					if (config.trajectoriesHaze) {
+						y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Haze colour", "trajectoriesHazeColor");
+						y = slider(graphics, font, ix, y, iw, "Blur inside", config.trajectoriesHazeBlur == 0f ? "Off" : Math.round(config.trajectoriesHazeBlur * 100f) + "%", config.trajectoriesHazeBlur, v -> config.trajectoriesHazeBlur = Math.round(v * 20f) / 20f);
+						slider(graphics, font, ix, y, iw, "Molten haze", config.trajectoriesHazeAmount == 0f ? "Off" : Math.round(config.trajectoriesHazeAmount * 100f) + "%", config.trajectoriesHazeAmount, v -> config.trajectoriesHazeAmount = Math.round(v * 20f) / 20f);
+					}
 				}
 			}
 			case HIT_FLASH -> {

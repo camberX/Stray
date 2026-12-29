@@ -65,8 +65,8 @@ public final class GlowBox {
 	private static final float RADIUS = 28f;
 	/** Which boxes there are is asked this often; between that only the camera moves. */
 	private static final long ASK_NS = 50_000_000L;
-	/** Old buffers kept until the graphics card is surely done with them. */
-	private static final int KEEP = 24;
+	/** Replaced buffers are kept this many frames, until the graphics card is surely done with them. */
+	private static final int KEEP_FRAMES = 8;
 	/** The haze starts over after an hour, so its time stays exact as a float. */
 	private static final long HAZE_LOOP_MS = 3_600_000L;
 	/** A line's six corners: both sides of its start (0, 1) and of its end (2, 3). */
@@ -91,7 +91,14 @@ public final class GlowBox {
 
 	private static final List<Consumer<List<Box>>> SOURCES = new ArrayList<>();
 	private static final RenderPipeline[][] PIPELINES = new RenderPipeline[Part.values().length][2];
-	private static final ArrayDeque<GpuBuffer> USED = new ArrayDeque<>();
+	private static final List<Consumer<List<Box>>> MOVING = new ArrayList<>();
+	/** The buffers of the current batches, and replaced ones waiting to be closed. */
+	private static final List<GpuBuffer> LIVE = new ArrayList<>();
+	private static final ArrayDeque<Replaced> REPLACED = new ArrayDeque<>();
+	private static long frame;
+	private static boolean hooked;
+	/** What the still sources answered last. */
+	private static final List<Box> STILL = new ArrayList<>();
 	private static List<Box> boxes = List.of();
 	private static List<Batch> batches = List.of();
 	private static long askedAt;
@@ -102,12 +109,27 @@ public final class GlowBox {
 	static final Matrix4f PROJECTION = new Matrix4f();
 	private static boolean failed;
 
+	private record Replaced(GpuBuffer buffer, long frame) {
+	}
+
 	private GlowBox() {
 	}
 
 	/** Asked a few times a second for the boxes to draw. */
 	public static void register(Consumer<List<Box>> source) {
-		if (SOURCES.isEmpty()) {
+		hook();
+		SOURCES.add(source);
+	}
+
+	/** Asked every frame: for boxes around things that move. */
+	public static void registerMoving(Consumer<List<Box>> source) {
+		hook();
+		MOVING.add(source);
+	}
+
+	private static void hook() {
+		if (!hooked) {
+			hooked = true;
 			LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
 				wanted = false;
 				if (PovCapture.capturing()) {
@@ -118,8 +140,12 @@ public final class GlowBox {
 				long now = System.nanoTime();
 				if (now - askedAt >= ASK_NS) {
 					askedAt = now;
-					ask();
+					STILL.clear();
+					for (Consumer<List<Box>> each : SOURCES) {
+						each.accept(STILL);
+					}
 				}
+				ask();
 				if (boxes.isEmpty()) {
 					return;
 				}
@@ -135,12 +161,11 @@ public final class GlowBox {
 				GlowBoxModels.draw(Minecraft.getInstance().levelRenderer.entityOutlineTarget());
 			});*///?}
 		}
-		SOURCES.add(source);
 	}
 
 	private static void ask() {
-		List<Box> now = new ArrayList<>();
-		for (Consumer<List<Box>> each : SOURCES) {
+		List<Box> now = new ArrayList<>(STILL);
+		for (Consumer<List<Box>> each : MOVING) {
 			each.accept(now);
 		}
 		// Nearest last: the blur covers what is behind it.
@@ -191,6 +216,10 @@ public final class GlowBox {
 	}
 
 	private static void draw(RenderTarget main) {
+		frame++;
+		while (!REPLACED.isEmpty() && frame - REPLACED.peek().frame > KEEP_FRAMES) {
+			REPLACED.poll().buffer.close();
+		}
 		Matrix4f view = RenderSystem.getModelViewMatrixCopy();
 		Matrix4f screen = new Matrix4f(PROJECTION).mul(view);
 		boolean visible = false;
@@ -310,6 +339,10 @@ public final class GlowBox {
 
 	/** Uploads the boxes; only needed when they change. */
 	private static List<Batch> build() {
+		for (GpuBuffer old : LIVE) {
+			REPLACED.add(new Replaced(old, frame));
+		}
+		LIVE.clear();
 		AABB first = boxes.get(0).box;
 		anchor = new Vec3(Math.floor(first.minX), Math.floor(first.minY), Math.floor(first.minZ));
 		Set<Float> strengths = new LinkedHashSet<>();
@@ -382,10 +415,7 @@ public final class GlowBox {
 		try {
 			data.put(vertices.bytes.array(), 0, size).flip();
 			GpuBuffer made = RenderSystem.getDevice().createBuffer(() -> "Stray boxes", GpuBuffer.USAGE_VERTEX, data);
-			USED.add(made);
-			while (USED.size() > KEEP) {
-				USED.poll().close();
-			}
+			LIVE.add(made);
 			return made;
 		} finally {
 			MemoryUtil.memFree(data);

@@ -572,6 +572,13 @@ public final class StrayConfig {
 	public int trajectoriesMageRange = 40;
 	public boolean trajectoriesAccent = true;
 	public int trajectoriesRgb = 0xFF6A3D;
+	/** The world blurred inside the boxes, with a colour of its own (by its opacity). */
+	public boolean trajectoriesHaze = false;
+	public int trajectoriesHazeColor = 0x40FF6A3D;
+	/** Blur and molten swirls inside the box, 0 to 1. */
+	public float trajectoriesHazeBlur = 0.6f;
+	public float trajectoriesHazeAmount = 0.25f;
+	public float trajectoriesWidth = 2.5f;
 	/** Hide the glow the server gives entities (Stray's own glow still shows). */
 	public boolean hideVanillaGlow = false;
 	public boolean hitFlash = false;
@@ -2278,6 +2285,9 @@ public final class StrayConfig {
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
 				loaded.slotScoreboardStrip = hudSlot(loaded.slotScoreboardStrip);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
+				loaded.trajectoriesHazeBlur = clamp(loaded.trajectoriesHazeBlur, 0f, 1f);
+				loaded.trajectoriesHazeAmount = clamp(loaded.trajectoriesHazeAmount, 0f, 1f);
+				loaded.trajectoriesWidth = clamp(loaded.trajectoriesWidth, 0f, 8f);
 				loaded.starHazeBlur = clamp(loaded.starHazeBlur, 0f, 1f);
 				loaded.starHazeAmount = clamp(loaded.starHazeAmount, 0f, 1f);
 				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);

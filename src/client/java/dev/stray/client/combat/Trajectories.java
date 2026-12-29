@@ -1,6 +1,7 @@
 package dev.stray.client.combat;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.GlowBox;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -57,6 +58,7 @@ public final class Trajectories {
 	public static void init() {
 		ClientTickEvents.START_CLIENT_TICK.register(client -> tick());
 		LevelRenderEvents.BEFORE_GIZMOS.register(context -> emit());
+		GlowBox.registerMoving(Trajectories::hazed);
 	}
 
 	private static boolean enabled() {
@@ -230,6 +232,27 @@ public final class Trajectories {
 		return false;
 	}
 
+	/** Where a mob's box is drawn this frame. */
+	private static AABB drawnBox(Entity entity, float partial) {
+		return entity.getBoundingBox().move(entity.getPosition(partial).subtract(entity.position()));
+	}
+
+	/** With the haze on the boxes are blurred inside, their outline keeping its own colour. */
+	private static void hazed(List<GlowBox.Box> out) {
+		StrayConfig config = StrayConfig.get();
+		if (TARGETS.isEmpty() || !enabled() || !config.trajectoriesHaze) {
+			return;
+		}
+		float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+		int outline = 0xE6000000 | dev.stray.client.visual.combat.CombatColors.rgb(config.trajectoriesAccent, config.trajectoriesRgb);
+		for (Entity entity : TARGETS) {
+			if (!entity.isRemoved()) {
+				out.add(new GlowBox.Box(drawnBox(entity, partial), outline, config.trajectoriesHazeColor, 0,
+					config.trajectoriesHazeBlur, config.trajectoriesHazeAmount, config.trajectoriesWidth, false));
+			}
+		}
+	}
+
 	private static void emit() {
 		if (TARGETS.isEmpty() && SHOTS.isEmpty() && beamLength <= 0.0) {
 			return;
@@ -237,13 +260,12 @@ public final class Trajectories {
 		Minecraft client = Minecraft.getInstance();
 		float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
 		int accent = dev.stray.client.visual.combat.CombatColors.rgb(StrayConfig.get().trajectoriesAccent, StrayConfig.get().trajectoriesRgb);
-		GizmoStyle style = GizmoStyle.strokeAndFill(0xE6000000 | accent, 2.5f, 0x26000000 | accent);
+		float width = StrayConfig.get().trajectoriesWidth;
+		GizmoStyle style = width > 0f ? GizmoStyle.strokeAndFill(0xE6000000 | accent, width, 0x26000000 | accent) : GizmoStyle.fill(0x26000000 | accent);
 		for (Entity entity : TARGETS) {
-			if (entity.isRemoved()) {
-				continue;
+			if (!entity.isRemoved() && !StrayConfig.get().trajectoriesHaze) {
+				Gizmos.cuboid(drawnBox(entity, partial), style);
 			}
-			Vec3 drawn = entity.getPosition(partial);
-			Gizmos.cuboid(entity.getBoundingBox().move(drawn.subtract(entity.position())), style);
 		}
 		LocalPlayer player = client.player;
 		if (StrayConfig.get().trajectoriesPath && player != null) {
