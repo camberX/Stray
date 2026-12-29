@@ -27,6 +27,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 /**
@@ -34,6 +36,11 @@ import java.util.zip.GZIPInputStream;
  * {@code https://hypixel.odtheking.com/get/(uuid)}. Fetches when you join a
  * server and when {@code /st rawmats} runs. Live inventory stays client-side
  * so a profile refresh cannot wipe what you are holding.
+ * <p>
+ * The API lags behind the game, so its counts are only where a session starts:
+ * after that {@link ItemStorage} follows the chat and the menus, and a lobby
+ * swap keeps those. Another profile or account, or {@code /st rawmats refresh},
+ * reads the API again.
  */
 public final class SkyblockProfileApi {
 	private static final String ENDPOINT = "https://hypixel.odtheking.com/get/";
@@ -46,8 +53,14 @@ public final class SkyblockProfileApi {
 		IDLE, LOADING, READY, ERROR
 	}
 
+	private static final Pattern PROFILE = Pattern.compile("^\\s*Profile ID: ([0-9a-fA-F-]{32,36})");
+
 	private static final AtomicBoolean IN_FLIGHT = new AtomicBoolean(false);
-	private static volatile UUID tracked;
+	/** The account whose counts are loaded, and the id of its profile. Game thread only. */
+	private static UUID loaded;
+	private static String loadedProfile = "";
+	/** The profile being played, from chat. Empty until Hypixel says it. */
+	private static volatile String playing = "";
 	private static volatile long lastFetchMs;
 	private static volatile boolean force;
 	private static volatile Status status = Status.IDLE;
@@ -62,6 +75,38 @@ public final class SkyblockProfileApi {
 
 	public static String error() {
 		return error == null ? "" : error;
+	}
+
+	/** Reads the counts unless this account's are there already: those are newer than the API's. */
+	public static void load() {
+		UUID uuid = uuidOf(Minecraft.getInstance());
+		if (uuid == null || uuid.equals(loaded)) {
+			return;
+		}
+		if (loaded != null) {
+			playing = "";
+			forget();
+		}
+		refresh();
+	}
+
+	/** Hypixel says the profile's id on joining SkyBlock: another profile has other storage. */
+	public static void onChat(String plain) {
+		Matcher matcher = PROFILE.matcher(plain);
+		if (!matcher.find()) {
+			return;
+		}
+		playing = compact(matcher.group(1));
+		if (loaded != null && !playing.equals(loadedProfile)) {
+			forget();
+			refresh();
+		}
+	}
+
+	private static void forget() {
+		loaded = null;
+		loadedProfile = "";
+		ItemStorage.forget();
 	}
 
 	public static void refresh() {
@@ -92,7 +137,6 @@ public final class SkyblockProfileApi {
 		force = false;
 		status = Status.LOADING;
 		error = "";
-		tracked = uuid;
 		Util.nonCriticalIoPool().execute(() -> fetch(uuid));
 	}
 
@@ -113,17 +157,30 @@ public final class SkyblockProfileApi {
 				fail("profile lookup failed");
 				return;
 			}
-			JsonObject member = memberOf(root, uuid);
+			String wanted = playing;
+			JsonObject profile = profileOf(root, uuid, wanted);
+			JsonObject member = profile == null ? null : memberIn(profile, compact(uuid));
 			if (member == null) {
 				fail("no Skyblock profile");
 				return;
 			}
-			if (!applyMember(member)) {
+			Runnable apply = applyMember(member);
+			if (apply == null) {
 				return;
 			}
-			status = Status.READY;
-			error = "";
-			lastFetchMs = System.currentTimeMillis();
+			String id = compact(string(profile, "profile_id"));
+			Minecraft.getInstance().execute(() -> {
+				if (!wanted.equals(playing) && !id.equals(playing)) {
+					refresh(); // the profile changed while this was loading
+					return;
+				}
+				apply.run();
+				loaded = uuid;
+				loadedProfile = id;
+				status = Status.READY;
+				error = "";
+				lastFetchMs = System.currentTimeMillis();
+			});
 		} catch (Exception exception) {
 			fail(exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
 			Stray.LOGGER.warn("Skyblock storage lookup failed", exception);
@@ -132,7 +189,8 @@ public final class SkyblockProfileApi {
 		}
 	}
 
-	private static boolean applyMember(JsonObject member) {
+	/** Reads the counts now; running the result puts them in place. Null when there are none. */
+	private static Runnable applyMember(JsonObject member) {
 		Map<String, Long> ender = new HashMap<>();
 		Map<String, Long> bags = new HashMap<>();
 		JsonObject inventory = Json.object(member, "inventory");
@@ -162,16 +220,18 @@ public final class SkyblockProfileApi {
 		boolean sawSacks = ingestSacks(member, inventory, sacks);
 		if (!sawEnder && !sawBags && !sawSacks) {
 			fail("inventory hidden");
-			return false;
+			return null;
 		}
-		ItemStorage.applyApi(sawEnder ? ender : null, sawBags ? bags : null, sawSacks ? sacks : null);
+		Map<String, Long> enderFound = sawEnder ? ender : null;
+		Map<String, Long> bagsFound = sawBags ? bags : null;
+		Map<String, Long> sacksFound = sawSacks ? sacks : null;
 		Stray.LOGGER.info(
 			"Skyblock storage: {} ender item ids, {} backpack item ids, {} sack item ids",
 			ender.size(),
 			bags.size(),
 			sacks.size()
 		);
-		return true;
+		return () -> ItemStorage.applyApi(enderFound, bagsFound, sacksFound);
 	}
 
 	private static boolean ingestSacks(JsonObject member, JsonObject inventory, Map<String, Long> dest) {
@@ -549,7 +609,8 @@ public final class SkyblockProfileApi {
 		}
 	}
 
-	private static JsonObject memberOf(JsonObject root, UUID uuid) {
+	/** The profile with the id {@code wanted}, or the selected one while that isn't known. */
+	private static JsonObject profileOf(JsonObject root, UUID uuid, String wanted) {
 		if (!root.has("profiles") || !root.get("profiles").isJsonArray()) {
 			return null;
 		}
@@ -561,15 +622,20 @@ public final class SkyblockProfileApi {
 				continue;
 			}
 			JsonObject profile = element.getAsJsonObject();
-			JsonObject member = memberIn(profile, compact);
-			if (member == null) {
+			if (memberIn(profile, compact) == null) {
+				continue;
+			}
+			if (!wanted.isEmpty()) {
+				if (compact(string(profile, "profile_id")).equals(wanted)) {
+					return profile;
+				}
 				continue;
 			}
 			if (fallback == null) {
-				fallback = member;
+				fallback = profile;
 			}
 			if (Json.bool(profile, "selected")) {
-				selected = member;
+				selected = profile;
 				break;
 			}
 		}

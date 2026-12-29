@@ -156,6 +156,28 @@ public final class ItemStorage {
 		countTick = Integer.MIN_VALUE;
 	}
 
+	/** Everything known is another profile's. */
+	static void forget() {
+		apiEnder = Map.of();
+		apiBackpack = Map.of();
+		apiSacks = Map.of();
+		apiEnderReady = false;
+		apiBackpackReady = false;
+		apiSacksReady = false;
+		sacksLive = false;
+		enderAdjust.clear();
+		backpackAdjust.clear();
+		sackAdjust.clear();
+		PAGES.clear();
+		NAME_PAGES.clear();
+		OPENED_SACKS.clear();
+		OPENED_SACK_NAMES.clear();
+		PENDING.clear();
+		SACK_IDS.clear();
+		resetOpen();
+		countTick = Integer.MIN_VALUE;
+	}
+
 	public static boolean sackScreenOpen() {
 		return "sack".equals(openKind);
 	}

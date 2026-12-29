@@ -90,10 +90,11 @@ public final class RawmatsTracker {
 	}
 
 	public static void tick(Minecraft client) {
+		// Also without a goal: the counts of a session are only read once, so nothing may be missed.
+		ItemStorage.tick(client);
 		if (!tracking()) {
 			return;
 		}
-		ItemStorage.tick(client);
 		SkyblockProfileApi.tick(client);
 	}
 
@@ -157,7 +158,7 @@ public final class RawmatsTracker {
 		config.rawmatsHudEnabled = true;
 		config.save();
 		snapTick = Integer.MIN_VALUE;
-		SkyblockProfileApi.refresh();
+		SkyblockProfileApi.load();
 		return id;
 	}
 
