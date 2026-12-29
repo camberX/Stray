@@ -120,7 +120,7 @@ public final class CrystalHollowsMap {
 		}
 		ensureTexture(client);
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.CRYSTAL_MAP, client.font, graphics.guiWidth(), graphics.guiHeight());
-		dev.stray.client.render.HudChrome.element(HudLayout.Id.CRYSTAL_MAP);
+		dev.stray.client.render.HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.CRYSTAL_MAP), client);
 	}
 
@@ -130,6 +130,7 @@ public final class CrystalHollowsMap {
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
+		dev.stray.client.render.HudGlow.around(graphics, 0, 0, MAP, MAP, 0f, 1f);
 		GuiDraw.blit(graphics, TEXTURE, 0, 0, MAP, MAP, 0f, 0f, TEX, TEX, TEX, TEX);
 		drawWalls(graphics, 0, 0);
 		for (CrystalHollows.Mark mark : CrystalHollows.mapMarks()) {

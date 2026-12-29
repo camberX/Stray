@@ -40,7 +40,7 @@ public final class WatermarkRenderer {
 			return;
 		}
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.WATERMARK, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(HudLayout.Id.WATERMARK);
+		HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.WATERMARK));
 	}
 
@@ -134,6 +134,7 @@ public final class WatermarkRenderer {
 		Component brand = MenuFont.shadow(brandText());
 		float w = panelsWidth(font);
 		if (HudChrome.background()) {
+			HudGlow.around(graphics, 0, 0, w, HEIGHT, dev.stray.client.ui.SignatureLook.WINDOW_R, 1f);
 			dev.stray.client.ui.SignatureLook.panel(graphics, 0, 0, w, HEIGHT, dev.stray.client.ui.Theme.HUD_WINDOW);
 		}
 		float textY = Math.round(GuiDraw.middle(0, HEIGHT));

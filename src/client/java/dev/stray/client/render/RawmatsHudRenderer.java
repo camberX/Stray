@@ -94,7 +94,7 @@ public final class RawmatsHudRenderer {
 			return;
 		}
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.RAWMATS, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(HudLayout.Id.RAWMATS);
+		HudChrome.element(graphics, box);
 		draw(graphics, client, box.x(), box.y(), HudLayout.scale(HudLayout.Id.RAWMATS), snap);
 	}
 

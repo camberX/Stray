@@ -52,7 +52,7 @@ public final class ForgeCraftHud {
 			return;
 		}
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.FORGE_CRAFT, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(HudLayout.Id.FORGE_CRAFT);
+		HudChrome.element(graphics, box);
 		draw(graphics, client, box.x(), box.y(), HudLayout.scale(HudLayout.Id.FORGE_CRAFT), snap);
 	}
 

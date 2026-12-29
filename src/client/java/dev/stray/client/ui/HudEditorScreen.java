@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.cursor.CursorTypes;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.HudGlow;
 import dev.stray.client.render.HudLayout;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -157,19 +158,27 @@ public class HudEditorScreen extends Screen {
 		String pct = Math.round(scale * 100) + "%";
 		GuiDraw.small(graphics, font, pct, inspectX + INSPECT_W - GuiDraw.smallWidth(font, pct) - 8, inspectY + 6, Theme.TEXT);
 
-		// Background: draws the element's panel, or just its contents.
+		// Background: draws the element's panel, or just its contents. Glow: the HUD glow behind it.
 		boolean background = HudLayout.background(selected);
+		boolean glow = HudGlow.on(selected);
 		bgY = inspectY + 21;
 		GuiDraw.small(graphics, font, "Background", inspectX + 8, bgY + 2, Theme.MUTED);
 		float sw = 18;
 		float sh = 10;
-		SignatureLook.toggle(graphics, inspectX + INSPECT_W - 8 - sw, bgY + 1, sw, sh, SignatureLook.spring("hud-editor-bg", background));
+		float half = INSPECT_W * 0.5f;
+		SignatureLook.toggle(graphics, inspectX + half - 12 - sw, bgY + 1, sw, sh, SignatureLook.spring("hud-editor-bg", background));
+		GuiDraw.small(graphics, font, "Glow", inspectX + half + 12, bgY + 2, Theme.MUTED);
+		SignatureLook.toggle(graphics, inspectX + INSPECT_W - 8 - sw, bgY + 1, sw, sh, SignatureLook.spring("hud-editor-glow", glow));
 	}
 
 	private float bgY;
 
 	private boolean onBackground(double mouseX, double mouseY) {
-		return selected != null && GuiDraw.hovered(mouseX, mouseY, inspectX, bgY - 2, INSPECT_W, DOCK_H + 4);
+		return selected != null && GuiDraw.hovered(mouseX, mouseY, inspectX, bgY - 2, INSPECT_W * 0.5f, DOCK_H + 4);
+	}
+
+	private boolean onGlow(double mouseX, double mouseY) {
+		return selected != null && GuiDraw.hovered(mouseX, mouseY, inspectX + INSPECT_W * 0.5f, bgY - 2, INSPECT_W * 0.5f, DOCK_H + 4);
 	}
 
 
@@ -231,6 +240,11 @@ public class HudEditorScreen extends Screen {
 		}
 		if (onBackground(event.x(), event.y())) {
 			HudLayout.setBackground(selected, !HudLayout.background(selected));
+			StrayConfig.get().save();
+			return true;
+		}
+		if (onGlow(event.x(), event.y())) {
+			HudGlow.set(selected, !HudGlow.on(selected));
 			StrayConfig.get().save();
 			return true;
 		}

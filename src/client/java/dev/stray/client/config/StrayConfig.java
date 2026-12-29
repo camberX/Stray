@@ -964,6 +964,21 @@ public final class StrayConfig {
 	/** How fast it glides (higher is quicker). */
 	public int smoothHotbarSpeed = 18;
 	public boolean hudScoreboard = false;
+	/** A glow behind the HUD elements (see render.HudGlow). */
+	public boolean hudGlow = false;
+	/** Elements without it, by name. */
+	public java.util.List<String> hudNoGlow = new java.util.ArrayList<>();
+	/** 0 the accent, 1 a colour, 2 fading between two. */
+	public int hudGlowMode = 0;
+	public int hudGlowColor = 0xFFFF6A3D;
+	public int hudGlowColor2 = 0xFF8A5CFF;
+	/** How far it reaches, in GUI pixels. */
+	public int hudGlowSize = 12;
+	public float hudGlowStrength = 0.6f;
+	public boolean hudGlowBreathe = false;
+	public float hudGlowSpeed = 1f;
+	/** The player HUD's stats glow in their own colours. */
+	public boolean hudGlowStats = true;
 	/** Player HUD: SkyBlock stats as single elements. */
 	public boolean playerHudEnabled = false;
 	/** One bit per PlayerHud.Stat; everything but effective HP and speed at first. */
@@ -2175,6 +2190,13 @@ public final class StrayConfig {
 				loaded.slotMount = hudSlot(loaded.slotMount);
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
+				if (loaded.hudNoGlow == null) {
+					loaded.hudNoGlow = new java.util.ArrayList<>();
+				}
+				loaded.hudGlowMode = clamp(loaded.hudGlowMode, 0, dev.stray.client.render.HudGlow.COLORS.length - 1);
+				loaded.hudGlowSize = clamp(loaded.hudGlowSize, dev.stray.client.render.HudGlow.MIN_SIZE, dev.stray.client.render.HudGlow.MAX_SIZE);
+				loaded.hudGlowStrength = clamp(loaded.hudGlowStrength, 0.05f, 1f);
+				loaded.hudGlowSpeed = clamp(loaded.hudGlowSpeed, 0.25f, 3f);
 				if (loaded.playerHudSlots == null) {
 					loaded.playerHudSlots = new java.util.HashMap<>();
 				}

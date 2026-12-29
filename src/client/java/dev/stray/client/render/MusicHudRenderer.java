@@ -143,7 +143,7 @@ public final class MusicHudRenderer {
 			return;
 		}
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.MUSIC, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(HudLayout.Id.MUSIC);
+		HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.MUSIC), track, deltaTracker);
 	}
 
@@ -480,6 +480,7 @@ public final class MusicHudRenderer {
 		float w = barWidth(font, track);
 		float r = BAR_H * 0.5f;
 		if (HudChrome.background()) {
+			HudGlow.around(graphics, 0, 0, w, BAR_H, r, 1f);
 			dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, w, BAR_H, r, 1f);
 			GuiDraw.roundedFine(graphics, 0, 0, w, BAR_H, r, dev.stray.client.ui.SignatureLook.glassFill(dev.stray.client.ui.ShadowLook.FILL));
 		}

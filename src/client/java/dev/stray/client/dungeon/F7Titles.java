@@ -502,6 +502,7 @@ public final class F7Titles {
 		float was = GuiDraw.alphaScale;
 		GuiDraw.alphaScale = was * alpha;
 		try {
+			dev.stray.client.render.HudGlow.around(graphics, x, y, w, h, dev.stray.client.ui.SignatureLook.WINDOW_R, GuiDraw.alphaScale);
 			dev.stray.client.render.HudChrome.box(graphics, x, y, w, h, Theme.HUD_WINDOW);
 		} finally {
 			GuiDraw.alphaScale = was;

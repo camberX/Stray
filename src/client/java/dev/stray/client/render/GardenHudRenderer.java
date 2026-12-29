@@ -76,13 +76,13 @@ public final class GardenHudRenderer {
 			Snap snap = PestCooldown.snap();
 			if (showPestCooldown(snap)) {
 				HudLayout.Box box = HudLayout.box(HudLayout.Id.PEST_COOLDOWN, client.font, graphics.guiWidth(), graphics.guiHeight());
-				HudChrome.element(HudLayout.Id.PEST_COOLDOWN);
+				HudChrome.element(graphics, box);
 				drawPestCooldown(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.PEST_COOLDOWN), snap);
 			}
 		}
 		if (config.cropFeverHudEnabled && (CropFever.active() || HudLayout.editorOpen())) {
 			HudLayout.Box box = HudLayout.box(HudLayout.Id.CROP_FEVER, client.font, graphics.guiWidth(), graphics.guiHeight());
-			HudChrome.element(HudLayout.Id.CROP_FEVER);
+			HudChrome.element(graphics, box);
 			drawCropFever(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.CROP_FEVER));
 		}
 	}

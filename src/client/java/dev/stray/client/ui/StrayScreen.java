@@ -197,6 +197,7 @@ public class StrayScreen extends Screen {
 		RUN_SPLITS("Run splits", 4),
 		SCOREBOARD("Scoreboard", 1),
 		PLAYER_HUD("Player HUD", 6),
+		HUD_GLOW("HUD glow", 5),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
 		AUTO_CRIT("Auto crit", 1),
@@ -319,6 +320,11 @@ public class StrayScreen extends Screen {
 			}
 			if (this == GEMSTONE) {
 				return baseRows + (foldedGroups.contains("gems") ? 0 : dev.stray.client.mining.GemstoneTracker.Gem.values().length);
+			}
+			if (this == HUD_GLOW) {
+				StrayConfig c = StrayConfig.get();
+				return baseRows + c.hudGlowMode + (c.hudGlowBreathe || c.hudGlowMode == dev.stray.client.render.HudGlow.TWO ? 1 : 0)
+					+ ("hudglow".equals(dropdownOpen) ? dev.stray.client.render.HudGlow.COLORS.length : 0);
 			}
 			if (this == PLAYER_HUD) {
 				int stats = StrayConfig.get().playerHudStats;
@@ -640,6 +646,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("YouTube Music", Tab.MEDIA, "Media"),
 		new SearchEntry("Scoreboard", Tab.BARS, "Bars"),
 		new SearchEntry("Player HUD", Tab.BARS, "Bars"),
+		new SearchEntry("HUD glow", Tab.BARS, "Bars"),
 		new SearchEntry("HUD font", Tab.BARS, "Bars"),
 		new SearchEntry("Boss bar", Tab.BARS, "Bars"),
 		new SearchEntry("Effects", Tab.BARS, "Bars"),
@@ -4503,6 +4510,26 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
+			case HUD_GLOW -> {
+				int minSize = dev.stray.client.render.HudGlow.MIN_SIZE;
+				int maxSize = dev.stray.client.render.HudGlow.MAX_SIZE;
+				boolean two = config.hudGlowMode == dev.stray.client.render.HudGlow.TWO;
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "hudglow", "Colour", dev.stray.client.render.HudGlow.COLORS,
+					config.hudGlowMode, i -> config.hudGlowMode = i);
+				if (config.hudGlowMode != 0) {
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, two ? "First colour" : "Glow colour", "hudGlowColor");
+				}
+				if (two) {
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Second colour", "hudGlowColor2");
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Player HUD in its own colours", config.hudGlowStats, v -> config.hudGlowStats = v);
+				y = slider(graphics, font, ix, y, iw, "Size", config.hudGlowSize + " px", (config.hudGlowSize - minSize) / (float) (maxSize - minSize), v -> config.hudGlowSize = minSize + Math.round(v * (maxSize - minSize)));
+				y = slider(graphics, font, ix, y, iw, "Strength", Math.round(config.hudGlowStrength * 100f) + "%", (config.hudGlowStrength - 0.05f) / 0.95f, v -> config.hudGlowStrength = Math.round(5f + v * 95f) / 100f);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Breathing", config.hudGlowBreathe, v -> config.hudGlowBreathe = v);
+				if (config.hudGlowBreathe || two) {
+					slider(graphics, font, ix, y, iw, "Speed", String.format(Locale.ROOT, "%.2fx", config.hudGlowSpeed), (config.hudGlowSpeed - 0.25f) / 2.75f, v -> config.hudGlowSpeed = Math.round((0.25f + v * 2.75f) * 20f) / 20f);
+				}
+			}
 			case PLAYER_HUD -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Icons", config.playerHudIcons, v -> config.playerHudIcons = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Bar below", config.playerHudBar, v -> config.playerHudBar = v);

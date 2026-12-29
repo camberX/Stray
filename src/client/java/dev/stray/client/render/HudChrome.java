@@ -44,6 +44,16 @@ public final class HudChrome {
 		element = id;
 	}
 
+	/** The element about to be drawn at {@code box}, for those that don't go through {@link HudLayout#apply}. */
+	public static void element(GuiGraphicsExtractor graphics, HudLayout.Box box) {
+		element = box.id();
+		HudGlow.draw(graphics, box);
+	}
+
+	public static HudLayout.Id element() {
+		return element;
+	}
+
 	/** False when the element being drawn has its background turned off. */
 	public static boolean background() {
 		return element == null || HudLayout.background(element);
@@ -80,6 +90,7 @@ public final class HudChrome {
 		if (!background()) {
 			return;
 		}
+		HudGlow.around(graphics, x, y, w, h, dev.stray.client.ui.SignatureLook.WINDOW_R, 1f);
 		dev.stray.client.ui.ShadowLook.panel(graphics, x, y, w, h, dev.stray.client.ui.ShadowLook.HUD_R, Theme.HUD_WINDOW);
 	}
 

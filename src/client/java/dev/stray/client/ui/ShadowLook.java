@@ -108,7 +108,7 @@ public final class ShadowLook {
 		if (strength <= 0 || w <= 0f || h <= 0f) {
 			return;
 		}
-		soft(graphics, x, y, w, h, r, extent, Math.min(255, strength) << 24, true);
+		soft(graphics, x, y, w, h, r, extent, Math.min(255, strength) << 24, true, false);
 	}
 
 	/** The same soft falloff in a colour (with its alpha), centred on the box: a glow. */
@@ -116,13 +116,21 @@ public final class ShadowLook {
 		if ((argb >>> 24) == 0 || w <= 0f || h <= 0f) {
 			return;
 		}
-		soft(graphics, x, y, w, h, r, extent, argb, false);
+		soft(graphics, x, y, w, h, r, extent, argb, false, false);
 	}
 
-	private static void soft(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int extent, int color, boolean hollow) {
+	/** A glow that only falls outward: what is on the box stays as it is. */
+	public static void halo(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float extent, int argb) {
+		if ((argb >>> 24) == 0 || w <= 0f || h <= 0f) {
+			return;
+		}
+		soft(graphics, x, y, w, h, r, extent, argb, true, true);
+	}
+
+	private static void soft(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float extent, int color, boolean hollow, boolean exact) {
 		float r = Math.max(0f, Math.min(radius, Math.min(w, h) * 0.5f));
 		float e = Math.max(1f, extent);
-		Soft tex = texture(e, r, hollow);
+		Soft tex = texture(e, r, hollow, exact);
 		if (tex == null) {
 			return;
 		}
@@ -160,18 +168,20 @@ public final class ShadowLook {
 	}
 
 	/** The shadow texture for this reach and radius (made once, then reused). */
-	private static Soft texture(float e, float r, boolean hollow) {
+	private static Soft texture(float e, float r, boolean hollow, boolean exact) {
 		// Whole units: animated sizes (opening sheets, glows) would otherwise make a new
 		// texture for every in-between radius.
-		int eq = Math.round(e) * 2;
-		int rq = Math.round(r) * 2;
-		long key = ((long) eq << 32) | ((long) rq << 1) | (hollow ? 1L : 0L);
+		// Exact ones have to meet an outline and don't animate: eighths of a unit.
+		int steps = exact ? 8 : 1;
+		int eq = Math.round(e * steps);
+		int rq = Math.round(r * steps);
+		long key = ((long) eq << 32) | ((long) rq << 2) | (exact ? 2L : 0L) | (hollow ? 1L : 0L);
 		Soft cached = SOFTS.get(key);
 		if (cached != null) {
 			return cached;
 		}
-		float reach = eq / 2f;
-		float radius = rq / 2f;
+		float reach = eq / (float) steps;
+		float radius = rq / (float) steps;
 		int n = Math.max(2, Math.min(256, (int) Math.ceil((reach + radius) * RES)));
 		int size = n * 2 + 2;
 		// The texture is a rounded rectangle inset by the reach, with the 2-texel middle
@@ -198,7 +208,7 @@ public final class ShadowLook {
 				image.setPixel(px, py, (Math.round(a * 255f) << 24) | 0xFFFFFF);
 			}
 		}
-		net.minecraft.resources.Identifier id = dev.stray.Stray.id("dynamic/shadow_" + eq + "_" + rq + (hollow ? "_h" : ""));
+		net.minecraft.resources.Identifier id = dev.stray.Stray.id("dynamic/shadow_" + eq + "_" + rq + (hollow ? "_h" : "") + (exact ? "_x" : ""));
 		net.minecraft.client.Minecraft.getInstance().getTextureManager().register(id, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-shadow", image));
 		Soft made = new Soft(id, n, size);
 		SOFTS.put(key, made);

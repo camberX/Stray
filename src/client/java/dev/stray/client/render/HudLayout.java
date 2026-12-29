@@ -278,6 +278,7 @@ public final class HudLayout {
 	public static void apply(GuiGraphicsExtractor graphics, Font font, Id id, Runnable draw) {
 		Box box = box(id, font, graphics.guiWidth(), graphics.guiHeight());
 		float scale = scale(id);
+		HudGlow.draw(graphics, box);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(box.x(), box.y());
 		if (scale != 1.0f) {
