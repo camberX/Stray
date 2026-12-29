@@ -170,6 +170,7 @@ public class StrayScreen extends Screen {
 		CORPSE_ESP("Corpse ESP", 2),
 		GEMSTONE("Gemstone ESP", 9),
 		CRYSTAL("CH waypoints", 5),
+		METAL("Metal detector", 1),
 		CH_MAP("CH map", 1),
 		FARMING("Yaw / Pitch", 1),
 		INVENTORY("Inventory", 5),
@@ -2723,7 +2724,9 @@ public class StrayScreen extends Screen {
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "CH waypoints", config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, Feature.CRYSTAL, "Dump", CrystalHollows::dumpChat);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "CH map", config.crystalHollowsMap, v -> config.crystalHollowsMap = v, Feature.CH_MAP);
 				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Powder Mining", config.powderMiningEnabled, v -> config.powderMiningEnabled = v, Feature.CHEST);
-				y = sectionLabel(graphics, font, right, top, "Nucleus");
+				y = sectionLabel(graphics, font, right, top, "Mines of Divan");
+				y = controlCard(graphics, font, right, y, col, mouseX, mouseY, "Metal detector", config.metalDetectorSolver, v -> config.metalDetectorSolver = v, Feature.METAL);
+				y = sectionLabel(graphics, font, right, y, "Nucleus");
 				y = featureCard(graphics, font, right, y, col, cardHeight(Feature.NUCLEUS.rows()), "Alerts");
 				drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.NUCLEUS);
 			}
@@ -4134,6 +4137,7 @@ public class StrayScreen extends Screen {
 					GuiDraw.small(graphics, font, "/stray cmd \"warp hub\" 2  ·  saved on this island", ix, y + 2, Theme.MUTED);
 				}
 			}
+			case METAL -> toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tool title", config.metalDetectorToolTitle, v -> config.metalDetectorToolTitle = v);
 			case NUCLEUS -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Robot parts", config.nucleusAlertParts, v -> config.nucleusAlertParts = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Divan tools", config.nucleusAlertTools, v -> config.nucleusAlertTools = v);

@@ -39,29 +39,20 @@ public final class CrystalHollowsRenderer {
 		if (client.player == null || client.gui.hud.isHidden()) {
 			return;
 		}
+		for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
+			drawTag(graphics, client, Vec3.atCenterOf(mark.pos()).add(0, mark.nucleus() ? 5 : 1.6, 0), mark.label(), mark.rgb() & 0xFFFFFF);
+		}
+	}
+
+	/** A name with its distance on a small panel, standing on a point in the world. */
+	static void drawTag(GuiGraphicsExtractor graphics, Minecraft client, Vec3 head, String label, int rgb) {
 		Camera camera = client.gameRenderer.mainCamera();
 		if (!camera.isInitialized()) {
 			return;
 		}
+		Font font = client.font;
 		Vec3 camPos = camera.position();
 		Vector3fc forward = camera.forwardVector();
-		Font font = client.font;
-		if (hollows) {
-			for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
-				drawTag(graphics, client, font, camPos, forward, mark);
-			}
-		}
-	}
-
-	private static void drawTag(
-		GuiGraphicsExtractor graphics,
-		Minecraft client,
-		Font font,
-		Vec3 camPos,
-		Vector3fc forward,
-		CrystalHollows.Mark mark
-	) {
-		Vec3 head = Vec3.atCenterOf(mark.pos()).add(0, mark.nucleus() ? 5 : 1.6, 0);
 		Vec3 rel = head.subtract(camPos);
 		double facing = rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z();
 		if (facing <= 0.12) {
@@ -75,13 +66,12 @@ public final class CrystalHollowsRenderer {
 		float y = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
 		double dist = head.distanceTo(camPos);
 		float scale = NametagRenderer.distanceScale(dist);
-		Component name = MenuFont.hudText(mark.label());
+		Component name = MenuFont.hudText(label);
 		Component meters = MenuFont.hudText(GuiDraw.meters(dist));
 		float nameW = font.width(name);
 		float distW = font.width(meters);
 		float inner = nameW + 5f + distW;
 		float w = inner + PAD_X * 2f;
-		int rgb = mark.rgb() & 0xFFFFFF;
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		if (scale != 1.0f) {
@@ -96,6 +86,7 @@ public final class CrystalHollowsRenderer {
 	}
 
 	private static void emitBoxes() {
+		MetalDetector.emitBoxes();
 		boolean through = StrayConfig.get().crystalHollowsThroughWalls;
 		if (CrystalHollows.active()) {
 			for (CrystalHollows.Mark mark : CrystalHollows.marks()) {

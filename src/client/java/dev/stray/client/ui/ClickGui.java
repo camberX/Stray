@@ -500,6 +500,7 @@ public final class ClickGui {
 		java.util.Map.entry("Star mobs", "Highlights starred dungeon mobs: a glow, a box, or both."),
 		java.util.Map.entry("Players", "Glow, nametags, health bars, boxes and shaders on other players."),
 		java.util.Map.entry("Mobs", "Glow, nametags, health bars, boxes and shaders on the mobs you pick."),
+		java.util.Map.entry("Metal detector", "Marks the treasure in the Mines of Divan. Hold the metal detector and stand still for a moment; if several spots fit, stand still somewhere else to narrow it down."),
 		java.util.Map.entry("Nucleus alerts", "Alerts for the Nucleus robot parts and the Mines of Divan tools."),
 		java.util.Map.entry("Garden HUD", "Garden info on your HUD: the composter and crop fever."),
 		java.util.Map.entry("Pests", "Highlights pests, alerts you when they spawn and shows when the next one can."),
@@ -785,6 +786,7 @@ public final class ClickGui {
 		mods.add(mod("Auto excavator", "Mining", StrayScreen.Feature.AUTO_EXCAVATOR, null, () -> config.autoExcavator, v -> config.autoExcavator = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
+		mods.add(mod("Metal detector", "Mining", StrayScreen.Feature.METAL, null, () -> config.metalDetectorSolver, v -> config.metalDetectorSolver = v, true, false));
 		mods.add(group("Nucleus alerts", "Mining",
 			part("Robot parts", null, null, () -> config.nucleusAlertParts, v -> config.nucleusAlertParts = v),
 			part("Divan tools", null, null, () -> config.nucleusAlertTools, v -> config.nucleusAlertTools = v)));

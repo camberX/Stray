@@ -409,6 +409,9 @@ public final class StrayConfig {
 	public boolean crystalHollowsMap = false;
 	public boolean scathaHudEnabled = false;
 	public boolean crystalHollowsMapLabels = true;
+	/** Mines of Divan: marks the treasure from the metal detector's distance. */
+	public boolean metalDetectorSolver = false;
+	public boolean metalDetectorToolTitle = false;
 	public boolean titaniumEsp = false;
 	public boolean titaniumEspThroughWalls = false;
 	/** Corpse ESP (Glacite Mineshafts). */

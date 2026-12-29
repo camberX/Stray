@@ -85,6 +85,7 @@ public final class StrayHud {
 		HudChrome.element(null);
 		CrystalHollowsMap.extract(graphics, delta);
 		HudChrome.element(null);
+		dev.stray.client.mining.MetalDetector.extract(graphics);
 		HudChrome.element(null);
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.EtherwarpAim.extract(graphics);

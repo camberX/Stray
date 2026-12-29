@@ -47,6 +47,7 @@ import dev.stray.client.mining.ChestEsp;
 import dev.stray.client.mining.CrystalHollows;
 import dev.stray.client.mining.CrystalHollowsRenderer;
 import dev.stray.client.mining.CrystalHollowsMap;
+import dev.stray.client.mining.MetalDetector;
 import dev.stray.client.mining.NucleusAlerts;
 import dev.stray.client.mining.ScathaTimer;
 import dev.stray.client.movement.AotvSim;
@@ -243,6 +244,7 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.WitherDoorEsp.onChat(dev.stray.client.util.Text.strip(plain));
 				}
 			}
+			MetalDetector.onMessage(message, overlay);
 			CropFever.onMessage(message, overlay);
 			if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.onMessage(message, overlay); }
 			PestCooldown.onMessage(message, overlay);
@@ -656,6 +658,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.visual.Schizophrenia.tick(client);
 			dev.stray.client.visual.SpaceRoof.tick(client);
 			CrystalHollowsMap.tick(client);
+			MetalDetector.tick(client);
 			NucleusAlerts.tick(client);
 			if (!dev.stray.Edition.LEGIT) {
 				dev.stray.client.dungeon.EtherwarpAim.tick(client);
@@ -688,6 +691,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
 			CrystalHollows.onWorldChange();
+			MetalDetector.reset();
 			dev.stray.client.chat.ChatStacker.onWorldChange();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.EtherwarpAim.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
@@ -697,6 +701,7 @@ public final class StrayClient implements ClientModInitializer {
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			CrystalHollows.onWorldChange();
+			MetalDetector.reset();
 			dev.stray.client.chat.ChatStacker.onWorldChange();
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();
@@ -757,6 +762,7 @@ public final class StrayClient implements ClientModInitializer {
 			MotionBlurShaders.invalidate();
 			CrystalHollows.reset();
 			CrystalHollowsMap.close();
+			MetalDetector.reset();
 			StrayLive.disconnect();
 		});
 

@@ -32,10 +32,19 @@ public class ClientPacketListenerMixin {
 		if (packet != null) {
 			SackLive.onChat(packet.content());
 			if (packet.overlay()) {
+				stray$detector(packet.content());
 				if (!dev.stray.Edition.LEGIT) {
 					dev.stray.client.dungeon.autoleap.AutoRag.onActionBar(packet.content());
 				}
 			}
+		}
+	}
+
+	/** Metal detector: the distance in the action bar. */
+	@org.spongepowered.asm.mixin.Unique
+	private static void stray$detector(net.minecraft.network.chat.Component text) {
+		if (net.minecraft.client.Minecraft.getInstance().isSameThread()) {
+			dev.stray.client.mining.MetalDetector.onActionBar(text);
 		}
 	}
 
@@ -108,6 +117,7 @@ public class ClientPacketListenerMixin {
 	@Inject(method = "setActionBarText", at = @At("HEAD"))
 	private void stray$actionBar(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
 		if (packet != null) {
+			stray$detector(packet.text());
 			if (!dev.stray.Edition.LEGIT) {
 				dev.stray.client.dungeon.autoleap.AutoRag.onActionBar(packet.text());
 			}
