@@ -1505,6 +1505,18 @@ public final class AutoI4 {
 
 	// ------------------------------------------------------------------ test
 
+	public static boolean terrorForced() {
+		return forceTerror;
+	}
+
+	public static boolean cpsOn() {
+		return cpsMode;
+	}
+
+	public static boolean debugOn() {
+		return debug;
+	}
+
 	public static boolean toggleTerror() {
 		forceTerror = !forceTerror;
 		return forceTerror;

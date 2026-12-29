@@ -1,16 +1,9 @@
 package dev.stray.client.debug;
 
-import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
-import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.util.Chat;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
@@ -21,24 +14,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
-/** Session debug flags toggled with {@code /stray debug <flag>}. */
+/** The logging flags of the debug menu ({@link DebugTools}): off again after a restart. */
 public final class StrayDebug {
-	private static final Set<String> KNOWN = dev.stray.Edition.LEGIT ? Set.of("composter", "pest", "hotm") : Set.of("composter", "pest", "autohotbar", "hotm");
 	private static final int[] COMPOSTER_SLOTS = {2, 7};
 	private static final Map<String, Boolean> FLAGS = new LinkedHashMap<>();
 	private static String lastComposterDump = "";
 
 	private StrayDebug() {
-	}
-
-	public static LiteralArgumentBuilder<FabricClientCommandSource> command() {
-		return ClientCommands.literal("debug")
-			.executes(context -> list())
-			.then(ClientCommands.argument("flag", StringArgumentType.word())
-				.suggests(suggest())
-				.executes(context -> toggle(StringArgumentType.getString(context, "flag"))));
 	}
 
 	public static void tick(Minecraft client) {
@@ -53,51 +36,16 @@ public final class StrayDebug {
 		return Boolean.TRUE.equals(FLAGS.get(flag.toLowerCase(Locale.ROOT)));
 	}
 
-	private static SuggestionProvider<FabricClientCommandSource> suggest() {
-		return (context, builder) -> SharedSuggestionProvider.suggest(KNOWN, builder);
-	}
-
-	private static int list() {
-		tell("Debug flags:");
-		for (String flag : KNOWN) {
-			tell("  " + flag + " " + (enabled(flag) ? "on" : "off"));
+	/** Turns a flag on or off, with what goes with it. */
+	static void set(String flag, boolean on) {
+		FLAGS.put(flag, on);
+		if (!on && "hotm".equals(flag)) {
+			HotmRecorder.close();
 		}
-		tell("Use /stray debug <flag> to toggle.");
-		return Command.SINGLE_SUCCESS;
-	}
-
-	private static int toggle(String raw) {
-		String flag = raw == null ? "" : raw.toLowerCase(Locale.ROOT).trim();
-		if (!KNOWN.contains(flag)) {
-			tell("Unknown debug flag \"" + raw + "\". Known: " + String.join(", ", KNOWN));
-			return 0;
-		}
-		boolean next = !enabled(flag);
-		FLAGS.put(flag, next);
-		tell("Debug " + flag + " " + (next ? "on" : "off"));
-		if ("pest".equals(flag)) {
-			tell(next
-				? "Pest debug shows the next loadout swap and its timer, and prints when the cooldown jumps by more than 10 seconds."
-				: "Pest debug is off.");
-		}
-		if ("hotm".equals(flag)) {
-			if (!next) {
-				HotmRecorder.close();
-			}
-			tell(next
-				? "HOTM debug records every click and slot change in the Heart of the Mountain menu to a file on your desktop. Open the menu to start."
-				: "HOTM debug is off; the file is closed.");
-		}
-		if ("autohotbar".equals(flag)) {
-			tell(next
-				? "Auto hotbar debug says in chat when a message matches a trigger (and what it does), or almost matches one."
-				: "Auto hotbar debug is off.");
-		}
-		if (next && "composter".equals(flag)) {
+		if (on && "composter".equals(flag)) {
 			lastComposterDump = "";
 			dumpComposter(true);
 		}
-		return Command.SINGLE_SUCCESS;
 	}
 
 	private static void dumpComposter(boolean force) {

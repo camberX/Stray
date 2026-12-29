@@ -752,6 +752,20 @@ public final class SpaceRoof {
 
 	private static final DungeonRooms.Room HUB = new DungeonRooms.Room("@hub:dungeon", BlockPos.ZERO, 0, true);
 
+	/** The Dungeon Hub override is on. */
+	public static boolean hubForced() {
+		return debugHub;
+	}
+
+	/** The boss floor the override acts as, 0 when it is off. */
+	public static int bossForced() {
+		return debugBoss;
+	}
+
+	public static boolean regrowOn() {
+		return regrowOn;
+	}
+
 	/** {@code /stray debug dev roof hub}. */
 	public static String debugHub() {
 		debugHub = !debugHub;

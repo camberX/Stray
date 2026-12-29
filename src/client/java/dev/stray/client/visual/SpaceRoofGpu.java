@@ -272,6 +272,10 @@ public final class SpaceRoofGpu {
 		return gaveUp || forceStream;
 	}
 
+	public static boolean streaming() {
+		return forceStream;
+	}
+
 	public static String toggleStream() {
 		forceStream = !forceStream;
 		return forceStream ? "sending the geometry each frame (the old way). Run it again for the GPU cache." : "drawing from the GPU cache again.";
