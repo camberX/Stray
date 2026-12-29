@@ -42,6 +42,7 @@ public final class HudLayout {
 		EXPERIENCE("Experience"),
 		MOUNT("Mount"),
 		SCOREBOARD("Scoreboard"),
+		SCOREBOARD_STRIP("Scoreboard strip"),
 		PLAYER_HEALTH("Health"),
 		PLAYER_DEFENSE("Defense"),
 		PLAYER_MANA("Mana"),
@@ -463,7 +464,8 @@ public final class HudLayout {
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
 			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> false;
-			case SCOREBOARD -> config.hudScoreboard;
+			case SCOREBOARD -> config.hudScoreboard && config.scoreboardStyle != 1;
+			case SCOREBOARD_STRIP -> config.hudScoreboard && config.scoreboardStyle == 1;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.enabled(id);
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.configured(id);
 		};
@@ -526,6 +528,7 @@ public final class HudLayout {
 			case EXPERIENCE -> config.slotExperience;
 			case MOUNT -> config.slotMount;
 			case SCOREBOARD -> config.slotScoreboard;
+			case SCOREBOARD_STRIP -> config.slotScoreboardStrip;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.slot(id);
 			case PEST_COOLDOWN -> config.slotGardenPest;
 			case CROP_FEVER -> config.slotGardenFever;
@@ -590,7 +593,7 @@ public final class HudLayout {
 
 	private static float defaultX(Id id, Font font, int guiW, float w) {
 		return switch (id) {
-			case HOTBAR -> (guiW - w) * 0.5f;
+			case HOTBAR, SCOREBOARD_STRIP -> (guiW - w) * 0.5f;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultX(id, guiW, w);
 			case HEALTH, ARMOR -> guiW * 0.5f - 91;
 			case HUNGER, AIR, MOUNT -> guiW * 0.5f + 91 - w;
@@ -614,6 +617,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, MOUNT -> status;
 			case ARMOR, AIR -> status - 3 - h;
 			case SCOREBOARD -> MARGIN;
+			case SCOREBOARD_STRIP -> ScoreboardStrip.defaultY(guiH);
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultY(id, guiH, h);
 			case DUNGEON_MAP -> guiH * 0.5f - h * 0.5f;
 			case RUN_SPLITS -> guiH * 0.3f;
@@ -710,6 +714,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_W * scale;
 			case EXPERIENCE -> StatusHudRenderer.xpWidth() * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawWidth(font) * scale;
+			case SCOREBOARD_STRIP -> ScoreboardStrip.width(font) * scale;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.width(id, font) * scale;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.width(id, font) * scale;
 		};
@@ -744,6 +749,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_H * scale;
 			case EXPERIENCE -> StatusHudRenderer.XP_BOX_H * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawHeight(font) * scale;
+			case SCOREBOARD_STRIP -> ScoreboardStrip.height(font) * scale;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.height(id) * scale;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.height(id) * scale;
 		};
@@ -751,7 +757,7 @@ public final class HudLayout {
 
 	/** Elements whose width changes with what they show keep their middle in place, not their left edge. */
 	private static boolean centred(Id id) {
-		return id == Id.PLAYER_SKILL;
+		return id == Id.SCOREBOARD_STRIP || id == Id.PLAYER_SKILL;
 	}
 
 	/**

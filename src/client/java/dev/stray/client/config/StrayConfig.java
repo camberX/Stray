@@ -964,6 +964,11 @@ public final class StrayConfig {
 	/** How fast it glides (higher is quicker). */
 	public int smoothHotbarSpeed = 18;
 	public boolean hudScoreboard = false;
+	/** 0 the box, 1 the top strip. */
+	public int scoreboardStyle = 0;
+	/** Top strip, teammates in a dungeon: 0 class tags, 1 tags and health, 2 off. */
+	public int scoreboardStripTeam = 0;
+	public boolean scoreboardStripProgress = true;
 	/** A glow behind the HUD elements (see render.HudGlow). */
 	public boolean hudGlow = false;
 	/** Elements without it, by name. */
@@ -1083,6 +1088,7 @@ public final class StrayConfig {
 	public HudSlot slotExperience = new HudSlot();
 	public HudSlot slotMount = new HudSlot();
 	public HudSlot slotScoreboard = new HudSlot();
+	public HudSlot slotScoreboardStrip = new HudSlot();
 	public HudSlot slotGardenPest = new HudSlot();
 	public HudSlot slotGardenFever = new HudSlot();
 	public HudSlot slotScatha = new HudSlot();
@@ -2189,6 +2195,7 @@ public final class StrayConfig {
 				loaded.slotExperience = hudSlot(loaded.slotExperience);
 				loaded.slotMount = hudSlot(loaded.slotMount);
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
+				loaded.slotScoreboardStrip = hudSlot(loaded.slotScoreboardStrip);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
 				if (loaded.hudNoGlow == null) {
 					loaded.hudNoGlow = new java.util.ArrayList<>();
@@ -2201,6 +2208,8 @@ public final class StrayConfig {
 					loaded.playerHudSlots = new java.util.HashMap<>();
 				}
 				loaded.playerHudSlots.replaceAll((stat, slot) -> hudSlot(slot));
+				loaded.scoreboardStyle = Math.max(0, Math.min(1, loaded.scoreboardStyle));
+				loaded.scoreboardStripTeam = Math.max(0, Math.min(2, loaded.scoreboardStripTeam));
 				loaded.slotGardenPest = hudSlot(loaded.slotGardenPest);
 				loaded.slotGardenFever = hudSlot(loaded.slotGardenFever);
 				loaded.slotScatha = hudSlot(loaded.slotScatha);

@@ -37,6 +37,10 @@ public final class ScoreboardHudRenderer {
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft client = Minecraft.getInstance();
 		Font font = client.font;
+		if (ScoreboardStrip.applies()) {
+			ScoreboardStrip.extract(graphics, font);
+			return;
+		}
 		Layout layout = layout(font);
 		if (layout.lines.isEmpty() && !HudLayout.editorOpen()) {
 			return;
@@ -50,6 +54,23 @@ public final class ScoreboardHudRenderer {
 
 	public static float drawHeight(Font font) {
 		return layout(font).h;
+	}
+
+	/** The sidebar's lines as the server sent them (own-name and lobby id settings applied), top first. */
+	static List<Component> rawLines() {
+		Minecraft client = Minecraft.getInstance();
+		Objective objective = client.level == null || client.player == null ? null : sidebar(client.level.getScoreboard(), client.player);
+		if (objective == null) {
+			return List.of();
+		}
+		List<Component> out = new ArrayList<>();
+		for (Component line : dev.stray.client.util.TabList.sidebarLines(objective.getScoreboard(), objective)) {
+			if (out.size() == MAX_ROWS) {
+				break;
+			}
+			out.add(dev.stray.client.visual.OtherNames.rewriteScoreboard(dev.stray.client.visual.LobbyIdHider.strip(line)));
+		}
+		return out;
 	}
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, Layout layout, float x, float y) {

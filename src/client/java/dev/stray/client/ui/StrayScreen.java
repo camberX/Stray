@@ -195,7 +195,7 @@ public class StrayScreen extends Screen {
 		F7_TITLES("F7 titles", 6),
 		TERM_HIGHLIGHT("Terminal highlight", 5),
 		RUN_SPLITS("Run splits", 4),
-		SCOREBOARD("Scoreboard", 1),
+		SCOREBOARD("Scoreboard", 2),
 		PLAYER_HUD("Player HUD", 6),
 		HUD_GLOW("HUD glow", 5),
 		AUTO_LEAP("Auto leap", 1),
@@ -320,6 +320,10 @@ public class StrayScreen extends Screen {
 			}
 			if (this == GEMSTONE) {
 				return baseRows + (foldedGroups.contains("gems") ? 0 : dev.stray.client.mining.GemstoneTracker.Gem.values().length);
+			}
+			if (this == SCOREBOARD) {
+				return baseRows + ("scoreboardstyle".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.STYLES.length : 0)
+					+ (StrayConfig.get().scoreboardStyle == 1 ? 2 + ("scoreboardteam".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.TEAM.length : 0) : 0);
 			}
 			if (this == HUD_GLOW) {
 				StrayConfig c = StrayConfig.get();
@@ -4553,6 +4557,13 @@ public class StrayScreen extends Screen {
 					i -> (config.playerHudHide & 1 << i) != 0, i -> config.playerHudHide ^= 1 << i);
 			}
 			case SCOREBOARD -> {
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "scoreboardstyle", "Style", dev.stray.client.render.ScoreboardStrip.STYLES,
+					config.scoreboardStyle, i -> config.scoreboardStyle = i);
+				if (config.scoreboardStyle == 1) {
+					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "scoreboardteam", "Dungeon team", dev.stray.client.render.ScoreboardStrip.TEAM,
+						config.scoreboardStripTeam, i -> config.scoreboardStripTeam = i);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress line", config.scoreboardStripProgress, v -> config.scoreboardStripProgress = v);
+				}
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide lobby ID", config.hideLobbyId, v -> config.hideLobbyId = v);
 			}
 			case TERM_HIGHLIGHT -> {
