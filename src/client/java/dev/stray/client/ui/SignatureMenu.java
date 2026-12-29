@@ -3,13 +3,10 @@ package dev.stray.client.ui;
 import dev.stray.client.config.ConfigStore;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.HudStats;
 import dev.stray.client.render.TextMetrics;
-import dev.stray.client.util.Utils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
@@ -34,8 +31,10 @@ public final class SignatureMenu {
 	private static final float W_MAX = 580f;
 	private static final float H_MAX = 360f;
 	private static final float MARGIN = 16f;
-	private static final float TOP_H = 22f;
-	private static final float STATUS_H = 22f;
+	private static final float TOP_H = 18f;
+	/** The search in the top bar. */
+	private static final float TOP_FIELD_H = 14f;
+	private static final float CHIN_H = 14f;
 	private static final float ACCENT_H = 2f;
 	private static final float RAIL_W = 22f;
 	/** Room between the divider and the first category. */
@@ -219,12 +218,12 @@ public final class SignatureMenu {
 				accentLine(graphics, x, y, w);
 				topBar(screen, graphics, font, mx, my, x, y + ACCENT_H, w);
 				float by = y + ACCENT_H + TOP_H;
-				float bh = h - ACCENT_H - TOP_H - STATUS_H;
+				float bh = h - ACCENT_H - TOP_H - CHIN_H;
 				List<MenuItems.Item> items = MenuItems.items(screen, category);
 				keepSelection(items);
 				list(screen, graphics, font, mx, my, items, x + RAIL_W, by, LIST_W, bh, now);
 				settings(screen, graphics, font, mx, my, x + RAIL_W + LIST_W, by, w - RAIL_W - LIST_W, bh, now);
-				status(graphics, font, x, y + h - STATUS_H, w);
+				chin(graphics, x, y + h - CHIN_H, w);
 				GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.WINDOW_R, SignatureLook.LINE);
 				// Last, so its name tag lies over the list.
 				rail(screen, graphics, font, mx, my, x, by, bh, now);
@@ -318,7 +317,7 @@ public final class SignatureMenu {
 
 		float fw = SEARCH_W;
 		float fx = x + w - PAD - fw;
-		float fy = y + (TOP_H - FIELD_H) / 2f;
+		float fy = y + (TOP_H - TOP_FIELD_H) / 2f;
 
 		// Breadcrumb: the category, then the picked feature; the last part is the brightest.
 		List<String> crumbs = new ArrayList<>();
@@ -349,18 +348,18 @@ public final class SignatureMenu {
 		}
 
 		boolean focused = ClickGui.searchFocused();
-		SignatureLook.field(graphics, fx, fy, fw, FIELD_H, hot(mx, my, fx, fy, fw, FIELD_H), focused);
+		SignatureLook.field(graphics, fx, fy, fw, TOP_FIELD_H, hot(mx, my, fx, fy, fw, TOP_FIELD_H), focused);
 		float iconX = fx + GAP;
-		GuiDraw.icon(graphics, font, MenuFont.SEARCH, iconX, iconY(font, MenuFont.SEARCH, fy, FIELD_H), focused ? SignatureLook.SOFT : SignatureLook.FAINT);
+		GuiDraw.icon(graphics, font, MenuFont.SEARCH, iconX, iconY(font, MenuFont.SEARCH, fy, TOP_FIELD_H), focused ? SignatureLook.SOFT : SignatureLook.FAINT);
 		float tx = iconX + GuiDraw.iconWidth(font, MenuFont.SEARCH) + 4f;
-		float fieldTextY = menuY(font, fy, FIELD_H);
+		float fieldTextY = menuY(font, fy, TOP_FIELD_H);
 		String query = ClickGui.filterText();
 		if (query.isEmpty() && !focused) {
 			String keys = "Ctrl F";
-			float kh = FIELD_H - 6f;
+			float kh = TOP_FIELD_H - 4f;
 			float kw = GuiDraw.smallWidth(font, keys) + 8f;
-			float kx = fx + fw - kw - 3f;
-			float ky = fy + 3f;
+			float kx = fx + fw - kw - 2f;
+			float ky = fy + 2f;
 			GuiDraw.menu(graphics, font, GuiDraw.ellipsize(font, "Search features", kx - 4f - tx, false), tx, fieldTextY, SignatureLook.FAINT);
 			GuiDraw.roundedFine(graphics, kx, ky, kw, kh, 2f, SignatureLook.PICKED);
 			GuiDraw.small(graphics, font, keys, kx + 4f, smallY(font, ky, kh), SignatureLook.MUTED);
@@ -371,11 +370,11 @@ public final class SignatureMenu {
 				// At the caret (arrow keys move it); at the end when the text is cut short.
 				int at = TextKeys.caret(ClickGui.SEARCH_FIELD.key(), query);
 				String before = shown.equals(query) ? query.substring(0, at) : shown;
-				GuiDraw.fillSmooth(graphics, tx + GuiDraw.menuWidth(font, before) + 1f, fy + 4f, 1f, FIELD_H - 8f, SignatureLook.accent());
+				GuiDraw.fillSmooth(graphics, tx + GuiDraw.menuWidth(font, before) + 1f, fy + 3f, 1f, TOP_FIELD_H - 6f, SignatureLook.accent());
 			}
 		}
-		ClickGui.searchBox(fx, fy, fw, FIELD_H);
-		screen.clickHit(fx, fy, fw, FIELD_H, ClickGui::focusSearch);
+		ClickGui.searchBox(fx, fy, fw, TOP_FIELD_H);
+		screen.clickHit(fx, fy, fw, TOP_FIELD_H, ClickGui::focusSearch);
 		GuiDraw.fillSmooth(graphics, x, y + TOP_H - line(), w, line(), SignatureLook.LINE);
 	}
 
@@ -687,39 +686,15 @@ public final class SignatureMenu {
 		scrollbar(graphics, x + w - 4f, sy, viewH, content, setView);
 	}
 
-	/** A raised band across the window (top bar or status line), its outer corners rounded like the window's. */
-	private static void band(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean top) {
+	/** The raised strip that closes a window at the bottom, its outer corners rounded like the window's. */
+	private static void chin(GuiGraphicsExtractor graphics, float x, float y, float w) {
 		float r = SignatureLook.WINDOW_R;
-		boolean clip = GuiDraw.scissor(graphics, x, y, w, h);
-		GuiDraw.roundedFine(graphics, x, top ? y - ACCENT_H : y - r, w, h + r + (top ? ACCENT_H : 0f), r, SignatureLook.glassFill(SignatureLook.RAISED));
+		boolean clip = GuiDraw.scissor(graphics, x, y, w, CHIN_H);
+		GuiDraw.roundedFine(graphics, x, y - r, w, CHIN_H + r, r, SignatureLook.glassFill(SignatureLook.RAISED));
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
 		}
-	}
-
-	/** How many features are on, server, ping and frame rate on the left; version and keys on the right. */
-	private static void status(GuiGraphicsExtractor graphics, Font font, float x, float y, float w) {
-		band(graphics, x, y, w, STATUS_H, false);
 		GuiDraw.fillSmooth(graphics, x, y, w, line(), SignatureLook.LINE);
-		int on = 0;
-		for (ClickGui.Mod mod : ClickGui.modules()) {
-			if (!mod.hold() && mod.on().getAsBoolean()) {
-				on++;
-			}
-		}
-		float ty = smallY(font, y, STATUS_H);
-		float dot = 4f;
-		GuiDraw.roundedFine(graphics, x + PAD, y + (STATUS_H - dot) / 2f, dot, dot, dot / 2f, SignatureLook.accent());
-		float tx = x + PAD + dot + GAP / 2f;
-		ServerData server = Minecraft.getInstance().getCurrentServer();
-		String where = server == null ? "singleplayer" : server.ip.toLowerCase(Locale.ROOT);
-		String[] parts = {on + (on == 1 ? " feature on" : " features on"), where, HudStats.ping() + " ms", HudStats.fps() + " fps"};
-		for (int i = 0; i < parts.length; i++) {
-			GuiDraw.small(graphics, font, parts[i], tx, ty, i == 0 ? SignatureLook.MUTED : SignatureLook.FAINT);
-			tx += GuiDraw.smallWidth(font, parts[i]) + PAD;
-		}
-		String right = Utils.modVersion() + (dev.stray.Edition.LEGIT ? " legit" : "") + "  \u00b7  Esc closes";
-		GuiDraw.small(graphics, font, right, x + w - PAD - GuiDraw.smallWidth(font, right), ty, SignatureLook.FAINT);
 	}
 
 	// ------------------------------------------------------------------ configs
@@ -1579,16 +1554,11 @@ public final class SignatureMenu {
 		float sy = by + BAR_H;
 		floating = true;
 		try {
-			settings(screen, graphics, font, mx, my, x, sy, w, h - ACCENT_H - BAR_H - BAR_H, now);
+			settings(screen, graphics, font, mx, my, x, sy, w, h - ACCENT_H - BAR_H - CHIN_H, now);
 		} finally {
 			floating = false;
 		}
-		float fy = y + h - BAR_H;
-		band(graphics, x, fy, w, BAR_H, false);
-		GuiDraw.fillSmooth(graphics, x, fy, w, line(), SignatureLook.LINE);
-		float dot = 4f;
-		GuiDraw.roundedFine(graphics, x + PAD, fy + (BAR_H - dot) / 2f, dot, dot, dot / 2f, SignatureLook.accent());
-		GuiDraw.small(graphics, font, "Right click a feature for its settings", x + PAD + dot + GAP / 2f, smallY(font, fy, BAR_H), SignatureLook.FAINT);
+		chin(graphics, x, y + h - CHIN_H, w);
 		GuiDraw.hairline(graphics, x, y, w, h, r, SignatureLook.LINE);
 		winBox[0] = x;
 		winBox[1] = y;
