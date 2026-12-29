@@ -282,6 +282,23 @@ public final class NickHider {
 		nickRunsFor = key;
 	}
 
+	/** The colour of a {@code #RRGGBB} at {@code at}, or -1 when there is none. */
+	private static int hexAt(String raw, int at) {
+		if (at + 7 > raw.length() || raw.charAt(at) != '#') {
+			return -1;
+		}
+		int rgb = 0;
+		for (int i = at + 1; i < at + 7; i++) {
+			int digit = Character.digit(raw.charAt(i), 16);
+			if (digit < 0) {
+				return -1;
+			}
+			rgb = rgb << 4 | digit;
+		}
+		return rgb;
+	}
+
+	/** Text with {@code &} or {@code §} codes: Minecraft's own, and any colour as {@code &#RRGGBB}. */
 	public static Component parseLegacy(String raw) {
 		if (raw == null || raw.isEmpty()) {
 			return Component.empty();
@@ -298,6 +315,13 @@ public final class NickHider {
 					flush(root, buffer, style);
 					style = formatting == ChatFormatting.RESET ? Style.EMPTY : style.applyFormat(formatting);
 					i++;
+					continue;
+				}
+				int hex = hexAt(raw, i + 1);
+				if (hex >= 0) {
+					flush(root, buffer, style);
+					style = style.withColor(hex);
+					i += 7;
 					continue;
 				}
 				if (raw.charAt(i + 1) == current) {
