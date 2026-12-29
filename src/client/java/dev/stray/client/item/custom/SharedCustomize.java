@@ -99,8 +99,14 @@ public final class SharedCustomize {
 			if (response.statusCode() != 200 || response.body().length() > MAX_BYTES || !hash.equals(shared.hash)) {
 				return;
 			}
-			shared.entries = parse(response.body());
-			Minecraft.getInstance().execute(() -> retag(uuid));
+			List<Entry> entries = parse(response.body());
+			// Together on the game thread: the tags point into this list.
+			Minecraft.getInstance().execute(() -> {
+				if (hash.equals(shared.hash)) {
+					shared.entries = entries;
+					retag(uuid);
+				}
+			});
 		} catch (Exception exception) {
 			Stray.LOGGER.debug("Shared customize for {} failed", uuid, exception);
 		}
@@ -125,13 +131,46 @@ public final class SharedCustomize {
 				data.skin = GSON.fromJson(item.get("skin"), CustomItems.SkinSpec.class);
 			}
 			if (data.color != null || data.skin != null) {
+				data.sbId = string(item, "id");
 				out.add(new Entry(string(item, "key"), string(item, "id"), string(item, "item"), data));
 			}
 		}
 		return List.copyOf(out);
 	}
 
-	/** The server set a piece of another player's equipment: tag it when they shared a look for it. */
+	/**
+	 * The server set a piece of another player's equipment. Hypixel re-sends worn armor to animate
+	 * dyes, and some of those copies come without the item's UUID or id: the same piece keeps the
+	 * look it had instead of being matched again to another one.
+	 */
+	public static void changed(Player player, EquipmentSlot slot, ItemStack stack) {
+		if (stack == null || stack.isEmpty() || !PLAYERS.containsKey(player.getUUID())) {
+			return;
+		}
+		ItemStack previous = player.getItemBySlot(slot);
+		if (previous == stack) {
+			return;
+		}
+		String id = ItemIds.skyblockId(stack);
+		if (id == null || id.equals(idOf(previous))) {
+			CustomItems.inherit(previous, stack);
+			String key = CustomItems.keyOf(stack);
+			if (key != null && key.startsWith("s:")) {
+				return;
+			}
+		}
+		tag(player, slot, stack);
+	}
+
+	/** The SkyBlock id of a worn piece; one re-sent without an id has that of its shared look. */
+	private static String idOf(ItemStack stack) {
+		String id = ItemIds.skyblockId(stack);
+		String key = id == null ? CustomItems.keyOf(stack) : null;
+		CustomItems.Data data = key != null && key.startsWith("s:") ? data(key) : null;
+		return data != null ? data.sbId : id;
+	}
+
+	/** Tag a worn piece when that player shared a look for it. */
 	public static void tag(Player player, EquipmentSlot slot, ItemStack stack) {
 		Shared shared = PLAYERS.get(player.getUUID());
 		if (shared == null || stack == null || stack.isEmpty()) {
@@ -164,9 +203,9 @@ public final class SharedCustomize {
 			if (id != null && id.equals(entry.id())) {
 				return i;
 			}
-			// The server sent no SkyBlock id (other players' armor may come without one): the newest
-			// piece of the same Minecraft item.
-			if (byItem < 0 && id == null && item.equals(entry.item())) {
+			// The server sent nothing to tell the item by (other players' armor may come without an
+			// id): the newest piece of the same Minecraft item.
+			if (byItem < 0 && id == null && key == null && item.equals(entry.item())) {
 				byItem = i;
 			}
 		}

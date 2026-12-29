@@ -78,8 +78,13 @@ public final class CustomItems {
 	 * What every other stack was read as, kept for one client tick. Drawing copies stacks every
 	 * frame; caching those in a WeakHashMap made it grow huge, and clearing the dead entries froze
 	 * the game for up to 0.7 s after a garbage collection.
+	 *
+	 * <p>The generation before is kept too: a copy of a shared piece knows its look only from here,
+	 * so dropping everything between copying and drawing it showed the piece's own colour for a frame.
 	 */
-	private static final Map<ItemStack, Info> INFO = new java.util.IdentityHashMap<>();
+	private static Map<ItemStack, Info> infoNow = new java.util.IdentityHashMap<>();
+	private static Map<ItemStack, Info> infoBefore = new java.util.IdentityHashMap<>();
+	private static final Object INFO_LOCK = new Object();
 	private static long infoTick = Long.MIN_VALUE;
 
 	private static Info cached(ItemStack stack) {
@@ -87,18 +92,27 @@ public final class CustomItems {
 		if (pinned != null) {
 			return pinned;
 		}
-		synchronized (INFO) {
-			if (infoTick != ticks || INFO.size() > 4096) {
-				infoTick = ticks;
-				INFO.clear();
-			}
-			return INFO.get(stack);
+		synchronized (INFO_LOCK) {
+			rotateInfo();
+			Info info = infoNow.get(stack);
+			return info != null ? info : infoBefore.get(stack);
+		}
+	}
+
+	private static void rotateInfo() {
+		if (infoTick != ticks || infoNow.size() > 4096) {
+			infoTick = ticks;
+			Map<ItemStack, Info> oldest = infoBefore;
+			infoBefore = infoNow;
+			infoNow = oldest;
+			infoNow.clear();
 		}
 	}
 
 	private static void remember(ItemStack stack, Info info) {
-		synchronized (INFO) {
-			INFO.put(stack, info);
+		synchronized (INFO_LOCK) {
+			rotateInfo();
+			infoNow.put(stack, info);
 		}
 	}
 	private static boolean loaded;
@@ -349,8 +363,9 @@ public final class CustomItems {
 	public static void untag(ItemStack stack) {
 		if (stack != null) {
 			PINNED.remove(stack);
-			synchronized (INFO) {
-				INFO.remove(stack);
+			synchronized (INFO_LOCK) {
+				infoNow.remove(stack);
+				infoBefore.remove(stack);
 			}
 		}
 	}
