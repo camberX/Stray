@@ -113,7 +113,8 @@ public class HudEditorScreen extends Screen {
 			}
 		}
 
-		if (selected != null) {
+		// Out of the way while an element is held: it covers the hotbar and what is around it.
+		if (selected != null && dragging == null) {
 			drawInspector(graphics, font, mouseX, mouseY, guiW, guiH);
 		}
 
@@ -185,7 +186,7 @@ public class HudEditorScreen extends Screen {
 
 	private float freeBarY(List<HudLayout.Box> boxes, int guiW, int guiH) {
 		float x = (guiW - BAR_W) * 0.5f;
-		float[] spots = {6, guiH * 0.5f - 60, guiH * 0.25f, guiH - 80};
+		float[] spots = {6, 40, guiH * 0.5f - 60, guiH * 0.25f, guiH - 80};
 		for (float y : spots) {
 			boolean clear = true;
 			for (HudLayout.Box box : boxes) {

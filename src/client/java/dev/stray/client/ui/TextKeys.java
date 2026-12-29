@@ -55,7 +55,7 @@ public final class TextKeys {
 		}
 		Minecraft client = Minecraft.getInstance();
 		if (event.isSelectAll()) {
-			selected = field.value().isEmpty() ? null : field.key();
+			select(field);
 			return true;
 		}
 		if (event.isCopy()) {
@@ -225,6 +225,11 @@ public final class TextKeys {
 
 	public static boolean isSelected(String key) {
 		return key != null && key.equals(selected);
+	}
+
+	/** Selects the field's whole text, as Ctrl+A does. */
+	public static void select(Field field) {
+		selected = field.value().isEmpty() ? null : field.key();
 	}
 
 	/** Forget the selection, e.g. when focus moves. */

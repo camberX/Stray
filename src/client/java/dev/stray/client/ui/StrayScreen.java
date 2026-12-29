@@ -5523,7 +5523,12 @@ public class StrayScreen extends Screen {
 	}
 
 	private float argbColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String field) {
-		return colorRow(graphics, font, x, y, w, mouseX, mouseY, label, StrayConfig.get().argbField(field) & 0xFFFFFF, PickerTarget.ARGB_FIELD, () -> argbFieldKey = field);
+		// The swatch shows the opacity of the field the picker is on: this row's while it draws.
+		String open = argbFieldKey;
+		argbFieldKey = field;
+		float bottom = colorRow(graphics, font, x, y, w, mouseX, mouseY, label, StrayConfig.get().argbField(field) & 0xFFFFFF, PickerTarget.ARGB_FIELD, () -> argbFieldKey = field);
+		argbFieldKey = open;
+		return bottom;
 	}
 
 	private float terminalColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String key) {
@@ -5652,7 +5657,7 @@ public class StrayScreen extends Screen {
 			commitPicker();
 		}, true));
 
-		// Hex field: click to type a color, Enter or six digits applies it.
+		// Hex field: click to select it, Enter or six digits applies a new one.
 		float fieldH = 13f;
 		float fieldY = y + h - fieldH - 4f;
 		String percent = Math.round(sliderToOpacity(pickerTarget, pickerAlpha) * 100f) + "%";
@@ -5667,8 +5672,14 @@ public class StrayScreen extends Screen {
 		String hexShown = hexFocused ? "#" + ((System.currentTimeMillis() / 500L) % 2L == 0L ? TextKeys.withCaret(hexField, hexDraft) : hexDraft) : hex(current);
 		GuiDraw.menu(graphics, font, hexShown, svX + 4, GuiDraw.middle(fieldY, fieldH), hexFocused ? Theme.TEXT : Theme.MUTED);
 		hits.add(new Hit(svX, fieldY, fieldW, fieldH, () -> {
+			// The first click selects the whole code (copy it, or type or paste over it), the next places the caret.
+			if (hexFocused) {
+				TextKeys.clear();
+				return;
+			}
 			hexFocused = true;
-			hexDraft = "";
+			hexDraft = hex(current).substring(1);
+			TextKeys.select(hexField);
 		}));
 		GuiDraw.menu(graphics, font, percent, x + w - 6 - percentW, GuiDraw.middle(fieldY, fieldH), Theme.MUTED);
 	}
