@@ -4,6 +4,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.StoragePreview;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,7 +25,7 @@ import net.minecraft.world.item.DyeColor;
 
 /**
  * Storage overlay: opening /storage, an ender chest page or a backpack shows every storage page
- * at once in one scrollable window, Stray styled. The open page can be used like the normal
+ * at once in one scrollable window that looks like the themed GUIs. The open page can be used like the normal
  * menu; clicking another page opens it. Pages show what they held when last opened. Optionally
  * the open page also shows big in the middle of the screen, over the dimmed list.
  * Beside the inventory are the slots of the storage menu itself, to open a page with one click
@@ -223,11 +224,11 @@ public final class StorageOverlay {
 	}
 
 	private static String fit(Font font, String text, int width) {
-		if (GuiDraw.smallWidth(font, text) <= width) {
+		if (font.width(text) <= width) {
 			return text;
 		}
 		String cut = text;
-		while (!cut.isEmpty() && GuiDraw.smallWidth(font, cut + "...") > width) {
+		while (!cut.isEmpty() && font.width(cut + "...") > width) {
 			cut = cut.substring(0, cut.length() - 1);
 		}
 		return cut + "...";
@@ -340,26 +341,33 @@ public final class StorageOverlay {
 			int x, int y, int rows, double mx, double my, boolean canRename) {
 		int h = pageHeight(rows);
 		boolean over = in(mx, my, x, y, PAGE_W, h);
-		int line = isActive ? Theme.ACCENT : over ? Theme.withAlpha(Theme.ACCENT, 0x80) : Theme.HUD_LINE;
-		GuiDraw.panel(graphics, x, y, PAGE_W, h, 4, over && !isActive ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, line);
+		// Only an edge, no fill: the slots sit on the window itself, like in a themed chest.
+		if (over && !isActive) {
+			GuiDraw.roundedFine(graphics, x, y, PAGE_W, h, SignatureLook.CONTROL_R, 0x0AFFFFFF);
+		}
+		// Square corners get plain lines: at GUI scale 1 a 1 px radius loses three of the sides.
+		GuiDraw.hairline(graphics, x, y, PAGE_W, h, SignatureLook.CONTROL_R < 2f ? 0f : SignatureLook.CONTROL_R,
+			isActive ? SignatureLook.accent() : over ? SignatureLook.LINE_HOT : SignatureLook.LINE);
 		if (page == renaming && canRename) {
-			GuiDraw.panel(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, 2, Theme.HUD_WINDOW, Theme.ACCENT);
+			SignatureLook.field(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, false, true);
 			dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
 			String shown = dev.stray.client.ui.TextKeys.shown(NAME_FIELD.key(), draft, true);
 			int room = PAGE_W - PAD * 2;
 			while (shown.length() > 1 && GuiDraw.smallWidth(font, shown) > room) {
 				shown = shown.substring(1); // keep the end (where typing happens) in view
 			}
-			GuiDraw.small(graphics, font, shown, x + PAD, y + 3, Theme.TEXT);
+			GuiDraw.small(graphics, font, shown, x + PAD, y + 3, SignatureLook.TEXT);
 		} else {
 			boolean overName = in(mx, my, x, y, PAGE_W, HEAD);
-			GuiDraw.small(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 3, isActive ? Theme.ACCENT : Theme.TEXT);
+			// The game's font, like the title of a themed chest.
+			GuiDraw.text(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 4,
+				isActive ? SignatureLook.accent() : over ? SignatureLook.TEXT : SignatureLook.MUTED, false);
 			if (overName) {
-				GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, Theme.MUTED);
+				GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, SignatureLook.MUTED);
 			}
 		}
 		if (rows == 0) {
-			GuiDraw.small(graphics, font, "Click to load", x + PAD, y + HEAD + 1, Theme.MUTED);
+			GuiDraw.text(graphics, font, "Click to load", x + PAD, y + HEAD + 1, SignatureLook.MUTED, false);
 			return null;
 		}
 		ItemStack hovered = null;
@@ -367,7 +375,7 @@ public final class StorageOverlay {
 		for (int i = 0; i < rows * 9; i++) {
 			int sx = x + PAD + (i % 9) * SLOT;
 			int sy = y + HEAD + (i / 9) * SLOT;
-			GuiDraw.well(graphics, sx, sy, SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
+			drawSlot(graphics, sx, sy);
 			ItemStack stack;
 			if (isActive) {
 				int index = 9 + i;
@@ -408,8 +416,12 @@ public final class StorageOverlay {
 				winX, winY, winW, winH, viewX, viewY, viewW, viewH, columns, invX, invY);
 		}
 
-		graphics.fill(0, 0, screen.width, screen.height, 0x90000000);
-		GuiDraw.panel(graphics, winX, winY, winW, winH, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		Theme.refresh();
+		SignatureLook.window(graphics, invX, invY, INV_W, INV_H, 1f);
+		if (slotsX >= 0) {
+			SignatureLook.window(graphics, slotsX, invY, INV_W, INV_H, 1f);
+		}
+		SignatureLook.window(graphics, winX, winY, winW, winH, 1f);
 
 		contentHeight = eachPage(list, active, menu, null);
 		if (centerOn >= 0) {
@@ -444,7 +456,7 @@ public final class StorageOverlay {
 		ItemStack[] hover = {null};
 		graphics.enableScissor(viewX - 1, viewY, viewX + viewW + 1, viewY + viewH);
 		if (list.isEmpty()) {
-			GuiDraw.small(graphics, font, "Open /storage once to list your pages", viewX + 4, viewY + 4, Theme.MUTED);
+			GuiDraw.text(graphics, font, "Open /storage once to list your pages", viewX + 4, viewY + 4, SignatureLook.MUTED, false);
 		}
 		eachPage(list, active, menu, (page, x, y, rows) -> {
 			int h = pageHeight(rows);
@@ -460,26 +472,23 @@ public final class StorageOverlay {
 
 		if (max > 0) {
 			int barX = viewX + viewW + 4;
-			GuiDraw.fillSmooth(graphics, barX, viewY, SCROLLBAR, viewH, Theme.HUD_TRACK);
+			GuiDraw.roundedFine(graphics, barX, viewY, SCROLLBAR, viewH, SCROLLBAR / 2f, SignatureLook.TRACK);
 			float knobH = Math.max(16, viewH * viewH / (float) contentHeight);
 			float knobY = viewY + (viewH - knobH) * (scroll / max);
-			GuiDraw.fillSmooth(graphics, barX, knobY, SCROLLBAR, knobH, Theme.ACCENT);
+			GuiDraw.roundedFine(graphics, barX, knobY, SCROLLBAR, knobH, SCROLLBAR / 2f, SignatureLook.accent());
 		}
 
 		if (bigShown) {
 			graphics.nextStratum(); // over the list's items
-			GuiDraw.roundedFine(graphics, winX, winY, winW, winH, 6, 0x90000000);
+			GuiDraw.roundedFine(graphics, winX, winY, winW, winH, SignatureLook.WINDOW_R, 0x90000000);
 		}
 
 		// Player inventory.
-		int invW = 9 * SLOT + PAD * 2;
-		int invH = 4 * SLOT + 4 + PAD * 2;
-		GuiDraw.panel(graphics, invX, invY, invW, invH, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
 		if (client.player != null) {
 			Inventory inventory = client.player.getInventory();
 			for (int i = 0; i < 36; i++) {
 				int[] pos = invSlot(i);
-				GuiDraw.well(graphics, pos[0], pos[1], SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
+				drawSlot(graphics, pos[0], pos[1]);
 				ItemStack stack = inventory.getItem(i);
 				boolean over = !overBig && in(mouseX, mouseY, pos[0], pos[1], SLOT, SLOT);
 				drawStack(graphics, font, stack, pos[0], pos[1], over);
@@ -502,6 +511,7 @@ public final class StorageOverlay {
 			float units = GuiDraw.exactUnits;
 			GuiDraw.exactUnits = bigScale; // sharp text at this size
 			try {
+				SignatureLook.window(graphics, 0, 0, PAGE_W, bigH, 1f);
 				ItemStack hovered = drawPage(graphics, font, menu, active, true, 0, 0, rows(active, active, menu),
 					(mouseX - bigX) / bigScale, (mouseY - bigY) / bigScale, true);
 				if (hovered != null) {
@@ -552,17 +562,19 @@ public final class StorageOverlay {
 		if (slotsX < 0) {
 			return null;
 		}
-		GuiDraw.panel(graphics, slotsX, invY, INV_W, INV_H, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
 		int over = menuPageAt(mx, my);
-		GuiDraw.small(graphics, font, over < 0 ? "Storage" : fit(font, name(over), INV_W - PAD * 2), slotsX + PAD, invY + 5, over < 0 ? Theme.TEXT : Theme.ACCENT);
+		GuiDraw.text(graphics, font, over < 0 ? "Storage" : fit(font, name(over), INV_W - PAD * 2), slotsX + PAD, invY + 5, over < 0 ? SignatureLook.MUTED : SignatureLook.accent(), false);
 		ItemStack hovered = null;
 		for (int page = 0; page < PAGES; page++) {
 			int[] pos = menuSlotPos(page);
-			GuiDraw.well(graphics, pos[0], pos[1], SLOT, Theme.HUD_TRACK, page == active ? Theme.ACCENT : Theme.HUD_LINE);
+			drawSlot(graphics, pos[0], pos[1]);
+			if (page == active) {
+				GuiDraw.hairline(graphics, pos[0] + 1, pos[1] + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
+			}
 			ItemStack stack = menuItem(menu, active, page);
 			if (stack.isEmpty()) {
 				String number = Integer.toString(page < 9 ? page + 1 : page - 8);
-				GuiDraw.small(graphics, font, number, pos[0] + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, pos[1] + 5, Theme.MUTED);
+				GuiDraw.small(graphics, font, number, pos[0] + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, pos[1] + 5, SignatureLook.MUTED);
 			}
 			drawStack(graphics, font, stack, pos[0], pos[1], page == over);
 			if (page == over && !stack.isEmpty()) {
@@ -616,13 +628,19 @@ public final class StorageOverlay {
 		Minecraft.getInstance().player.connection.sendCommand(command);
 	}
 
+	/** An empty slot as the themed GUIs draw it: a 16 px card with a gap around it. */
+	private static void drawSlot(GuiGraphicsExtractor graphics, int sx, int sy) {
+		SignatureLook.control(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, false, false);
+	}
+
 	private static void drawStack(GuiGraphicsExtractor graphics, Font font, ItemStack stack, int sx, int sy, boolean over) {
 		if (stack != null && !stack.isEmpty()) {
 			graphics.item(stack, sx + 1, sy + 1);
 			graphics.itemDecorations(font, stack, sx + 1, sy + 1);
 		}
 		if (over) {
-			GuiDraw.fillSmooth(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, 0x40FFFFFF);
+			GuiDraw.roundedFine(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, 0x1EFFFFFF);
+			GuiDraw.hairline(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
 		}
 	}
 
