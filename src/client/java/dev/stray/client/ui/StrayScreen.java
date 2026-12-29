@@ -203,6 +203,7 @@ public class StrayScreen extends Screen {
 		DOOR_ESP("Wither door ESP", 11),
 		SECRET_WAYPOINTS("Secret waypoints", 11),
 		CROSSHAIR("Custom crosshair", 5),
+		PARTY_STATS("Party stats", 2),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
 		AUTO_CRIT("Auto crit", 1),
@@ -4524,6 +4525,10 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
+			case PARTY_STATS -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Choose stats and pets", () -> minecraft.gui.setScreen(new PartyStatsScreen(minecraft.gui.screen())));
+				slider(graphics, font, ix, y, iw, "Card stays", config.partyStatsSeconds + " s", (config.partyStatsSeconds - 3) / 27f, v -> config.partyStatsSeconds = 3 + Math.round(v * 27));
+			}
 			case CROSSHAIR -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Draw crosshair", () -> minecraft.gui.setScreen(new CrosshairScreen(minecraft.gui.screen())));
 				int maxScale = dev.stray.client.visual.Crosshair.MAX_SCALE;

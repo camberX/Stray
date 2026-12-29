@@ -529,6 +529,15 @@ public final class StrayConfig {
 	public int strayCorners = 1;
 	public int strayDensity = 1;
 	public boolean partyFinderStats = false;
+	/** Where the stats show: 0 on screen, 1 chat, 2 both. */
+	public int partyStatsMode = 2;
+	/** PartyFinderStats.Stat names that are left out. */
+	public java.util.List<String> partyStatsHidden = new java.util.ArrayList<>(java.util.List.of("BLOOD", "POWER", "ARROW"));
+	/** Pet types that are always listed, in red when the player doesn't have one. */
+	public java.util.List<String> partyStatsPets = new java.util.ArrayList<>(java.util.List.of("GOLDEN_DRAGON", "ENDER_DRAGON", "SPIRIT"));
+	public boolean partyStatsOtherPets = true;
+	/** Seconds the card stays on screen. */
+	public int partyStatsSeconds = 10;
 	/** Custom Spirit Leap menu (NoammAddons' leap logic, Stray's look). */
 	public boolean leapMenuEnabled = false;
 	/** Each panel shows what that teammate sees. */
@@ -1184,6 +1193,7 @@ public final class StrayConfig {
 	public HudSlot slotSlayerPillar = new HudSlot();
 	public HudSlot slotSlayerFrenzy = new HudSlot();
 	public HudSlot slotSlayerLevel = new HudSlot();
+	public HudSlot slotPartyStats = new HudSlot();
 	/** Slayer features (ported from SkyHanni). */
 	public SlayerSettings slayer = new SlayerSettings();
 	public String inventoryHudAnchor = "bottom_right";
@@ -2408,6 +2418,9 @@ public final class StrayConfig {
 				loaded.slotSlayerPillar = hudSlot(loaded.slotSlayerPillar);
 				loaded.slotSlayerFrenzy = hudSlot(loaded.slotSlayerFrenzy);
 				loaded.slotSlayerLevel = hudSlot(loaded.slotSlayerLevel);
+				loaded.slotPartyStats = hudSlot(loaded.slotPartyStats);
+				loaded.partyStatsMode = Math.clamp(loaded.partyStatsMode, 0, 2);
+				loaded.partyStatsSeconds = Math.clamp(loaded.partyStatsSeconds, 3, 30);
 				if (loaded.slayer == null) {
 					loaded.slayer = new SlayerSettings();
 				}

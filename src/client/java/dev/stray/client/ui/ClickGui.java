@@ -526,7 +526,7 @@ public final class ClickGui {
 		java.util.Map.entry("Supply triggerbot", "Kuudra supplies: when your rod's hook is in range of a supply, it reels in and throws the rod out again."),
 		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, swaps to a wither blade in your hotbar, then 1 tick later equips your Monster Hunter wardrobe set (or loadout) No tick delays: both right as the shot is let go."),
 		java.util.Map.entry(AUTO_RAG, "M7 P5: after placing your relic, swaps to your Ragnarock and casts it once your crosshair is free, with Golden Dragon and your wardrobe set during the cast and Ender Dragon after, or your loadout after. Hotbar keys and scrolling are ignored until it says CASTING."),
-		java.util.Map.entry("Party stats", "Shows a stats card when someone joins from the party finder."),
+		java.util.Map.entry("Party stats", "Shows the stats of whoever joins from the party finder, on a card and in chat: Catacombs, secrets, pets, armor and more. Pick what shows and which pets matter to you."),
 		java.util.Map.entry("Auto leap", "F7/M7: leaps to the teammate you pick when a boss moment happens (crushes, P3 sections, I4, relic...). Silent menu, every step at tick start. Ported from quoi by jcnlk, used with permission."),
 		java.util.Map.entry("Fast leap", "F7/M7: while holding a Spirit Leap, left click leaps to the teammate set for where you are in the fight. Ported from quoi by jcnlk, used with permission."),
 		java.util.Map.entry("Etherwarp aim", "Sneak with an etherwarp item: the crosshair is pulled to your points for the room and it right clicks when it is on one. Edit mode: middle click a block to add or remove a point."),
@@ -768,7 +768,7 @@ public final class ClickGui {
 			stars.add(part("Haze", StrayScreen.Feature.STAR_HAZE, EntityKind.STAR, () -> config.starHaze, v -> config.starHaze = v));
 		}
 		mods.add(group("Star mobs", "Dungeons", stars.toArray(Part[]::new)));
-		mods.add(mod("Party stats", "Dungeons", null, null, () -> config.partyFinderStats, v -> config.partyFinderStats = v, true, false));
+		mods.add(mod("Party stats", "Dungeons", StrayScreen.Feature.PARTY_STATS, null, () -> config.partyFinderStats, v -> config.partyFinderStats = v, true, false));
 
 		mods.add(mod("M4 Features", "Dungeons", StrayScreen.Feature.M4_ALL, null, () -> config.m4.enabled, v -> config.m4.enabled = v, true, false));
 

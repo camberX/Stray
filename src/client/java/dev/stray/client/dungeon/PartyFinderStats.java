@@ -1,5 +1,7 @@
 package dev.stray.client.dungeon;
 
+import dev.stray.Stray;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
 import com.google.gson.JsonArray;
@@ -9,6 +11,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.profile.ProfileViewer;
+import dev.stray.client.visual.NickHider;
+import dev.stray.client.visual.OtherNames;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
@@ -25,20 +29,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Stats card when someone joins from the dungeon party finder.
- * {@code /stray pf <name>} prints the same card without a join.
+ * Stats of someone who joins from the dungeon party finder: a banner in chat
+ * ({@link PartyStatsChat}) and a card on screen ({@link PartyStatsCard}), with the stats and pets
+ * picked in {@code ui/PartyStatsScreen}. {@code /stray pf <name>} shows them without a join.
  */
 public final class PartyFinderStats {
 	private static final Pattern JOIN = Pattern.compile(
 		"^Party Finder > (\\w{1,16}) joined the dungeon group! \\((\\w+) Level (\\d+)\\)$"
 	);
 	/** Dungeon pets party finder cards care about. Unique type and rarity, same set Noamm prints. */
-	private static final List<String> DUNGEON_PETS = List.of(
+	public static final List<String> DUNGEON_PETS = List.of(
 		"GOLDEN_DRAGON",
 		"ENDER_DRAGON",
 		"SKELETON",
@@ -73,10 +79,63 @@ public final class PartyFinderStats {
 	/** Cumulative shards syphoned to reach each attribute level. Index is the level. */
 	private static final int[] RARE_SYPHON = {0, 1, 3, 6, 9, 13, 17, 22, 28, 36, 48};
 	private static final int[] EPIC_SYPHON = {0, 1, 2, 4, 6, 9, 12, 16, 20, 25, 32};
-	private static final Style BAR = Style.EMPTY.withColor(0x2FB5FF);
+	/** Shard attributes: what the shard is called, its attribute id and the shards each level takes. */
+	private record ShardKind(String name, int color, String attribute, int[] levels) {
+	}
+
+	private static final List<ShardKind> SHARDS = List.of(new ShardKind("Mimic", 0xFF5555, "faker", EPIC_SYPHON),
+		new ShardKind("Prince", 0xFFFF55, "reborn", EPIC_SYPHON), new ShardKind("Murkbat", 0x55FF55, "rekindle", RARE_SYPHON),
+		new ShardKind("Folf", 0x55FFFF, "catacombs_cap", RARE_SYPHON));
+
+	/** What can be shown; turned off ones are in {@code partyStatsHidden}. */
+	public enum Stat {
+		CATA("Catacombs"), AVERAGE("Class average"), MP("Magical Power"), SECRETS("Secrets"), BLOOD("Blood mobs"), FLOORS("Best floors"),
+		PETS("Pets"), SHARDS("Shards"), ARMOR("Armor"), POWER("Power stone"), ARROW("Arrow");
+
+		public final String label;
+
+		Stat(String label) {
+			this.label = label;
+		}
+
+		public boolean on() {
+			List<String> hidden = StrayConfig.get().partyStatsHidden;
+			return hidden == null || !hidden.contains(name());
+		}
+	}
+
+	public static final String[] MODES = {"On screen", "Chat", "Both"};
+
+	/** One pet: its rarity (empty when they don't have it), whether it is out. */
+	public record Pet(String type, String tier, boolean active) {
+	}
+
+	public record Shard(String name, int color, int level) {
+	}
+
+	public record Floor(String name, int completions, int sPlus) {
+	}
+
+	/** Armor of one set: "Necron's", how many pieces, and the pieces themselves (helmet first). */
+	public record ArmorSet(String name, int stars, List<ProfileViewer.SlotItem> pieces) {
+	}
+
+	/**
+	 * Everything about one player. {@code joined}: from the party finder, not looked up.
+	 * {@code apiOff}: they hide their inventory, so there is no armor to show. Magical
+	 * Power is -1, blood mobs null and pets or shards null when their API doesn't show them.
+	 */
+	public record Data(String name, UUID uuid, boolean joined, String role, int cata, double average, int mp, int secrets,
+		int runs, Integer blood, List<Floor> normal, List<Floor> master, List<Pet> pets, List<Shard> shards, List<ArmorSet> armor, boolean apiOff,
+		String power, String arrow) {
+		/** The name as Stray shows it: hidden names stay hidden. */
+		public String shownName() {
+			return OtherNames.rewrite(NickHider.rewrite(name));
+		}
+	}
+
 	private static final Style TEXT = Style.EMPTY.withColor(0xF4F7FB);
 	private static final Style DIM = Style.EMPTY.withColor(0x8B93A7);
-	private static final Style DOT = Style.EMPTY.withColor(0x5C6570);
 	private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
 
 	private PartyFinderStats() {
@@ -134,225 +193,208 @@ public final class PartyFinderStats {
 					say(line("No Skyblock profile for ").append(Component.literal(lookup).setStyle(TEXT)).append(Component.literal(".").setStyle(DIM)));
 					return;
 				}
-				print(member.name().isBlank() ? lookup : member.name(), role, member.member());
+				Data data = read(member.name().isBlank() ? lookup : member.name(), member.uuid(), role, member.member());
+				Minecraft.getInstance().execute(() -> present(data));
+			} catch (RuntimeException e) {
+				Stray.LOGGER.warn("Party stats failed", e);
+				say(line("Couldn't read the stats of ").append(Component.literal(lookup).setStyle(TEXT)).append(Component.literal(".").setStyle(DIM)));
 			} finally {
 				PENDING.remove(key);
 			}
 		});
 	}
 
-	private static void print(String name, String role, JsonObject member) {
+	/** Shows it where the settings say; a lookup by command always shows somewhere. */
+	public static void present(Data data) {
+		int mode = StrayConfig.get().partyStatsMode;
+		if (mode != 1) {
+			PartyStatsCard.show(data);
+		}
+		if (mode != 0) {
+			PartyStatsChat.lines(data).forEach(Chat::tell);
+		}
+	}
+
+	private static Data read(String name, UUID uuid, String role, JsonObject member) {
 		JsonObject dungeons = Json.object(member, "dungeons");
 		JsonObject types = Json.object(dungeons, "dungeon_types");
 		JsonObject catacombs = Json.object(types, "catacombs");
-		JsonObject master = Json.object(types, "master_catacombs");
-		int cata = level(Json.num(catacombs, "experience"));
-		double classAvg = classAverage(Json.object(dungeons, "player_classes"));
 		int secrets = (int) Json.num(dungeons, "secrets");
 		if (secrets == 0) {
 			secrets = (int) Json.num(Json.object(Json.object(member, "player_stats"), "dungeons"), "secrets_found");
 		}
 		List<Floor> normal = floors(catacombs, false);
-		List<Floor> masterFloors = floors(master, true);
-		int runs = completions(normal) + completions(masterFloors);
+		List<Floor> master = floors(Json.object(types, "master_catacombs"), true);
 		int mp = magicalPower(member);
-		Integer blood = bloodMobs(member);
-		int murkbat = shardLevel(member, "rekindle", RARE_SYPHON);
-		int prince = shardLevel(member, "reborn", EPIC_SYPHON);
-		int mimic = shardLevel(member, "faker", EPIC_SYPHON);
-		int folf = shardLevel(member, "catacombs_cap", RARE_SYPHON);
-		List<ProfileViewer.SlotItem> armor = ProfileViewer.storedItems(member, "inv_armor", "armor");
-		boolean apiOff = armor.isEmpty() && mp <= 0;
-
-		List<Component> lines = new ArrayList<>();
-		MutableComponent header = line("");
-		header.append(Component.literal(name).setStyle(TEXT.withBold(true)));
-		if (role != null && !role.isBlank()) {
-			header.append(Component.literal("  ").setStyle(DIM));
-			header.append(Component.literal(role).setStyle(Style.EMPTY.withColor(ChatFormatting.YELLOW)));
-		} else {
-			String selected = pretty(Json.string(dungeons, "selected_dungeon_class"));
-			if (!selected.isBlank()) {
-				header.append(Component.literal("  ").setStyle(DIM));
-				header.append(Component.literal(selected).setStyle(Style.EMPTY.withColor(ChatFormatting.YELLOW)));
-			}
-		}
-		lines.add(header);
-		lines.add(stats(
-			label("Cata", ChatFormatting.RED), value(Integer.toString(cata)),
-			label("Class", ChatFormatting.LIGHT_PURPLE), value(String.format(Locale.ROOT, "%.1f", classAvg)),
-			label("MP", ChatFormatting.DARK_PURPLE), value(apiOff ? "API off" : Integer.toString(mp))
-		));
-		lines.add(stats(
-			label("Secrets", ChatFormatting.GREEN), value(secrets + average(secrets, runs)),
-			label("Blood", ChatFormatting.DARK_RED), value(blood == null ? "—" : Integer.toString(blood))
-		));
-		lines.add(stats(
-			label("Murkbat", ChatFormatting.GOLD), value(shard(murkbat)),
-			label("Prince", ChatFormatting.YELLOW), value(shard(prince)),
-			label("Mimic", ChatFormatting.LIGHT_PURPLE), value(shard(mimic)),
-			label("Folf", ChatFormatting.AQUA), value(shard(folf))
-		));
-		lines.add(pets(member));
-		lines.add(stats(
-			label("Power", ChatFormatting.BLUE), value(power(member)),
-			label("Arrow", ChatFormatting.GOLD), value(arrow(member))
-		));
-		lines.add(armorLine(armor, apiOff));
-		lines.add(floorLine("Catacombs", ChatFormatting.GREEN, normal));
-		lines.add(floorLine("Master", ChatFormatting.DARK_RED, masterFloors));
-		for (Component row : lines) {
-			say(row);
-		}
+		List<ProfileViewer.SlotItem> armor = new ArrayList<>(ProfileViewer.storedItems(member, "inv_armor", "armor"));
+		// Magical Power can still show with the inventory hidden, so armor needs its own check.
+		JsonObject inventory = Json.object(member, "inventory");
+		boolean apiOff = armor.isEmpty() && (inventory == null || !inventory.has("inv_armor"));
+		String shown = role != null && !role.isBlank() ? role : pretty(Json.string(dungeons, "selected_dungeon_class"));
+		java.util.Collections.reverse(armor);
+		return new Data(name, uuid, role != null, shown, level(Json.num(catacombs, "experience")),
+			classAverage(Json.object(dungeons, "player_classes")), apiOff && mp <= 0 ? -1 : mp, secrets, completions(normal) + completions(master), bloodMobs(member),
+			normal, master, pets(member), shards(member), armorSets(armor), apiOff, power(member), arrow(member));
 	}
 
-	private static MutableComponent pets(JsonObject member) {
-		MutableComponent line = line("");
-		line.append(label("Pets", ChatFormatting.GRAY));
+	private static List<Shard> shards(JsonObject member) {
+		if (Json.object(Json.object(member, "attributes"), "stacks") == null) {
+			return null;
+		}
+		return SHARDS.stream().map(kind -> new Shard(kind.name(), kind.color(), shardLevel(member, kind.attribute(), kind.levels()))).toList();
+	}
+
+	/** Their dungeon pets, each type and rarity once, best rarity first; null when the API shows no pets. */
+	private static List<Pet> pets(JsonObject member) {
 		JsonArray pets = array(Json.object(member, "pets_data"), "pets");
 		if (pets == null) {
 			pets = array(member, "pets");
 		}
+		if (pets == null) {
+			return null;
+		}
 		Map<String, Map<String, Boolean>> found = new LinkedHashMap<>();
-		if (pets != null) {
-			for (JsonElement element : pets) {
-				if (element == null || !element.isJsonObject()) {
-					continue;
-				}
-				JsonObject pet = element.getAsJsonObject();
-				String type = Json.string(pet, "type").toUpperCase(Locale.ROOT);
-				if (!DUNGEON_PET_SET.contains(type)) {
-					continue;
-				}
-				String tier = Json.string(pet, "tier").toUpperCase(Locale.ROOT);
+		for (JsonElement element : pets) {
+			if (element == null || !element.isJsonObject()) {
+				continue;
+			}
+			JsonObject pet = element.getAsJsonObject();
+			String type = Json.string(pet, "type").toUpperCase(Locale.ROOT);
+			if (DUNGEON_PET_SET.contains(type)) {
 				found.computeIfAbsent(type, ignored -> new LinkedHashMap<>())
-					.merge(tier, bool(pet, "active"), (left, right) -> left || right);
+					.merge(Json.string(pet, "tier").toUpperCase(Locale.ROOT), bool(pet, "active"), (left, right) -> left || right);
 			}
 		}
-		if (found.isEmpty()) {
-			line.append(Component.literal("None").setStyle(Style.EMPTY.withColor(ChatFormatting.RED)));
-			return line;
-		}
-		boolean any = false;
+		List<Pet> out = new ArrayList<>();
 		for (String type : DUNGEON_PETS) {
-			Map<String, Boolean> tiers = found.get(type);
-			if (tiers == null || tiers.isEmpty()) {
-				continue;
-			}
-			List<String> ordered = new ArrayList<>(tiers.keySet());
-			ordered.sort((left, right) -> Integer.compare(tierRank(right), tierRank(left)));
-			for (String tier : ordered) {
-				if (any) {
-					line.append(Component.literal(", ").setStyle(DIM));
-				}
-				any = true;
-				Style color = Style.EMPTY.withColor(petColor(tier));
-				if (Boolean.TRUE.equals(tiers.get(tier))) {
-					color = color.withBold(true);
-				}
-				line.append(Component.literal(shortPet(type)).setStyle(color));
-			}
+			found.getOrDefault(type, Map.of()).entrySet().stream()
+				.sorted((left, right) -> Integer.compare(tierRank(right.getKey()), tierRank(left.getKey())))
+				.forEach(tier -> out.add(new Pet(type, tier.getKey(), tier.getValue())));
 		}
-		return line;
+		return out;
 	}
 
-	private static MutableComponent armorLine(List<ProfileViewer.SlotItem> armor, boolean apiOff) {
-		MutableComponent line = line("");
-		line.append(label("Armor", ChatFormatting.GRAY));
-		if (armor.isEmpty()) {
-			line.append(Component.literal(apiOff ? "API off" : "—").setStyle(apiOff ? Style.EMPTY.withColor(ChatFormatting.RED) : DIM));
-			return line;
-		}
-		List<ProfileViewer.SlotItem> pieces = new ArrayList<>(armor);
-		java.util.Collections.reverse(pieces);
-		boolean any = false;
-		for (ProfileViewer.SlotItem piece : pieces) {
-			if (piece == null || piece.empty()) {
-				continue;
+	/** The pets to show: the important ones first (missing ones with an empty rarity), then the others if wanted. */
+	public static List<Pet> shownPets(Data data) {
+		StrayConfig config = StrayConfig.get();
+		List<String> important = config.partyStatsPets == null ? List.of() : config.partyStatsPets;
+		List<Pet> out = new ArrayList<>();
+		for (String type : DUNGEON_PETS) {
+			if (important.contains(type)) {
+				List<Pet> owned = data.pets().stream().filter(pet -> pet.type().equals(type)).toList();
+				out.addAll(owned.isEmpty() ? List.of(new Pet(type, "", false)) : owned);
 			}
-			if (any) {
-				line.append(Component.literal(" · ").setStyle(DOT));
-			}
-			any = true;
-			String name = piece.name() == null || piece.name().isBlank() ? pretty(piece.id()) : piece.name();
-			MutableComponent hover = legacy(name, null);
-			if (piece.lore() != null) {
-				for (String row : piece.lore()) {
-					hover.append(Component.literal("\n"));
-					hover.append(legacy(row == null ? "" : row, null));
-				}
-			}
-			line.append(legacy(name, new HoverEvent.ShowText(hover)));
 		}
-		if (!any) {
-			line.append(Component.literal("—").setStyle(DIM));
+		if (config.partyStatsOtherPets) {
+			data.pets().stream().filter(pet -> !important.contains(pet.type())).forEach(out::add);
 		}
-		return line;
+		return out;
 	}
 
-	private static MutableComponent floorLine(String title, ChatFormatting color, List<Floor> floors) {
-		MutableComponent line = line("");
-		line.append(label(title, color));
+	private static final Pattern ARMOR_SLOT = Pattern.compile("_(HELMET|HOOD|CHESTPLATE|TUNIC|LEGGINGS|TROUSERS|BOOTS|SLIPPERS|OXFORDS|GALOSHES|HAT|JACKET)$");
+
+	/** The armor grouped by set, so a full set is one name instead of four. */
+	private static List<ArmorSet> armorSets(List<ProfileViewer.SlotItem> armor) {
+		Map<String, List<ProfileViewer.SlotItem>> sets = new LinkedHashMap<>();
+		for (ProfileViewer.SlotItem piece : armor) {
+			if (piece != null && !piece.empty()) {
+				String id = piece.id() == null ? "" : piece.id().toUpperCase(Locale.ROOT);
+				sets.computeIfAbsent(setName(ARMOR_SLOT.matcher(id).replaceFirst("")), key -> new ArrayList<>()).add(piece);
+			}
+		}
+		List<ArmorSet> out = new ArrayList<>();
+		sets.forEach((name, pieces) -> out.add(new ArmorSet(name, pieces.stream().mapToInt(PartyFinderStats::stars).min().orElse(0), List.copyOf(pieces))));
+		return out;
+	}
+
+	private static String setName(String set) {
+		return switch (set) {
+			case "POWER_WITHER" -> "Necron's";
+			case "WISE_WITHER" -> "Storm's";
+			case "SPEED_WITHER" -> "Maxor's";
+			case "TANK_WITHER" -> "Goldor's";
+			default -> pretty(set);
+		};
+	}
+
+	/** Stars on an item, master stars (the digit behind five stars) included. */
+	private static int stars(ProfileViewer.SlotItem piece) {
+		String name = piece.name() == null ? "" : piece.name();
+		int stars = (int) name.chars().filter(c -> c == '✪').count();
+		for (int i = 0; i < name.length(); i++) {
+			char c = name.charAt(i);
+			if (c >= '➊' && c <= '➎') {
+				stars = 5 + c - '➊' + 1;
+			}
+		}
+		return stars;
+	}
+
+	private static final Pattern RARITY = Pattern.compile("\\b(SPECIAL|DIVINE|MYTHIC|LEGENDARY|EPIC|RARE|UNCOMMON|COMMON)\\b");
+
+	/**
+	 * An item's rarity colour, from the rarity line at the end of its lore. Not from its name: a
+	 * dyed item's name starts with a flower in the colour of the dye.
+	 */
+	static int rarity(ProfileViewer.SlotItem piece) {
+		List<String> lore = piece.lore() == null ? List.of() : piece.lore();
+		for (int i = lore.size() - 1; i >= 0; i--) {
+			Matcher match = RARITY.matcher(plain(lore.get(i)));
+			if (match.find()) {
+				return switch (match.group(1)) {
+					case "SPECIAL" -> PartyStatsChat.RED;
+					case "DIVINE" -> 0x55FFFF;
+					default -> petRgb(match.group(1));
+				};
+			}
+		}
+		return PartyStatsChat.WHITE;
+	}
+
+	/** A pet's rarity as text colour, the dark ones lifted so they read on a dark panel. */
+	static int petRgb(String tier) {
+		return switch (tier) {
+			case "" -> PartyStatsChat.RED;
+			case "MYTHIC" -> 0xFF7BEA;
+			case "LEGENDARY" -> PartyStatsChat.GOLD;
+			case "EPIC" -> PartyStatsChat.PURPLE;
+			case "RARE" -> 0x6F8CFF;
+			case "UNCOMMON" -> PartyStatsChat.GREEN;
+			default -> PartyStatsChat.WHITE;
+		};
+	}
+
+	/** The highest floor they finished, or null. */
+	public static Floor best(List<Floor> floors) {
 		Floor best = null;
 		for (Floor floor : floors) {
 			if (floor.completions > 0) {
 				best = floor;
 			}
 		}
-		if (best == null) {
-			line.append(Component.literal("—").setStyle(DIM));
-			return line;
-		}
-		MutableComponent hover = Component.empty();
-		for (int i = 0; i < floors.size(); i++) {
-			Floor floor = floors.get(i);
-			if (i > 0) {
-				hover.append(Component.literal("\n"));
-			}
-			String detail = floor.completions <= 0
-				? floor.name + "  DNF"
-				: floor.name + "  ×" + floor.completions + "   S+ " + clock(floor.sPlus);
-			hover.append(Component.literal(detail).setStyle(floor.completions <= 0 ? Style.EMPTY.withColor(ChatFormatting.RED) : TEXT));
-		}
-		HoverEvent event = new HoverEvent.ShowText(hover);
-		line.append(Component.literal(best.name + "  " + clock(best.sPlus)).setStyle(TEXT.withHoverEvent(event)));
-		line.append(Component.literal("  ×" + best.completions).setStyle(DIM.withHoverEvent(event)));
-		return line;
+		return best;
 	}
 
-	private static MutableComponent stats(Object... parts) {
-		MutableComponent line = line("");
-		for (int i = 0; i < parts.length; i += 2) {
-			if (i > 0) {
-				line.append(Component.literal("   ").setStyle(DOT));
-			}
-			line.append((Component) parts[i]);
-			line.append((Component) parts[i + 1]);
+	/** Made-up stats for the HUD editor and the settings' preview. */
+	public static Data sample() {
+		List<Floor> normal = new ArrayList<>();
+		List<Floor> master = new ArrayList<>();
+		for (int i = 1; i <= 7; i++) {
+			normal.add(new Floor("F" + i, 40 + i * 8, 90_000 + i * 29_000));
+			master.add(new Floor("M" + i, 30 + i * 54, 100_000 + i * 30_000));
 		}
-		return line;
+		List<ProfileViewer.SlotItem> armor = new ArrayList<>();
+		for (String piece : List.of("Helmet", "Chestplate", "Leggings", "Boots")) {
+			armor.add(new ProfileViewer.SlotItem(armor.size(), "POWER_WITHER_" + piece.toUpperCase(Locale.ROOT), "§dAncient Necron's " + piece + " §6✪✪✪✪✪", 1,
+				List.of("§d§lMYTHIC DUNGEON " + piece.toUpperCase(Locale.ROOT)), ""));
+		}
+		return new Data("Sunny_Fox", new UUID(0L, 0L), false, "Archer 47", 51, 46.8, 1742, 48_214, 4229, 31_020, normal, master,
+			List.of(new Pet("GOLDEN_DRAGON", "LEGENDARY", true), new Pet("ENDER_DRAGON", "LEGENDARY", false), new Pet("JELLYFISH", "LEGENDARY", false), new Pet("TIGER", "EPIC", false)),
+			List.of(new Shard("Mimic", 0xFF5555, 10), new Shard("Prince", 0xFFFF55, 10), new Shard("Murkbat", 0x55FF55, 7), new Shard("Folf", 0x55FFFF, 0)), armorSets(armor), false, "Bloody", "Toxic Arrow Poison");
 	}
 
 	private static MutableComponent line(String text) {
-		return Component.literal("▌ ").setStyle(BAR).append(Component.literal(text).setStyle(DIM));
-	}
-
-	private static Component label(String text, ChatFormatting color) {
-		return Component.literal(text + " ").setStyle(Style.EMPTY.withColor(color));
-	}
-
-	private static Component value(String text) {
-		return Component.literal(text).setStyle(TEXT);
-	}
-
-	private static String shard(int level) {
-		return Integer.toString(Math.max(0, level));
-	}
-
-	private static String average(int secrets, int runs) {
-		if (runs <= 0) {
-			return "";
-		}
-		return String.format(Locale.ROOT, " (%.2f)", secrets / (double) runs);
+		return Chat.tag("Party stats").append(Component.literal(text).setStyle(DIM));
 	}
 
 	/**
@@ -396,7 +438,7 @@ public final class PartyFinderStats {
 		if (selected.isBlank()) {
 			selected = Json.string(member, "selected_power");
 		}
-		return selected.isBlank() ? "—" : pretty(selected);
+		return selected.isBlank() ? "" : pretty(selected);
 	}
 
 	private static String arrow(JsonObject member) {
@@ -434,7 +476,7 @@ public final class PartyFinderStats {
 		if (!bestName.isBlank()) {
 			return bestName;
 		}
-		return bestId.isBlank() ? "—" : pretty(bestId);
+		return pretty(bestId);
 	}
 
 	private static String namedArrow(List<ProfileViewer.SlotItem> quiver, String favorite) {
@@ -540,9 +582,9 @@ public final class PartyFinderStats {
 		return (int) Json.num(object, raw + ".0");
 	}
 
-	private static String clock(int millis) {
+	static String clock(int millis) {
 		if (millis <= 0) {
-			return "—";
+			return "no S+";
 		}
 		int total = millis / 1000;
 		int minutes = total / 60;
@@ -550,7 +592,7 @@ public final class PartyFinderStats {
 		return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
 	}
 
-	private static String shortPet(String type) {
+	public static String shortPet(String type) {
 		String upper = type.toUpperCase(Locale.ROOT);
 		if ("GOLDEN_DRAGON".equals(upper)) {
 			return "Gdrag";
@@ -572,18 +614,7 @@ public final class PartyFinderStats {
 		};
 	}
 
-	private static ChatFormatting petColor(String tier) {
-		return switch (tier == null ? "" : tier.toUpperCase(Locale.ROOT)) {
-			case "UNCOMMON" -> ChatFormatting.GREEN;
-			case "RARE" -> ChatFormatting.BLUE;
-			case "EPIC" -> ChatFormatting.DARK_PURPLE;
-			case "LEGENDARY" -> ChatFormatting.GOLD;
-			case "MYTHIC" -> ChatFormatting.LIGHT_PURPLE;
-			default -> ChatFormatting.WHITE;
-		};
-	}
-
-	private static String pretty(String raw) {
+	static String pretty(String raw) {
 		if (raw == null || raw.isBlank()) {
 			return "";
 		}
@@ -604,7 +635,7 @@ public final class PartyFinderStats {
 		return out.toString();
 	}
 
-	private static MutableComponent legacy(String raw, HoverEvent hover) {
+	static MutableComponent legacy(String raw, HoverEvent hover) {
 		MutableComponent out = Component.empty();
 		if (raw == null || raw.isEmpty()) {
 			return out;
@@ -640,15 +671,7 @@ public final class PartyFinderStats {
 	}
 
 	private static void say(Component line) {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null) {
-			return;
-		}
-		client.execute(() -> {
-			if (client.gui != null && client.gui.hud.getChat() != null) {
-				client.gui.hud.getChat().addClientSystemMessage(line);
-			}
-		});
+		Minecraft.getInstance().execute(() -> Chat.tell(line));
 	}
 
 	private static boolean isSelf(String name) {
@@ -684,8 +707,5 @@ public final class PartyFinderStats {
 		}
 		JsonElement value = object.get(key);
 		return value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
-	}
-
-	private record Floor(String name, int completions, int sPlus) {
 	}
 }

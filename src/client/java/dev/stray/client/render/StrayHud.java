@@ -137,6 +137,8 @@ public final class StrayHud {
 		HudChrome.element(null);
 		SlayerHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
+		dev.stray.client.dungeon.PartyStatsCard.extract(graphics);
+		HudChrome.element(null);
 		dev.stray.client.slayer.SlayerWorld.extract(graphics);
 		HudChrome.element(null);
 		dev.stray.client.hud.StrayTitle.extract(graphics);
