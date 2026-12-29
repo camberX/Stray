@@ -26,7 +26,7 @@ import java.util.function.UnaryOperator;
 
 /**
  * A Stray submenu (auto hotbar, shortcuts, command keys, titles, ...) in the Stray look of
- * the main menu: a solid window with the accent line and a top bar ("stray." / the name, a
+ * the main menu: its window (see-through with Glass on) with the accent line and a top bar ("stray." / the name, a
  * close button), label-left / control-right rows, raised buttons and lists of cards.
  *
  * <p>Subclasses draw their body in {@link #body} with the components here, which all take a
@@ -144,7 +144,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		GuiDraw.fill(graphics, 0, 0, width, height, 0x8C000000);
 		float r = SignatureLook.WINDOW_R;
 		ShadowLook.shadow(graphics, windowX, windowY, windowW, windowH, r, 18, 0x90);
-		GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.BG);
+		SignatureLook.glassBackdrop(graphics, windowX, windowY, windowW, windowH, r, 1f);
+		GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.glassFill(SignatureLook.BG));
 		header(windowX, windowY, windowW);
 		GuiDraw.hairline(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.LINE);
 
@@ -161,10 +162,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	 * submenu's name, and the close button on the right.
 	 */
 	private void header(float x, float y, float w) {
-		float r = SignatureLook.WINDOW_R;
-		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, SignatureLook.accent());
-		GuiDraw.roundedFine(graphics, x, y + ACCENT_H, w, r * 2f, r, SignatureLook.RAISED);
-		GuiDraw.fillSmooth(graphics, x, y + ACCENT_H + r, w, TOP_H - r, SignatureLook.RAISED);
+		SignatureMenu.accentLine(graphics, x, y, w, TOP_H);
 		float bar = y + ACCENT_H;
 		GuiDraw.fillSmooth(graphics, x, bar + TOP_H - GuiDraw.pixel(), w, GuiDraw.pixel(), SignatureLook.LINE);
 
@@ -209,9 +207,17 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	// ------------------------------------------------------------------ text
 
+	/** Grey text a step lighter the more see-through the window is, so it reads over bright ground. */
+	protected static int ink(int color) {
+		if (color != MUTED && color != FAINT) {
+			return color;
+		}
+		return PanelLook.lerp(color, color == FAINT ? MUTED : SignatureLook.SOFT, SignatureLook.glass());
+	}
+
 	/** Body text, vertically centred in a row {@code h} high. */
 	protected void text(String value, float x, float y, float h, int color) {
-		GuiDraw.text(graphics, font, MenuFont.shadow(value), x, Math.round(GuiDraw.middle(y, h)), color, false);
+		GuiDraw.text(graphics, font, MenuFont.shadow(value), x, Math.round(GuiDraw.middle(y, h)), ink(color), false);
 	}
 
 	/**
@@ -264,13 +270,13 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		if (value == null || value.isBlank()) {
 			return y;
 		}
-		GuiDraw.small(graphics, font, TextFit.small(font, value, (int) w), x, y, error ? DANGER : MUTED);
+		GuiDraw.small(graphics, font, TextFit.small(font, value, (int) w), x, y, error ? DANGER : ink(MUTED));
 		return y + 12f;
 	}
 
 	/** Small caps heading over a group, like the menu's category line; returns the next y. */
 	protected float section(String label, float x, float y) {
-		GuiDraw.small(graphics, font, label, x, y, FAINT);
+		GuiDraw.small(graphics, font, label, x, y, ink(MUTED));
 		return y + 13f;
 	}
 

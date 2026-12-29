@@ -109,8 +109,8 @@ public final class CosmeticsScreen extends SubScreen {
 		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
 		LocalPlayer player = minecraft.player;
 		if (player == null) {
-			GuiDraw.small(graphics, font, "Join a world", x + (w - GuiDraw.smallWidth(font, "Join a world")) / 2f, y + h / 2f - 8, MUTED);
-			GuiDraw.small(graphics, font, "to see the preview", x + (w - GuiDraw.smallWidth(font, "to see the preview")) / 2f, y + h / 2f + 2, MUTED);
+			GuiDraw.small(graphics, font, "Join a world", x + (w - GuiDraw.smallWidth(font, "Join a world")) / 2f, y + h / 2f - 8, ink(MUTED));
+			GuiDraw.small(graphics, font, "to see the preview", x + (w - GuiDraw.smallWidth(font, "to see the preview")) / 2f, y + h / 2f + 2, ink(MUTED));
 			return;
 		}
 		if (!draggingModel && Util.getMillis() - lastDragAt > 2500L) {
@@ -123,7 +123,7 @@ public final class CosmeticsScreen extends SubScreen {
 		int scale = Math.round(Math.min((y1 - y0) / 2.4f, (x1 - x0) / 1.4f));
 		renderPlayer(graphics, player, x0, y0, x1, y1, scale, yaw, pitch);
 		String drag = "DRAG TO TURN";
-		GuiDraw.small(graphics, font, drag, x + (w - GuiDraw.smallWidth(font, drag)) / 2f, y + h - 12, FAINT);
+		GuiDraw.small(graphics, font, drag, x + (w - GuiDraw.smallWidth(font, drag)) / 2f, y + h - 12, ink(FAINT));
 	}
 
 	/** The side of the player that shows what you are editing. */
@@ -187,7 +187,7 @@ public final class CosmeticsScreen extends SubScreen {
 		text(title, x + CARD_PAD, y + 6f, 18f, TEXT);
 		if (note != null && !note.isBlank()) {
 			String shown = fit(note, w - CARD_PAD * 2 - textWidth(title) - 12f);
-			GuiDraw.small(graphics, font, shown, x + w - CARD_PAD - GuiDraw.smallWidth(font, shown), smallMiddle(y + 6f, 18f), MUTED);
+			GuiDraw.small(graphics, font, shown, x + w - CARD_PAD - GuiDraw.smallWidth(font, shown), smallMiddle(y + 6f, 18f), ink(MUTED));
 		}
 		return y + 30f;
 	}
@@ -197,7 +197,7 @@ public final class CosmeticsScreen extends SubScreen {
 	}
 
 	private float note(String value, float x, float y, float w) {
-		GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, value, (int) (w - CARD_PAD * 2)), x + CARD_PAD, y + 3f, FAINT);
+		GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, value, (int) (w - CARD_PAD * 2)), x + CARD_PAD, y + 3f, ink(FAINT));
 		return y + 12f;
 	}
 

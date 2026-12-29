@@ -89,7 +89,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 			}) - 8f;
 			// Name over the message, the pair centred in the row (capitals measured on the fonts).
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(key, right - rx - 8f)), rx + 8f, ry + 5f, on ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, rows.get(i).getValue(), (int) (right - rx - 14f)), rx + 8f, ry + 11f, FAINT);
+			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, rows.get(i).getValue(), (int) (right - rx - 14f)), rx + 8f, ry + 11f, ink(FAINT));
 			hit(rx, ry, right - rx, rh, () -> select(key));
 		});
 		y += 4f + GAP;

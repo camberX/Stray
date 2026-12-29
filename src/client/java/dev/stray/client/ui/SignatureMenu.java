@@ -249,8 +249,8 @@ public final class SignatureMenu {
 		accentLine(graphics, x, y, w, TOP_H);
 	}
 
-	/** {@link #accentLine(GuiGraphicsExtractor, float, float, float)} over a band {@code band} high. */
-	private static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w, float band) {
+	/** {@link #accentLine(GuiGraphicsExtractor, float, float, float)} over a band {@code band} high; the submenus use it too. */
+	static void accentLine(GuiGraphicsExtractor graphics, float x, float y, float w, float band) {
 		float r = SignatureLook.WINDOW_R;
 		// Where the accent ends and the band starts, on a whole GUI unit and at least one unit
 		// below the top: a scissor can only cut on whole GUI units, so a split between two of

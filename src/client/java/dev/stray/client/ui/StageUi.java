@@ -34,7 +34,7 @@ final class StageUi {
 		CONTROL_R = SignatureLook.CONTROL_R;
 	}
 
-	/** The window: the main menu's solid window, the accent along its top edge. */
+	/** The window: the main menu's window, the accent along its top edge. */
 	static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float appear) {
 		SignatureLook.window(graphics, x, y, w, h, appear);
 	}
@@ -44,7 +44,8 @@ final class StageUi {
 			return;
 		}
 		ShadowLook.shadow(graphics, x, y, w, h, r, 18, Math.round(0x90 * appear));
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, fade(SignatureLook.BG, appear));
+		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, appear);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, fade(SignatureLook.glassFill(SignatureLook.BG), appear));
 		GuiDraw.hairline(graphics, x, y, w, h, r, fade(SignatureLook.LINE, appear));
 	}
 

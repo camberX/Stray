@@ -77,7 +77,7 @@ abstract class TriggerScreen extends SubScreen {
 			card(rx, ry, rw, rh, hot, preset.message().equals(current));
 			float room = rw - 16f;
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(preset.name(), room)), rx + 8f, ry + 5f, TEXT, false);
-			GuiDraw.small(graphics, font, TextFit.small(font, preset.message(), (int) room - 6), rx + 8f, ry + 11f, FAINT);
+			GuiDraw.small(graphics, font, TextFit.small(font, preset.message(), (int) room - 6), rx + 8f, ry + 11f, ink(FAINT));
 			hit(rx, ry, rw, rh, () -> use(preset));
 		});
 		return buttons(x, y + 10f, w, new Object[][] {{"Back", Style.SECONDARY, (Runnable) () -> presets = false}}, new Object[0][]);

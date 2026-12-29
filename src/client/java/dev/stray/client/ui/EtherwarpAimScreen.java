@@ -182,6 +182,6 @@ public class EtherwarpAimScreen extends SubScreen {
 		GuiDraw.fill(graphics, cx - line * 0.5f, cy - arm, line, arm * 2f, 0xFFEEF1F5);
 		String label = rangeLabel(config.etherwarpAimRange) + " · FOV " + Math.round(fov)
 			+ (zoom < 0.995f ? String.format(Locale.ROOT, " · shown at %d%%", Math.round(zoom * 100f)) : " · actual size");
-		GuiDraw.small(graphics, font, label, x + 6f, y + h - 11f, FAINT);
+		GuiDraw.small(graphics, font, label, x + 6f, y + h - 11f, ink(FAINT));
 	}
 }

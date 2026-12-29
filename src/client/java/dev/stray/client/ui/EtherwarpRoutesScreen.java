@@ -92,10 +92,10 @@ public class EtherwarpRoutesScreen extends SubScreen {
 			right = ex - 6f;
 			String counts = route.rooms() + (route.rooms() == 1 ? " room" : " rooms") + " · " + route.points() + " pts";
 			float cw = GuiDraw.smallWidth(font, counts);
-			GuiDraw.small(graphics, font, counts, right - cw, ry + 6f, FAINT);
+			GuiDraw.small(graphics, font, counts, right - cw, ry + 6f, ink(FAINT));
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(route.name(), right - rx - 8f - cw - 8f)), rx + 8f, ry + 5f, TEXT, false);
 			String by = "by " + route.author() + (route.mine() ? " (you)" : "");
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, by, (int) (right - rx - 8f)), rx + 8f, ry + 17f, MUTED);
+			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, by, (int) (right - rx - 8f)), rx + 8f, ry + 17f, ink(MUTED));
 			hit(rx, ry, ex - rx, rh, () -> selected = on ? null : route.id());
 		});
 
@@ -119,7 +119,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 					}
 					float cx = x + (i / perColumn) * colW;
 					float cy = y + (i % perColumn) * 14f;
-					GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, line, (int) (colW - 8f)), cx, smallMiddle(cy, 14f), MUTED);
+					GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, line, (int) (colW - 8f)), cx, smallMiddle(cy, 14f), ink(MUTED));
 				}
 				y += perColumn * 14f;
 			}

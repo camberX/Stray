@@ -163,7 +163,8 @@ public final class LeapMenuView {
 		float cx = index % 2 == 0 ? x + w - cardW - margin : x + margin;
 		float cy = index / 2 == 0 ? y + h - cardH - margin : y + margin;
 		float cardR = dev.stray.client.ui.SignatureLook.WINDOW_R * scale;
-		GuiDraw.roundedFine(graphics, cx, cy, cardW, cardH, cardR, alpha(dev.stray.client.ui.SignatureLook.BG, 0.82f + 0.12f * hover));
+		dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, cx, cy, cardW, cardH, cardR, 1f);
+		GuiDraw.roundedFine(graphics, cx, cy, cardW, cardH, cardR, dev.stray.client.ui.SignatureLook.glassFill(alpha(dev.stray.client.ui.SignatureLook.BG, 0.82f + 0.12f * hover)));
 		GuiDraw.hairline(graphics, cx, cy, cardW, cardH, cardR, alpha(classColor, 0.25f + 0.55f * hover));
 		float head = cardH - 14f * scale;
 		float hx = cx + 7f * scale;

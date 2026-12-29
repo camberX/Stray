@@ -88,7 +88,7 @@ public class ItemEditScreen extends SubScreen {
 					text(fit(name, w * 0.55f), nx, y, 18f, hot ? TEXT : MUTED);
 					nx += Math.min(textWidth(name), w * 0.55f) + 8f;
 				}
-				GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, id, (int) (x + w - 8f - nx)), nx, smallMiddle(y, 18f), FAINT);
+				GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, id, (int) (x + w - 8f - nx)), nx, smallMiddle(y, 18f), ink(FAINT));
 				hit(x, y, w, 18f, () -> apply(id));
 				y += 21f;
 			}
