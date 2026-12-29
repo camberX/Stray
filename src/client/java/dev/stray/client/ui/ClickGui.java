@@ -576,7 +576,7 @@ public final class ClickGui {
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
 		java.util.Map.entry("Commissions", "Highlights finished commissions in the Commissions menu and updates the mining HUD from it; auto claim with a 2-3 tick delay (full edition)."),
 		java.util.Map.entry("Routes", "Ordered waypoints per island: follow them in order with a line to the next one. /stray route to make and edit them."),
-		java.util.Map.entry("Powder Mining", "Helps with powder mining chests."),
+		java.util.Map.entry("Powder Mining", "Highlights powder chests. The HUD shows powder per hour and what is left until powder stops giving SkyBlock XP."),
 		java.util.Map.entry("CH map", "A map of the Crystal Hollows."),
 		java.util.Map.entry("Scatha timer", "Times Scatha and worm spawns."),
 		java.util.Map.entry("Yaw / Pitch", "Shows your yaw and pitch for farming."),

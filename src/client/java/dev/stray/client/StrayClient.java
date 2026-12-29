@@ -251,6 +251,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.mining.PowderProgress.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				SkyblockProfileApi.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
@@ -594,6 +595,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.mining.MiningInfo.tick(client);
+			dev.stray.client.mining.PowderProgress.tick(client);
 			dev.stray.client.dungeon.PositionAlerts.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);
 			dev.stray.client.diana.DianaGuess.tick(client);

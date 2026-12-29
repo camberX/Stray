@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * Cult from the SkyBlock calendar, today's Sky Mall buff from its chat line, and the fuel in a held drill.
  */
 public final class MiningInfo {
-	private static final Pattern POWDER = Pattern.compile("^(Mithril|Gemstone|Glacite):\\s*([\\d,]+)");
+	private static final Pattern POWDER = Pattern.compile("^(Mithril|Gemstone|Glacite):\\s*([\\d,]+)(?![\\d.,kKmMbB])");
 	private static final Pattern FORGE = Pattern.compile("^([1-7])\\)\\s*(.+)$");
 	private static final Pattern DURATION = Pattern.compile("(?:(\\d+)d)?\\s*(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?");
 	private static final Pattern SKY_MALL = Pattern.compile("^New buff:\\s*(.+)$");
@@ -56,9 +56,13 @@ public final class MiningInfo {
 				fuel = -1;
 			}
 		}
-		if (client.player.tickCount % 20 == 0 && StrayConfig.get().miningHudOn() && MiningTracker.inMiningIsland()) {
+		if (client.player.tickCount % 20 == 0 && readsTab(StrayConfig.get()) && MiningTracker.inMiningIsland()) {
 			readTab(client);
 		}
+	}
+
+	private static boolean readsTab(StrayConfig config) {
+		return config.miningHudOn() || config.powdersOn() || config.powderHudOn();
 	}
 
 	/** A drill's lore has "Fuel: 2,980/3,000" (the max is sometimes written as "3k"). */
@@ -150,6 +154,9 @@ public final class MiningInfo {
 			if (!foundPowders.isEmpty()) {
 				powders.clear();
 				powders.putAll(foundPowders);
+				if (StrayConfig.get().powderHudOn()) {
+					PowderProgress.onTab(foundPowders);
+				}
 			}
 			if (!foundForges.isEmpty()) {
 				forges.clear();

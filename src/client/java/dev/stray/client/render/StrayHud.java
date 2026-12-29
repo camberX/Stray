@@ -120,6 +120,7 @@ public final class StrayHud {
 		FuelHud.extract(graphics);
 		CrystalHud.extract(graphics);
 		PowderHud.extract(graphics);
+		PowderMiningHud.extract(graphics);
 		PickaxeAbilityHud.extract(graphics);
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);

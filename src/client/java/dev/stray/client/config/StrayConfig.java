@@ -403,6 +403,8 @@ public final class StrayConfig {
 	public boolean crystalHollowsEntrances = false;
 	public boolean crystalHollowsRubyRoute = false;
 	public boolean powderMiningEnabled = false;
+	/** Powder Mining: HUD with powder per hour and what is left until powder stops giving SkyBlock XP. */
+	public boolean powderMiningHud = false;
 	public boolean crystalHollowsScan = true;
 	public boolean crystalHollowsMap = false;
 	public boolean scathaHudEnabled = false;
@@ -1183,6 +1185,7 @@ public final class StrayConfig {
 	public HudSlot slotFuel = new HudSlot();
 	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotPowders = new HudSlot();
+	public HudSlot slotPowderMining = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
 	public HudSlot slotM4Bear = new HudSlot();
@@ -2331,6 +2334,7 @@ public final class StrayConfig {
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				loaded.slotPowders = hudSlot(loaded.slotPowders);
+				loaded.slotPowderMining = hudSlot(loaded.slotPowderMining);
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
 				if (loaded.hotmPresets == null) {
 					loaded.hotmPresets = new java.util.LinkedHashMap<>();
@@ -2615,6 +2619,10 @@ public final class StrayConfig {
 
 	public boolean pickaxeAbilityOn() {
 		return miningHuds && pickaxeAbilityHud;
+	}
+
+	public boolean powderHudOn() {
+		return powderMiningEnabled && powderMiningHud;
 	}
 
 	public boolean powdersOn() {

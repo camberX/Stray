@@ -155,7 +155,7 @@ public class StrayScreen extends Screen {
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		THEMED_GUIS("Themed GUIs", 6),
 		TALISMAN_GUIDE("Talisman guide", 1),
-		CHEST("Powder Mining", 4),
+		CHEST("Powder Mining", 6),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts", 13),
 		WARDROBE("Wardrobe", 10),
@@ -4122,7 +4122,9 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chest ESP", config.chestEspEnabled, v -> config.chestEspEnabled = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tracers", config.chestEspTracers, v -> config.chestEspTracers = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.chestEspThroughWalls, v -> config.chestEspThroughWalls = v);
-				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.chestEspRgb, PickerTarget.CHEST);
+				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.chestEspRgb, PickerTarget.CHEST);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powder per hour HUD", config.powderMiningHud, v -> config.powderMiningHud = v);
+				clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.PowderProgress::resetRates);
 			}
 			case RINGS -> {
 				if (!dev.stray.Edition.LEGIT) {

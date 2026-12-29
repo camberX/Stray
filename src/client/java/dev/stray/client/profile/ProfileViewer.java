@@ -725,7 +725,36 @@ public final class ProfileViewer {
 		return out;
 	}
 
-	public record RawMember(String name, JsonObject member) {
+	/**
+	 * Powder by kind ("Mithril") of one profile (the selected one without an id), or null when it
+	 * could not be loaded: all that was ever earned, then what each saved Heart of the Mountain tree
+	 * has spent. Blocks: call it off the game thread.
+	 */
+	public static Map<String, long[]> earnedPowder(UUID uuid, String profileId) {
+		String compact = compact(uuid);
+		JsonObject core = powderCore(SkyblockPvApi.profiles(Minecraft.getInstance(), uuid), profileId, compact);
+		if (core == null) {
+			core = powderCore(getJson(HYPIXEL_DUMP + compact), profileId, compact);
+		}
+		if (core == null) {
+			return null;
+		}
+		Map<String, long[]> out = new HashMap<>();
+		for (String kind : new String[] {"Mithril", "Gemstone", "Glacite"}) {
+			String key = kind.toLowerCase(Locale.ROOT);
+			String spent = "powder_spent_" + key;
+			out.put(kind, new long[] {(long) num(core, "powder_" + key), (long) num(core, spent), (long) num(core, spent + "_2")});
+		}
+		return out;
+	}
+
+	private static JsonObject powderCore(JsonObject root, String profileId, String compact) {
+		JsonObject member = profileId.isBlank() ? memberFrom(root, compact) : dumpMember(root, profileId, compact);
+		JsonObject core = member == null ? null : miningCore(member);
+		return core != null && core.has("powder_mithril") ? core : null;
+	}
+
+	public record RawMember(String name, UUID uuid, JsonObject member) {
 	}
 
 	/** Selected Skyblock member JSON, without opening the profile viewer. */
@@ -744,7 +773,7 @@ public final class ProfileViewer {
 			if (member == null) {
 				member = memberFrom(soopyAsProfiles(getJson(SOOPY_SKYBLOCK + compact)), compact);
 			}
-			return member == null ? null : new RawMember(identity.name(), member);
+			return member == null ? null : new RawMember(identity.name(), identity.uuid(), member);
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Party stats lookup failed", exception);
 			return null;
@@ -2187,10 +2216,10 @@ public final class ProfileViewer {
 	}
 
 	private static long powder(JsonObject core, String kind) {
-		long available = (long) num(core, "powder_" + kind);
-		long spent = (long) num(core, "powder_spent_" + kind);
-		if (available + spent > 0L) {
-			return available + spent;
+		// All powder ever earned: what the tree has spent is part of it, not on top.
+		long earned = (long) num(core, "powder_" + kind);
+		if (earned > 0L) {
+			return earned;
 		}
 		long total = (long) num(core, "powder_" + kind + "_total");
 		if (total > 0L) {
