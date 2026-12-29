@@ -785,6 +785,24 @@ public final class StrayConfig {
 	public boolean dungeonMapInfo = false;
 	/** Score parts taken as done for "secrets left for 300": bits, see DungeonScore.ASSUME. */
 	public int dungeonMapAssume = 3;
+	/** Wither door ESP. */
+	public boolean doorEsp = false;
+	public boolean doorEspBlood = true;
+	/** Every door of the run instead of the ones the map shows. */
+	public boolean doorEspAll = false;
+	public boolean doorEspThroughWalls = true;
+	public int doorEspColor = 0xFFFF5555;
+	public int doorEspKeyColor = 0xFF55FF7F;
+	/** Colour in the blur, by its opacity. */
+	public int doorEspBlurColor = 0x40FF5555;
+	public int doorEspKeyBlurColor = 0x4055FF7F;
+	/** Blur inside the box, 0 to 1. */
+	public float doorEspBlur = 0.6f;
+	/** Colour glowing in from the edges, 0 to 1. */
+	public float doorEspTint = 0f;
+	/** Molten swirls moving in the blur, 0 to 1. */
+	public float doorEspHaze = 0.25f;
+	public float doorEspWidth = 2.5f;
 	/** The HUD's font: 0 Stray's, 1 Minecraft's (see MenuFont.hudFont). */
 	public int hudFont = 0;
 	/** 0 checkmarks, 1 secrets, 2 room names, 3 names + secrets, 4 secrets + puzzle names. */
@@ -2222,6 +2240,10 @@ public final class StrayConfig {
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
 				loaded.slotScoreboardStrip = hudSlot(loaded.slotScoreboardStrip);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
+				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);
+				loaded.doorEspTint = clamp(loaded.doorEspTint, 0f, 1f);
+				loaded.doorEspHaze = clamp(loaded.doorEspHaze, 0f, 1f);
+				loaded.doorEspWidth = clamp(loaded.doorEspWidth, 0f, 8f);
 				if (loaded.hudNoGlow == null) {
 					loaded.hudNoGlow = new java.util.ArrayList<>();
 				}

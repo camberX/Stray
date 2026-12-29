@@ -84,7 +84,8 @@ public final class DungeonMap {
 		if (config.dungeonMapEnabled) {
 			DungeonScore.tick(client);
 		}
-		if (!config.dungeonMapEnabled) {
+		// The door ESP goes by which doors the map item shows.
+		if (!config.dungeonMapEnabled && !config.doorEsp) {
 			return;
 		}
 		syncPlayers(client);
@@ -101,6 +102,9 @@ public final class DungeonMap {
 		DungeonTree.resetRooms();
 		PLAYERS.clear();
 		DungeonScore.reset();
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.WitherDoorEsp.reset();
+		}
 		maxPuzzleCount = 0;
 		started = false;
 	}

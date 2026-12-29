@@ -199,6 +199,7 @@ public class StrayScreen extends Screen {
 		SCOREBOARD("Scoreboard", 2),
 		PLAYER_HUD("Player HUD", 6),
 		HUD_GLOW("HUD glow", 5),
+		DOOR_ESP("Wither door ESP", 11),
 		CROSSHAIR("Custom crosshair", 5),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
@@ -4526,6 +4527,19 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.crosshairOpacity * 100f) + "%", (config.crosshairOpacity - 0.05f) / 0.95f, v -> config.crosshairOpacity = Math.round(5f + v * 95f) / 100f);
 				y = slider(graphics, font, ix, y, iw, "Outline", config.crosshairOutline == 0 ? "Off" : config.crosshairOutline + " px", config.crosshairOutline / (float) maxOutline, v -> config.crosshairOutline = Math.round(v * maxOutline));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invert what's behind it", config.crosshairInvert, v -> config.crosshairInvert = v);
+			}
+			case DOOR_ESP -> {
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Outline without key", "doorEspColor");
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Outline with key", "doorEspKeyColor");
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Blur without key", "doorEspBlurColor");
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Blur with key", "doorEspKeyBlurColor");
+				y = slider(graphics, font, ix, y, iw, "Outline width", config.doorEspWidth == 0f ? "Off" : String.format(Locale.ROOT, "%.1f", config.doorEspWidth), config.doorEspWidth / 8f, v -> config.doorEspWidth = Math.round(v * 16f) / 2f);
+				y = slider(graphics, font, ix, y, iw, "Blur inside", config.doorEspBlur == 0f ? "Off" : Math.round(config.doorEspBlur * 100f) + "%", config.doorEspBlur, v -> config.doorEspBlur = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Molten haze", config.doorEspHaze == 0f ? "Off" : Math.round(config.doorEspHaze * 100f) + "%", config.doorEspHaze, v -> config.doorEspHaze = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Edge glow", config.doorEspTint == 0f ? "Off" : Math.round(config.doorEspTint * 100f) + "%", config.doorEspTint, v -> config.doorEspTint = Math.round(v * 20f) / 20f);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Blood door", config.doorEspBlood, v -> config.doorEspBlood = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Doors not on the map yet", config.doorEspAll, v -> config.doorEspAll = v);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.doorEspThroughWalls, v -> config.doorEspThroughWalls = v);
 			}
 			case HUD_GLOW -> {
 				int minSize = dev.stray.client.render.HudGlow.MIN_SIZE;

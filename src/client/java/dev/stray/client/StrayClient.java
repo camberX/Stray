@@ -219,6 +219,9 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.init(); }
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.autoleap.AutoLeap.init(); }
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AutoI4.init(); }
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.WitherDoorEsp.init();
+		}
 		dev.stray.client.dungeon.map.Rooms.start();
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
 			if (!overlay) {
@@ -236,6 +239,7 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.autoleap.LeapRunner.onChat(plain);
 					dev.stray.client.dungeon.autoleap.AutoLeap.onChat(plain);
 					dev.stray.client.dungeon.AutoI4.onChat(plain);
+					dev.stray.client.dungeon.WitherDoorEsp.onChat(dev.stray.client.util.Text.strip(plain));
 				}
 			}
 			CropFever.onMessage(message, overlay);

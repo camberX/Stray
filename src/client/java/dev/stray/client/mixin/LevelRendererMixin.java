@@ -41,6 +41,19 @@ public class LevelRendererMixin {
 	@Unique
 	private boolean stray$previousFrameReady;
 
+	//? if >=26.3 {
+	/**
+	 * Boxes with a blur inside: the world is drawn, no pass is open and the depth buffer is
+	 * still whole (what is always on top clears it next). On 26.2 END_MAIN is that moment.
+	 */
+	@Inject(method = "executeOutline", at = @At("HEAD"))
+	private void stray$glowBoxes(CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.render.GlowBox.draw();
+		}
+	}
+
+	//?}
 	@Inject(method = "render", at = @At("HEAD"))
 	private void stray$motionBlurHead(
 		GraphicsResourceAllocator resourceAllocator,
