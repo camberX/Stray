@@ -104,7 +104,7 @@ public final class PestEspRenderer {
 			float x = (float) ((ndc.x * 0.5 + 0.5) * graphics.guiWidth());
 			float y = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
 			float scale = NametagRenderer.distanceScale(rel.length()) * userScale;
-			Component text = Component.literal(pest.name());
+			Component text = dev.stray.client.ui.MenuFont.hudText(pest.name());
 			float width = font.width(text);
 			GuiDraw.text(graphics, font, text, x - width * scale * 0.5f, y - font.lineHeight * scale, scale, 0xFFFFFFFF, true);
 		}

@@ -512,7 +512,7 @@ public final class CrystalHollowsMap {
 		String name = shortName(mark.label());
 		int x = Math.round(mapX + worldToView(mark.pos().getX()) + 4f);
 		int y = Math.round(mapY + worldToView(mark.pos().getZ()) - 4f);
-		int w = font.width(name);
+		int w = font.width(dev.stray.client.ui.MenuFont.hudText(name));
 		GuiDraw.fill(graphics, x - 1, y - 1, w + 2, 10, 0xAA101010);
 		plain(graphics, font, name, x, y, 0xFF000000 | (mark.rgb() & 0xFFFFFF));
 	}
@@ -537,7 +537,7 @@ public final class CrystalHollowsMap {
 	}
 
 	private static void plain(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, int color) {
-		graphics.text(font, text, Math.round(x), Math.round(y), color, false);
+		graphics.text(font, dev.stray.client.ui.MenuFont.hudText(text), Math.round(x), Math.round(y), color, false);
 	}
 
 	private static String shortName(String label) {

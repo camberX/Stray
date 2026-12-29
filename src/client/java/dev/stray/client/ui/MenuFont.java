@@ -178,7 +178,52 @@ public final class MenuFont {
 			&& FAMILY.containsKey(value.getStyle().getFont());
 	}
 
+	public static final String[] HUD_FONTS = {"Stray", "Minecraft"};
+	/** Minecraft's own letters at the sizes of Stray's body, small and title text. */
+	private static final Style[] MC = {mc("mc"), mc("mc_small"), mc("mc_title")};
+	private static int hudFontVersion;
+
+	private static Style mc(String name) {
+		return Style.EMPTY.withFont(new FontDescription.Resource(Stray.id(name)));
+	}
+
+	private static boolean minecraftHud() {
+		return dev.stray.client.render.HudChrome.hudText() && dev.stray.client.config.StrayConfig.get().hudFont == 1;
+	}
+
+	/** Goes up when the HUD font changes: text cut or measured before is out of date then. */
+	public static int hudFontVersion() {
+		return hudFontVersion;
+	}
+
+	public static void hudFontChanged() {
+		hudFontVersion++;
+	}
+
+	/** Font of HUD text at the game's own text size (player HUD, map, splits, timers). */
+	public static FontDescription hudFont() {
+		return dev.stray.client.config.StrayConfig.get().hudFont == 1 ? FontDescription.DEFAULT : hyprStyle(titleFamily()).getFont();
+	}
+
+	/** HUD text at the game's own text size, in the font picked for the HUD. */
+	public static Component hudText(Component value) {
+		FontDescription font = hudFont();
+		MutableComponent out = Component.empty().withStyle(style -> style.withFont(font));
+		value.visit((style, part) -> {
+			out.append(Component.literal(part).withStyle(style.withFont(font)));
+			return Optional.empty();
+		}, Style.EMPTY);
+		return out;
+	}
+
+	public static Component hudText(String value) {
+		return Component.literal(value == null ? "" : value).withStyle(style -> style.withFont(hudFont()));
+	}
+
 	public static Style hyprStyle(int family) {
+		if (minecraftHud() && family != 3) {
+			return MC[family == smallFamily() ? 1 : family == titleFamily() ? 2 : 0];
+		}
 		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
 		int scale = 2;
 		if (client != null && client.getWindow() != null) {

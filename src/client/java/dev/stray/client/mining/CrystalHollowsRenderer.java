@@ -75,8 +75,8 @@ public final class CrystalHollowsRenderer {
 		float y = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
 		double dist = head.distanceTo(camPos);
 		float scale = NametagRenderer.distanceScale(dist);
-		Component name = MenuFont.vanilla(mark.label());
-		Component meters = MenuFont.vanilla(GuiDraw.meters(dist));
+		Component name = MenuFont.hudText(mark.label());
+		Component meters = MenuFont.hudText(GuiDraw.meters(dist));
 		float nameW = font.width(name);
 		float distW = font.width(meters);
 		float inner = nameW + 5f + distW;

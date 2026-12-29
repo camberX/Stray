@@ -66,7 +66,7 @@ public final class P3StartTimer {
 	}
 
 	public static float width(Font font) {
-		return font.width(text(true));
+		return font.width(dev.stray.client.ui.MenuFont.hudText(text(true)));
 	}
 
 	public static float height() {
@@ -84,6 +84,6 @@ public final class P3StartTimer {
 		}
 		Font font = client.font;
 		String text = text(example);
-		HudLayout.apply(graphics, font, HudLayout.Id.P3_START, () -> graphics.text(font, text, 0, 0, 0xFFFFFFFF, true));
+		HudLayout.apply(graphics, font, HudLayout.Id.P3_START, () -> graphics.text(font, dev.stray.client.ui.MenuFont.hudText(text), 0, 0, 0xFFFFFFFF, true));
 	}
 }

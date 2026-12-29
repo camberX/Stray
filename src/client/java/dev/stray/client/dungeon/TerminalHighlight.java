@@ -541,7 +541,7 @@ public final class TerminalHighlight {
 			float lineH = 10f;
 			float w = 0f;
 			for (Component line : tag.lines) {
-				w = Math.max(w, font.width(line));
+				w = Math.max(w, font.width(MenuFont.look(line)));
 			}
 			w += 14f;
 			float h = tag.lines.length * lineH + 6f;
@@ -554,7 +554,7 @@ public final class TerminalHighlight {
 			float topY = -h * 0.5f;
 			ShadowLook.panel(graphics, left, topY, w, h, 5f, dev.stray.client.ui.Theme.HUD_WINDOW);
 			for (int i = 0; i < tag.lines.length; i++) {
-				Component line = tag.lines[i];
+				Component line = MenuFont.look(tag.lines[i]);
 				GuiDraw.text(graphics, font, line, -font.width(line) * 0.5f, GuiDraw.middle(topY + 3f + i * lineH, lineH), tag.color, false);
 			}
 			graphics.pose().popMatrix();

@@ -638,6 +638,16 @@ public final class HudLayout {
 	}
 
 	private static float width(Id id, Font font) {
+		// Also asked for outside the HUD pass (the HUD editor): measured in the HUD's font all the same.
+		boolean before = HudChrome.measure(true);
+		try {
+			return measuredWidth(id, font);
+		} finally {
+			HudChrome.measure(before);
+		}
+	}
+
+	private static float measuredWidth(Id id, Font font) {
 		float scale = scale(id);
 		return switch (id) {
 			case WATERMARK -> WatermarkRenderer.width(font) * scale;

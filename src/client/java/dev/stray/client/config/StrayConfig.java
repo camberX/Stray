@@ -781,6 +781,8 @@ public final class StrayConfig {
 	public boolean dungeonMapHideInBoss = false;
 	/** 0 Stray (Shadow panel), 1 NoammAddons (flat background and border). */
 	public int dungeonMapStyle = 0;
+	/** The HUD's font: 0 Stray's, 1 Minecraft's (see MenuFont.hudFont). */
+	public int hudFont = 0;
 	/** 0 checkmarks, 1 secrets, 2 room names, 3 names + secrets, 4 secrets + puzzle names. */
 	public int dungeonMapRoomInfo = 0;
 	public boolean dungeonMapCenterText = true;
@@ -2145,6 +2147,7 @@ public final class StrayConfig {
 				loaded.slotExperience = hudSlot(loaded.slotExperience);
 				loaded.slotMount = hudSlot(loaded.slotMount);
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
+				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
 				loaded.slotGardenPest = hudSlot(loaded.slotGardenPest);
 				loaded.slotGardenFever = hudSlot(loaded.slotGardenFever);
 				loaded.slotScatha = hudSlot(loaded.slotScatha);

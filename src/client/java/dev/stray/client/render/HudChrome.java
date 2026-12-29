@@ -23,6 +23,20 @@ public final class HudChrome {
 		element = null;
 	}
 
+	private static boolean measuring;
+
+	/** While on, text is measured as the HUD draws it. Returns what it was before. */
+	static boolean measure(boolean on) {
+		boolean before = measuring;
+		measuring = on;
+		return before;
+	}
+
+	/** Whether text made now is for the HUD, so it follows the HUD font setting. */
+	public static boolean hudText() {
+		return hudPass || measuring;
+	}
+
 	/** The HUD element being drawn, so its background toggle applies. */
 	private static HudLayout.Id element;
 

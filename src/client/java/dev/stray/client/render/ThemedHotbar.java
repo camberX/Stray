@@ -88,7 +88,7 @@ public final class ThemedHotbar {
 		}
 		int level = level(player);
 		if (level > 0) {
-			Component text = MenuFont.shadow(Integer.toString(level));
+			Component text = StrayConfig.get().hudFont == 1 ? MenuFont.hudText(Integer.toString(level)) : MenuFont.shadow(Integer.toString(level));
 			float tw = client.font.width(text);
 			float lvx = Math.round(graphics.guiWidth() / 2f - tw / 2f);
 			float ty = y - 9f;

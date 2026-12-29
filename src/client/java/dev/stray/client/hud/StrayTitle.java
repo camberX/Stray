@@ -102,7 +102,8 @@ public final class StrayTitle {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().scale(scale, scale);
-		graphics.text(font, text, -font.width(text) / 2, 0, color, shadow);
+		Component shown = dev.stray.client.ui.MenuFont.hudText(text);
+		graphics.text(font, shown, -font.width(shown) / 2, 0, color, shadow);
 		graphics.pose().popMatrix();
 	}
 

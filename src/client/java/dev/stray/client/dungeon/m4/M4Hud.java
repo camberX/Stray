@@ -86,7 +86,7 @@ public final class M4Hud {
 	private static int rowWidth(List<Seg> row, Font font) {
 		int width = 0;
 		for (int i = 0; i < row.size(); i++) {
-			width += font.width(row.get(i).text) + (i > 0 ? GAP : 0);
+			width += font.width(dev.stray.client.ui.MenuFont.look(Component.literal(row.get(i).text))) + (i > 0 ? GAP : 0);
 		}
 		return width;
 	}
@@ -114,7 +114,7 @@ public final class M4Hud {
 					int x = 0;
 					for (Seg seg : row) {
 						GuiDraw.text(graphics, font, dev.stray.client.ui.MenuFont.look(Component.literal(seg.text)), x, y, seg.color, true);
-						x += font.width(seg.text) + GAP;
+						x += font.width(dev.stray.client.ui.MenuFont.look(Component.literal(seg.text))) + GAP;
 					}
 					y += LINE;
 				}

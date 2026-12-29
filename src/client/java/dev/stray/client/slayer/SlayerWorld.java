@@ -771,7 +771,7 @@ public final class SlayerWorld {
 			// Several lines stack upwards from the point, first line on top.
 			String[] rows = label.text.split("\n");
 			for (int i = 0; i < rows.length; i++) {
-				Component text = Component.literal(rows[i]);
+				Component text = dev.stray.client.ui.MenuFont.hudText(rows[i]);
 				float w = font.width(text);
 				float rowY = y - (rows.length - i) * (font.lineHeight + 1) * scale;
 				GuiDraw.text(graphics, font, text, x - w * scale * 0.5f, rowY, scale, 0xFF000000 | label.rgb, true);

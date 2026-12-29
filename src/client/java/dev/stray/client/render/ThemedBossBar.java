@@ -40,8 +40,9 @@ public final class ThemedBossBar {
 				float nx = x + WIDTH * i / (float) notches;
 				GuiDraw.fillSmooth(graphics, nx, y + 1, 1, HEIGHT - 2, Theme.withAlpha(Theme.HUD_WINDOW, 0xB0));
 			}
-			int textW = font.width(event.getName());
-			GuiDraw.text(graphics, font, event.getName(), screenW / 2f - textW / 2f, y - 9, 0xFFFFFFFF, true);
+			net.minecraft.network.chat.Component name = dev.stray.client.ui.MenuFont.hudText(event.getName());
+			int textW = font.width(name);
+			GuiDraw.text(graphics, font, name, screenW / 2f - textW / 2f, y - 9, 0xFFFFFFFF, true);
 			y += 10 + font.lineHeight;
 			if (y >= graphics.guiHeight() / 3) {
 				break;

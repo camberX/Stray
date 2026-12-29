@@ -631,6 +631,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Spotify", Tab.MEDIA, "Media"),
 		new SearchEntry("YouTube Music", Tab.MEDIA, "Media"),
 		new SearchEntry("Scoreboard", Tab.BARS, "Bars"),
+		new SearchEntry("HUD font", Tab.BARS, "Bars"),
 		new SearchEntry("Boss bar", Tab.BARS, "Bars"),
 		new SearchEntry("Effects", Tab.BARS, "Bars"),
 		new SearchEntry("Held item", Tab.BARS, "Bars"),

@@ -25,7 +25,7 @@ public final class PickaxeAbilityHud {
 	/** Always room for {@code 00,00}, so the box stays put when the number drops below 10. */
 	public static float width() {
 		// Without the gap after the last digit, plus the background's margins.
-		return Minecraft.getInstance().font.width("00,00") - 1 + height() - HEIGHT;
+		return Minecraft.getInstance().font.width(dev.stray.client.ui.MenuFont.hudText("00,00")) - 1 + height() - HEIGHT;
 	}
 
 	public static float height() {
@@ -52,8 +52,8 @@ public final class PickaxeAbilityHud {
 		HudLayout.apply(graphics, font, HudLayout.Id.PICKAXE_ABILITY, () -> {
 			HudChrome.panel(graphics, 0, 0, width(), height(), 4, Theme.WINDOW, Theme.LINE);
 			// Measured with every digit as 0, so a font with uneven digits doesn't make it wobble.
-			float x = (width() - font.width(Text.zeroDigits(text)) + 1) / 2f;
-			GuiDraw.text(graphics, font, Component.literal(text), x, (height() - HEIGHT) / 2f, config.mineColorWorking, false);
+			float x = (width() - font.width(dev.stray.client.ui.MenuFont.hudText(Text.zeroDigits(text))) + 1) / 2f;
+			GuiDraw.text(graphics, font, dev.stray.client.ui.MenuFont.hudText(text), x, (height() - HEIGHT) / 2f, config.mineColorWorking, false);
 		});
 	}
 

@@ -545,7 +545,7 @@ public final class RunSplits {
 	 */
 	private static FormattedCharSequence timeText(Line line) {
 		StrayConfig config = StrayConfig.get();
-		FormattedCharSequence real = FormattedCharSequence.forward(format(line.ms), REAL_STYLE);
+		FormattedCharSequence real = FormattedCharSequence.forward(format(line.ms), font(REAL_STYLE));
 		String inner = null;
 		if (config.runSplitsBest) {
 			inner = format(line.ticks * 50L);
@@ -558,14 +558,18 @@ public final class RunSplits {
 		}
 		return FormattedCharSequence.composite(List.of(
 			real,
-			FormattedCharSequence.forward(" (", PAREN_STYLE),
-			FormattedCharSequence.forward(inner, SERVER_STYLE),
-			FormattedCharSequence.forward(")", PAREN_STYLE)
+			FormattedCharSequence.forward(" (", font(PAREN_STYLE)),
+			FormattedCharSequence.forward(inner, font(SERVER_STYLE)),
+			FormattedCharSequence.forward(")", font(PAREN_STYLE))
 		));
 	}
 
+	private static Style font(Style style) {
+		return style.withFont(dev.stray.client.ui.MenuFont.hudFont());
+	}
+
 	private static FormattedCharSequence nameText(Line line) {
-		return FormattedCharSequence.forward(line.name + " ", Style.EMPTY.withColor(line.color));
+		return FormattedCharSequence.forward(line.name + " ", font(Style.EMPTY.withColor(line.color)));
 	}
 
 	private static List<Drawn> drawn(Font font, List<Line> lines) {

@@ -364,6 +364,7 @@ public final class CommandRings {
 		boolean armed;
 		private Component nameLabel;
 		private Component metersLabel;
+		private int labelFont;
 
 		Ring(double x, double y, double z, float radius, String command, boolean placedNow) {
 			this.x = x;
@@ -375,16 +376,27 @@ public final class CommandRings {
 			this.armed = false;
 		}
 
+		/** Labels made for another HUD font are made again. */
+		private void checkFont() {
+			if (labelFont != MenuFont.hudFontVersion()) {
+				labelFont = MenuFont.hudFontVersion();
+				nameLabel = null;
+				metersLabel = null;
+			}
+		}
+
 		Component nameLabel() {
+			checkFont();
 			if (nameLabel == null) {
-				nameLabel = MenuFont.vanilla("/" + command);
+				nameLabel = MenuFont.hudText("/" + command);
 			}
 			return nameLabel;
 		}
 
 		Component metersLabel() {
+			checkFont();
 			if (metersLabel == null) {
-				metersLabel = MenuFont.vanilla(format(radius) + "m");
+				metersLabel = MenuFont.hudText(format(radius) + "m");
 			}
 			return metersLabel;
 		}

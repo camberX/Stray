@@ -39,6 +39,7 @@ public final class MusicHudRenderer {
 	private static NowPlaying cachedTrack;
 	private static long cachedTrackNs;
 	private static boolean cachedSpotify;
+	private static int cachedFont;
 	private static String cachedTitleSrc = "";
 	private static String cachedTitleOut = "";
 	private static float cachedTitleMax = Float.NaN;
@@ -556,6 +557,11 @@ public final class MusicHudRenderer {
 	}
 
 	private static String ellipsizeCached(Font font, String value, float max, boolean small) {
+		if (cachedFont != MenuFont.hudFontVersion()) {
+			cachedFont = MenuFont.hudFontVersion();
+			cachedTitleMax = Float.NaN;
+			cachedArtistMax = Float.NaN;
+		}
 		if (small) {
 			if (value == cachedArtistSrc && max == cachedArtistMax) {
 				return cachedArtistOut;
