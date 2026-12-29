@@ -851,6 +851,10 @@ public final class StrayConfig {
 	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
 	public boolean lowestBinLore = false;
 	public boolean containerValue = false;
+	/** Beside the accessory bag: missing accessories and upgrades with their BIN (TalismanGuide). */
+	public boolean talismanGuide = false;
+	/** Only the last step of every upgrade line, not the ones on the way there. */
+	public boolean talismanGuideMaxTiers = false;
 	public boolean containerValueInventory = false;
 	public boolean containerValueOutline = false;
 	public boolean containerValueNoSoulbound = false;

@@ -246,6 +246,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 			}
 			ScathaTimer.onMessage(message, overlay);

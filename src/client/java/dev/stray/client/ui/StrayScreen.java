@@ -153,6 +153,7 @@ public class StrayScreen extends Screen {
 		CONTAINER_VALUE("Container value", 5),
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		THEMED_GUIS("Themed GUIs", 6),
+		TALISMAN_GUIDE("Talisman guide", 1),
 		CHEST("Powder Mining", 4),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts", 13),
@@ -4500,6 +4501,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Centred name", config.tooltipStyleCentered, v -> config.tooltipStyleCentered = v);
 			}
 			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
+			case TALISMAN_GUIDE -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Max tiers only", config.talismanGuideMaxTiers, v -> config.talismanGuideMaxTiers = v, Feature.TALISMAN_GUIDE);
 			case CONTAINER_VALUE -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "My inventory too", config.containerValueInventory, v -> config.containerValueInventory = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Outline hovered item", config.containerValueOutline, v -> config.containerValueOutline = v);

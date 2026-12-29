@@ -38,6 +38,11 @@ public final class ContainerChrome {
 		return enabled() && screen instanceof AbstractContainerScreen<?>;
 	}
 
+	/** How far the themed frame sticks out past the container. */
+	public static int margin(Screen screen) {
+		return applies(screen) ? PAD : 0;
+	}
+
 	public static void hideVanilla(boolean hide) {
 		hideVanilla = hide;
 	}

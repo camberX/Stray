@@ -37,7 +37,7 @@ public final class ItemValue {
 
 	/** Prices by id (upper case), and Hypixel's item list by id. */
 	public record Data(Map<String, Double> prices, Map<String, JsonObject> items) {
-		double price(String id) {
+		public double price(String id) {
 			Double value = id == null ? null : prices.get(id.toUpperCase(Locale.ROOT));
 			return value == null ? 0.0 : value;
 		}

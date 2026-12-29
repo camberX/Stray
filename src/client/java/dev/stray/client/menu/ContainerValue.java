@@ -447,7 +447,7 @@ public final class ContainerValue {
 		return part.known() ? coins(part.price()) : "no price";
 	}
 
-	private static String coins(double value) {
+	static String coins(double value) {
 		double size = Math.abs(value);
 		if (size >= 999_950_000) {
 			return String.format(Locale.ROOT, "%.2fB", value / 1e9);
@@ -461,7 +461,7 @@ public final class ContainerValue {
 		return String.format(Locale.ROOT, "%.0f", value);
 	}
 
-	private static String fit(Font font, String text, int width) {
+	static String fit(Font font, String text, int width) {
 		return GuiDraw.ellipsize(font, text, width, true);
 	}
 

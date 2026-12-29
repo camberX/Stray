@@ -27,8 +27,9 @@ public final class ItemPrices {
 	private static final String ITEMS = "https://api.hypixel.net/v2/resources/skyblock/items";
 	private static final long REFRESH_MS = 10 * 60_000L;
 	private static final long RETRY_MS = 60_000L;
-	/** The parts of an item's entry {@link ItemValue} reads; the rest is dropped to save memory. */
-	private static final String[] ITEM_KEYS = {"name", "category", "upgrade_costs", "gemstone_slots", "prestige"};
+	/** The parts of an item's entry that are read; the rest is dropped to save memory. */
+	private static final String[] ITEM_KEYS = {"name", "category", "upgrade_costs", "gemstone_slots", "prestige",
+		"tier", "soulbound", "can_recombobulate", "obtainment", "origin", "rift_transferrable"}; // these are for the talisman guide
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 		.followRedirects(HttpClient.Redirect.NORMAL)
 		.connectTimeout(Duration.ofSeconds(8))
