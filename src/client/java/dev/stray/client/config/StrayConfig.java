@@ -781,6 +781,10 @@ public final class StrayConfig {
 	public boolean dungeonMapHideInBoss = false;
 	/** 0 Stray (Shadow panel), 1 NoammAddons (flat background and border). */
 	public int dungeonMapStyle = 0;
+	/** Secrets, crypts, score, deaths and bonus kills under the map. */
+	public boolean dungeonMapInfo = false;
+	/** Score parts taken as done for "secrets left for 300": bits, see DungeonScore.ASSUME. */
+	public int dungeonMapAssume = 3;
 	/** The HUD's font: 0 Stray's, 1 Minecraft's (see MenuFont.hudFont). */
 	public int hudFont = 0;
 	/** 0 checkmarks, 1 secrets, 2 room names, 3 names + secrets, 4 secrets + puzzle names. */

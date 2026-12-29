@@ -317,7 +317,7 @@ public class StrayScreen extends Screen {
 			if (this == DUNGEON_MAP) {
 				StrayConfig c = StrayConfig.get();
 				boolean full = !dev.stray.Edition.LEGIT;
-				return 32 + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
+				return 33 + (c.dungeonMapInfo ? dev.stray.client.dungeon.map.DungeonScore.ASSUME.length : 0) + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
 			}
 			if (this == GEMSTONE) {
@@ -4815,6 +4815,16 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show unopened rooms", config.dungeonMapCheater, v -> config.dungeonMapCheater = v);
 					if (config.dungeonMapCheater) {
 						y = slider(graphics, font, ix, y, iw, "Undiscovered tint", config.dungeonMapUndiscoveredTint + "%", config.dungeonMapUndiscoveredTint / 100f, v -> config.dungeonMapUndiscoveredTint = snapInt(v * 100f, 0, 100, 1));
+					}
+				}
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Info under the map", config.dungeonMapInfo, v -> config.dungeonMapInfo = v);
+				if (config.dungeonMapInfo) {
+					// What "secrets left for 300 score" counts as done already.
+					String[] assume = dev.stray.client.dungeon.map.DungeonScore.ASSUME;
+					for (int i = 0; i < assume.length; i++) {
+						int bit = 1 << i;
+						y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "300 score: count " + assume[i].toLowerCase(Locale.ROOT) + " as done",
+							(config.dungeonMapAssume & bit) != 0, v -> config.dungeonMapAssume ^= bit);
 					}
 				}
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide in boss", config.dungeonMapHideInBoss, v -> config.dungeonMapHideInBoss = v);

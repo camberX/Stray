@@ -43,11 +43,11 @@ public final class DungeonMapHud {
 		float partial = delta.getGameTimeDeltaPartialTick(false);
 		GuiCanvas canvas = new GuiCanvas(graphics, client.font);
 		HudLayout.apply(graphics, client.font, HudLayout.Id.DUNGEON_MAP, () -> {
-			dev.stray.client.render.HudGlow.around(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.SIZE,
+			dev.stray.client.render.HudGlow.around(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(),
 				StrayConfig.get().dungeonMapStyle == 0 ? dev.stray.client.ui.SignatureLook.WINDOW_R : 0f, 1f);
 			if (StrayConfig.get().dungeonMapStyle != 0 && StrayConfig.get().dungeonMapBackground >>> 24 != 0) {
 				// The other styles fill their own background; frost it like the panels.
-				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.SIZE, 0f, 1f);
+				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(), 0f, 1f);
 			}
 			MapRenderer.draw(canvas, example(), partial);
 		});

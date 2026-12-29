@@ -22,7 +22,75 @@ public final class MapRenderer {
 	private static final Identifier CHECK_FAIL = Stray.id("textures/gui/dungeonmap/cross.png");
 	private static final Identifier MARKER = Stray.id("textures/gui/dungeonmap/marker.png");
 
+	/** The info under the map: two lines below a hairline. */
+	private static final float INFO_H = 21f;
+	private static final float INFO_SCALE = 0.62f;
+	private static final int LABEL = 0xFF8D8A84;
+	private static final int GOOD = 0xFF55FF55;
+	private static final int MEDIUM = 0xFFFFD24A;
+	private static final int BAD = 0xFFFF6B6B;
+
 	private MapRenderer() {
+	}
+
+	/** The map's height, with the info under it when that is on. */
+	public static float height() {
+		return SIZE + (StrayConfig.get().dungeonMapInfo ? INFO_H : 0f);
+	}
+
+	private static void info(Canvas c, boolean example) {
+		StrayConfig config = StrayConfig.get();
+		if (!config.dungeonMapInfo) {
+			return;
+		}
+		c.fill(6f, SIZE - 1f, SIZE - 12f, 0.5f, 0x40FFFFFF);
+		if (!example && !DungeonScore.started()) {
+			return;
+		}
+		DungeonScore.Info info = example ? DungeonScore.Info.SAMPLE : DungeonScore.info();
+		int accent = dev.stray.client.ui.SignatureLook.accent();
+		float top = SIZE + 2.5f;
+		float bottom = top + 8.5f;
+		// Found / still needed for 300 score / all.
+		row(c, top,
+			new String[] {"Secrets ", String.valueOf(info.found()), "/", String.valueOf(info.left()), "/", String.valueOf(info.total())},
+			new int[] {LABEL, 0xFFFFFFFF, LABEL, info.left() == 0 ? GOOD : accent, LABEL, 0xFFC9C6C0},
+			new String[] {"Crypts ", String.valueOf(info.crypts())}, new int[] {LABEL, info.crypts() >= 5 ? GOOD : info.crypts() >= 3 ? MEDIUM : BAD},
+			new String[] {"Bats ", String.valueOf(info.bats())}, new int[] {LABEL, info.bats() > 0 ? GOOD : BAD});
+		row(c, bottom,
+			new String[] {"Score ", String.valueOf(info.score())}, new int[] {LABEL, info.score() >= 300 ? GOOD : info.score() >= 270 ? MEDIUM : BAD},
+			new String[] {"Deaths ", String.valueOf(info.deaths())}, new int[] {LABEL, info.deaths() == 0 ? GOOD : info.deaths() == 1 ? MEDIUM : BAD},
+			new String[] {"Mimic ", "Prince"}, new int[] {info.mimic() ? GOOD : BAD, info.prince() ? GOOD : BAD});
+	}
+
+	/** Three groups on one line: left, right, and one in the middle of what is left between them. */
+	private static void row(Canvas c, float y, String[] left, int[] leftColors, String[] middle, int[] middleColors, String[] right, int[] rightColors) {
+		float from = 6f + group(c, 6f, y, left, leftColors);
+		float rightW = groupWidth(c, right);
+		float to = SIZE - 6f - rightW;
+		group(c, to, y, right, rightColors);
+		group(c, (from + to - groupWidth(c, middle)) / 2f, y, middle, middleColors);
+	}
+
+	private static float groupWidth(Canvas c, String[] parts) {
+		float w = 0f;
+		for (String part : parts) {
+			w += c.width(part) * INFO_SCALE;
+		}
+		return w;
+	}
+
+	private static float group(Canvas c, float x, float y, String[] parts, int[] colors) {
+		float at = x;
+		for (int i = 0; i < parts.length; i++) {
+			c.push();
+			c.translate(at, y);
+			c.scale(INFO_SCALE);
+			c.text(parts[i], 0f, 0f, colors[i], true);
+			c.pop();
+			at += c.width(parts[i]) * INFO_SCALE;
+		}
+		return at - x;
 	}
 
 	/** Shown at all: in a run (unless hidden in boss), or as the sample in the HUD editor. */
@@ -43,11 +111,11 @@ public final class MapRenderer {
 		float sz = MapUtils.drawStartZ();
 		if (config.dungeonMapStyle == 0) {
 			// Stray's Shadow look: the same rounded, see-through black panel as the HUD.
-			c.panel(0, 0, SIZE, SIZE, dev.stray.client.ui.ShadowLook.HUD_R, dev.stray.client.ui.ShadowLook.FILL, dev.stray.client.ui.ShadowLook.edge());
+			c.panel(0, 0, SIZE, height(), dev.stray.client.ui.ShadowLook.HUD_R, dev.stray.client.ui.ShadowLook.FILL, dev.stray.client.ui.ShadowLook.edge());
 		} else {
-			c.fill(0, 0, SIZE, SIZE, config.dungeonMapBackground);
+			c.fill(0, 0, SIZE, height(), config.dungeonMapBackground);
 			if (config.dungeonMapBorderWidth > 0) {
-				c.border(0, 0, SIZE, SIZE, config.dungeonMapBorderColor, config.dungeonMapBorderWidth);
+				c.border(0, 0, SIZE, height(), config.dungeonMapBorderColor, config.dungeonMapBorderWidth);
 			}
 		}
 		c.push();
@@ -78,6 +146,7 @@ public final class MapRenderer {
 				head(c, player, partialTick);
 			}
 		}
+		info(c, example);
 	}
 
 	private static RoomState doorState(DoorTile door) {

@@ -226,6 +226,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.dungeon.DungeonParty.onChat(plain);
 				dev.stray.client.dungeon.LeapMenu.onChat(plain);
 				dev.stray.client.dungeon.F7Titles.onChat(plain);
+				dev.stray.client.dungeon.map.DungeonScore.onChat(dev.stray.client.util.Text.strip(plain));
 				dev.stray.client.render.ScoreboardStrip.onChat(dev.stray.client.util.Text.strip(plain).trim());
 				dev.stray.client.dungeon.TerminalHighlight.onChat(plain);
 				dev.stray.client.kuudra.Kuudra.onChat(dev.stray.client.util.Text.strip(plain).trim());

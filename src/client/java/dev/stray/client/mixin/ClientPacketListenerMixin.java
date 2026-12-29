@@ -71,6 +71,15 @@ public class ClientPacketListenerMixin {
 		}
 	}
 
+	/** Dungeon score: the mimic died. */
+	@Inject(method = "handleEntityEvent", at = @At("HEAD"))
+	private void stray$mimicDeath(net.minecraft.network.protocol.game.ClientboundEntityEventPacket packet, CallbackInfo ci) {
+		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		if (client.isSameThread() && client.level != null && packet.getEventId() == net.minecraft.world.entity.EntityEvent.DEATH) {
+			dev.stray.client.dungeon.map.DungeonScore.onDeath(packet.getEntity(client.level));
+		}
+	}
+
 	@Inject(method = "setActionBarText", at = @At("HEAD"))
 	private void stray$actionBar(ClientboundSetActionBarTextPacket packet, CallbackInfo ci) {
 		if (packet != null) {

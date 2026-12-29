@@ -734,7 +734,7 @@ public final class HudLayout {
 			case COMPOSTER -> ComposterHudRenderer.drawHeight() * scale;
 			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownHeight() * scale;
 			case CROP_FEVER -> GardenHudRenderer.cropFeverHeight() * scale;
-			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
+			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.height() * scale;
 			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxHeight(id) * scale;
 			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.height() * scale;
 			case P3_START -> dev.stray.client.dungeon.P3StartTimer.height() * scale;

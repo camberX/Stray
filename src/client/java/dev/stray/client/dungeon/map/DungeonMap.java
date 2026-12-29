@@ -80,7 +80,11 @@ public final class DungeonMap {
 		// The scan also feeds Etherwarp aim's room names, so it runs with the map off too.
 		Scanner.tick(client);
 		DungeonTree.tick(client);
-		if (!StrayConfig.get().dungeonMapEnabled) {
+		StrayConfig config = StrayConfig.get();
+		if (config.dungeonMapEnabled) {
+			DungeonScore.tick(client);
+		}
+		if (!config.dungeonMapEnabled) {
 			return;
 		}
 		syncPlayers(client);
@@ -96,6 +100,7 @@ public final class DungeonMap {
 		SpecialColumn.reset();
 		DungeonTree.resetRooms();
 		PLAYERS.clear();
+		DungeonScore.reset();
 		maxPuzzleCount = 0;
 		started = false;
 	}
