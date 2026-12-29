@@ -969,6 +969,21 @@ public final class StrayConfig {
 	/** Top strip, teammates in a dungeon: 0 class tags, 1 tags and health, 2 off. */
 	public int scoreboardStripTeam = 0;
 	public boolean scoreboardStripProgress = true;
+	/** Your own crosshair in place of the game's (see visual.Crosshair). */
+	public boolean crosshairEnabled = false;
+	/** The drawing as a code; empty is a plain cross. */
+	public String crosshairDesign = "";
+	/** Screen pixels per drawn pixel. */
+	public int crosshairScale = 3;
+	public float crosshairOpacity = 1f;
+	/** Outline width in screen pixels; 0 is none. */
+	public int crosshairOutline = 1;
+	public int crosshairOutlineColor = 0xB0000000;
+	/** Inverts what is behind it, as the game's crosshair does. */
+	public boolean crosshairInvert = false;
+	/** Another colour while you look at a mob or player in reach. */
+	public boolean crosshairMob = false;
+	public int crosshairMobColor = 0xFF5555;
 	/** A glow behind the HUD elements (see render.HudGlow). */
 	public boolean hudGlow = false;
 	/** Elements without it, by name. */
@@ -2204,6 +2219,12 @@ public final class StrayConfig {
 				loaded.hudGlowSize = clamp(loaded.hudGlowSize, dev.stray.client.render.HudGlow.MIN_SIZE, dev.stray.client.render.HudGlow.MAX_SIZE);
 				loaded.hudGlowStrength = clamp(loaded.hudGlowStrength, 0.05f, 1f);
 				loaded.hudGlowSpeed = clamp(loaded.hudGlowSpeed, 0.25f, 3f);
+				if (loaded.crosshairDesign == null) {
+					loaded.crosshairDesign = "";
+				}
+				loaded.crosshairScale = clamp(loaded.crosshairScale, 1, dev.stray.client.visual.Crosshair.MAX_SCALE);
+				loaded.crosshairOutline = clamp(loaded.crosshairOutline, 0, dev.stray.client.visual.Crosshair.MAX_OUTLINE);
+				loaded.crosshairOpacity = clamp(loaded.crosshairOpacity, 0.05f, 1f);
 				if (loaded.playerHudSlots == null) {
 					loaded.playerHudSlots = new java.util.HashMap<>();
 				}

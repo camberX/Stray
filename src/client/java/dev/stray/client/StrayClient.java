@@ -432,6 +432,11 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ProfileCommands.command());
 			if (!dev.stray.Edition.LEGIT) { root.then(CommandRingCommands.command()); }
 			root.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
+			root.then(ClientCommands.literal("crosshair").executes(context -> {
+				Minecraft client = Minecraft.getInstance();
+				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.CrosshairScreen(null)));
+				return Command.SINGLE_SUCCESS;
+			}));
 			root.then(ClientCommands.literal("words").executes(context -> {
 				Minecraft client = Minecraft.getInstance();
 				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.VisualWordsScreen(null)));

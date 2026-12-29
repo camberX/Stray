@@ -198,6 +198,7 @@ public class StrayScreen extends Screen {
 		SCOREBOARD("Scoreboard", 2),
 		PLAYER_HUD("Player HUD", 6),
 		HUD_GLOW("HUD glow", 5),
+		CROSSHAIR("Custom crosshair", 5),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
 		AUTO_CRIT("Auto crit", 1),
@@ -652,6 +653,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Player HUD", Tab.BARS, "Bars"),
 		new SearchEntry("HUD glow", Tab.BARS, "Bars"),
 		new SearchEntry("HUD font", Tab.BARS, "Bars"),
+		new SearchEntry("Custom crosshair", Tab.BARS, "Bars"),
 		new SearchEntry("Boss bar", Tab.BARS, "Bars"),
 		new SearchEntry("Effects", Tab.BARS, "Bars"),
 		new SearchEntry("Held item", Tab.BARS, "Bars"),
@@ -4514,6 +4516,15 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
+			case CROSSHAIR -> {
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Draw crosshair", () -> minecraft.gui.setScreen(new CrosshairScreen(minecraft.gui.screen())));
+				int maxScale = dev.stray.client.visual.Crosshair.MAX_SCALE;
+				int maxOutline = dev.stray.client.visual.Crosshair.MAX_OUTLINE;
+				y = slider(graphics, font, ix, y, iw, "Size", config.crosshairScale + "x", (config.crosshairScale - 1) / (maxScale - 1f), v -> config.crosshairScale = 1 + Math.round(v * (maxScale - 1)));
+				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.crosshairOpacity * 100f) + "%", (config.crosshairOpacity - 0.05f) / 0.95f, v -> config.crosshairOpacity = Math.round(5f + v * 95f) / 100f);
+				y = slider(graphics, font, ix, y, iw, "Outline", config.crosshairOutline == 0 ? "Off" : config.crosshairOutline + " px", config.crosshairOutline / (float) maxOutline, v -> config.crosshairOutline = Math.round(v * maxOutline));
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invert what's behind it", config.crosshairInvert, v -> config.crosshairInvert = v);
+			}
 			case HUD_GLOW -> {
 				int minSize = dev.stray.client.render.HudGlow.MIN_SIZE;
 				int maxSize = dev.stray.client.render.HudGlow.MAX_SIZE;

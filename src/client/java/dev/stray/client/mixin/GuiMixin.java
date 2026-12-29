@@ -19,6 +19,35 @@ public class GuiMixin {
 	@org.spongepowered.asm.mixin.Final
 	private static net.minecraft.resources.Identifier HOTBAR_SELECTION_SPRITE;
 
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private static net.minecraft.resources.Identifier CROSSHAIR_SPRITE;
+
+	/** Custom crosshair: yours instead of the game's; the attack indicator under it stays. */
+	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
+		method = "extractCrosshair",
+		at = @At(
+			value = "INVOKE",
+			target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V"
+		)
+	)
+	private void stray$crosshair(
+		GuiGraphicsExtractor graphics,
+		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+		net.minecraft.resources.Identifier sprite,
+		int x,
+		int y,
+		int width,
+		int height,
+		com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original
+	) {
+		if (sprite == CROSSHAIR_SPRITE && dev.stray.client.config.StrayConfig.get().crosshairEnabled) {
+			dev.stray.client.visual.Crosshair.draw(graphics);
+			return;
+		}
+		original.call(graphics, pipeline, sprite, x, y, width, height);
+	}
+
 	/** Smooth hotbar: the selection box is drawn shifted towards the slot it is gliding from. */
 	@com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(
 		method = "extractItemHotbar",

@@ -559,6 +559,7 @@ public final class ClickGui {
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
 		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar, as a box or as a slim strip at the top of the screen."),
+		java.util.Map.entry("Custom crosshair", "Your own crosshair in place of the game's: draw it pixel by pixel, with size, opacity, outline and mirroring. Also /stray crosshair."),
 		java.util.Map.entry("HUD glow", "A soft glow behind Stray's HUD elements, with your own colour, size and strength. Turn it off for single elements in the HUD editor."),
 		java.util.Map.entry("Player HUD", "Your SkyBlock stats as single elements: health, defense, mana, overflow, vitality, effective HP, speed, armor stacks and skill XP. Place and scale each one in the HUD editor."),
 		java.util.Map.entry("Recent lobby", "Joining a server you were on in the last 10 minutes says so in chat, with its id and how long ago you last joined it."),
@@ -839,6 +840,7 @@ public final class ClickGui {
 		mods.add(mod("Inventory", "HUD", StrayScreen.Feature.INVENTORY, null, () -> config.inventoryHudEnabled, v -> config.inventoryHudEnabled = v, true, false));
 		mods.add(mod("Custom title", "HUD", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
 		mods.add(mod("Scoreboard", "HUD", StrayScreen.Feature.SCOREBOARD, null, () -> config.hudScoreboard, v -> config.hudScoreboard = v, true, false));
+		mods.add(mod("Custom crosshair", "HUD", StrayScreen.Feature.CROSSHAIR, null, () -> config.crosshairEnabled, v -> config.crosshairEnabled = v, true, false));
 		mods.add(mod("HUD glow", "HUD", StrayScreen.Feature.HUD_GLOW, null, () -> config.hudGlow, v -> config.hudGlow = v, true, false));
 		mods.add(mod("Player HUD", "HUD", StrayScreen.Feature.PLAYER_HUD, null, () -> config.playerHudEnabled, v -> config.playerHudEnabled = v, true, false));
 		mods.add(mod("Hide lobby ID", "HUD", null, null, () -> config.hideLobbyId, v -> config.hideLobbyId = v, true, false));
