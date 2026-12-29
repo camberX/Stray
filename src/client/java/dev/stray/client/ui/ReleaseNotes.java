@@ -15,6 +15,30 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.21", new String[]{
+			"Player HUD (HUD): health, defense, mana, overflow, vitality, effective HP, speed, armor stacks and skill XP as single elements with your own colours. It can hide the vanilla hearts, absorption hearts, armor, food and air.",
+			"Scoreboard: a new Top strip style, a slim bar at the top of the screen. In a dungeon it shows your team.",
+			"Custom crosshair (HUD): draw your own, with size, opacity, outline and an invert option. Also /stray crosshair.",
+			"HUD: a customizable HUD glow, Glass now blurs behind HUD elements too, and a HUD font setting (Stray or Minecraft). In the HUD editor the bottom bar hides while you drag, and hex codes can be copied.",
+			"Wither door ESP and Secret waypoints (Dungeons): boxes with the world blurred inside them, with your own colours and a slow molten haze. Secret waypoints follow the shape of the chest or lever.",
+			"Star mobs: a Haze that fills only the model. Through walls and Radius of the glow save again.",
+			"Dungeon map: optional info under the map with secrets, crypts, bats, score, deaths and mimic.",
+			"Auto I4 (Dungeons): shoots the F7 fourth device for you, swaps rod and mask, then leaps.",
+			"Auto pet and Auto loadout: a chat message you pick swaps to a pet or loadout, with presets for the boss lines. They take turns with Auto leap and Auto hotbar.",
+			"Leap menu: a Custom order (/stray leaporder). Terminal highlight: a Stand hitbox style.",
+			"Slayer: a Level progress HUD with the bosses left to your next level, mayor bonus included. A Sven Packmaster V helper, and Cleanup hides other people's Voidgloom lasers and heads.",
+			"Talisman guide (Menus): missing accessories and upgrades beside your accessory bag, with the lowest BIN and best value first. No API needed. Auction total shows the coins you'd claim if all your auctions sold.",
+			"Storage overlay: matches the themed GUIs, can show the open page big in the middle, and has the storage menu's own slots to put backpacks in.",
+			"Themed GUIs: item tooltips in nine frame styles, or one per rarity, and a border in your theme's colour.",
+			"Visual words (Player): your own text in place of any text in the game. Also /stray words.",
+			"Auto excavator (Mining): solves the Fossil Excavator, and Keep digging runs it until you are out of Suspicious Scrap.",
+			"Mining: Gemstone and Commission ESP have in range, visible and behind walls colours, and Gemstone ESP is much faster. The Pickaxe ability timer follows server ticks.",
+			"Raw mats: shows and remembers how many you've made, and counts gemstones right. Sums like 5*64 or 1.5m work in number inputs and commands, and /stray calc works one out.",
+			"Kuudra: Kuudra GFS refills arrow poison when the ballista is built, plus Build and Supply triggerbots.",
+			"Profile viewer: the player's real dyes, skins and NoammAddons cosmetics, and a Dungeon priority tab on Shards.",
+			"Customize: colour armor like any other SkyBlock piece or a whole set. Shared dyes no longer flicker for other players. Head tags take hex colours (&#RRGGBB).",
+			"Menu: slimmer top and bottom bars. Every Stray chat message has the same prefix in your accent colour."
+		}),
 		new Entry("1.6.20", new String[]{
 			"Click GUI: a new List layout (Look, Layout) with a panel per category that you can drag and fold, and settings in their own window.",
 			"Click GUI: Themes, Corners and Density, plus a Glass slider for see-through windows over a frosted world. Even top and bottom bars, a narrow category rail, sliders of one length, and you can drag the window (double click its top bar to centre it). Text is sharp at every GUI scale.",
