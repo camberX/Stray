@@ -1,6 +1,7 @@
 package dev.stray.client.movement;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
@@ -40,7 +41,7 @@ public final class EdgeJump {
 			StrayConfig config = StrayConfig.get();
 			config.edgeJump = false;
 			config.save();
-			client.gui.hud.getChat().addClientSystemMessage(net.minecraft.network.chat.Component.literal("§bStray §7edge jump used, now §coff"));
+			client.gui.hud.getChat().addClientSystemMessage(Chat.line("Edge jump used, now §coff"));
 		}
 	}
 }

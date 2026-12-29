@@ -6,6 +6,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.IslandSaves;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
@@ -75,8 +76,7 @@ public final class CommandRingCommands {
 		Minecraft client = Minecraft.getInstance();
 		if (client.gui != null) {
 			client.gui.hud.getChat().addClientSystemMessage(
-				Component.literal("Stray | ").withStyle(ChatFormatting.AQUA)
-					.append(Component.literal(text).withStyle(color))
+				Chat.line(Component.literal(text).withStyle(color))
 			);
 		}
 	}

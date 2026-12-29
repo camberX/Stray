@@ -73,7 +73,7 @@ public final class RawmatsCommands {
 		ItemStack held = ItemIds.held(player);
 		String id = ItemStorage.idOf(held);
 		if (id == null) {
-			Chat.tell(muted("Hold a Skyblock item or type /st rawmats <id> [count]."));
+			Chat.tell(Chat.line(muted("Hold a Skyblock item or type /st rawmats <id> [count].")));
 			return 0;
 		}
 		return track(id);
@@ -86,22 +86,22 @@ public final class RawmatsCommands {
 		String trimmed = query.trim();
 		if (trimmed.equalsIgnoreCase("clear") || trimmed.equalsIgnoreCase("off") || trimmed.equalsIgnoreCase("none")) {
 			RawmatsTracker.clear();
-			Chat.tell(brand().append(sep()).append(Component.literal("RAW MATS").withStyle(style(Theme.ACCENT).withBold(true)))
-				.append(Component.literal(" cleared").withStyle(style(Theme.MUTED))));
+			Chat.tell(Chat.tag("Raw mats")
+				.append(Component.literal("cleared").withStyle(style(Theme.MUTED))));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.equalsIgnoreCase("refresh")) {
 			SkyblockProfileApi.refresh();
-			Chat.tell(brand().append(sep()).append(Component.literal("RAW MATS").withStyle(style(Theme.ACCENT).withBold(true)))
-				.append(Component.literal(" refreshing storage").withStyle(style(Theme.MUTED))));
+			Chat.tell(Chat.tag("Raw mats")
+				.append(Component.literal("refreshing storage").withStyle(style(Theme.MUTED))));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.equalsIgnoreCase("raw") || trimmed.equalsIgnoreCase("enchanted") || trimmed.equalsIgnoreCase("ench")) {
 			StrayConfig config = StrayConfig.get();
 			config.rawmatsEnchanted = trimmed.toLowerCase(Locale.ROOT).startsWith("ench");
 			config.save();
-			Chat.tell(brand().append(sep()).append(Component.literal("RAW MATS").withStyle(style(Theme.ACCENT).withBold(true)))
-				.append(Component.literal(" " + config.rawmatsModeLabel()).withStyle(style(Theme.TEXT))));
+			Chat.tell(Chat.tag("Raw mats")
+				.append(Component.literal(config.rawmatsModeLabel()).withStyle(style(Theme.TEXT))));
 			return Command.SINGLE_SUCCESS;
 		}
 		Query parsed = parse(trimmed);
@@ -110,15 +110,13 @@ public final class RawmatsCommands {
 			? SkyblockRecipes.normalize(preview.canonical())
 			: SkyblockRecipes.normalize(parsed.id());
 		if (id.isBlank()) {
-			Chat.tell(muted("Unknown item. Try sb:HYPERION or hold the item and run /st rawmats."));
+			Chat.tell(Chat.line(muted("Unknown item. Try sb:HYPERION or hold the item and run /st rawmats.")));
 			return 0;
 		}
 		RawmatsTracker.set(id, parsed.count());
 		RawmatsTracker.Snapshot snap = RawmatsTracker.snapshot();
-		MutableComponent line = brand()
-			.append(sep())
-			.append(Component.literal("RAW MATS").withStyle(style(Theme.ACCENT).withBold(true)))
-			.append(Component.literal(" " + snap.name()).withStyle(style(Theme.TEXT)));
+		MutableComponent line = Chat.tag("Raw mats")
+			.append(Component.literal(snap.name()).withStyle(style(Theme.TEXT)));
 		if (parsed.count() > 1L) {
 			line.append(Component.literal(" ×" + parsed.count()).withStyle(style(Theme.ACCENT)));
 		}
@@ -145,7 +143,7 @@ public final class RawmatsCommands {
 			shown++;
 		}
 		if (!ItemStorage.hasApiStorage() && (!snap.sawEnder() || !snap.sawBackpack() || !snap.sawSacks())) {
-			Chat.tell(muted("Ender Chest, backpacks, and sacks load when you join a server or run /st rawmats."));
+			Chat.tell(Chat.line(muted("Ender Chest, backpacks, and sacks load when you join a server or run /st rawmats.")));
 		}
 		return Command.SINGLE_SUCCESS;
 	}
@@ -165,14 +163,6 @@ public final class RawmatsCommands {
 	}
 
 	private record Query(String id, long count) {
-	}
-
-	private static MutableComponent brand() {
-		return Component.literal("STRAY").withStyle(style(Theme.ACCENT).withBold(true));
-	}
-
-	private static MutableComponent sep() {
-		return Component.literal(" | ").withStyle(style(Theme.MUTED));
 	}
 
 	private static MutableComponent muted(String value) {

@@ -3,10 +3,10 @@ package dev.stray.client.combat;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -113,7 +113,7 @@ public final class AutoClickerCommands {
 	private static void tell(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal(text));
+			client.player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

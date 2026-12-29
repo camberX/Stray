@@ -61,7 +61,7 @@ public final class MediaChat {
 	public static int nowPlaying() {
 		NowPlaying track = MediaSession.current();
 		if (!track.present()) {
-			Chat.tell(muted("Nothing playing. Start Spotify or YouTube Music, then open chat and click the HUD."));
+			Chat.tell(Chat.line(muted("Nothing playing. Start Spotify or YouTube Music, then open chat and click the HUD.")));
 			return 1;
 		}
 		Chat.tell(nowPlayingLine(track));
@@ -77,9 +77,8 @@ public final class MediaChat {
 				return;
 			}
 			boolean playing = before.present() && !before.playing();
-			MutableComponent line = brand()
-				.append(sep())
-				.append(Component.literal(playing ? "PLAYING" : "PAUSED").withStyle(style(playing ? Theme.ACCENT : Theme.MUTED).withBold(true)));
+			MutableComponent line = Chat.tag("Music")
+				.append(Component.literal(playing ? "Playing" : "Paused").withStyle(style(playing ? Theme.ACCENT : Theme.MUTED)));
 			if (before.present()) {
 				line.append(Component.literal("  " + before.title()).withStyle(style(Theme.TEXT)));
 			}
@@ -94,9 +93,8 @@ public final class MediaChat {
 				Chat.tell(Component.literal("Could not skip.").withStyle(style(Theme.DANGER)));
 				return;
 			}
-			Chat.tell(brand()
-				.append(sep())
-				.append(Component.literal(next ? "NEXT TRACK" : "PREVIOUS TRACK").withStyle(style(Theme.ACCENT).withBold(true))));
+			Chat.tell(Chat.tag("Music")
+				.append(Component.literal(next ? "Next track" : "Previous track").withStyle(style(Theme.ACCENT))));
 		};
 		if (next) {
 			MediaSession.next(done);
@@ -118,9 +116,8 @@ public final class MediaChat {
 	}
 
 	private static MutableComponent nowPlayingLine(NowPlaying track) {
-		MutableComponent line = brand()
-			.append(sep())
-			.append(Component.literal("NOW PLAYING").withStyle(style(Theme.ACCENT).withBold(true)))
+		MutableComponent line = Chat.tag("Music")
+			.append(Component.literal("Now playing").withStyle(style(Theme.ACCENT)))
 			.append(Component.literal(" " + track.title()).withStyle(style(Theme.TEXT)));
 		if (!track.artistLine().isBlank()) {
 			line.append(Component.literal(" · " + track.artistLine()).withStyle(style(Theme.MUTED)));
@@ -134,14 +131,6 @@ public final class MediaChat {
 		}
 		hover += "\n" + track.clockLine() + "  " + track.sourceLabel();
 		return line.withStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(Component.literal(hover))));
-	}
-
-	private static MutableComponent brand() {
-		return Component.literal("STRAY").withStyle(style(Theme.ACCENT).withBold(true));
-	}
-
-	private static MutableComponent sep() {
-		return Component.literal(" | ").withStyle(style(Theme.MUTED));
 	}
 
 	private static MutableComponent muted(String value) {

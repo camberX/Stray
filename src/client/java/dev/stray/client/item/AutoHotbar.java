@@ -7,6 +7,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudLayout;
+import dev.stray.client.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -303,7 +304,7 @@ public final class AutoHotbar {
 		}
 		Minecraft client = Minecraft.getInstance();
 		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(Component.literal("§bStray §7[autohotbar] §f" + text));
+			client.gui.hud.getChat().addClientSystemMessage(Chat.line("Auto hotbar", "§f" + text));
 		}
 	}
 

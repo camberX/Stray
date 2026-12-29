@@ -2,9 +2,9 @@ package dev.stray.client.slayer;
 
 import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 
@@ -53,7 +53,7 @@ public final class SlayerAlerts {
 	public static void chat(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §8» §e" + text));
+			client.player.sendSystemMessage(Chat.line("§e" + text));
 		}
 	}
 

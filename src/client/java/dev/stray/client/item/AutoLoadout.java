@@ -7,11 +7,11 @@ import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.autoleap.AutoRag;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
 import java.io.IOException;
@@ -275,7 +275,7 @@ public final class AutoLoadout {
 	private static void message(String text) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
-			player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

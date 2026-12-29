@@ -1,6 +1,7 @@
 package dev.stray.client.debug;
 
 import dev.stray.Stray;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -161,7 +162,7 @@ public final class HotmRecorder {
 				out.write("Stray HOTM debug recording, started " + LocalDateTime.now() + "\n");
 				out.write("Columns: clock time | ms since start | client tick\n\n");
 				if (client.player != null) {
-					client.player.sendSystemMessage(Component.literal("§bStray §8» §7Recording HOTM menu to §f" + file));
+					client.player.sendSystemMessage(Chat.line("Recording HOTM menu to §f" + file));
 				}
 			}
 			int tick = client.player == null ? -1 : client.player.tickCount;

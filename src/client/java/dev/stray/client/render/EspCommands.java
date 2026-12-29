@@ -31,18 +31,18 @@ public final class EspCommands {
 		StrayConfig config = StrayConfig.get();
 		List<String> labels = config.nametagEspLabels();
 		if (labels.isEmpty()) {
-			Chat.tell(muted("Glow ESP nametags that contain a word: /st esp <text>. Add more than one. /st esp clear turns them all off."));
+			Chat.tell(Chat.line(muted("Glow ESP nametags that contain a word: /st esp <text>. Add more than one. /st esp clear turns them all off.")));
 			return Command.SINGLE_SUCCESS;
 		}
-		Chat.tell(brand().append(sep()).append(Component.literal("ESP").withStyle(style(Theme.ACCENT).withBold(true)))
-			.append(Component.literal(" glowing nametags containing ").withStyle(style(Theme.MUTED)))
+		Chat.tell(Chat.tag("ESP")
+			.append(Component.literal("glowing nametags containing ").withStyle(style(Theme.MUTED)))
 			.append(Component.literal(String.join(", ", labels)).withStyle(style(Theme.TEXT))));
 		int learned = 0;
 		for (String label : labels) {
 			learned += EspMobPrint.learned(label.toLowerCase(Locale.ROOT));
 		}
 		if (learned > 0) {
-			Chat.tell(muted("Learned " + learned + " look" + (learned == 1 ? "" : "s") + " from named mobs — copies glow at render distance."));
+			Chat.tell(Chat.line(muted("Learned " + learned + " look" + (learned == 1 ? "" : "s") + " from named mobs — copies glow at render distance.")));
 		}
 		return Command.SINGLE_SUCCESS;
 	}
@@ -55,8 +55,8 @@ public final class EspCommands {
 			EspMobPrint.clear();
 			config.save();
 			UnloadState.markDirty();
-			Chat.tell(brand().append(sep()).append(Component.literal("ESP").withStyle(style(Theme.ACCENT).withBold(true)))
-				.append(Component.literal(" nametag filters cleared").withStyle(style(Theme.MUTED))));
+			Chat.tell(Chat.tag("ESP")
+				.append(Component.literal("nametag filters cleared").withStyle(style(Theme.MUTED))));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.toLowerCase(Locale.ROOT).startsWith("clear ")) {
@@ -65,27 +65,25 @@ public final class EspCommands {
 				EspMobPrint.drop(drop.toLowerCase(Locale.ROOT));
 				config.save();
 				UnloadState.markDirty();
-				Chat.tell(brand().append(sep()).append(Component.literal("ESP").withStyle(style(Theme.ACCENT).withBold(true)))
-					.append(Component.literal(" removed ").withStyle(style(Theme.MUTED)))
+				Chat.tell(Chat.tag("ESP")
+					.append(Component.literal("removed ").withStyle(style(Theme.MUTED)))
 					.append(Component.literal(drop).withStyle(style(Theme.TEXT))));
 			} else {
-				Chat.tell(muted("No nametag ESP named " + drop + "."));
+				Chat.tell(Chat.line(muted("No nametag ESP named " + drop + ".")));
 			}
 			return Command.SINGLE_SUCCESS;
 		}
 		if (!config.addNametagEsp(trimmed)) {
-			Chat.tell(brand().append(sep()).append(Component.literal("ESP").withStyle(style(Theme.ACCENT).withBold(true)))
-				.append(Component.literal(" already glowing ").withStyle(style(Theme.MUTED)))
+			Chat.tell(Chat.tag("ESP")
+				.append(Component.literal("already glowing ").withStyle(style(Theme.MUTED)))
 				.append(Component.literal(trimmed).withStyle(style(Theme.TEXT))));
 			return Command.SINGLE_SUCCESS;
 		}
 		config.save();
 		UnloadState.markDirty();
 		int nearby = MobGlowRenderer.nearbyCount();
-		MutableComponent line = brand()
-			.append(sep())
-			.append(Component.literal("ESP").withStyle(style(Theme.ACCENT).withBold(true)))
-			.append(Component.literal(" added ").withStyle(style(Theme.MUTED)))
+		MutableComponent line = Chat.tag("ESP")
+			.append(Component.literal("added ").withStyle(style(Theme.MUTED)))
 			.append(Component.literal(trimmed).withStyle(style(Theme.TEXT)));
 		List<String> labels = config.nametagEspLabels();
 		if (labels.size() > 1) {
@@ -97,17 +95,9 @@ public final class EspCommands {
 		Chat.tell(line);
 		int learned = EspMobPrint.learned(trimmed.toLowerCase(Locale.ROOT));
 		if (learned == 0) {
-			Chat.tell(muted("Walk up to one named mob in this world. Stray copies its type and armor, then forgets the look when you change worlds."));
+			Chat.tell(Chat.line(muted("Walk up to one named mob in this world. Stray copies its type and armor, then forgets the look when you change worlds.")));
 		}
 		return Command.SINGLE_SUCCESS;
-	}
-
-	private static MutableComponent brand() {
-		return Component.literal("STRAY").withStyle(style(Theme.ACCENT).withBold(true));
-	}
-
-	private static MutableComponent sep() {
-		return Component.literal(" | ").withStyle(style(Theme.MUTED));
 	}
 
 	private static MutableComponent muted(String value) {

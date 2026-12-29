@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import dev.stray.Stray;
+import dev.stray.client.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -228,7 +229,7 @@ public final class M4Stats {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> {
 			if (client.gui != null) {
-				client.gui.hud.getChat().addClientSystemMessage(Component.literal("§bStray §8» §r").append(text));
+				client.gui.hud.getChat().addClientSystemMessage(Chat.line(text));
 			}
 		});
 	}

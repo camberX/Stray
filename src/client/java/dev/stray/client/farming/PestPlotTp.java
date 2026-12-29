@@ -4,9 +4,8 @@ import dev.stray.client.StrayClient;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.farming.GardenPlotsWidget.PestSpot;
 import dev.stray.client.location.SkyblockLocation;
-import net.minecraft.ChatFormatting;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,7 +51,7 @@ public final class PestPlotTp {
 		List<PestSpot> spots = new ArrayList<>(GardenPlotsWidget.pestSpots(client));
 		spots.sort(Comparator.comparingInt((PestSpot spot) -> spot.count() > 0 ? -spot.count() : 0).thenComparingInt(PestSpot::number));
 		if (spots.isEmpty()) {
-			client.player.sendSystemMessage(Component.literal("No pest plots").withStyle(ChatFormatting.RED));
+			client.player.sendSystemMessage(Chat.line("§cNo pest plots"));
 			return;
 		}
 		int index = 0;

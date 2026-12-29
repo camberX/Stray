@@ -4,10 +4,10 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.item.LoadoutsMenus;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 
 public final class LoadoutsCommands {
@@ -44,7 +44,7 @@ public final class LoadoutsCommands {
 		}
 		if (!SkyblockLocation.inSkyblock && !SkyblockLocation.onHypixel) {
 			client.gui.hud.getChat().addClientSystemMessage(
-				Component.literal("Stray | Join Skyblock, then /loadouts opens the custom menu.")
+				Chat.line("Join Skyblock, then /loadouts opens the custom menu.")
 			);
 		}
 		try {

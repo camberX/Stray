@@ -5,10 +5,10 @@ import dev.stray.client.dungeon.DevMode;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.SlotGuard;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 
 import java.util.Set;
 
@@ -159,7 +159,7 @@ public final class AutoCrit {
 	private static void message(String text) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
-			player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

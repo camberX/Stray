@@ -2,8 +2,8 @@ package dev.stray.client.render.overlay.window;
 
 import dev.stray.client.dungeon.map.DungeonMapHud;
 import dev.stray.client.render.StarMobOverlay;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,7 +43,7 @@ public final class Streamproof {
 		if (failure != null) {
 			if (wanted && !warned && client.player != null) {
 				warned = true;
-				client.player.sendSystemMessage(Component.literal("§bStray §7streamproof overlay is off: §c" + failure + "§7. Streamproof things are not drawn."));
+				client.player.sendSystemMessage(Chat.line("Streamproof overlay is off: §c" + failure + "§7. Streamproof things are not drawn."));
 			}
 			return;
 		}

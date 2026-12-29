@@ -8,6 +8,7 @@ import dev.stray.client.mining.SmoothRotate;
 import dev.stray.client.net.ServerTicks;
 import dev.stray.client.net.SlotGuard;
 import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.util.Chat;
 import dev.stray.client.visual.combat.CombatColors;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
@@ -18,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -1500,11 +1500,7 @@ public final class AutoI4 {
 		if (client.player == null || !StrayConfig.get().autoI4Chat) {
 			return;
 		}
-		MutableComponent line = Component.literal("Stray").withColor(SignatureLook.accent() & 0xFFFFFF)
-			.append(Component.literal(" » ").withColor(0x5A5A66))
-			.append(Component.literal("I4 ").withColor(0xE8E8F0))
-			.append(Component.literal("§8│ §7" + text));
-		client.player.sendSystemMessage(line);
+		client.player.sendSystemMessage(Chat.line("I4", text));
 	}
 
 	// ------------------------------------------------------------------ test
@@ -1572,7 +1568,7 @@ public final class AutoI4 {
 	private static void debug(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (debug && client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §7» §8[i4] §7" + text));
+			client.player.sendSystemMessage(Chat.line("I4", text));
 		}
 	}
 

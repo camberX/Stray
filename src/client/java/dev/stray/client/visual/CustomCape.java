@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.CapeCreatorScreen;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.FilePicker;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -340,7 +341,7 @@ public final class CustomCape {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> {
 			if (client.player != null) {
-				client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal("\u00a7bStray \u00a78\u00bb \u00a77Cape creator: " + message));
+				client.player.sendSystemMessage(Chat.line("Cape creator: " + message));
 			}
 		});
 	}

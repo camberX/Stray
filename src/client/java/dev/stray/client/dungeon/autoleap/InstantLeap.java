@@ -5,6 +5,7 @@ import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.dungeon.LeapMenu;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -247,7 +248,7 @@ public final class InstantLeap {
 	private static void message(String text) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
-			player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

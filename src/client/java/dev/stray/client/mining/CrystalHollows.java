@@ -3,6 +3,7 @@ package dev.stray.client.mining;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -147,7 +148,7 @@ public final class CrystalHollows {
 			lines.add(new Mark(entry.getKey().label, entry.getValue(), entry.getKey().rgb, false));
 		}
 		client.gui.hud.getChat().addClientSystemMessage(
-			Component.literal("Stray CH waypoints").withStyle(ChatFormatting.YELLOW)
+			Chat.line("Crystal Hollows waypoints:")
 		);
 		if (lines.isEmpty()) {
 			client.gui.hud.getChat().addClientSystemMessage(

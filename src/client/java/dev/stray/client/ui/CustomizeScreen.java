@@ -2,6 +2,7 @@ package dev.stray.client.ui;
 
 import dev.stray.client.item.custom.CustomItems;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -167,7 +168,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static void say(String message) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §8» §7" + message));
+			client.player.sendSystemMessage(Chat.line(message));
 		}
 	}
 

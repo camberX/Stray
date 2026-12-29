@@ -16,6 +16,7 @@ import dev.stray.client.farming.PestEsp;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -34,7 +35,6 @@ import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
@@ -642,14 +642,7 @@ public final class GreenhousePaste {
 	}
 
 	private static void tell(String text, boolean problem) {
-		MutableComponent line = Component.literal("STRAY").withStyle(style(Theme.ACCENT).withBold(true))
-			.append(Component.literal(" | ").withStyle(style(Theme.MUTED)))
-			.append(Component.literal("GREENHOUSE").withStyle(style(Theme.ACCENT).withBold(true)))
-			.append(Component.literal(" " + text).withStyle(style(problem ? 0xFB7185 : Theme.TEXT)));
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(line);
-		}
+		Chat.tell(Chat.line("Greenhouse", Component.literal(text).withStyle(style(problem ? 0xFB7185 : Theme.TEXT))));
 	}
 
 	private static Style style(int color) {

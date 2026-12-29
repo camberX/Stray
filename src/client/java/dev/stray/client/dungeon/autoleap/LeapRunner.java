@@ -5,10 +5,10 @@ import dev.stray.client.dungeon.DevMode;
 import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -684,7 +684,7 @@ public final class LeapRunner {
 		}
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			client.player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

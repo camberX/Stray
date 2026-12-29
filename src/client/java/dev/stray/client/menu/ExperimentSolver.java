@@ -1,6 +1,7 @@
 package dev.stray.client.menu;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -290,7 +291,7 @@ public final class ExperimentSolver {
 			alerted = true;
 			if (client.player != null) {
 				client.player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1f, 1.6f);
-				client.player.sendSystemMessage(Component.literal("§bStray §7Experiment: §fmax extra Superpairs clicks reached§7, you can stop here."));
+				client.player.sendSystemMessage(Chat.line("Experiment: §fmax extra Superpairs clicks reached§7, you can stop here."));
 			}
 		}
 	}

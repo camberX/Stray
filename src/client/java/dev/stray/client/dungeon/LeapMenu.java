@@ -3,10 +3,10 @@ package dev.stray.client.dungeon;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -281,7 +281,7 @@ public final class LeapMenu {
 			return;
 		}
 		if (entry.player().dead) {
-			client.player.sendSystemMessage(Component.literal("§3LeapMenu >> §c" + entry.player().name + " is dead!"));
+			client.player.sendSystemMessage(Chat.line("Leap menu", "§c" + entry.player().name + " is dead!"));
 			return;
 		}
 		dev.stray.client.net.PacketDebug.note("§b[leap] §7panel " + (index + 1) + " → slot " + entry.slotIndex());

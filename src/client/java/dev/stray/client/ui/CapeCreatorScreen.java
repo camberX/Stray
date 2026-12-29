@@ -4,12 +4,12 @@ import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.util.Chat;
 import dev.stray.client.visual.CapeCrop;
 import dev.stray.client.visual.CustomCape;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
@@ -55,7 +55,7 @@ public class CapeCreatorScreen extends SubScreen {
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Cape creator: could not open the image", exception);
 			if (minecraft.player != null) {
-				minecraft.player.sendSystemMessage(Component.literal("§bStray §8» §7Cape creator: couldn't open that image."));
+				minecraft.player.sendSystemMessage(Chat.line("Cape creator: couldn't open that image."));
 			}
 			onClose();
 		}

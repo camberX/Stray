@@ -1,6 +1,7 @@
 package dev.stray.client.visual;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -250,7 +251,7 @@ public final class Schizophrenia {
 		}
 		nextEpisode = ticks + gap(GAPS, intensity);
 		if (choices(config).isEmpty() && forced >= 0) {
-			net.minecraft.client.Minecraft.getInstance().player.sendSystemMessage(Component.literal("§bStray §7Schizophrenia: turn on Whispers, Nametags, Fake pings or Shadow people first."));
+			net.minecraft.client.Minecraft.getInstance().player.sendSystemMessage(Chat.line("Schizophrenia: turn on Whispers, Nametags, Fake pings or Shadow people first."));
 			forced = -1;
 			return;
 		}

@@ -2,6 +2,7 @@ package dev.stray.client.dungeon;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -166,7 +167,7 @@ public final class PositionAlerts {
 			dev.stray.client.hud.StrayTitle.show(line, Component.empty(), 38 * 50);
 		}
 		if (config.positionAlertsChat && client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §7» ").append(line));
+			client.player.sendSystemMessage(Chat.line(line));
 		}
 	}
 

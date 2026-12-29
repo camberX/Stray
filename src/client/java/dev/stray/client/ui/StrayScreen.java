@@ -27,6 +27,7 @@ import dev.stray.client.render.MobCatalog;
 import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.render.PlayerPreview;
 import dev.stray.client.render.Starfield;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Utils;
 import dev.stray.client.visual.CustomCape;
 import dev.stray.client.visual.NickHider;
@@ -3560,7 +3561,7 @@ public class StrayScreen extends Screen {
 	private static void monoMessage(String text) {
 		net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
 		if (player != null) {
-			player.sendSystemMessage(net.minecraft.network.chat.Component.literal("\u00A7bStray \u00A77\u00BB \u00A7f" + text));
+			player.sendSystemMessage(Chat.line("§f" + text));
 		}
 	}
 

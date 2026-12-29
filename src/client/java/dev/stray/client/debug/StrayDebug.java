@@ -5,9 +5,9 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.item.ItemAppearance;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -199,8 +199,7 @@ public final class StrayDebug {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
 			client.player.sendSystemMessage(
-				Component.literal("[Stray debug] ").withStyle(ChatFormatting.YELLOW)
-					.append(Component.literal(text).withStyle(ChatFormatting.GRAY))
+				Chat.line("Debug", text)
 			);
 		}
 	}

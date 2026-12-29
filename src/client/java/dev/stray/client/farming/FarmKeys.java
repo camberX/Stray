@@ -5,9 +5,9 @@ import dev.stray.client.ui.Theme;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import dev.stray.client.input.MouseButtons;
+import dev.stray.client.util.Chat;
 
 /**
  * Temporary farming controls: swap Attack/Destroy with Jump and latch the
@@ -117,11 +117,7 @@ public final class FarmKeys {
 
 	private static void message(Minecraft client, String text) {
 		if (client.gui != null) {
-			MutableComponent line = Component.literal("STRAY")
-				.withStyle(style(Theme.ACCENT).withBold(true))
-				.append(Component.literal(" | ").withStyle(style(Theme.MUTED)))
-				.append(Component.literal(text).withStyle(style(Theme.TEXT)));
-			client.gui.hud.getChat().addClientSystemMessage(line);
+			Chat.tell(Chat.line(Component.literal(text).withStyle(style(Theme.TEXT))));
 		}
 	}
 

@@ -20,6 +20,7 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.RenderPipelinesInvoker;
 import dev.stray.client.mixin.RenderTypeAccessor;
 import dev.stray.client.render.StrayShaders;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -328,7 +329,7 @@ public final class SpaceRoof {
 		}
 		double on = result[0];
 		double off = result[result.length - 1];
-		StringBuilder out = new StringBuilder("§bStray §7Space roof costs (median frame): total §f")
+		StringBuilder out = new StringBuilder("costs (median frame): total §f")
 			.append(String.format(java.util.Locale.ROOT, "%.0f µs", on - off))
 			.append(String.format(java.util.Locale.ROOT, " §7(%.0f FPS with it, %.0f without)", 1e6 / on, 1e6 / off));
 		int glowOn = glowFlags(StrayConfig.get());
@@ -343,7 +344,7 @@ public final class SpaceRoof {
 		}
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(net.minecraft.network.chat.Component.literal(out.toString()));
+			client.player.sendSystemMessage(Chat.line("Space roof", out.toString()));
 		}
 	}
 

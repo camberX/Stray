@@ -378,7 +378,7 @@ public final class AutoExcavator {
 	private static void say(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			client.player.sendSystemMessage(dev.stray.client.util.Chat.line(text));
 		}
 	}
 

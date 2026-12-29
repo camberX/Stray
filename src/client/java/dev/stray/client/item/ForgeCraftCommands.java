@@ -5,10 +5,10 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.MathText;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
-import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +58,7 @@ public final class ForgeCraftCommands {
 		if (!StrayConfig.get().forgeOn()) {
 			said += " §7(The Forge planner HUD is off: turn it on in Mining > Mining HUDs.)";
 		}
-		source.sendFeedback(Component.literal("§bStray §7» §f" + said));
+		source.sendFeedback(Chat.line("§f" + said));
 		return Command.SINGLE_SUCCESS;
 	}
 }

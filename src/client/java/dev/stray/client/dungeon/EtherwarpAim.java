@@ -9,6 +9,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mining.SmoothRotate;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -658,7 +659,7 @@ public final class EtherwarpAim {
 	private static void chat(String message) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §8» " + message));
+			client.player.sendSystemMessage(Chat.line(message));
 		}
 	}
 

@@ -3,6 +3,7 @@ package dev.stray.client.movement;
 import dev.stray.client.mining.SmoothRotate;
 import dev.stray.client.mixin.ClientInputAccessor;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -456,8 +457,7 @@ public final class PathWalker {
 			return;
 		}
 		client.gui.hud.getChat().addClientSystemMessage(
-			Component.literal("Stray path ").withStyle(ChatFormatting.AQUA)
-				.append(Component.literal(text).withStyle(color))
+			Chat.line("Path", Component.literal(text).withStyle(color))
 		);
 	}
 

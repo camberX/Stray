@@ -7,6 +7,7 @@ import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.SlotGuard;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -379,7 +380,7 @@ public final class AutoRag {
 	private static void message(String text) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player != null) {
-			player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			player.sendSystemMessage(Chat.line(text));
 		}
 	}
 

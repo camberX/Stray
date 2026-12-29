@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
@@ -566,8 +567,7 @@ public final class StrayLive implements WebSocket.Listener {
 			return;
 		}
 		client.player.sendSystemMessage(
-			Component.literal("[Stray] ").withStyle(ChatFormatting.YELLOW)
-				.append(Component.literal(text).withStyle(color))
+			Chat.line(Component.literal(text).withStyle(color))
 		);
 	}
 }

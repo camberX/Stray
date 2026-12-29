@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.RoundRect;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -1849,7 +1850,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				inbox.add(0, t);
 				Minecraft client = Minecraft.getInstance();
 				if (client.player != null) {
-					client.player.sendSystemMessage(Component.literal("§6Casino §8» §e" + t));
+					client.player.sendSystemMessage(Chat.line("Casino", "§e" + t));
 				}
 			}
 		}

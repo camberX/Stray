@@ -4,6 +4,7 @@ import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.debug.StrayDebug;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import dev.stray.client.visual.NickSteal;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -419,9 +420,7 @@ public final class PestCooldown {
 		spawnDelaySamples++;
 		long average = spawnDelayTotalMs / spawnDelaySamples;
 		client.player.sendSystemMessage(
-			Component.literal("Pests took ").withStyle(ChatFormatting.GRAY)
-				.append(Component.literal(formatDelay(frozenMs)).withStyle(ChatFormatting.WHITE))
-				.append(Component.literal(" to spawn (avg " + formatDelay(average) + ")").withStyle(ChatFormatting.GRAY))
+			Chat.line("Pests took §f" + formatDelay(frozenMs) + "§7 to spawn (avg " + formatDelay(average) + ")")
 		);
 	}
 

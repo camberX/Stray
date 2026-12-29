@@ -4,10 +4,10 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 
 import java.util.Locale;
 
@@ -122,7 +122,7 @@ public final class ProfileCommands {
 		String target = name;
 		if (!StrayConfig.get().profileViewerEnabled) {
 			client.gui.hud.getChat().addClientSystemMessage(
-				Component.literal("Stray | Turn on Profile viewer in Menus.")
+				Chat.line("Turn on Profile viewer in Menus.")
 			);
 			return 0;
 		}

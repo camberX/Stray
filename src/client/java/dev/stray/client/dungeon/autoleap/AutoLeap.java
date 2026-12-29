@@ -8,11 +8,11 @@ import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.BossHealthOverlayAccessor;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.AABB;
 
 import java.util.List;
@@ -653,7 +653,7 @@ public final class AutoLeap {
 	private static void message(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(Component.literal("§bStray §7» " + text));
+			client.player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

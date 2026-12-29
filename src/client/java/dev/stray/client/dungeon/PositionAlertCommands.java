@@ -8,12 +8,12 @@ import com.mojang.brigadier.context.CommandContext;
 import dev.stray.client.util.MathArgument;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 
 import java.util.List;
 import java.util.Locale;
@@ -184,7 +184,7 @@ public final class PositionAlertCommands {
 	}
 
 	private static int say(FabricClientCommandSource source, Supplier<String> action) {
-		source.sendFeedback(Component.literal("§bStray §7» §f" + action.get()));
+		source.sendFeedback(Chat.line("§f" + action.get()));
 		return Command.SINGLE_SUCCESS;
 	}
 }

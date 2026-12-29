@@ -3,6 +3,7 @@ package dev.stray.client.dungeon.terminal;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -478,6 +479,6 @@ public final class TerminalSession {
 
 	/** Chat line for the debug command. */
 	static Component simLine(String text) {
-		return Component.literal("§bStray §7" + text);
+		return Chat.line(text);
 	}
 }

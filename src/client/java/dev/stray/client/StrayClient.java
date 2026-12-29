@@ -90,6 +90,7 @@ import dev.stray.client.ui.WardrobeScreen;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UiFontPack;
 import dev.stray.client.ui.StrayScreen;
+import dev.stray.client.util.Chat;
 import dev.stray.client.visual.CustomCape;
 import dev.stray.client.visual.EndSkyDecor;
 import dev.stray.client.visual.NickSteal;
@@ -300,7 +301,7 @@ public final class StrayClient implements ClientModInitializer {
 			// /stray beam: shows the Salvation beam now, to see how it looks.
 			root.then(ClientCommands.literal("beam").executes(context -> {
 				if (!dev.stray.client.visual.combat.SalvationBeam.show()) {
-					context.getSource().sendFeedback(Component.literal("§bStray §7join a world first."));
+					context.getSource().sendFeedback(Chat.line("Join a world first."));
 				}
 				return Command.SINGLE_SUCCESS;
 			}));
@@ -312,7 +313,7 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(ClientCommands.literal("packets").executes(context -> {
 				boolean on = !dev.stray.client.net.PacketDebug.enabled();
 				dev.stray.client.net.PacketDebug.set(on);
-				context.getSource().sendFeedback(Component.literal("§bStray §7packet printing " + (on ? "§aon" : "§coff")
+				context.getSource().sendFeedback(Chat.line("Packet printing " + (on ? "§aon" : "§coff")
 					+ "§7: every packet you send (except movement and keep-alive) is shown in chat."));
 				return Command.SINGLE_SUCCESS;
 			}));
@@ -321,9 +322,9 @@ public final class StrayClient implements ClientModInitializer {
 				boolean on = !dev.stray.client.dungeon.LeapMenu.testMode();
 				dev.stray.client.dungeon.LeapMenu.setTestMode(on);
 				dev.stray.client.net.PacketDebug.set(on);
-				context.getSource().sendFeedback(Component.literal(on
-					? "§bStray §7leap test §aon§7: any chest or ender chest you open shows as the leap menu (panels = slots 11, 12, 14, 15, or 0-3 in small menus). Sent packets print in chat. Run again to stop."
-					: "§bStray §7leap test §coff§7, packet printing off."));
+				context.getSource().sendFeedback(Chat.line(on
+					? "Leap test §aon§7: any chest or ender chest you open shows as the leap menu (panels = slots 11, 12, 14, 15, or 0-3 in small menus). Sent packets print in chat. Run again to stop."
+					: "Leap test §coff§7, packet printing off."));
 				return Command.SINGLE_SUCCESS;
 			}));
 			if (!dev.stray.Edition.LEGIT) {
@@ -334,7 +335,7 @@ public final class StrayClient implements ClientModInitializer {
 					}
 					if (dev.stray.client.dungeon.AutoI4.testMode()) {
 						dev.stray.client.dungeon.AutoI4.stopTest(client);
-						context.getSource().sendFeedback(Component.literal("§bStray §7I4 test §coff§7."));
+						context.getSource().sendFeedback(Chat.line("I4 test §coff§7."));
 						return Command.SINGLE_SUCCESS;
 					}
 					if (!StrayConfig.get().autoI4) {
@@ -342,19 +343,19 @@ public final class StrayClient implements ClientModInitializer {
 						StrayConfig.get().save();
 					}
 					dev.stray.client.dungeon.AutoI4.startTest(client);
-					context.getSource().sendFeedback(Component.literal("§bStray §7I4 test §aon§7: a client-only device 15 blocks south of you lights up block by block. Hold a bow (shortbow) and stand still. Run again to stop."));
+					context.getSource().sendFeedback(Chat.line("I4 test §aon§7: a client-only device 15 blocks south of you lights up block by block. Hold a bow (shortbow) and stand still. Run again to stop."));
 					return Command.SINGLE_SUCCESS;
 				}));
 				root.then(ClientCommands.literal("aligntest")
 					.executes(context -> {
 						if (dev.stray.client.dungeon.AlignTriggerbot.testMode()) {
 							dev.stray.client.dungeon.AlignTriggerbot.stopTest();
-							context.getSource().sendFeedback(Component.literal("§bStray §7align test §coff§7. The triggerbot only works on the real F7 device again."));
+							context.getSource().sendFeedback(Chat.line("Align test §coff§7. The triggerbot only works on the real F7 device again."));
 							return Command.SINGLE_SUCCESS;
 						}
 						dev.stray.client.dungeon.AlignTriggerbot.startTest();
 						enableAlign();
-						context.getSource().sendFeedback(Component.literal("§bStray §7align test §aon§7: no dungeon checks, solves any arrow device within 10 blocks. §8/stray aligntest build§7 builds one (needs cheats or op). Run again to stop."));
+						context.getSource().sendFeedback(Chat.line("Align test §aon§7: no dungeon checks, solves any arrow device within 10 blocks. §8/stray aligntest build§7 builds one (needs cheats or op). Run again to stop."));
 						return Command.SINGLE_SUCCESS;
 					})
 					.then(ClientCommands.literal("build").executes(context -> {
@@ -364,7 +365,7 @@ public final class StrayClient implements ClientModInitializer {
 						}
 						dev.stray.client.dungeon.AlignTriggerbot.buildTest(client);
 						enableAlign();
-						context.getSource().sendFeedback(Component.literal("§bStray §7align test §aon§7: building an arrow device in front of you (needs cheats or op). Look at an arrow to solve it. §8/stray aligntest§7 to stop."));
+						context.getSource().sendFeedback(Chat.line("Align test §aon§7: building an arrow device in front of you (needs cheats or op). Look at an arrow to solve it. §8/stray aligntest§7 to stop."));
 						return Command.SINGLE_SUCCESS;
 					})));
 			}
@@ -392,9 +393,9 @@ public final class StrayClient implements ClientModInitializer {
 						return 0;
 					}
 					boolean on = dev.stray.client.dungeon.AutoI4.toggleDebug();
-					context.getSource().sendFeedback(Component.literal("§bStray §7I4 debug " + (on ? "§aon§7: rod swap, mask swap and leap print here. With §f/stray debug dev§7 on, Auto I4 works on a P3 sim server; §f/stray debug sim [BOSS] Goldor: Who dares trespass into my domain?§7 starts the timings." : "§coff§7.")));
+					context.getSource().sendFeedback(Chat.line("I4 debug " + (on ? "§aon§7: rod swap, mask swap and leap print here. With §f/stray debug dev§7 on, Auto I4 works on a P3 sim server; §f/stray debug sim [BOSS] Goldor: Who dares trespass into my domain?§7 starts the timings." : "§coff§7.")));
 					if (on) {
-						context.getSource().sendFeedback(Component.literal("§bStray §8[i4] " + dev.stray.client.dungeon.AutoI4.status()));
+						context.getSource().sendFeedback(Chat.line("I4", dev.stray.client.dungeon.AutoI4.status()));
 					}
 					return Command.SINGLE_SUCCESS;
 				})));
@@ -421,7 +422,7 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(EspCommands.command());
 			root.then(ClientCommands.literal("slayer").executes(context -> {
 				for (String line : dev.stray.client.slayer.SlayerApi.debug(Minecraft.getInstance())) {
-					context.getSource().sendFeedback(Component.literal("§bStray slayer §8» §7" + line));
+					context.getSource().sendFeedback(Chat.line("Slayer", line));
 				}
 				return Command.SINGLE_SUCCESS;
 			}));
@@ -446,7 +447,7 @@ public final class StrayClient implements ClientModInitializer {
 					StrayConfig config = StrayConfig.get();
 					config.edgeJump = !config.edgeJump;
 					config.save();
-					context.getSource().sendFeedback(Component.literal("§bStray §7edge jump " + (config.edgeJump ? "§aarmed§7: jumps at the next edge, then turns off" : "§coff")));
+					context.getSource().sendFeedback(Chat.line("Edge jump " + (config.edgeJump ? "§aarmed§7: jumps at the next edge, then turns off" : "§coff")));
 					return Command.SINGLE_SUCCESS;
 				}));
 				// /stray loadout <1-9>: silent swap to that loadout, the same way the pest
@@ -455,27 +456,27 @@ public final class StrayClient implements ClientModInitializer {
 					.then(ClientCommands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 9)).executes(context -> {
 						int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "slot");
 						if (LoadoutSwap.queue(slot - 1)) {
-							context.getSource().sendFeedback(Component.literal("§bStray §7swapping to loadout §f" + slot));
+							context.getSource().sendFeedback(Chat.line("Swapping to loadout §f" + slot));
 						} else {
-							context.getSource().sendFeedback(Component.literal("§bStray §ca loadout swap is already running"));
+							context.getSource().sendFeedback(Chat.line("§ca loadout swap is already running"));
 						}
 						return Command.SINGLE_SUCCESS;
 					})));
 				// /stray etherwarp reset: start this room's etherwarp route over from point 1.
 				root.then(ClientCommands.literal("etherwarp").then(ClientCommands.literal("reset").executes(context -> {
 					dev.stray.client.dungeon.EtherwarpAim.resetRoute();
-					context.getSource().sendFeedback(Component.literal("§bStray §7etherwarp route reset: next is point §f1"));
+					context.getSource().sendFeedback(Chat.line("Etherwarp route reset: next is point §f1"));
 					return Command.SINGLE_SUCCESS;
 				})).then(ClientCommands.literal("edit").executes(context -> {
 					// /stray etherwarp edit: toggles edit mode (middle click a block to add or remove a point).
 					StrayConfig config = StrayConfig.get();
 					config.etherwarpAimEdit = !config.etherwarpAimEdit;
 					config.save();
-					String text = "§bStray §7etherwarp edit mode " + (config.etherwarpAimEdit ? "§aon§7: middle click a block to add or remove a point" : "§coff");
+					String text = "Etherwarp edit mode " + (config.etherwarpAimEdit ? "§aon§7: middle click a block to add or remove a point" : "§coff");
 					if (config.etherwarpAimEdit && !config.etherwarpAim) {
 						text += "\n§7Etherwarp aim itself is off: turn it on in Dungeons, or the points won't be made.";
 					}
-					context.getSource().sendFeedback(Component.literal(text));
+					context.getSource().sendFeedback(Chat.line(text));
 					return Command.SINGLE_SUCCESS;
 				})));
 				root.then(ClientCommands.literal("autoloadout").executes(context -> {
@@ -505,7 +506,7 @@ public final class StrayClient implements ClientModInitializer {
 						return builder.buildFuture();
 					})
 					.executes(context -> {
-						context.getSource().sendFeedback(Component.literal("§bStray §7" + dev.stray.client.editor.EditArea.setAs(StringArgumentType.getString(context, "floor"))));
+						context.getSource().sendFeedback(Chat.line(dev.stray.client.editor.EditArea.setAs(StringArgumentType.getString(context, "floor"))));
 						return Command.SINGLE_SUCCESS;
 					}))));
 			root.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
@@ -846,7 +847,7 @@ public final class StrayClient implements ClientModInitializer {
 	private static void stealChat(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(Component.literal("Stray | " + text));
+			client.gui.hud.getChat().addClientSystemMessage(Chat.line(text));
 		}
 	}
 
@@ -959,7 +960,7 @@ public final class StrayClient implements ClientModInitializer {
 	}
 
 	private static void reportVersion(FabricClientCommandSource source) {
-		source.sendFeedback(Component.literal("Current Version: " + currentVersion()));
+		source.sendFeedback(Chat.line("Version §f" + currentVersion()));
 	}
 
 	/** Dev jars from main carry a commit. Release jars carry the mod version. */
@@ -1065,7 +1066,7 @@ public final class StrayClient implements ClientModInitializer {
 		LiteralArgumentBuilder<FabricClientCommandSource> node = ClientCommands.literal("dev").executes(context -> {
 			boolean on = !dev.stray.client.dungeon.DevMode.on();
 			dev.stray.client.dungeon.DevMode.set(on);
-			context.getSource().sendFeedback(Component.literal("§bStray §7dev mode " + (on ? "§aon§7: F7 titles" + (dev.stray.Edition.LEGIT ? "" : " and terminal GUIs") + " work outside dungeons (e.g. your own server)." : "§coff§7.")
+			context.getSource().sendFeedback(Chat.line("Dev mode " + (on ? "§aon§7: F7 titles" + (dev.stray.Edition.LEGIT ? "" : " and terminal GUIs") + " work outside dungeons (e.g. your own server)." : "§coff§7.")
 				+ " §8/stray debug dev " + (dev.stray.Edition.LEGIT ? "titles" : "terminal <name>, titles, rag") + ", leap, map, highlight, section <1-4>"));
 			return Command.SINGLE_SUCCESS;
 		});
@@ -1075,57 +1076,57 @@ public final class StrayClient implements ClientModInitializer {
 				StrayConfig.get().save();
 			}
 			dev.stray.client.dungeon.F7Titles.simulate();
-			context.getSource().sendFeedback(Component.literal("§bStray §7simulating an F7 boss fight (about 35 s): crystals, Maxor, Storm and its lightning, all 7 terminals, the gate, Goldor and Necron. Dev mode is on."));
+			context.getSource().sendFeedback(Chat.line("Simulating an F7 boss fight (about 35 s): crystals, Maxor, Storm and its lightning, all 7 terminals, the gate, Goldor and Necron. Dev mode is on."));
 			return Command.SINGLE_SUCCESS;
 		}));
 		if (!dev.stray.Edition.LEGIT) {
 			node.then(ClientCommands.literal("terror").executes(context -> {
 				boolean on = dev.stray.client.dungeon.AutoI4.toggleTerror();
-				context.getSource().sendFeedback(Component.literal("§bStray §7Auto I4 Terror armor " + (on
+				context.getSource().sendFeedback(Chat.line("Auto I4 Terror armor " + (on
 					? "§aforced on§7: it aims as if you wear Terror boots (middle column, up and down only)."
 					: "§coff§7: back to checking your real armor.")));
 				return Command.SINGLE_SUCCESS;
 			}));
 			node.then(ClientCommands.literal("i4cps").executes(context -> {
 				boolean on = dev.stray.client.dungeon.AutoI4.toggleCps();
-				context.getSource().sendFeedback(Component.literal("§bStray §7I4 cps mode " + (on
+				context.getSource().sendFeedback(Chat.line("I4 cps mode " + (on
 					? "§aon§7: right clicks every tick (20 cps) the whole time it aims, while moving too. A lit block moves on after two clicks on it; a prediction is held until something lights up."
 					: "§coff§7: one click per shot again.")));
 				return Command.SINGLE_SUCCESS;
 			}));
 			node.then(ClientCommands.literal("rag").executes(context -> {
-				context.getSource().sendFeedback(Component.literal("§bStray §7Auto Rag: acting as if you just placed your relic."));
+				context.getSource().sendFeedback(Chat.line("Auto Rag: acting as if you just placed your relic."));
 				dev.stray.client.dungeon.autoleap.AutoRag.simulate();
 				return Command.SINGLE_SUCCESS;
 			}));
 		}
 		node.then(ClientCommands.literal("roof").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.describe(Minecraft.getInstance())
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.describe(Minecraft.getInstance())
 				+ " §8/stray debug dev roof edit, clear, boss <floor>"));
 			return Command.SINGLE_SUCCESS;
 		}).then(ClientCommands.literal("regrow").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.toggleRegrow()));
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.toggleRegrow()));
 			return 1;
 		})).then(ClientCommands.literal("bench").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.bench()));
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.bench()));
 			return 1;
 		})).then(ClientCommands.literal("stream").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoofGpu.toggleStream()));
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoofGpu.toggleStream()));
 			return 1;
 		})).then(ClientCommands.literal("clear").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.clear(Minecraft.getInstance())));
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.clear(Minecraft.getInstance())));
 			return Command.SINGLE_SUCCESS;
 		})).then(ClientCommands.literal("boss").then(ClientCommands.argument("floor", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 7)).executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.debugBoss(
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.debugBoss(
 				com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "floor"))));
 			return Command.SINGLE_SUCCESS;
 		}))).then(ClientCommands.literal("hub").executes(context -> {
-			context.getSource().sendFeedback(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SpaceRoof.debugHub()));
+			context.getSource().sendFeedback(Chat.line("Space roof", dev.stray.client.visual.SpaceRoof.debugHub()));
 			return Command.SINGLE_SUCCESS;
 		})).then(ClientCommands.literal("edit").executes(context -> {
 			Minecraft client = Minecraft.getInstance();
 			// Freecam starts on the next tick, not from inside the command.
-			client.execute(() -> client.player.sendSystemMessage(Component.literal("§bStray §7Space roof: " + dev.stray.client.visual.SkyEditor.toggle(client))));
+			client.execute(() -> client.player.sendSystemMessage(Chat.line("Space roof", dev.stray.client.visual.SkyEditor.toggle(client))));
 			return Command.SINGLE_SUCCESS;
 		})));
 		node.then(ClientCommands.literal("leap").executes(context -> {
@@ -1136,7 +1137,7 @@ public final class StrayClient implements ClientModInitializer {
 				config.save();
 			}
 			dev.stray.client.dungeon.LeapCounter.simulate();
-			context.getSource().sendFeedback(Component.literal("§bStray §7simulating Leaped: three teammates leap to you one after another."));
+			context.getSource().sendFeedback(Chat.line("Simulating Leaped: three teammates leap to you one after another."));
 			return Command.SINGLE_SUCCESS;
 		}));
 		node.then(ClientCommands.literal("map").executes(context -> {
@@ -1147,7 +1148,7 @@ public final class StrayClient implements ClientModInitializer {
 				StrayConfig.get().save();
 			}
 			String rooms = dev.stray.client.dungeon.map.Rooms.source();
-			context.getSource().sendFeedback(Component.literal("§bStray §7map preview " + (on ? "§aon§7: a sample dungeon on the HUD. " : "§coff§7. ") + "Rooms: " + rooms));
+			context.getSource().sendFeedback(Chat.line("Map preview " + (on ? "§aon§7: a sample dungeon on the HUD. " : "§coff§7. ") + "Rooms: " + rooms));
 			if (dev.stray.client.location.SkyblockLocation.inDungeon) {
 				int cells = 0;
 				for (dev.stray.client.dungeon.map.Tile tile : dev.stray.client.dungeon.map.Scanner.GRID) {
@@ -1155,7 +1156,7 @@ public final class StrayClient implements ClientModInitializer {
 						cells++;
 					}
 				}
-				context.getSource().sendFeedback(Component.literal("§bStray §7scan: §f" + cells + "§7 room cells, "
+				context.getSource().sendFeedback(Chat.line("Scan: §f" + cells + "§7 room cells, "
 					+ (dev.stray.client.dungeon.map.Scanner.hasScanned ? "all loaded" : "still waiting for chunks")
 					+ ", calibrated " + dev.stray.client.dungeon.map.MapUtils.calibrated));
 			}
@@ -1166,14 +1167,14 @@ public final class StrayClient implements ClientModInitializer {
 			node.then(ClientCommands.literal("overlay").executes(context -> {
 				String before = dev.stray.client.render.overlay.window.Streamproof.status();
 				dev.stray.client.render.overlay.window.Streamproof.retry();
-				context.getSource().sendFeedback(Component.literal("§bStray §7streamproof overlay: §f" + before + "§7 (trying again if it was off)"));
+				context.getSource().sendFeedback(Chat.line("Streamproof overlay: §f" + before + "§7 (trying again if it was off)"));
 				return Command.SINGLE_SUCCESS;
 			}));
 		}
 		if (!dev.stray.Edition.LEGIT) {
 			// /stray debug dev screen <name>: opens a submenu directly, for checking how it looks.
 			node.then(ClientCommands.literal("etherwarp").executes(context -> {
-				context.getSource().sendFeedback(Component.literal("§bStray §7" + dev.stray.client.dungeon.EtherwarpAim.debug()));
+				context.getSource().sendFeedback(Chat.line(dev.stray.client.dungeon.EtherwarpAim.debug()));
 				return Command.SINGLE_SUCCESS;
 			}));
 			node.then(ClientCommands.literal("screen").then(ClientCommands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word())
@@ -1212,18 +1213,18 @@ public final class StrayClient implements ClientModInitializer {
 		node.then(ClientCommands.literal("othername")
 			.then(ClientCommands.literal("why").then(ClientCommands.argument("word", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(context -> {
 				String word = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "word");
-				context.getSource().sendFeedback(Component.literal("\u00A7bStray \u00A77" + dev.stray.client.visual.OtherNames.why(word)));
+				context.getSource().sendFeedback(Chat.line(dev.stray.client.visual.OtherNames.why(word)));
 				return Command.SINGLE_SUCCESS;
 			})))
 			.then(ClientCommands.literal("check").executes(context -> {
-				context.getSource().sendFeedback(Component.literal("\u00A7bStray \u00A77" + dev.stray.client.visual.OtherNames.describeNearest(Minecraft.getInstance())));
+				context.getSource().sendFeedback(Chat.line(dev.stray.client.visual.OtherNames.describeNearest(Minecraft.getInstance())));
 				return Command.SINGLE_SUCCESS;
 			}))
 			.then(ClientCommands.argument("name", com.mojang.brigadier.arguments.StringArgumentType.word()).executes(context -> {
 				String name = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "name");
 				String fake = dev.stray.client.visual.OtherNames.addForTest(name);
 				// The real name would be replaced on screen anyway, so only the fake one is shown.
-				context.getSource().sendFeedback(Component.literal("\u00A7bStray \u00A77" + (fake == null ? "Not a valid name (or yours)." : "Added, it shows as \u00A7f" + fake)
+				context.getSource().sendFeedback(Chat.line((fake == null ? "Not a valid name (or yours)." : "Added, it shows as \u00A7f" + fake)
 					+ (StrayConfig.get().hideOtherNames ? "" : " \u00A78(turn on Hide other names)")));
 				return Command.SINGLE_SUCCESS;
 			})));
@@ -1234,7 +1235,7 @@ public final class StrayClient implements ClientModInitializer {
 					StrayConfig.get().save();
 				}
 				boolean on = dev.stray.client.dungeon.TerminalHighlight.togglePreview(Minecraft.getInstance());
-				context.getSource().sendFeedback(Component.literal("§bStray §7terminal highlight preview " + (on
+				context.getSource().sendFeedback(Chat.line("Terminal highlight preview " + (on
 					? "§aon§7: four terminals in front of you. §8/stray debug dev highlight <1-4>§7 marks one done."
 					: "§coff§7.")));
 				return Command.SINGLE_SUCCESS;
@@ -1242,15 +1243,15 @@ public final class StrayClient implements ClientModInitializer {
 			.then(ClientCommands.argument("number", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 4)).executes(context -> {
 				int n = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "number");
 				if (!dev.stray.client.dungeon.TerminalHighlight.togglePreviewDone(n)) {
-					context.getSource().sendFeedback(Component.literal("§bStray §cNo preview. §7Run §f/stray debug dev highlight§7 first."));
+					context.getSource().sendFeedback(Chat.line("§cNo preview. §7Run §f/stray debug dev highlight§7 first."));
 					return 0;
 				}
-				context.getSource().sendFeedback(Component.literal("§bStray §7toggled terminal §f" + n + "§7."));
+				context.getSource().sendFeedback(Chat.line("Toggled terminal §f" + n + "§7."));
 				return Command.SINGLE_SUCCESS;
 			})));
 		node.then(ClientCommands.literal("section")
 			.executes(context -> {
-				context.getSource().sendFeedback(Component.literal("§bStray §7P3 section: §f" + sectionName(dev.stray.client.dungeon.TerminalHighlight.section())));
+				context.getSource().sendFeedback(Chat.line("P3 section: §f" + sectionName(dev.stray.client.dungeon.TerminalHighlight.section())));
 				return Command.SINGLE_SUCCESS;
 			})
 			.then(ClientCommands.argument("number", com.mojang.brigadier.arguments.IntegerArgumentType.integer(0, 5)).executes(context -> {
@@ -1259,7 +1260,7 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.DevMode.set(true);
 				}
 				dev.stray.client.dungeon.TerminalHighlight.setSection(n);
-				context.getSource().sendFeedback(Component.literal("§bStray §7P3 section set to §f" + sectionName(n) + "§7 (dev mode on)."));
+				context.getSource().sendFeedback(Chat.line("P3 section set to §f" + sectionName(n) + "§7 (dev mode on)."));
 				return Command.SINGLE_SUCCESS;
 			})));
 		if (!dev.stray.Edition.LEGIT) {
@@ -1273,7 +1274,7 @@ public final class StrayClient implements ClientModInitializer {
 				.executes(context -> {
 					String which = StringArgumentType.getString(context, "name");
 					if (!dev.stray.client.dungeon.terminal.TerminalSession.openSim(which)) {
-						context.getSource().sendFeedback(Component.literal("§bStray §cUnknown terminal. §7Try: " + String.join(", ", dev.stray.client.dungeon.terminal.TerminalSession.simNames())));
+						context.getSource().sendFeedback(Chat.line("§cUnknown terminal. §7Try: " + String.join(", ", dev.stray.client.dungeon.terminal.TerminalSession.simNames())));
 						return 0;
 					}
 					return Command.SINGLE_SUCCESS;
@@ -1292,7 +1293,7 @@ public final class StrayClient implements ClientModInitializer {
 			node.then(ClientCommands.literal("menuswap").executes(context -> {
 				String why = dev.stray.client.debug.MenuSwapTest.start();
 				if (why != null) {
-					context.getSource().sendFeedback(Component.literal("§bStray §7» §c" + why));
+					context.getSource().sendFeedback(Chat.line("§c" + why));
 					return 0;
 				}
 				return Command.SINGLE_SUCCESS;
@@ -1326,7 +1327,7 @@ public final class StrayClient implements ClientModInitializer {
 						.executes(context -> {
 							String why = dev.stray.client.dungeon.autoleap.AutoLeap.debugLeap(StringArgumentType.getString(context, "target"), auto);
 							if (why != null) {
-								context.getSource().sendFeedback(Component.literal("§bStray §7» §c" + why));
+								context.getSource().sendFeedback(Chat.line("§c" + why));
 								return 0;
 							}
 							return Command.SINGLE_SUCCESS;
@@ -1402,7 +1403,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!StrayConfig.get().routes) {
 			said += " §7(Routes is off: turn it on in World.)";
 		}
-		source.sendFeedback(Component.literal("\u00A7bStray \u00A77\u00BB \u00A7f" + said));
+		source.sendFeedback(Chat.line("§f" + said));
 		return Command.SINGLE_SUCCESS;
 	}
 
@@ -1411,7 +1412,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!StrayConfig.get().waypoints) {
 			said += " Waypoints is off, so they don't show: turn it on in World.";
 		}
-		source.sendFeedback(Component.literal("\u00A7bStray \u00A77\u00BB \u00A7f" + said));
+		source.sendFeedback(Chat.line("§f" + said));
 		return Command.SINGLE_SUCCESS;
 	}
 
@@ -1444,7 +1445,7 @@ public final class StrayClient implements ClientModInitializer {
 					dev.stray.client.dungeon.LeapMenu.setCustomOrder(names);
 					config.leapSorting = dev.stray.client.dungeon.LeapMenu.CUSTOM;
 					config.save();
-					context.getSource().sendFeedback(Component.literal("§bStray §7leap order set to §f" + String.join("§7, §f", names)
+					context.getSource().sendFeedback(Chat.line("Leap order set to §f" + String.join("§7, §f", names)
 						+ (config.leapMenuEnabled ? "" : "\n§7The leap menu itself is off: turn it on in Dungeons.")));
 					return Command.SINGLE_SUCCESS;
 				});
