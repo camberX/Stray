@@ -58,6 +58,8 @@ public final class MobGlowRenderer {
 	private static List<String> cachedNeedles = List.of();
 	private static String cachedNeedleKey = "";
 	private static int frame;
+	/** Nothing in the outline buffer this frame has a glow, only mobs filled with the haze. */
+	private static boolean hazeOnly = true;
 	private static int colorFrame = Integer.MIN_VALUE;
 	private static final Int2IntOpenHashMap COLOR_CACHE = new Int2IntOpenHashMap();
 
@@ -224,6 +226,9 @@ public final class MobGlowRenderer {
 		if (StarMobEsp.glowing(entity) && config.starVisuals.glowThroughWalls) {
 			return true;
 		}
+		if (config.starHazeThroughWalls && StarMobEsp.hazed(entity)) {
+			return true;
+		}
 		if (playerGlow(entity) && config.playerVisuals.glowThroughWalls) {
 			return true;
 		}
@@ -238,11 +243,22 @@ public final class MobGlowRenderer {
 			return 0;
 		}
 		boolean star = StarMobEsp.glowing(entity);
+		boolean haze = StarMobEsp.hazed(entity);
 		boolean player = playerGlow(entity);
 		boolean mob = config.mobVisuals.glowEnabled && (listed(entity.getType()) || nametagHit(entity));
 		boolean through = (star && config.starVisuals.glowThroughWalls)
 			|| (player && config.playerVisuals.glowThroughWalls)
 			|| (mob && config.mobVisuals.glowThroughWalls);
+		if (haze) {
+			// Looking for walls in the way costs time, so only when one of the two depends on it.
+			boolean ask = !config.starHazeThroughWalls || star && !config.starVisuals.glowThroughWalls;
+			boolean seen = !ask || !Sight.occluded(client, camera, entity.getEyePosition());
+			haze = seen || config.starHazeThroughWalls;
+			star &= seen || config.starVisuals.glowThroughWalls;
+			if (haze) {
+				return hazeColor(star ? config.starVisuals.glowRgb : 0, star ? config.starVisuals.glowOpacity : 0f);
+			}
+		}
 		if (!through && Sight.occluded(client, camera, entity.getEyePosition())) {
 			return 0;
 		}
@@ -253,6 +269,38 @@ public final class MobGlowRenderer {
 			return packColor(config.playerVisuals.glowRgb, config.playerVisuals.glowOpacity);
 		}
 		return packColor(config.mobVisuals.glowRgb, config.mobVisuals.glowOpacity);
+	}
+
+	/**
+	 * Marks a model for the haze by an opacity below what glows use: 1 for the haze alone, 2 to 32
+	 * for a glow of 15 to 90% with it. The outline shaders turn it back (glow_strip, glow_composite).
+	 */
+	private static int hazeColor(int rgb, float glow) {
+		int mark = glow <= 0f ? 1 : 2 + Math.round((StrayConfig.clamp(glow, 0.15f, 0.90f) - 0.15f) / 0.75f * 30f);
+		return mark << 24 | rgb & 0xFFFFFF;
+	}
+
+	/** Something with this outline colour is drawn this frame. */
+	public static void outlined(int color) {
+		if (color != 0 && color >>> 24 != 1) {
+			hazeOnly = false;
+		}
+	}
+
+	/**
+	 * Whether the outline buffer has to be turned into a glow; the haze alone doesn't need that.
+	 * Asked once a frame, after everything in it was collected, and starts over for the next one.
+	 */
+	public static boolean needsGlowPass() {
+		boolean glow = !hazeOnly || !StrayConfig.get().starHaze || dev.stray.Edition.LEGIT;
+		hazeOnly = true;
+		return glow;
+	}
+
+	/** Whether an outline colour also marks the model for the haze. */
+	public static boolean hazed(int outline) {
+		int mark = outline >>> 24;
+		return mark > 0 && mark <= 32;
 	}
 
 	public static int packColor(StrayConfig config) {
@@ -298,7 +346,7 @@ public final class MobGlowRenderer {
 		if (entity instanceof LivingEntity living && !living.isAlive()) {
 			return false;
 		}
-		if (StarMobEsp.glowing(entity)) {
+		if (StarMobEsp.glowing(entity) || StarMobEsp.hazed(entity)) {
 			return true;
 		}
 		if (playerGlow(entity)) {

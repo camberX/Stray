@@ -54,8 +54,12 @@ public class EntityRendererMixin {
 			int glow = MobGlowRenderer.outlineColor(entity);
 			if (glow != 0 && (!MobGlowRenderer.hasVanillaGlow(entity) || dev.stray.client.config.StrayConfig.get().hideVanillaGlow)) {
 				state.outlineColor = glow;
+				if (!dev.stray.Edition.LEGIT && MobGlowRenderer.hazed(glow)) {
+					dev.stray.client.render.GlowBoxModels.add(entity, tickDelta);
+				}
 			}
 		}
+		MobGlowRenderer.outlined(state.outlineColor);
 		if (NametagRenderer.hidingVanilla(entity)) {
 			state.nameTag = null;
 			state.scoreText = null;

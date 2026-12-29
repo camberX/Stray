@@ -758,12 +758,16 @@ public final class ClickGui {
 		mods.add(mod(FAST_LEAP, "Dungeons", StrayScreen.Feature.FAST_LEAP, null, () -> config.fastLeap, v -> config.fastLeap = v, true, false));
 		mods.add(mod(AUTO_RAG, "Dungeons", StrayScreen.Feature.AUTO_RAG, null, () -> config.autoRag, v -> config.autoRag = v, true, false));
 		mods.add(mod(AUTO_CRIT, "Dungeons", StrayScreen.Feature.AUTO_CRIT, null, () -> config.autoCrit, v -> config.autoCrit = v, true, false));
-		mods.add(group("Star mobs", "Dungeons",
+		List<Part> stars = new ArrayList<>(List.of(
 			part("Glow", StrayScreen.Feature.STAR, EntityKind.STAR, () -> config.starVisuals.glowEnabled, v -> {
 				config.starVisuals.glowEnabled = v;
 				config.starMobEsp = v;
 			}),
 			part("Box", StrayScreen.Feature.BOX, EntityKind.STAR, () -> config.starVisuals.boxEnabled, v -> config.starVisuals.boxEnabled = v)));
+		if (!dev.stray.Edition.LEGIT) {
+			stars.add(part("Haze", StrayScreen.Feature.STAR_HAZE, EntityKind.STAR, () -> config.starHaze, v -> config.starHaze = v));
+		}
+		mods.add(group("Star mobs", "Dungeons", stars.toArray(Part[]::new)));
 		mods.add(mod("Party stats", "Dungeons", null, null, () -> config.partyFinderStats, v -> config.partyFinderStats = v, true, false));
 
 		mods.add(mod("M4 Features", "Dungeons", StrayScreen.Feature.M4_ALL, null, () -> config.m4.enabled, v -> config.m4.enabled = v, true, false));

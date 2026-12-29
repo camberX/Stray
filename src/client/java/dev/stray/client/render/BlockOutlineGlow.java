@@ -31,6 +31,7 @@ public final class BlockOutlineGlow {
 			if (active(context.levelState().blockOutlineRenderState)) {
 				cheapBlur = !context.levelState().shouldShowEntityOutlines;
 				context.levelState().shouldShowEntityOutlines = true;
+				MobGlowRenderer.outlined(-1);
 			} else {
 				cheapBlur = false;
 			}

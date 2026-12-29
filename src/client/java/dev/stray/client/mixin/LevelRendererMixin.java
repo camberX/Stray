@@ -41,6 +41,21 @@ public class LevelRendererMixin {
 	@Unique
 	private boolean stray$previousFrameReady;
 
+	/** Skips the glow's passes over the whole screen while only the haze uses the outlines. */
+	@com.llamalad7.mixinextras.injector.v2.WrapWithCondition(
+		method = "render",
+		at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/client/renderer/PostChain;addToFrame(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;IILnet/minecraft/client/renderer/PostChain$TargetBundle;)V")
+	)
+	private boolean stray$glowPasses(
+		net.minecraft.client.renderer.PostChain chain,
+		com.mojang.blaze3d.framegraph.FrameGraphBuilder builder,
+		int width,
+		int height,
+		net.minecraft.client.renderer.PostChain.TargetBundle targets
+	) {
+		return dev.stray.client.render.MobGlowRenderer.needsGlowPass();
+	}
+
 	//? if >=26.3 {
 	/**
 	 * Boxes with a blur inside: the world is drawn, no pass is open and the depth buffer is
@@ -53,7 +68,19 @@ public class LevelRendererMixin {
 		}
 	}
 
+	@org.spongepowered.asm.mixin.Shadow
+	@org.spongepowered.asm.mixin.Final
+	private com.mojang.blaze3d.pipeline.RenderTarget entityOutlineTarget;
+
+	/** The haze in mobs: right after their silhouettes are drawn, before those become the glow. */
+	@Inject(method = "executeOutline", at = @At("RETURN"))
+	private void stray$glowModels(CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.render.GlowBoxModels.draw(entityOutlineTarget);
+		}
+	}
 	//?}
+
 	@Inject(method = "render", at = @At("HEAD"))
 	private void stray$motionBlurHead(
 		GraphicsResourceAllocator resourceAllocator,

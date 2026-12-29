@@ -17,7 +17,17 @@ float vanillaA(vec4 sampleColor) {
     return sampleColor.a > 0.92 ? 1.0 : 0.0;
 }
 
+// Alpha 1..32/255 marks a mob filled with the haze (MobGlowRenderer.hazeColor): 1 has no glow,
+// 2..32 stand for a glow of 15..90%.
+float hazeGlow(float a) {
+    float mark = floor(a * 255.0 + 0.5);
+    return mark < 1.5 ? 0.0 : 0.15 + (mark - 2.0) / 30.0 * 0.75;
+}
+
 float espA(vec4 sampleColor) {
+    if (sampleColor.a < 0.13) {
+        return hazeGlow(sampleColor.a);
+    }
     if (sampleColor.a > 0.9045 && sampleColor.a <= 0.92) {
         return 0.85;
     }
@@ -72,7 +82,7 @@ void main() {
 
     vec3 color = blur.rgb / max(blur.a, 0.001);
     if (inside > 0.001) {
-        color = mask.rgb / max(mask.a, 0.001);
+        color = mask.rgb / max(mask.a < 0.13 ? inside : mask.a, 0.001);
     }
 
     float espAout = (outer * 1.05 + rim * 0.92) * (1.0 - inside);

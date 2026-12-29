@@ -105,6 +105,7 @@ public final class EtherwarpAim {
 			glowThisFrame = glowing();
 			if (glowThisFrame) {
 				context.levelState().shouldShowEntityOutlines = true;
+				dev.stray.client.render.MobGlowRenderer.outlined(-1);
 			}
 		});
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {

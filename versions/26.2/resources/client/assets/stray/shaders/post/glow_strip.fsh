@@ -11,6 +11,13 @@ in vec2 texCoord;
 
 out vec4 fragColor;
 
+// Alpha 1..32/255 marks a mob filled with the haze (MobGlowRenderer.hazeColor): 1 has no glow,
+// 2..32 stand for a glow of 15..90%.
+float hazeGlow(float a) {
+    float mark = floor(a * 255.0 + 0.5);
+    return mark < 1.5 ? 0.0 : 0.15 + (mark - 2.0) / 30.0 * 0.75;
+}
+
 void main() {
     vec4 color = texture(InSampler, texCoord);
     // Vanilla GLOWING is written fully opaque. ESP and block outline stay at
@@ -19,7 +26,7 @@ void main() {
         fragColor = vec4(0.0);
     } else {
         // Alpha 231..234/255 marks "outline + fill" ESP; its halo uses a strong fixed opacity.
-        float a = color.a > 0.9045 ? 0.85 : color.a;
+        float a = color.a > 0.9045 ? 0.85 : color.a < 0.13 ? hazeGlow(color.a) : color.a;
         // Premultiply so empty texels cannot pull the halo RGB toward black.
         fragColor = vec4(color.rgb * a, a);
     }

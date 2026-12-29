@@ -109,6 +109,11 @@ public final class StarMobEsp {
 		return StrayConfig.get().starVisuals.glowEnabled && marked(entity);
 	}
 
+	/** Whether a mob's model is filled with the blur and molten haze. */
+	public static boolean hazed(Entity entity) {
+		return !dev.stray.Edition.LEGIT && StrayConfig.get().starHaze && marked(entity);
+	}
+
 	public static boolean marked(Entity entity) {
 		if (entity == null || !tracking() || !SkyblockLocation.inDungeon || SkyblockLocation.inBoss) {
 			return false;
@@ -133,7 +138,7 @@ public final class StarMobEsp {
 
 	public static boolean tracking() {
 		StrayConfig config = StrayConfig.get();
-		return config.starVisuals.anyEnabled() || config.playerFillStarMobs;
+		return config.starVisuals.anyEnabled() || config.starHaze || config.playerFillStarMobs;
 	}
 
 	private static boolean starredPlate(String name) {

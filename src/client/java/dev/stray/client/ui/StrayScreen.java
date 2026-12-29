@@ -148,6 +148,7 @@ public class StrayScreen extends Screen {
 		EXPERIMENT_SOLVER("Experiment solver", 5),
 		MOB("Mob glow", 3),
 		STAR("Star mobs", 5),
+		STAR_HAZE("Star mob haze", 4),
 		BLOCK("Block outline", 1),
 		STORAGE_OVERLAY("Storage overlay", 3),
 		CONTAINER_VALUE("Container value", 5),
@@ -4531,6 +4532,12 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.crosshairOpacity * 100f) + "%", (config.crosshairOpacity - 0.05f) / 0.95f, v -> config.crosshairOpacity = Math.round(5f + v * 95f) / 100f);
 				y = slider(graphics, font, ix, y, iw, "Outline", config.crosshairOutline == 0 ? "Off" : config.crosshairOutline + " px", config.crosshairOutline / (float) maxOutline, v -> config.crosshairOutline = Math.round(v * maxOutline));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invert what's behind it", config.crosshairInvert, v -> config.crosshairInvert = v);
+			}
+			case STAR_HAZE -> {
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Haze color", "starHazeColor");
+				y = slider(graphics, font, ix, y, iw, "Blur inside", config.starHazeBlur == 0f ? "Off" : Math.round(config.starHazeBlur * 100f) + "%", config.starHazeBlur, v -> config.starHazeBlur = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Molten haze", config.starHazeAmount == 0f ? "Off" : Math.round(config.starHazeAmount * 100f) + "%", config.starHazeAmount, v -> config.starHazeAmount = Math.round(v * 20f) / 20f);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.starHazeThroughWalls, v -> config.starHazeThroughWalls = v);
 			}
 			case DOOR_ESP -> {
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Outline without key", "doorEspColor");

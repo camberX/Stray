@@ -132,6 +132,7 @@ public final class GlowBox {
 			//? if <26.3 {
 			/*LevelRenderEvents.END_MAIN.register(context -> {
 				draw();
+				GlowBoxModels.draw(Minecraft.getInstance().levelRenderer.entityOutlineTarget());
 			});*///?}
 		}
 		SOURCES.add(source);

@@ -138,6 +138,7 @@ public final class TerminalHighlight {
 			glowThisFrame = !dev.stray.Edition.LEGIT && !standStyle() && !targets.isEmpty() && !dev.stray.client.render.PovCapture.capturing() && anyInView(context.camera());
 			if (glowThisFrame) {
 				context.levelState().shouldShowEntityOutlines = true;
+				dev.stray.client.render.MobGlowRenderer.outlined(-1);
 			}
 		});
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {

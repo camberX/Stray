@@ -1282,6 +1282,13 @@ public final class StrayConfig {
 	public boolean starMobBats = false;
 	public boolean starMobFels = false;
 	public boolean starMobThroughWalls = false;
+	/** Star mobs: the model filled with a blur and molten haze. */
+	public boolean starHaze = false;
+	public boolean starHazeThroughWalls = false;
+	/** Colour in the haze, by its opacity. */
+	public int starHazeColor = 0x59FFD84A;
+	public float starHazeBlur = 0.4f;
+	public float starHazeAmount = 0.5f;
 	public float starMobRadius = GlowBlurRadius.DEFAULT;
 	public float starMobOpacity = 0.58f;
 	public int starMobRgb = 0xFFD84A;
@@ -2261,6 +2268,8 @@ public final class StrayConfig {
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
 				loaded.slotScoreboardStrip = hudSlot(loaded.slotScoreboardStrip);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
+				loaded.starHazeBlur = clamp(loaded.starHazeBlur, 0f, 1f);
+				loaded.starHazeAmount = clamp(loaded.starHazeAmount, 0f, 1f);
 				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);
 				loaded.doorEspTint = clamp(loaded.doorEspTint, 0f, 1f);
 				loaded.doorEspHaze = clamp(loaded.doorEspHaze, 0f, 1f);
@@ -2464,6 +2473,8 @@ public final class StrayConfig {
 		healthBarThroughWalls = false;
 		boxEspThroughWalls = false;
 		starMobThroughWalls = false;
+		starHaze = false;
+		starHazeThroughWalls = false;
 		mobGlowThroughWalls = false;
 		for (EntityVisuals visuals : new EntityVisuals[] {playerVisuals, mobVisuals, starVisuals}) {
 			if (visuals != null) {
@@ -2663,7 +2674,7 @@ public final class StrayConfig {
 	}
 
 	public boolean anyGlow() {
-		return playerVisuals.glowEnabled || mobVisuals.glowEnabled || starVisuals.glowEnabled;
+		return playerVisuals.glowEnabled || mobVisuals.glowEnabled || starVisuals.glowEnabled || !dev.stray.Edition.LEGIT && starHaze;
 	}
 
 	public boolean anyHealth() {
