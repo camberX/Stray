@@ -594,6 +594,7 @@ public final class ClickGui {
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
 		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it. Storage menu slots shows the menu's own ender chest and backpack slots beside your inventory, to open a page or put backpacks in. Big open page shows the page you pick large in the middle; click beside it to put it away."),
 		java.util.Map.entry("Lowest BIN", "Adds the cheapest BIN on the auction house to the bottom of an item's lore, matched on enchants, stars, skins, gems, recombs and pet level. With no exact match it shows the average of recent sales instead. Prices from Coflnet, cached for 5 minutes. Look only."),
+		java.util.Map.entry("Auction total", "Beside your Manage Auctions menu: the coins you'd claim if all your auctions sold, after the claim tax, with what is ready to claim and what is still listed. Expired auctions aren't counted, co-op ones are listed apart. Look only."),
 		java.util.Map.entry("Talisman guide", "Beside your accessory bag: missing accessories, upgrades and recombobulators left, with the lowest BIN and the magical power each gives, best value first. Flip through every page of the bag once and it knows what you have, no API needed. Max tiers only leaves out the steps on the way to the best one. Click a row to search the auction house for it."),
 		java.util.Map.entry("Container value", "What everything in the open chest, ender chest, backpack or bag is worth, in a list on its left you can scroll. Counts enchants, stars, gems, drill and rod parts, skins, dyes, runes, and pets by XP, held item and skin. Hover a row for its breakdown. Look only."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
@@ -866,6 +867,7 @@ public final class ClickGui {
 		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
 		mods.add(mod("Lowest BIN", "Menus", null, null, () -> config.lowestBinLore, v -> config.lowestBinLore = v, true, false));
 		mods.add(mod("Container value", "Menus", StrayScreen.Feature.CONTAINER_VALUE, null, () -> config.containerValue, v -> config.containerValue = v, true, false));
+		mods.add(mod("Auction total", "Menus", null, null, () -> config.auctionTotal, v -> config.auctionTotal = v, true, false));
 		mods.add(mod("Talisman guide", "Menus", StrayScreen.Feature.TALISMAN_GUIDE, null, () -> config.talismanGuide, v -> config.talismanGuide = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
 		mods.add(mod("Themed GUIs", "Menus", StrayScreen.Feature.THEMED_GUIS, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));

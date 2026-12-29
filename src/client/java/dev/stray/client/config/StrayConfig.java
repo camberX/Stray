@@ -851,6 +851,8 @@ public final class StrayConfig {
 	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
 	public boolean lowestBinLore = false;
 	public boolean containerValue = false;
+	/** Beside your own auctions: the coins you'd claim if all of them sold (AuctionTotal). */
+	public boolean auctionTotal = false;
 	/** Beside the accessory bag: missing accessories and upgrades with their BIN (TalismanGuide). */
 	public boolean talismanGuide = false;
 	/** Only the last step of every upgrade line, not the ones on the way there. */

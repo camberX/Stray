@@ -55,7 +55,7 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.menu.ContainerValue.mouseReleased()
+		if (dev.stray.client.menu.ContainerValue.mouseReleased() | dev.stray.client.menu.AuctionTotal.mouseReleased()
 			| dev.stray.client.menu.TalismanGuide.mouseReleased()) {
 			cir.setReturnValue(true);
 			return;
@@ -142,6 +142,7 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
+			|| dev.stray.client.menu.AuctionTotal.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
@@ -204,6 +205,7 @@ public class AbstractContainerScreenMixin {
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
+		dev.stray.client.menu.AuctionTotal.extract(screen, graphics);
 		dev.stray.client.menu.TalismanGuide.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
