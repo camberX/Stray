@@ -189,6 +189,11 @@ public final class GuiFrostBlur {
 		blitFrost(graphics, x, y, w, h, radius, alpha);
 	}
 
+	/** Whether there is a blurred world to draw: without one, glass has nothing to show behind it. */
+	public static boolean ready() {
+		return haveFrost;
+	}
+
 	private static void blitFrost(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float alpha) {
 		if (!StrayShaders.ready()) {
 			return;

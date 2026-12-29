@@ -2,6 +2,8 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ClientTextTooltipAccessor;
+import dev.stray.client.ui.ShadowLook;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -22,7 +24,7 @@ public final class TooltipStyle {
 	private static final int[] COLORS = {0xFFFFFF, 0x55FF55, 0x5555FF, 0xAA00AA, 0xFFAA00, 0xFF55FF, 0x55FFFF, 0xFF5555, 0xFF5555, 0xAA0000, 0xAA0000, 0xAA0000};
 	private static final int[] BY_RARITY = {TooltipFrames.SIMPLE, TooltipFrames.VERDANT, TooltipFrames.FROST, TooltipFrames.ARCANE, TooltipFrames.REGAL,
 		TooltipFrames.BLOSSOM, TooltipFrames.CELESTIAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.CIRCUIT};
-	private static final String[] FROM_LABELS = {"Every tooltip", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Special"};
+	public static final String[] FROM_LABELS = {"Every tooltip", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Special"};
 	/** A rarity line: all capitals, with a stray letter on both sides if the item is recombobulated. */
 	private static final Pattern RARITY_LINE = Pattern.compile("^(?:\\S )?(?:SHINY )?(VERY SPECIAL|SPECIAL|ULTIMATE|SUPREME|ADMIN|DIVINE|MYTHIC|LEGENDARY|EPIC|RARE|UNCOMMON|COMMON)(?: [A-Z' -]+)?(?: \\S)?$");
 
@@ -57,24 +59,6 @@ public final class TooltipStyle {
 	private TooltipStyle() {
 	}
 
-	public static String styleLabel() {
-		return TooltipFrames.LABELS[Math.floorMod(StrayConfig.get().tooltipStyle, TooltipFrames.LABELS.length)];
-	}
-
-	public static void nextStyle() {
-		StrayConfig config = StrayConfig.get();
-		config.tooltipStyle = Math.floorMod(config.tooltipStyle + 1, TooltipFrames.LABELS.length);
-	}
-
-	public static String fromLabel() {
-		return FROM_LABELS[Math.floorMod(StrayConfig.get().tooltipStyleFrom, FROM_LABELS.length)];
-	}
-
-	public static void nextFrom() {
-		StrayConfig config = StrayConfig.get();
-		config.tooltipStyleFrom = Math.floorMod(config.tooltipStyleFrom + 1, FROM_LABELS.length);
-	}
-
 	private static boolean on(StrayConfig config) {
 		return config != null && config.themedGuisEnabled && config.tooltipStyle != TooltipFrames.VANILLA;
 	}
@@ -90,6 +74,11 @@ public final class TooltipStyle {
 		if (style == TooltipFrames.BY_RARITY) {
 			style = rarity < 0 ? TooltipFrames.SIMPLE : BY_RARITY[rarity];
 		}
+		int separator = config.tooltipStyleLine && lines.size() > 1 ? lines.get(0).getHeight(font) : 0;
+		if (style == TooltipFrames.STRAY) {
+			stray(graphics, x, y, w, h, separator);
+			return true;
+		}
 		int rgb;
 		if (config.themedTooltipBorder) {
 			Theme.refresh();
@@ -98,11 +87,26 @@ public final class TooltipStyle {
 			rgb = rarity < 0 ? nameColor(lines) : COLORS[rarity];
 		}
 		double time = config.tooltipStyleAnimated ? System.nanoTime() / 1.0e9 % 100_000 : 2.3;
-		int separator = config.tooltipStyleLine && lines.size() > 1 ? lines.get(0).getHeight(font) : 0;
 		Rects rects = new Rects();
 		TooltipFrames.draw(rects, style, x, y, w, h, rgb, time, separator);
 		GuiDraw.rects(graphics, rects.data, rects.count);
 		return true;
+	}
+
+	/** The menu's look: its background and Glass blur, outlined in the accent colour. */
+	private static void stray(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int separator) {
+		float pad = TooltipFrames.PAD;
+		float r = SignatureLook.CONTROL_R;
+		float[] s = GuiDraw.snap(graphics, x - pad, y - pad, w + pad * 2f, h + pad * 2f);
+		ShadowLook.shadow(graphics, s[0], s[1], s[2], s[3], r, 10, 0x80);
+		// The first frame of a tooltip may have no blur yet: solid then, so the text stays readable.
+		int fill = GuiFrostBlur.ready() ? SignatureLook.glassFill(SignatureLook.BG) : SignatureLook.BG;
+		SignatureLook.glassBackdrop(graphics, s[0], s[1], s[2], s[3], r, 1f);
+		GuiDraw.roundedFine(graphics, s[0], s[1], s[2], s[3], r, fill);
+		if (separator > 0) {
+			GuiDraw.fillSmooth(graphics, x, y + separator, w, GuiDraw.pixel(), SignatureLook.LINE_HOT);
+		}
+		GuiDraw.hairline(graphics, s[0], s[1], s[2], s[3], r, SignatureLook.accent());
 	}
 
 	/** How far to move the name to the right to centre it. */

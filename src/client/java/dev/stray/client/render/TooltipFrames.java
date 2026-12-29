@@ -18,10 +18,12 @@ public final class TooltipFrames {
 	public static final int CELESTIAL = 8;
 	public static final int CIRCUIT = 9;
 	public static final int BLOSSOM = 10;
-	public static final String[] LABELS = {"Vanilla", "By rarity", "Simple", "Regal", "Arcane", "Frost", "Infernal", "Verdant", "Celestial", "Circuit", "Blossom"};
+	/** Stray's own look; drawn by {@link TooltipStyle}, since it needs the game's blur. */
+	public static final int STRAY = 11;
+	public static final String[] LABELS = {"Vanilla", "By rarity", "Simple", "Regal", "Arcane", "Frost", "Infernal", "Verdant", "Celestial", "Circuit", "Blossom", "Stray"};
 
 	/** How far the frame's outer line is from the text. */
-	private static final int PAD = 5;
+	static final int PAD = 5;
 
 	public interface Canvas {
 		void fill(int x0, int y0, int x1, int y1, int argb);

@@ -4517,8 +4517,10 @@ public class StrayScreen extends Screen {
 			}
 			case THEMED_GUIS -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Theme colour tooltip border", config.themedTooltipBorder, v -> config.themedTooltipBorder = v, Feature.THEMED_GUIS);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Tooltip style", dev.stray.client.render.TooltipStyle::styleLabel, dev.stray.client.render.TooltipStyle::nextStyle);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style from rarity", dev.stray.client.render.TooltipStyle::fromLabel, dev.stray.client.render.TooltipStyle::nextFrom);
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipstyle", "Tooltip style", dev.stray.client.render.TooltipFrames.LABELS,
+					Math.floorMod(config.tooltipStyle, dev.stray.client.render.TooltipFrames.LABELS.length), i -> config.tooltipStyle = i);
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipfrom", "Style from rarity", dev.stray.client.render.TooltipStyle.FROM_LABELS,
+					Math.floorMod(config.tooltipStyleFrom, dev.stray.client.render.TooltipStyle.FROM_LABELS.length), i -> config.tooltipStyleFrom = i);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animated style", config.tooltipStyleAnimated, v -> config.tooltipStyleAnimated = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line under the name", config.tooltipStyleLine, v -> config.tooltipStyleLine = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Centred name", config.tooltipStyleCentered, v -> config.tooltipStyleCentered = v);
