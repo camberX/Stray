@@ -13,6 +13,7 @@ import dev.stray.client.item.SkyblockLore;
 import dev.stray.client.item.SkyblockPetLore;
 import dev.stray.client.profile.ProfileViewer;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.TextMetrics;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.render.PlayerPreview;
@@ -60,7 +61,14 @@ public class ProfileViewerScreen extends Screen {
 	private static final float MENU_W = 760;
 	private static final float MENU_H = 430;
 	private static final float RAIL = 96;
-	private static final float CHIP_H = 22;
+	private static final float ACCENT = 2f;
+	/** The header with the accent line over it. */
+	private static final float TOP = ACCENT + 28;
+	/** Space around and between the cards. */
+	private static final float PAD = 8;
+	private static final float GAP = 6;
+	private static final int GOLD = 0xFFFFB02E;
+	private static final int GREEN = 0xFF3DDC84;
 	private static final float SLOT_GAP = 4;
 	/** The viewer's size against the menu scale (the click GUI is 1): big enough to read, small enough to fit. */
 	private static final float VIEW = 0.9f;
@@ -130,6 +138,11 @@ public class ProfileViewerScreen extends Screen {
 	private boolean rotating;
 	private boolean closing;
 	private boolean dungeonMaster;
+	private boolean profileList;
+	private float listX;
+	private float listW;
+	/** Mining tab: the picked tree, or -1 for the one in use. */
+	private int hotmTree = -1;
 	private float tabAnim = 1f;
 	private float railY = Float.NaN;
 	private int wardrobePage;
@@ -235,7 +248,7 @@ public class ProfileViewerScreen extends Screen {
 		GuiDraw.exactUnits = viewScale;
 		try {
 
-		StageUi.window(graphics, windowX, windowY, windowW, windowH, appear);
+		window(graphics);
 		hits.add(new Hit(windowX, windowY, windowW, windowH, () -> { }));
 
 		drawHeader(graphics, font, localMx, localMy);
@@ -244,11 +257,15 @@ public class ProfileViewerScreen extends Screen {
 		float slide = (1f - t) * 8f;
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(0f, slide);
-		drawBody(graphics, font, localMx, Math.round(localMy - slide));
+		// Under the open profile list nothing is hovered.
+		drawBody(graphics, font, profileList ? -9999 : localMx, Math.round(localMy - slide));
 		graphics.pose().popMatrix();
 		if (t < 0.999f) {
 			// Fades the new tab in by covering it with the window colour.
-			GuiDraw.fill(graphics, windowX + RAIL + 2, windowY + 46, windowW - RAIL - 6, windowH - 50, StageUi.fade(SignatureLook.BG, (1f - t) * 0.92f));
+			GuiDraw.fill(graphics, windowX + RAIL + 1, windowY + TOP + 1, windowW - RAIL - 2, windowH - TOP - 3, StageUi.fade(SignatureLook.BG, (1f - t) * 0.92f));
+		}
+		if (profileList) {
+			drawProfileList(graphics, font, localMx, localMy);
 		}
 		if (ease < 0.999f) {
 			GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, StageUi.R, StageUi.fade(SignatureLook.BG, (1f - ease) * 0.95f));
@@ -274,90 +291,153 @@ public class ProfileViewerScreen extends Screen {
 		}
 	}
 
-	private void drawHeader(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float titleX = windowX + 16;
-		ProfileViewer.Snapshot snap = ProfileViewer.snapshot();
-		ProfileViewer.Profile profile = snap.current();
-		StageUi.label(graphics, font, "PROFILE", titleX, windowY + 12, StageUi.MUTED);
-		String name = snap.name().isBlank() ? "Skyblock" : snap.name();
-		float nameX = titleX + StageUi.labelWidth(font, "PROFILE") + 8;
-		if (ironman(profile)) {
-			paintItem(graphics, font, new ItemStack(Items.IRON_INGOT), nameX, windowY + 8, 12, false);
-			nameX += 14;
-		}
-		GuiDraw.menu(graphics, font, name, nameX, windowY + 11, StageUi.TEXT);
+	private void window(GuiGraphicsExtractor graphics) {
+		float r = SignatureLook.WINDOW_R;
+		ShadowLook.shadow(graphics, windowX, windowY, windowW, windowH, r, 18, Math.round(0x90 * appear));
+		SignatureLook.glassBackdrop(graphics, windowX, windowY, windowW, windowH, r, 1f);
+		GuiDraw.roundedFine(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.glassFill(SignatureLook.BG));
+		SignatureMenu.accentLine(graphics, windowX, windowY, windowW, TOP - ACCENT);
+		GuiDraw.fillSmooth(graphics, windowX, windowY + TOP - GuiDraw.pixel(), windowW, GuiDraw.pixel(), SignatureLook.LINE);
+		GuiDraw.fillSmooth(graphics, windowX + RAIL, windowY + TOP, GuiDraw.pixel(), windowH - TOP, SignatureLook.LINE);
+		GuiDraw.hairline(graphics, windowX, windowY, windowW, windowH, r, SignatureLook.LINE);
+	}
 
-		float closeW = 18;
-		float refreshW = GuiDraw.menuWidth(font, "Reload") + 14;
-		float fieldW = 128;
-		float x = windowX + windowW - 12 - closeW;
-		chip(graphics, font, x, windowY + 7, closeW, mouseX, mouseY, "×", this::onClose);
-		x -= refreshW + 2;
-		chip(graphics, font, x, windowY + 7, refreshW, mouseX, mouseY, "Reload", this::load);
-		x -= fieldW + 6;
-		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, windowY + 7, fieldW, 18);
-		GuiDraw.roundedFine(graphics, x, windowY + 7, fieldW, 18, StageUi.CONTROL_R, queryFocused || hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
-		if (queryFocused) {
-			GuiDraw.hairline(graphics, x, windowY + 7, fieldW, 18, StageUi.CONTROL_R, queryFocused ? ACC : SignatureLook.LINE_HOT);
-		}
-		GuiDraw.icon(graphics, font, MenuFont.SEARCH, x + 7, GuiDraw.middle(windowY + 7, 18) - 1, StageUi.FAINT);
+	/** "stray. / Profile / name", the profile dropdown, and on the right the search, reload and close. */
+	private void drawHeader(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		ProfileViewer.Snapshot snap = ProfileViewer.snapshot();
+		float bar = windowY + ACCENT;
+		float barH = TOP - ACCENT;
+		float cy = bar + (barH - 18) * 0.5f;
+		float textY = GuiDraw.middle(bar, barH);
+
+		float right = windowX + windowW - 8 - 18;
+		headerButton(graphics, font, right, cy, mouseX, mouseY, MenuFont.CROSS, "Close", this::onClose);
+		float reloadW = inkWidth(font, "Reload") + 12;
+		right -= reloadW + 2;
+		chip(graphics, font, right, cy, reloadW, mouseX, mouseY, "Reload", this::load);
+		float fieldW = Math.min(140f, windowW * 0.24f);
+		right -= fieldW + 6;
+		boolean over = GuiDraw.hovered(mouseX, mouseY, right, cy, fieldW, 18);
+		SignatureLook.field(graphics, right, cy, fieldW, 18, over, queryFocused);
+		GuiDraw.icon(graphics, font, MenuFont.SEARCH, right + 6, GuiDraw.middle(cy, 18) - 1, StageUi.MUTED);
 		boolean selected = queryFocused && !query.isBlank() && TextKeys.isSelected(queryField.key());
 		String shown = query.isBlank() ? "Search player" : queryFocused && !selected && (System.currentTimeMillis() / 500) % 2 == 0 ? TextKeys.withCaret(queryField, query) : query;
-		String clipped = clip(font, shown, fieldW - 30);
-		float textY = GuiDraw.middle(windowY + 7, 18);
+		String clipped = clip(font, shown, fieldW - 28);
+		float queryY = GuiDraw.middle(cy, 18);
 		if (selected) {
 			// Ctrl+A: the whole name is selected; the next key replaces or deletes it.
-			GuiDraw.rounded(graphics, x + 19, textY - 2, GuiDraw.menuWidth(font, clipped) + 2, 12, 2f, Theme.withAlpha(ACC, 0x80));
+			GuiDraw.rounded(graphics, right + 19, queryY - 2, inkWidth(font, clipped) + 2, 12, 2f, Theme.withAlpha(ACC, 0x80));
 		}
-		GuiDraw.menu(graphics, font, clipped, x + 20, textY, query.isBlank() ? StageUi.FAINT : StageUi.TEXT);
-		hits.add(new Hit(x, windowY + 7, fieldW, 18, () -> queryFocused = true));
+		ink(graphics, font, clipped, right + 20, queryY, query.isBlank() ? StageUi.MUTED : StageUi.TEXT);
+		hits.add(new Hit(right, cy, fieldW, 18, () -> queryFocused = true));
 
-		float chipY = windowY + 32;
-		float chipX = windowX + RAIL + 10;
-		List<ProfileViewer.Profile> profiles = snap.profiles();
-		for (int i = 0; i < profiles.size(); i++) {
-			ProfileViewer.Profile next = profiles.get(i);
-			String label = next.cuteName().isBlank() ? "#" + (i + 1) : next.cuteName();
-			boolean mode = ironman(next);
-			float w = GuiDraw.menuWidth(font, label) + 16 + (mode ? 12 : 0);
+		float x = windowX + 12;
+		float titleY = TextMetrics.centered(font, MenuFont.shadowTitle("H"), bar, barH);
+		GuiDraw.title(graphics, font, "stray", x, titleY, SignatureLook.TEXT);
+		x += GuiDraw.titleWidth(font, "stray");
+		GuiDraw.title(graphics, font, ".", x, titleY, ACC);
+		x += GuiDraw.titleWidth(font, ".") + 8;
+		for (String part : new String[] {"/", "Profile", "/"}) {
+			ink(graphics, font, part, x, textY, StageUi.MUTED);
+			x += inkWidth(font, part) + 5;
+		}
+		String name = clip(font, snap.name().isBlank() ? "SkyBlock" : snap.name(), Math.max(20f, right - x - 90));
+		ink(graphics, font, name, x, textY, StageUi.TEXT);
+		x += inkWidth(font, name) + 8;
+
+		listX = x;
+		listW = 0f;
+		if (snap.profiles().isEmpty()) {
+			profileList = false;
+			return;
+		}
+		ProfileViewer.Profile profile = snap.current();
+		boolean mode = ironman(profile);
+		String label = profileName(snap, snap.selected());
+		listW = inkWidth(font, label) + 26 + (mode ? 13 : 0);
+		if (x + listW > right - 4) {
+			listW = 0f;
+			return;
+		}
+		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, cy, listW, 18);
+		SignatureLook.control(graphics, x, cy, listW, 18, hover, profileList);
+		if (mode) {
+			paintItem(graphics, font, new ItemStack(Items.IRON_INGOT), x + 5, cy + 3.5f, 11, false);
+		}
+		ink(graphics, font, label, x + (mode ? 20 : 7), GuiDraw.middle(cy, 18), StageUi.TEXT);
+		GuiDraw.icon(graphics, font, MenuFont.CHEVRON, x + listW - 14, GuiDraw.middle(cy, 18) - 1, StageUi.MUTED);
+		hits.add(new Hit(x, cy, listW, 18, () -> profileList = !profileList));
+	}
+
+	private static String profileName(ProfileViewer.Snapshot snap, int index) {
+		String name = snap.profiles().get(index).cuteName();
+		return name.isBlank() ? "#" + (index + 1) : name;
+	}
+
+	/** The open profile dropdown, over everything else; a click beside it closes it. */
+	private void drawProfileList(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		ProfileViewer.Snapshot snap = ProfileViewer.snapshot();
+		int n = snap.profiles().size();
+		if (n == 0 || listW <= 0f) {
+			profileList = false;
+			return;
+		}
+		graphics.nextStratum();
+		hits.add(new Hit(windowX, windowY, windowW, windowH, () -> profileList = false));
+		float w = listW;
+		for (int i = 0; i < n; i++) {
+			w = Math.max(w, inkWidth(font, profileName(snap, i)) + 40);
+		}
+		float y = windowY + TOP - 2;
+		float row = 18;
+		ShadowLook.shadow(graphics, listX, y, w, n * row + 6, StageUi.CONTROL_R, 10, 0x80);
+		GuiDraw.roundedFine(graphics, listX, y, w, n * row + 6, StageUi.CONTROL_R, SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, listX, y, w, n * row + 6, StageUi.CONTROL_R, SignatureLook.LINE_HOT);
+		for (int i = 0; i < n; i++) {
+			float ry = y + 3 + i * row;
 			boolean on = i == snap.selected();
-			boolean over = GuiDraw.hovered(mouseX, mouseY, chipX, chipY, w, 16);
-			if (on) {
-				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, StageUi.TILE_SEL);
-				GuiDraw.hairline(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, ACC);
-			} else if (over) {
-				GuiDraw.roundedFine(graphics, chipX, chipY, w, 16, StageUi.CONTROL_R, StageUi.CHIP);
+			if (GuiDraw.hovered(mouseX, mouseY, listX, ry, w, row)) {
+				GuiDraw.roundedFine(graphics, listX + 3, ry, w - 6, row, StageUi.CONTROL_R, SignatureLook.PICKED);
 			}
-			float textX = chipX + 8;
-			if (mode) {
-				paintItem(graphics, font, new ItemStack(Items.IRON_INGOT), chipX + 5, chipY + 2.5f, 11, false);
-				textX += 12;
+			if (ironman(snap.profiles().get(i))) {
+				paintItem(graphics, font, new ItemStack(Items.IRON_INGOT), listX + 6, ry + 3.5f, 11, false);
 			}
-			GuiDraw.menu(graphics, font, label, textX, GuiDraw.middle(chipY, 16), on ? StageUi.TEXT : StageUi.MUTED);
-			if (on && next.selected()) {
-				StageUi.dot(graphics, chipX + w - 5, chipY + 4);
+			ink(graphics, font, profileName(snap, i), listX + 20, GuiDraw.middle(ry, row), on ? ACC : StageUi.TEXT);
+			if (snap.profiles().get(i).selected()) {
+				// The one they are playing on.
+				StageUi.dot(graphics, listX + w - 9, ry + row * 0.5f);
 			}
 			int index = i;
-			hits.add(new Hit(chipX, chipY, w, 16, () -> {
+			hits.add(new Hit(listX, ry, w, row, () -> {
+				profileList = false;
 				ProfileViewer.select(index);
 				tabAnim = 0f;
 				listScroll = 0f;
 				itemPage = 0;
 				wardrobePage = 0;
 				selectedPet = -1;
+				hotmTree = -1;
 			}));
-			chipX += w + 4;
-			if (chipX > windowX + windowW - 20) {
-				break;
-			}
 		}
 	}
 
+	private void headerButton(GuiGraphicsExtractor graphics, Font font, float x, float y, int mouseX, int mouseY, String glyph, String tip, Runnable click) {
+		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, 18, 18);
+		if (hover) {
+			GuiDraw.roundedFine(graphics, x, y, 18, 18, StageUi.CONTROL_R, SignatureLook.PICKED);
+			tooltip = tip;
+		}
+		GuiDraw.icon(graphics, font, glyph, x + (18 - GuiDraw.iconWidth(font, glyph)) * 0.5f, GuiDraw.middle(y, 18) - 1, hover ? StageUi.TEXT : StageUi.MUTED);
+		hits.add(new Hit(x, y, 18, 18, click));
+	}
+
 	private void drawRail(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float x = windowX + 10;
-		float y = windowY + 54;
-		float w = RAIL - 12;
-		float target = y + tab.ordinal() * 25f;
+		float x = windowX;
+		float y = windowY + TOP + 8;
+		float w = RAIL;
+		float step = Math.min(27f, (windowH - TOP - 14) / Tab.values().length);
+		float rowH = step - 2f;
+		float target = y + tab.ordinal() * step;
 		if (Float.isNaN(railY)) {
 			railY = target;
 		}
@@ -365,20 +445,16 @@ public class ProfileViewerScreen extends Screen {
 		if (Math.abs(target - railY) < 0.2f) {
 			railY = target;
 		}
-		GuiDraw.roundedFine(graphics, x, railY, w, 22, StageUi.CONTROL_R, StageUi.TILE_SEL);
+		GuiDraw.fillSmooth(graphics, x + 1, railY, w - 1, rowH, SignatureLook.PICKED);
+		GuiDraw.fillSmooth(graphics, x + 1, railY, 2, rowH, ACC);
 		for (Tab value : Tab.values()) {
 			boolean on = tab == value;
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 22);
-			if (on) {
-				// the sliding pill above marks it
-			} else if (hover) {
-				GuiDraw.roundedFine(graphics, x, y, w, 22, StageUi.CONTROL_R, 0x0CFFFFFF);
-			}
-			int color = on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED;
-			GuiDraw.icon(graphics, font, value.icon, x + 9, GuiDraw.middle(y, 22) - 1, on ? ACC : color);
-			GuiDraw.menu(graphics, font, value.label, x + 25, GuiDraw.middle(y, 22), color);
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, rowH);
+			int color = on ? StageUi.TEXT : hover ? SignatureLook.SOFT : soft();
+			GuiDraw.icon(graphics, font, value.icon, x + 12, GuiDraw.middle(y, rowH) - 1, on ? ACC : color);
+			ink(graphics, font, value.label, x + 28, GuiDraw.middle(y, rowH), color);
 			Tab next = value;
-			hits.add(new Hit(x, y, w, 22, () -> {
+			hits.add(new Hit(x, y, w, rowH, () -> {
 				if (tab != next) {
 					tabAnim = 0f;
 					SAVED_SCROLL.put(tab, listScroll);
@@ -387,24 +463,95 @@ public class ProfileViewerScreen extends Screen {
 				tab = next;
 				queryFocused = false;
 			}));
-			y += 25;
+			y += step;
+		}
+	}
+
+	// ---------------------------------------------------------------- shared pieces
+
+	/** Grey text outside the cards: lighter the more see-through the window is, so it reads over bright ground. */
+	private static int soft() {
+		return PanelLook.lerp(StageUi.MUTED, SignatureLook.SOFT, SignatureLook.glass());
+	}
+
+	/** The width {@link #ink} draws a text at. */
+	private static int inkWidth(Font font, String text) {
+		if (text.indexOf('§') < 0) {
+			return GuiDraw.menuWidth(font, text);
+		}
+		int width = 0;
+		for (String part : text.split("§.")) {
+			width += part.isEmpty() ? 0 : GuiDraw.menuWidth(font, part);
+		}
+		return width;
+	}
+
+	/** Menu text whose § colours that are too dark for these cards are drawn lighter. */
+	private static void ink(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, int color) {
+		if (text.indexOf('§') < 0) {
+			GuiDraw.menu(graphics, font, text, x, y, color);
+			return;
+		}
+		int now = color;
+		int from = 0;
+		for (int i = 0; i <= text.length(); i++) {
+			if (i < text.length() && (text.charAt(i) != '§' || i + 1 >= text.length())) {
+				continue;
+			}
+			if (i > from) {
+				String part = text.substring(from, i);
+				GuiDraw.menu(graphics, font, part, x, y, now);
+				x += GuiDraw.menuWidth(font, part);
+			}
+			if (i < text.length()) {
+				now = switch (Character.toLowerCase(text.charAt(i + 1))) {
+					case '0', '8' -> 0xFF77746E;
+					case '1', '9' -> 0xFF8494FF;
+					case '2' -> 0xFF55C46A;
+					case '3' -> 0xFF3FC1C9;
+					case '4' -> 0xFFE8554F;
+					case '5' -> 0xFFC678FF;
+					case '6' -> 0xFFFFB02E;
+					case '7' -> 0xFFA8A59F;
+					case 'a' -> 0xFF62E27C;
+					case 'b' -> 0xFF5BE3EE;
+					case 'c' -> 0xFFFF6B6B;
+					case 'd' -> 0xFFFF7DF0;
+					case 'e' -> 0xFFFFE45E;
+					case 'f' -> StageUi.TEXT;
+					case 'r' -> color;
+					default -> now;
+				};
+				from = i + 2;
+				i++;
+			}
+		}
+	}
+
+	private static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
+		SignatureLook.control(graphics, x, y, w, h, false, false);
+	}
+
+	private static void bar(GuiGraphicsExtractor graphics, float x, float y, float w, float part, int color) {
+		GuiDraw.roundedFine(graphics, x, y, w, 3, 1.5f, SignatureLook.TRACK);
+		if (part > 0.005f) {
+			GuiDraw.roundedFine(graphics, x, y, Math.max(3f, w * Math.min(1f, part)), 3, 1.5f, color);
 		}
 	}
 
 	private void drawBody(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float x = windowX + RAIL + 8;
-		float y = windowY + 52;
-		float w = windowW - RAIL - 18;
-		float h = windowH - 62;
-		GuiDraw.rounded(graphics, x - 4, y - 2, 1, h, 0.5f, 0x0DFFFFFF);
+		float x = windowX + RAIL;
+		float y = windowY + TOP;
+		float w = windowW - RAIL;
+		float h = windowH - TOP;
 		ProfileViewer.Status status = ProfileViewer.status();
 		if (status == ProfileViewer.Status.LOADING) {
-			GuiDraw.menu(graphics, font, "Loading " + (query.isBlank() ? "profile" : query) + "...", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "Loading " + (query.isBlank() ? "profile" : query) + "...", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		if (status == ProfileViewer.Status.ERROR) {
-			GuiDraw.menu(graphics, font, ProfileViewer.error().isBlank() ? "Could not load profile" : ProfileViewer.error(), x + 12, y + 14, Theme.DANGER);
-			GuiDraw.menu(graphics, font, "Type a name and press Enter, or click ↻", x + 12, y + 30, StageUi.MUTED);
+			ink(graphics, font, ProfileViewer.error().isBlank() ? "Could not load profile" : ProfileViewer.error(), x + 12, y + 14, Theme.DANGER);
+			ink(graphics, font, "Type a name and press Enter, or click ↻", x + 12, y + 30, StageUi.MUTED);
 			return;
 		}
 		ProfileViewer.Snapshot snap = ProfileViewer.snapshot();
@@ -436,117 +583,177 @@ public class ProfileViewerScreen extends Screen {
 		ProfileViewer.Snapshot snap,
 		ProfileViewer.Profile profile
 	) {
-		float pad = 10;
-		float innerW = w - pad * 2;
-		float innerH = h - pad * 2;
-		float playerW = Mth.clamp(innerW * 0.40f, 200f, 300f);
-		float sideW = (innerW - playerW - 16f) * 0.5f;
-		if (sideW < 150f) {
-			playerW = Math.max(180f, innerW * 0.36f);
-			sideW = (innerW - playerW - 16f) * 0.5f;
-		}
-		float leftX = x + pad;
-		float playerX = leftX + sideW + 8f;
-		float rightX = playerX + playerW + 8f;
-		float top = y + pad;
+		float left = x + PAD;
+		float top = y + PAD;
+		float innerW = w - PAD * 2;
+		float bottom = y + h - PAD;
 
-		drawInfoColumn(graphics, font, mouseX, mouseY, leftX, top, sideW, innerH, profile);
-		drawPlayerColumn(graphics, font, playerX, top, playerW, innerH, snap, profile);
-		drawChipColumn(graphics, font, mouseX, mouseY, rightX, top, sideW, innerH, profile);
-	}
-
-	private void drawInfoColumn(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w,
-		float h,
-		ProfileViewer.Profile profile
-	) {
-		sectionTitle(graphics, font, x, y, w, new ItemStack(Items.WRITABLE_BOOK), "Info");
-		float ry = y + 18;
-		float row = 22;
+		// The numbers people look for first.
+		float tileW = (innerW - GAP * 3) / 4f;
+		float tileH = 44;
 		String sb = skyblockLevel(profile);
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.EXPERIENCE_BOTTLE), "Skyblock", sb,
-			"Skyblock level " + sb + "  (" + Math.round(profile.skyblockProgress() * 100f) + "% to next)");
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.GOLD_INGOT), "Purse", compact(profile.purse()),
-			"Purse  " + prettyCoins(profile.purse()));
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.GOLD_BLOCK), "Bank", compact(profile.bank()),
-			"Bank  " + prettyCoins(profile.bank()));
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.EMERALD), "Networth", compact(profile.networth()),
+		int level = profile.skyblockLevel();
+		int percent = Math.round(profile.skyblockProgress() * 100f);
+		tile(graphics, font, mouseX, mouseY, left, top, tileW, tileH, "SkyBlock level", ProfileViewer.levelColor(level) + level, "",
+			"SkyBlock level " + sb + "  (" + percent + "% to next)");
+		bar(graphics, left + 8, top + tileH - 9, tileW - 16, profile.skyblockProgress(), ACC);
+		tile(graphics, font, mouseX, mouseY, left + tileW + GAP, top, tileW, tileH, "Networth", "§6" + compact(profile.networth()),
+			compact(profile.purse()) + " purse, " + compact(profile.bank()) + " bank",
 			"Purse " + prettyCoins(profile.purse())
 				+ "\nBank " + prettyCoins(profile.bank())
 				+ "\nItems " + prettyCoins(profile.itemWorth())
 				+ "\nMarket value of gear, storage, accessories, pets, sacks, and coins.");
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.COOKIE), "Cookie", profile.cookie() ? "Active" : "Inactive",
-			profile.cookie() ? "Cookie buff is active." : "Cookie buff is inactive.");
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.DIAMOND), "Skill avg", trim(profile.skillAverage()),
-			"Average of the core skills.");
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.SOUL_LANTERN), "Fairy souls", String.valueOf(profile.fairySouls()),
-			profile.fairySouls() + " fairy souls collected");
-		ry += row;
-		infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.CHEST), "Secrets", compact(profile.secrets()),
-			prettyNumber(profile.secrets()) + " dungeon secrets");
-		ry += row;
-		if (profile.firstJoin() > 0L) {
-			infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.CLOCK), "First join", date(profile.firstJoin()),
-				datetime(profile.firstJoin()));
-			ry += row;
+		ProfileViewer.Dungeon dungeon = profile.dungeons();
+		ProfileViewer.Skill played = null;
+		for (ProfileViewer.Skill c : dungeon.classes()) {
+			if (c.name().equalsIgnoreCase(dungeon.selectedClass())) {
+				played = c;
+			}
 		}
-		if (profile.kills() > 0L || profile.deaths() > 0L) {
-			infoRow(graphics, font, mouseX, mouseY, x, ry, w, new ItemStack(Items.IRON_SWORD), "K/D", kd(profile),
-				prettyNumber(profile.kills()) + " kills / " + prettyNumber(profile.deaths()) + " deaths");
-			ry += row;
+		tile(graphics, font, mouseX, mouseY, left + (tileW + GAP) * 2, top, tileW, tileH, "Catacombs", String.valueOf(dungeon.cata()),
+			played == null ? "No class picked" : played.name() + " " + played.level(), "Catacombs level " + dungeon.cata());
+		tile(graphics, font, mouseX, mouseY, left + (tileW + GAP) * 3, top, tileW, tileH, "Skill average", trim(profile.skillAverage()),
+			profile.fairySouls() + " fairy souls", "Average of the core skills.");
+		top += tileH + GAP;
+
+		// Bottom row.
+		float rowH = 34;
+		if (bottom - top > 190) {
+			float ry = bottom - rowH;
+			panel(graphics, left, ry, innerW, rowH);
+			float cell = innerW / 4f;
+			ProfileViewer.Pet pet = activePet(profile.pets());
+			if (pet != null) {
+				paintItem(graphics, font, petStack(pet), left + 8, ry + 8, 18, false);
+			}
+			fact(graphics, font, left + (pet == null ? 8 : 32), ry, "Active pet", pet == null ? "None" : clip(font, pet.name(), cell - 62) + " " + pet.level(), pet == null ? StageUi.MUTED : tierColor(pet.tier()));
+			if (pet != null && GuiDraw.hovered(mouseX, mouseY, left, ry, cell, rowH)) {
+				hoverStack = petStack(pet);
+			}
+			fact(graphics, font, left + cell + 8, ry, "Kills / deaths", compact(profile.kills()) + " / " + compact(profile.deaths()), StageUi.TEXT);
+			if (GuiDraw.hovered(mouseX, mouseY, left + cell, ry, cell, rowH)) {
+				tooltip = prettyNumber(profile.kills()) + " kills / " + prettyNumber(profile.deaths()) + " deaths";
+			}
+			fact(graphics, font, left + cell * 2 + 8, ry, "First join", profile.firstJoin() > 0L ? date(profile.firstJoin()) : "?", StageUi.TEXT);
+			if (profile.firstJoin() > 0L && GuiDraw.hovered(mouseX, mouseY, left + cell * 2, ry, cell, rowH)) {
+				tooltip = datetime(profile.firstJoin());
+			}
+			fact(graphics, font, left + cell * 3 + 8, ry, "Cookie buff", profile.cookie() ? "Active" : "Inactive", profile.cookie() ? GREEN : StageUi.MUTED);
+			bottom = ry - GAP;
 		}
-		if (ry > y + h) {
+
+		// The player, then skills over slayers.
+		float midH = bottom - top;
+		float modelW = Mth.clamp(innerW * 0.30f, 110f, 200f);
+		panel(graphics, left, top, modelW, midH);
+		drawPlayer(graphics, font, left, top, modelW, midH, snap, profile);
+
+		float sx = left + modelW + GAP;
+		float sw = innerW - modelW - GAP;
+		int skillRows = (profile.skills().size() + 2) / 3;
+		int slayerRows = (profile.slayers().size() + 2) / 3;
+		float head = 24;
+		float line = Mth.clamp((midH - GAP - head * 2 - 4) / Math.max(1, skillRows + slayerRows), 16f, 40f);
+		float skillsH = head + skillRows * line + 2;
+		panel(graphics, sx, top, sw, skillsH);
+		sectionTitle(graphics, font, sx + 8, top + 6, sw - 16, new ItemStack(Items.DIAMOND_SWORD), "Skills");
+		float colW = (sw - 16 - 28) / 3f;
+		for (int i = 0; i < profile.skills().size(); i++) {
+			ProfileViewer.Skill skill = profile.skills().get(i);
+			boolean max = skill.level() >= skill.cap();
+			levelRow(graphics, font, mouseX, mouseY, sx + 8 + (i % 3) * (colW + 14), top + head + (i / 3) * line, colW, line, skillIcon(skill.name()),
+				skill.name(), skill.level(), max ? 1f : skill.progress(), max ? GOLD : ACC,
+				skill.name() + "  " + skill.level() + " / " + skill.cap() + "\n" + prettyNumber((long) skill.xp()) + " xp"
+					+ (max ? "" : "\n" + Math.round(skill.progress() * 100f) + "% to " + (skill.level() + 1)));
+		}
+		float slayerY = top + skillsH + GAP;
+		float slayersH = bottom - slayerY;
+		if (slayersH < head + slayerRows * line) {
 			return;
+		}
+		panel(graphics, sx, slayerY, sw, slayersH);
+		sectionTitle(graphics, font, sx + 8, slayerY + 6, sw - 16, new ItemStack(Items.ROTTEN_FLESH), "Slayers");
+		for (int i = 0; i < profile.slayers().size(); i++) {
+			ProfileViewer.Slayer slayer = profile.slayers().get(i);
+			int[] table = ProfileViewer.slayerTable(slayer.name());
+			boolean max = table == null || slayer.level() >= table.length;
+			float part = 1f;
+			String next = "\nMaxed";
+			if (!max) {
+				double from = slayer.level() == 0 ? 0 : table[slayer.level() - 1];
+				double goal = table[slayer.level()];
+				part = (float) Mth.clamp((slayer.xp() - from) / Math.max(1, goal - from), 0, 1);
+				next = "\n" + prettyNumber((long) (goal - slayer.xp())) + " xp to " + (slayer.level() + 1);
+			}
+			levelRow(graphics, font, mouseX, mouseY, sx + 8 + (i % 3) * (colW + 14), slayerY + head + (i / 3) * line, colW, line, slayerIcon(slayer.name()),
+				slayer.name(), slayer.level(), part, max ? GOLD : ACC, slayer.name() + "  " + slayer.level() + "\n" + prettyNumber((long) slayer.xp()) + " xp" + next);
 		}
 	}
 
-	private void drawPlayerColumn(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		ProfileViewer.Snapshot snap,
-		ProfileViewer.Profile profile
-	) {
-		float stageH = Math.min(h - 2, w * 1.55f);
-		StageUi.floor(graphics, x + w * 0.5f, PlayerPreview.equippedFeet(y + 2, w - 4, stageH - 12, 74f, snap.uuid()), Math.min(64f, w * 0.3f));
-		hits.add(new Hit(x, y, w, stageH, () -> rotating = true));
-		Component tag = nametag(snap, profile);
-		PlayerPreview.Drawn drawn = PlayerPreview.drawEquipped(
-			graphics,
-			x + 2,
-			y + 2,
-			w - 4,
-			stageH - 12,
-			yaw,
-			0f,
-			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift),
-			gearOf(profile.armor()),
-			74f,
-			skinOf(snap),
-			snap.uuid()
-		);
-		if (drawn != null) {
-			drawNametag(graphics, font, drawn.nameX(), drawn.nameY(), tag, snap);
-		} else {
-			String name = snap.name().isBlank() ? "?" : snap.name();
-			GuiDraw.title(graphics, font, name.substring(0, 1).toUpperCase(Locale.ROOT), x + (w - 12) * 0.5f - 4, y + stageH * 0.38f, ACC);
-			NametagRenderer.drawVanilla(graphics, font, x + w * 0.5f, y + stageH * 0.38f + 22, tag);
+	private static ProfileViewer.Pet activePet(List<ProfileViewer.Pet> pets) {
+		for (ProfileViewer.Pet pet : pets) {
+			if (pet.active()) {
+				return pet;
+			}
 		}
+		return null;
+	}
+
+	/** A card with a small label, one big value and a line under it. */
+	private void tile(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, String label, String value, String sub, String tip) {
+		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
+		SignatureLook.control(graphics, x, y, w, h, hover, false);
+		GuiDraw.small(graphics, font, label, x + 8, y + 6, StageUi.MUTED);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x + 8, y + 15);
+		graphics.pose().scale(1.5f, 1.5f);
+		ink(graphics, font, value, 0, 0, StageUi.TEXT);
+		graphics.pose().popMatrix();
+		if (!sub.isEmpty()) {
+			GuiDraw.small(graphics, font, clipSmall(font, sub, w - 16), x + 8, y + h - 12, StageUi.MUTED);
+		}
+		if (hover) {
+			tooltip = tip;
+		}
+	}
+
+	private static void fact(GuiGraphicsExtractor graphics, Font font, float x, float y, String label, String value, int color) {
+		GuiDraw.small(graphics, font, label, x, y + 7, StageUi.MUTED);
+		ink(graphics, font, value, x, y + 18, color);
+	}
+
+	/** Icon, name and level over a progress bar. */
+	private void levelRow(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ItemStack icon, String name, int level, float part, int color, String tip) {
+		if (GuiDraw.hovered(mouseX, mouseY, x - 4, y, w + 8, h - 2)) {
+			GuiDraw.roundedFine(graphics, x - 4, y, w + 8, h - 2, StageUi.CONTROL_R, SignatureLook.PICKED);
+			tooltip = tip;
+		}
+		float cy = y + (h - 2 - 16) * 0.5f;
+		paintItem(graphics, font, icon, x, cy, 16, false);
+		String value = String.valueOf(level);
+		float vw = inkWidth(font, value);
+		ink(graphics, font, clip(font, name, w - 24 - vw - 4), x + 21, cy, StageUi.MUTED);
+		ink(graphics, font, value, x + w - vw, cy, StageUi.TEXT);
+		bar(graphics, x + 21, cy + 12, w - 21, part, color);
+	}
+
+	private static String clipSmall(Font font, String text, float max) {
+		return GuiDraw.ellipsize(font, text, max, true);
+	}
+
+	private void drawPlayer(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, float h, ProfileViewer.Snapshot snap, ProfileViewer.Profile profile) {
+		float modelY = y + 20;
+		float modelH = h - 32;
+		float size = 110f;
+		StageUi.floor(graphics, x + w * 0.5f, PlayerPreview.equippedFeet(modelY, w - 4, modelH, size, snap.uuid()), Math.min(64f, w * 0.3f));
+		hits.add(new Hit(x, y, w, h, () -> rotating = true));
+		PlayerPreview.Drawn drawn = PlayerPreview.drawEquipped(graphics, x + 2, modelY, w - 4, modelH, yaw, 0f,
+			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift), gearOf(profile.armor()), size, skinOf(snap), snap.uuid());
+		if (drawn == null) {
+			String name = snap.name().isBlank() ? "?" : snap.name();
+			GuiDraw.title(graphics, font, name.substring(0, 1).toUpperCase(Locale.ROOT), x + w * 0.5f - 6, y + h * 0.45f, ACC);
+		}
+		drawNametag(graphics, font, x + w * 0.5f, y + 8, nametag(snap, profile), snap);
 	}
 
 	/** The name over the model, with their NoammAddons badges in front of it. */
@@ -597,30 +804,6 @@ public class ProfileViewerScreen extends Screen {
 		return minecraft.getSkinManager().createLookup(new GameProfile(snap.uuid(), name), false).get();
 	}
 
-	private void drawChipColumn(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w,
-		float h,
-		ProfileViewer.Profile profile
-	) {
-		float cy = y;
-		sectionTitle(graphics, font, x, cy, w, new ItemStack(Items.DIAMOND_SWORD), "Skills");
-		cy += 18;
-		cy = skillChips(graphics, font, mouseX, mouseY, x, cy, w, y + h, profile.skills());
-		cy += 12;
-		if (cy + 32 > y + h) {
-			return;
-		}
-		sectionTitle(graphics, font, x, cy, w, new ItemStack(Items.ROTTEN_FLESH), "Slayers");
-		cy += 18;
-		slayerChips(graphics, font, mouseX, mouseY, x, cy, w, y + h, profile.slayers());
-	}
-
 	private void drawDungeons(
 		GuiGraphicsExtractor graphics,
 		Font font,
@@ -633,26 +816,26 @@ public class ProfileViewerScreen extends Screen {
 		ProfileViewer.Profile profile
 	) {
 		ProfileViewer.Dungeon dungeon = profile.dungeons();
-		float left = x + 10;
-		float right = x + w - 8;
+		panel(graphics, x + PAD, y + PAD, (w - PAD * 2) * 0.42f, 44);
+		float left = x + PAD;
+		float right = x + w - PAD;
 		float innerW = right - left;
-		float top = y + 4;
+		float top = y + PAD;
 
 		// Hero: Catacombs level with its progress to the next level.
-		paintItem(graphics, font, sky("GOLD_BONZO_HEAD"), left, top + 1, 22, false);
-		StageUi.label(graphics, font, "CATACOMBS", left + 28, top, StageUi.MUTED);
+		float heroW = innerW * 0.42f;
+		paintItem(graphics, font, sky("GOLD_BONZO_HEAD"), left + 8, top + 9, 26, false);
+		GuiDraw.small(graphics, font, "Catacombs", left + 42, top + 6, StageUi.MUTED);
+		boolean cataMax = dungeon.cata() >= 50;
 		String level = String.valueOf(dungeon.cata());
-		GuiDraw.text(graphics, font, level, left + 28, top + 10, 1.6f, StageUi.TEXT, false);
-		float lw = font.width(level) * 1.6f;
-		String pct = dungeon.cata() >= 50 ? "max" : Math.round(dungeon.progress() * 100f) + "% to " + (dungeon.cata() + 1);
-		GuiDraw.menu(graphics, font, pct, left + 28 + lw + 6, top + 15, StageUi.FAINT);
-		float barX = left + 28;
-		float barW = Math.max(60f, innerW * 0.42f - 28f);
-		GuiDraw.roundedFine(graphics, barX, top + 27, barW, 3, 1.5f, SignatureLook.TRACK);
-		float fill = dungeon.cata() >= 50 ? 1f : Mth.clamp(dungeon.progress(), 0f, 1f);
-		if (fill > 0.01f) {
-			GuiDraw.roundedFine(graphics, barX, top + 27, Math.max(3f, barW * fill), 3, 1.5f, 0xFFE0B04A);
-		}
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(left + 42, top + 15);
+		graphics.pose().scale(1.5f, 1.5f);
+		ink(graphics, font, level, 0, 0, StageUi.TEXT);
+		graphics.pose().popMatrix();
+		String pct = cataMax ? "Maxed" : Math.round(dungeon.progress() * 100f) + "% to " + (dungeon.cata() + 1);
+		GuiDraw.small(graphics, font, pct, left + heroW - 8 - GuiDraw.smallWidth(font, pct), top + 20, StageUi.MUTED);
+		bar(graphics, left + 42, top + 34, heroW - 50, cataMax ? 1f : dungeon.progress(), GOLD);
 
 		// Stat tiles to the right of the hero.
 		String avg = dungeon.runs() <= 0 ? "—" : trim(dungeon.secrets() / (double) dungeon.runs());
@@ -662,50 +845,34 @@ public class ProfileViewerScreen extends Screen {
 		}
 		String classAvg = dungeon.classes().isEmpty() ? "—" : trim(classSum / dungeon.classes().size());
 		String[][] tiles = {
-			{"SECRETS", compact(dungeon.secrets()), prettyNumber(dungeon.secrets()) + " secrets found"},
-			{"PER RUN", avg, dungeon.runs() <= 0 ? "No runs yet." : avg + " secrets per completed run"},
-			{"RUNS", compact(dungeon.runs()), prettyNumber(dungeon.runs()) + " floor completions"},
-			{"CLASS AVG", classAvg, "Average of the five class levels"}
+			{"Secrets", compact(dungeon.secrets()), prettyNumber(dungeon.secrets()) + " secrets found"},
+			{"Per run", avg, dungeon.runs() <= 0 ? "No runs yet." : avg + " secrets per completed run"},
+			{"Runs", compact(dungeon.runs()), prettyNumber(dungeon.runs()) + " floor completions"},
+			{"Class average", classAvg, "Average of the five class levels"}
 		};
-		float tilesX = left + innerW * 0.44f;
-		float tileGap = 4f;
-		float tileW = (right - tilesX - tileGap * 3) / 4f;
+		float tilesX = left + heroW + GAP;
+		float tileW = (right - tilesX - GAP * 3) / 4f;
 		for (int i = 0; i < tiles.length; i++) {
-			float tx = tilesX + i * (tileW + tileGap);
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, tx, top, tileW, 32);
-			GuiDraw.roundedFine(graphics, tx, top, tileW, 32, StageUi.CONTROL_R, hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
-			StageUi.label(graphics, font, tiles[i][0], tx + 7, top + 6, StageUi.FAINT);
-			GuiDraw.menu(graphics, font, tiles[i][1], tx + 7, top + 18, StageUi.TEXT);
-			if (hover) {
-				tooltip = tiles[i][2];
-			}
+			tile(graphics, font, mouseX, mouseY, tilesX + i * (tileW + GAP), top, tileW, 44, tiles[i][0], tiles[i][1], "", tiles[i][2]);
 		}
 
 		// Classes: one compact card each, the selected class marked.
-		float cy = top + 42;
+		float cy = top + 44 + GAP;
 		List<ProfileViewer.Skill> classes = dungeon.classes();
 		int n = Math.max(1, classes.size());
-		float gap = 4f;
+		float gap = GAP;
 		float cardW = (innerW - gap * (n - 1)) / n;
 		for (int i = 0; i < classes.size(); i++) {
 			ProfileViewer.Skill c = classes.get(i);
 			float cx = left + i * (cardW + gap);
 			boolean selected = c.name().equalsIgnoreCase(dungeon.selectedClass());
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, cy, cardW, 30);
-			GuiDraw.roundedFine(graphics, cx, cy, cardW, 30, StageUi.CONTROL_R, selected ? StageUi.TILE_SEL : hover ? StageUi.CHIP_HOVER : StageUi.CHIP);
-			if (selected) {
-				GuiDraw.hairline(graphics, cx, cy, cardW, 30, StageUi.CONTROL_R, ACC);
-				StageUi.dot(graphics, cx + cardW - 7, cy + 7);
-			}
-			paintItem(graphics, font, classIcon(c.name()), cx + 5, cy + 5, 14, false);
-			GuiDraw.menu(graphics, font, clip(font, c.name(), cardW - 46), cx + 22, cy + 6, StageUi.MUTED);
-			GuiDraw.menu(graphics, font, String.valueOf(c.level()), cx + cardW - 12 - GuiDraw.menuWidth(font, String.valueOf(c.level())), cy + 5, StageUi.TEXT);
-			float bw = cardW - 10;
-			GuiDraw.roundedFine(graphics, cx + 5, cy + 23, bw, 2.5f, 1.25f, SignatureLook.TRACK);
-			float cf = c.level() >= 50 ? 1f : Mth.clamp(c.progress(), 0f, 1f);
-			if (cf > 0.01f) {
-				GuiDraw.roundedFine(graphics, cx + 5, cy + 23, Math.max(2.5f, bw * cf), 2.5f, 1.25f, selected ? 0xFF3DDC84 : ACC);
-			}
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, cy, cardW, 34);
+			SignatureLook.control(graphics, cx, cy, cardW, 34, hover, selected);
+			paintItem(graphics, font, classIcon(c.name()), cx + 7, cy + 9, 16, false);
+			String lvl = String.valueOf(c.level());
+			ink(graphics, font, clip(font, c.name(), cardW - 38 - inkWidth(font, lvl)), cx + 28, cy + 8, selected ? StageUi.TEXT : StageUi.MUTED);
+			ink(graphics, font, lvl, cx + cardW - 8 - inkWidth(font, lvl), cy + 8, StageUi.TEXT);
+			bar(graphics, cx + 28, cy + 22, cardW - 36, c.level() >= 50 ? 1f : c.progress(), c.level() >= 50 ? GOLD : ACC);
 			if (hover) {
 				tooltip = c.name() + "  " + c.level() + "\n" + prettyNumber((long) c.xp()) + " xp"
 					+ (c.level() >= 50 ? "" : "\n" + Math.round(c.progress() * 100f) + "% to " + (c.level() + 1))
@@ -714,8 +881,10 @@ public class ProfileViewerScreen extends Screen {
 		}
 
 		// Floors: one mode at a time, as a table with run bars.
-		float fy = cy + 40;
-		float chipX = left;
+		float fy = cy + 34 + GAP;
+		panel(graphics, left, fy, innerW, y + h - PAD - fy);
+		fy += 7;
+		float chipX = left + 8;
 		chipX = paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Catacombs", !dungeonMaster, () -> {
 			if (dungeonMaster) {
 				tabAnim = 0.35f;
@@ -729,7 +898,7 @@ public class ProfileViewerScreen extends Screen {
 			dungeonMaster = true;
 		});
 		fy += 22;
-		drawFloors(graphics, font, mouseX, mouseY, left, fy, innerW, y + h - 4, dungeonMaster ? dungeon.master() : dungeon.normal(), dungeonMaster);
+		drawFloors(graphics, font, mouseX, mouseY, left + 8, fy + 2, innerW - 16, y + h - PAD - 5, dungeonMaster ? dungeon.master() : dungeon.normal(), dungeonMaster);
 	}
 
 	private void drawFloors(
@@ -745,23 +914,23 @@ public class ProfileViewerScreen extends Screen {
 		boolean master
 	) {
 		if (floors.isEmpty()) {
-			GuiDraw.menu(graphics, font, master ? "No Master Mode runs yet." : "No Catacombs runs yet.", x, y + 4, StageUi.MUTED);
+			ink(graphics, font, master ? "No Master Mode runs yet." : "No Catacombs runs yet.", x, y + 4, StageUi.MUTED);
 			return;
 		}
 		float colRuns = x + w * 0.30f;
 		float colS = x + w * 0.62f;
 		float colSPlus = x + w * 0.82f;
-		StageUi.label(graphics, font, "FLOOR", x + 4, y, StageUi.FAINT);
-		StageUi.label(graphics, font, "RUNS", colRuns, y, StageUi.FAINT);
-		StageUi.label(graphics, font, "BEST S", colS, y, StageUi.FAINT);
-		StageUi.label(graphics, font, "BEST S+", colSPlus, y, StageUi.FAINT);
+		StageUi.label(graphics, font, "Floor", x + 4, y, StageUi.MUTED);
+		StageUi.label(graphics, font, "Runs", colRuns, y, StageUi.MUTED);
+		StageUi.label(graphics, font, "Best S", colS, y, StageUi.MUTED);
+		StageUi.label(graphics, font, "Best S+", colSPlus, y, StageUi.MUTED);
 		y += 11;
 		int most = 1;
 		for (ProfileViewer.Floor floor : floors) {
 			most = Math.max(most, floor.completions());
 		}
 		float avail = maxY - y;
-		float row = Mth.clamp(avail / Math.max(1, floors.size()), 13f, 18f);
+		float row = Mth.clamp(avail / Math.max(1, floors.size()), 13f, 26f);
 		for (int i = 0; i < floors.size(); i++) {
 			float fy = y + i * row;
 			if (fy + row > maxY + 1) {
@@ -777,20 +946,20 @@ public class ProfileViewerScreen extends Screen {
 					+ "\nBest S  " + clock(floor.bestS())
 					+ "\nBest S+  " + clock(floor.bestSPlus());
 			}
-			float icon = Math.min(14f, row - 3f);
+			float icon = Math.min(16f, row - 3f);
 			paintItem(graphics, font, floorIcon(floor.name(), master), x + 3, fy + (row - 1 - icon) * 0.5f, icon, false);
-			GuiDraw.menu(graphics, font, "E".equals(floor.name()) ? "Entrance" : floor.name(), x + 6 + icon, GuiDraw.middle(fy, row - 1), StageUi.TEXT);
+			ink(graphics, font, "E".equals(floor.name()) ? "Entrance" : floor.name(), x + 6 + icon, GuiDraw.middle(fy, row - 1), StageUi.TEXT);
 			String runs = prettyNumber(floor.completions());
-			GuiDraw.menu(graphics, font, runs, colRuns, GuiDraw.middle(fy, row - 1), StageUi.TEXT);
-			float barX = colRuns + GuiDraw.menuWidth(font, runs) + 6;
+			ink(graphics, font, runs, colRuns, GuiDraw.middle(fy, row - 1), StageUi.TEXT);
+			float barX = colRuns + inkWidth(font, runs) + 6;
 			float barMax = colS - 10 - barX;
 			if (barMax > 8 && floor.completions() > 0) {
 				GuiDraw.roundedFine(graphics, barX, fy + row * 0.5f - 1.5f, Math.max(2f, barMax * floor.completions() / (float) most), 2.5f, 1.25f, master ? 0xFFE05A5A : 0xFFE0B04A);
 			}
 			String s = clock(floor.bestS());
 			String sp = clock(floor.bestSPlus());
-			GuiDraw.menu(graphics, font, s, colS, GuiDraw.middle(fy, row - 1), "—".equals(s) ? StageUi.FAINT : StageUi.MUTED);
-			GuiDraw.menu(graphics, font, sp, colSPlus, GuiDraw.middle(fy, row - 1), "—".equals(sp) ? StageUi.FAINT : 0xFFE7B0FF);
+			ink(graphics, font, s, colS, GuiDraw.middle(fy, row - 1), "—".equals(s) ? StageUi.MUTED : StageUi.MUTED);
+			ink(graphics, font, sp, colSPlus, GuiDraw.middle(fy, row - 1), "—".equals(sp) ? StageUi.MUTED : 0xFFE7B0FF);
 		}
 	}
 
@@ -798,7 +967,7 @@ public class ProfileViewerScreen extends Screen {
 	// Portions of this code are from the SkyBlockPv mod: the information shown follows its
 	// FarmingScreen and FishingScreen (licence in licenses/skyblockpv/).
 
-	private static final float LINE_H = 13f;
+	private static final float LINE_H = 15f;
 	private final java.util.Map<String, ItemStack> iconCache = new java.util.HashMap<>();
 
 	private ItemStack icon(String query, ItemStack fallback) {
@@ -816,9 +985,24 @@ public class ProfileViewerScreen extends Screen {
 				tooltip = tip;
 			}
 		}
-		GuiDraw.menu(graphics, font, label, x, y + 2, StageUi.MUTED);
-		GuiDraw.menu(graphics, font, value, x + w - GuiDraw.menuWidth(font, value), y + 2, StageUi.TEXT);
+		ink(graphics, font, label, x, y + 3, StageUi.MUTED);
+		ink(graphics, font, value, x + w - inkWidth(font, value), y + 3, StageUi.TEXT);
 		return y + LINE_H;
+	}
+
+	/** Three cards side by side; returns the inner x and width of each. */
+	private static float[] columns(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float first, float second) {
+		float room = w - PAD * 2 - GAP * 2;
+		float[] widths = {room * first, room * second, room * (1f - first - second)};
+		float[] out = new float[6];
+		float cx = x + PAD;
+		for (int i = 0; i < 3; i++) {
+			panel(graphics, cx, y + PAD, widths[i], h - PAD * 2);
+			out[i * 2] = cx + 8;
+			out[i * 2 + 1] = widths[i] - 16;
+			cx += widths[i] + GAP;
+		}
+		return out;
 	}
 
 	private static String outOf(int have, int max) {
@@ -828,17 +1012,20 @@ public class ProfileViewerScreen extends Screen {
 	private void drawGarden(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
 		dev.stray.client.profile.GardenFishing.Info info = dev.stray.client.profile.GardenFishing.info(profile.id());
 		if (info == null) {
-			GuiDraw.menu(graphics, font, "No garden data for this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No garden data for this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		dev.stray.client.profile.GardenFishing.Garden garden = dev.stray.client.profile.GardenFishing.garden(profile.id());
 		dev.stray.client.profile.GardenFishing.Jacob jacob = info.jacob();
-		float colA = x + 8;
-		float wA = (w - 32) * 0.28f;
-		float colB = colA + wA + 12;
-		float wB = (w - 32) * 0.44f;
-		float colC = colB + wB + 12;
-		float wC = x + w - 8 - colC;
+		float[] cols = columns(graphics, x, y, w, h, 0.28f, 0.44f);
+		float colA = cols[0];
+		float wA = cols[1];
+		float colB = cols[2];
+		float wB = cols[3];
+		float colC = cols[4];
+		float wC = cols[5];
+		y += PAD;
+		h -= PAD * 2;
 
 		// Information
 		float cy = y + 6;
@@ -876,7 +1063,7 @@ public class ProfileViewerScreen extends Screen {
 		sectionTitle(graphics, font, colA, cy, wA, new ItemStack(Items.VILLAGER_SPAWN_EGG), "Visitors");
 		cy += 20;
 		if (garden == null) {
-			GuiDraw.menu(graphics, font, "Loading...", colA, cy + 2, StageUi.MUTED);
+			ink(graphics, font, "Loading...", colA, cy + 2, StageUi.MUTED);
 		} else if (garden.ok()) {
 			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Unique Served", "§a" + garden.uniqueServed(), null);
 			cy = statLine(graphics, font, mouseX, mouseY, colA, cy, wA, "Offers Accepted", "§a" + prettyNumber(garden.accepted()) + "§7/§a" + prettyNumber(garden.visits()),
@@ -896,10 +1083,10 @@ public class ProfileViewerScreen extends Screen {
 		float c1 = colB + wB * 0.42f;
 		float c2 = colB + wB * 0.60f;
 		float c3 = colB + wB * 0.77f;
-		GuiDraw.menu(graphics, font, "Milestone", c1 - GuiDraw.menuWidth(font, "Milestone") * 0.5f, cy, StageUi.MUTED);
-		GuiDraw.menu(graphics, font, "Upgrade", c2 - GuiDraw.menuWidth(font, "Upgrade") * 0.5f, cy, StageUi.MUTED);
-		GuiDraw.menu(graphics, font, "Best", c3 - GuiDraw.menuWidth(font, "Best") * 0.5f, cy, StageUi.MUTED);
-		GuiDraw.menu(graphics, font, "Brackets", colB + wB - GuiDraw.menuWidth(font, "Brackets"), cy, StageUi.MUTED);
+		ink(graphics, font, "Milestone", c1 - inkWidth(font, "Milestone") * 0.5f, cy, StageUi.MUTED);
+		ink(graphics, font, "Upgrade", c2 - inkWidth(font, "Upgrade") * 0.5f, cy, StageUi.MUTED);
+		ink(graphics, font, "Best", c3 - inkWidth(font, "Best") * 0.5f, cy, StageUi.MUTED);
+		ink(graphics, font, "Brackets", colB + wB - inkWidth(font, "Brackets"), cy, StageUi.MUTED);
 		cy += 12;
 		java.util.Map<String, ProfileViewer.Crop> milestones = new java.util.HashMap<>();
 		for (ProfileViewer.Crop crop : profile.farming().crops()) {
@@ -907,7 +1094,7 @@ public class ProfileViewerScreen extends Screen {
 		}
 		String[] medalOrder = {"bronze", "silver", "gold", "platinum", "diamond"};
 		String[] medalColors = {"§c", "§7", "§6", "§3", "§b"};
-		float rowH = Math.min(18f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.CROPS.length);
+		float rowH = Math.min(24f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.CROPS.length);
 		for (String[] crop : dev.stray.client.profile.GardenFishing.CROPS) {
 			dev.stray.client.profile.GardenFishing.CropContests contests = jacob.crops().get(crop[0]);
 			ProfileViewer.Crop milestone = milestones.get(cropMilestoneName(crop[1]));
@@ -917,19 +1104,19 @@ public class ProfileViewerScreen extends Screen {
 			}
 			paintItem(graphics, font, icon("minecraft:" + crop[2], new ItemStack(Items.WHEAT)), colB, cy + (rowH - 14) * 0.5f, 14, false);
 			float ty = GuiDraw.middle(cy, rowH);
-			GuiDraw.menu(graphics, font, crop[1], colB + 18, ty, StageUi.TEXT);
+			ink(graphics, font, crop[1], colB + 18, ty, StageUi.TEXT);
 			String ms = milestone == null ? "§8-" : String.valueOf(milestone.level());
-			GuiDraw.menu(graphics, font, ms, c1 - GuiDraw.menuWidth(font, ms) * 0.5f, ty, StageUi.TEXT);
+			ink(graphics, font, ms, c1 - inkWidth(font, ms) * 0.5f, ty, StageUi.TEXT);
 			String up = garden == null || !garden.ok() ? "§8-" : outOf(garden.cropUpgrades().getOrDefault(crop[0], 0), 9);
-			GuiDraw.menu(graphics, font, up, c2 - GuiDraw.menuWidth(font, up) * 0.5f, ty, StageUi.TEXT);
+			ink(graphics, font, up, c2 - inkWidth(font, up) * 0.5f, ty, StageUi.TEXT);
 			String pb = contests == null || contests.personalBest() <= 0 ? "§8-" : "§e" + compact(contests.personalBest());
-			GuiDraw.menu(graphics, font, pb, c3 - GuiDraw.menuWidth(font, pb) * 0.5f, ty, StageUi.TEXT);
+			ink(graphics, font, pb, c3 - inkWidth(font, pb) * 0.5f, ty, StageUi.TEXT);
 			StringBuilder dots = new StringBuilder();
 			for (int i = 0; i < medalOrder.length; i++) {
 				boolean got = contests != null && contests.brackets().contains(medalOrder[i]);
 				dots.append(medalColors[i]).append(got ? "●" : "◌");
 			}
-			GuiDraw.menu(graphics, font, dots.toString(), colB + wB - GuiDraw.menuWidth(font, dots.toString()), ty, StageUi.TEXT);
+			ink(graphics, font, dots.toString(), colB + wB - inkWidth(font, dots.toString()), ty, StageUi.TEXT);
 			if (hover) {
 				StringBuilder tip = new StringBuilder(crop[1]);
 				if (milestone != null) {
@@ -966,7 +1153,7 @@ public class ProfileViewerScreen extends Screen {
 		sectionTitle(graphics, font, colC, cy, wC, new ItemStack(Items.COMPOSTER), "Composter");
 		cy += 20;
 		if (garden == null) {
-			GuiDraw.menu(graphics, font, "Loading...", colC, cy + 2, StageUi.MUTED);
+			ink(graphics, font, "Loading...", colC, cy + 2, StageUi.MUTED);
 		} else if (garden.ok()) {
 			for (String upgrade : dev.stray.client.profile.GardenFishing.COMPOSTER) {
 				cy = statLine(graphics, font, mouseX, mouseY, colC, cy, wC, dev.stray.client.profile.GardenFishing.pretty(upgrade),
@@ -988,16 +1175,19 @@ public class ProfileViewerScreen extends Screen {
 	private void drawFishing(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
 		dev.stray.client.profile.GardenFishing.Info info = dev.stray.client.profile.GardenFishing.info(profile.id());
 		if (info == null) {
-			GuiDraw.menu(graphics, font, "No fishing data for this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No fishing data for this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		dev.stray.client.profile.GardenFishing.Fishing fishing = info.fishing();
-		float colA = x + 8;
-		float wA = (w - 32) * 0.25f;
-		float colB = colA + wA + 12;
-		float wB = (w - 32) * 0.47f;
-		float colC = colB + wB + 12;
-		float wC = x + w - 8 - colC;
+		float[] cols = columns(graphics, x, y, w, h, 0.28f, 0.44f);
+		float colA = cols[0];
+		float wA = cols[1];
+		float colB = cols[2];
+		float wB = cols[3];
+		float colC = cols[4];
+		float wC = cols[5];
+		y += PAD;
+		h -= PAD * 2;
 
 		// Information
 		float cy = y + 6;
@@ -1070,10 +1260,10 @@ public class ProfileViewerScreen extends Screen {
 		for (int t = 0; t < 4; t++) {
 			// Initials, coloured by tier: the full names don't fit over the count columns.
 			String head = dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + dev.stray.client.profile.GardenFishing.TIERS[t].charAt(0);
-			GuiDraw.menu(graphics, font, head, tiersX + tierW * t + (tierW - GuiDraw.menuWidth(font, head)) * 0.5f, cy, StageUi.TEXT);
+			ink(graphics, font, head, tiersX + tierW * t + (tierW - inkWidth(font, head)) * 0.5f, cy, StageUi.TEXT);
 		}
 		cy += 12;
-		float rowH = Math.min(16f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.TROPHY_FISH.length);
+		float rowH = Math.min(18f, (y + h - cy - 4) / dev.stray.client.profile.GardenFishing.TROPHY_FISH.length);
 		for (String[] fish : dev.stray.client.profile.GardenFishing.TROPHY_FISH) {
 			int best = -1;
 			for (int t = 0; t < 4; t++) {
@@ -1095,11 +1285,11 @@ public class ProfileViewerScreen extends Screen {
 				: icon("sb:" + fish[0] + "_" + dev.stray.client.profile.GardenFishing.TIERS[best], new ItemStack(Items.TROPICAL_FISH));
 			paintItem(graphics, font, stack, colB, cy + (rowH - 13) * 0.5f, 13, false);
 			float ty = GuiDraw.middle(cy, rowH);
-			GuiDraw.menu(graphics, font, fish[2] + fish[1], colB + 17, ty, StageUi.TEXT);
+			ink(graphics, font, fish[2] + fish[1], colB + 17, ty, StageUi.TEXT);
 			for (int t = 0; t < 4; t++) {
 				int n = fishing.caught(fish[0], t);
 				String text = n == 0 ? "§8-" : dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + compact(n);
-				GuiDraw.menu(graphics, font, text, tiersX + tierW * t + (tierW - GuiDraw.menuWidth(font, text)) * 0.5f, ty, StageUi.TEXT);
+				ink(graphics, font, text, tiersX + tierW * t + (tierW - inkWidth(font, text)) * 0.5f, ty, StageUi.TEXT);
 			}
 			cy += rowH;
 		}
@@ -1123,10 +1313,10 @@ public class ProfileViewerScreen extends Screen {
 				tip.append("\n\n§7Catch counts per tier aren't provided by Hypixel.");
 				tooltip = tip.toString();
 			}
-			GuiDraw.menu(graphics, font, frog[2] + frog[1], colC, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
+			ink(graphics, font, frog[2] + frog[1], colC, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
 			for (int t = 0; t < 4; t++) {
 				String mark = fishing.frog(frog[0], t) ? dev.stray.client.profile.GardenFishing.TIER_COLORS[t] + "✔" : "§8·";
-				GuiDraw.menu(graphics, font, mark, frogX + frogTierW * t + (frogTierW - GuiDraw.menuWidth(font, mark)) * 0.5f, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
+				ink(graphics, font, mark, frogX + frogTierW * t + (frogTierW - inkWidth(font, mark)) * 0.5f, GuiDraw.middle(cy, frogRow), StageUi.TEXT);
 			}
 			cy += frogRow;
 		}
@@ -1152,7 +1342,7 @@ public class ProfileViewerScreen extends Screen {
 			gx = gearIcon(graphics, font, mouseX, mouseY, item, gx, cy);
 		}
 		if (hunter.isEmpty() && rods.isEmpty()) {
-			GuiDraw.menu(graphics, font, "No fishing gear found", colC, cy + 4, StageUi.MUTED);
+			ink(graphics, font, "No fishing gear found", colC, cy + 4, StageUi.MUTED);
 		}
 	}
 
@@ -1245,22 +1435,121 @@ public class ProfileViewerScreen extends Screen {
 		float h,
 		ProfileViewer.Profile profile
 	) {
-		float left = x + 8;
-		float top = y + 6;
-		float barW = (w - 28) / 4f;
 		ProfileViewer.Mining mining = profile.mining();
-		infoRow(graphics, font, mouseX, mouseY, left, top, barW, new ItemStack(Items.DIAMOND_PICKAXE), "HOTM",
-			String.valueOf(mining.hotm()), "Heart of the Mountain " + mining.hotm());
-		infoRow(graphics, font, mouseX, mouseY, left + barW + 4, top, barW, new ItemStack(Items.PRISMARINE_CRYSTALS), "Mithril",
-			compact(mining.mithril()), prettyNumber(mining.mithril()) + " mithril powder");
-		infoRow(graphics, font, mouseX, mouseY, left + (barW + 4) * 2, top, barW, new ItemStack(Items.AMETHYST_SHARD), "Gemstone",
-			compact(mining.gemstone()), prettyNumber(mining.gemstone()) + " gemstone powder");
-		infoRow(graphics, font, mouseX, mouseY, left + (barW + 4) * 3, top, barW, new ItemStack(Items.BLUE_ICE), "Glacite",
-			compact(mining.glacite()), prettyNumber(mining.glacite()) + " glacite powder");
-		drawHotmTree(graphics, font, mouseX, mouseY, left, top + 24, w - 16, h - 36, mining);
+		if (hotmTree >= 0) {
+			mining = mining.with(hotmTree);
+		}
+		float left = x + PAD;
+		float top = y + PAD;
+		float bottom = y + h - PAD;
+		float sideW = Mth.clamp((w - PAD * 2) * 0.32f, 120f, 200f);
+
+		// The tree first: the card on the left is about the perk under the mouse.
+		float treeX = left + sideW + GAP;
+		float treeW = x + w - PAD - treeX;
+		panel(graphics, treeX, top, treeW, bottom - top);
+		float chipX = treeX + 8;
+		if (mining.trees().size() > 1) {
+			for (int i = 0; i < mining.trees().size(); i++) {
+				int index = i;
+				chipX = paneChip(graphics, font, mouseX, mouseY, chipX, top + 7, clip(font, mining.trees().get(i).name(), 90), i == mining.tree(), () -> hotmTree = index);
+			}
+		} else {
+			ink(graphics, font, "Heart of the Mountain", chipX, GuiDraw.middle(top + 7, 16), StageUi.TEXT);
+		}
+		String tier = "HotM " + mining.hotm();
+		ink(graphics, font, tier, treeX + treeW - 8 - inkWidth(font, tier), GuiDraw.middle(top + 7, 16), StageUi.MUTED);
+		String shown = drawHotmTree(graphics, font, mouseX, mouseY, treeX + 8, top + 30, treeW - 16, bottom - top - 36, mining);
+
+		dev.stray.client.mining.PowderProgress.Kind[] kinds = dev.stray.client.mining.PowderProgress.Kind.values();
+		long[] powder = {mining.mithril(), mining.gemstone(), mining.glacite()};
+		float cy = top;
+		for (int i = 0; i < kinds.length; i++) {
+			dev.stray.client.mining.PowderProgress.Kind kind = kinds[i];
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, left, cy, sideW, 46);
+			SignatureLook.control(graphics, left, cy, sideW, 46, hover, false);
+			String amount = powder[i] >= 1_000_000L ? String.format(Locale.ROOT, "%.2fm", powder[i] / 1_000_000d) : prettyNumber(powder[i]);
+			ink(graphics, font, clip(font, kind.label + " powder", sideW - 22 - inkWidth(font, amount)), left + 8, cy + 7, kind.color);
+			ink(graphics, font, amount, left + sideW - 8 - inkWidth(font, amount), cy + 7, StageUi.TEXT);
+			bar(graphics, left + 8, cy + 21, sideW - 16, powder[i] / (float) kind.cap, kind.color);
+			GuiDraw.small(graphics, font, "SkyBlock XP", left + 8, cy + 31, StageUi.MUTED);
+			String xp = kind.skyblockXp(powder[i]) + " / " + kind.skyblockXp(kind.cap);
+			GuiDraw.small(graphics, font, xp, left + sideW - 8 - GuiDraw.smallWidth(font, xp), cy + 31, StageUi.TEXT);
+			if (hover) {
+				tooltip = prettyNumber(powder[i]) + " " + kind.label.toLowerCase(Locale.ROOT) + " powder earned, spent included\n"
+					+ (powder[i] >= kind.cap ? "Gives no more SkyBlock XP" : prettyNumber(kind.cap - powder[i]) + " more until it stops giving SkyBlock XP");
+			}
+			cy += 46 + GAP;
+		}
+
+		float legendH = 4 * 13 + 12;
+		float legendY = bottom - legendH;
+		if (legendY - GAP - cy > 60) {
+			panel(graphics, left, legendY, sideW, legendH);
+			String[] names = {"Maxed", "Can go higher", "Pickaxe ability", "Locked"};
+			int[] colors = {PERK_MAXED, PERK_OPEN, PERK_ABILITY, StageUi.MUTED};
+			for (int i = 0; i < names.length; i++) {
+				float ly = legendY + 7 + i * 13;
+				GuiDraw.roundedFine(graphics, left + 8, ly + 1, 7, 7, 1.5f, colors[i]);
+				GuiDraw.small(graphics, font, names[i], left + 21, ly + 1, StageUi.TEXT);
+			}
+		} else {
+			legendY = bottom + GAP;
+		}
+		float perkH = legendY - GAP - cy;
+		if (perkH < 40) {
+			return;
+		}
+		panel(graphics, left, cy, sideW, perkH);
+		int level = mining.perk(shown, aliasPerk(shown));
+		ink(graphics, font, clip(font, perkName(shown), sideW - 16), left + 8, cy + 8, StageUi.TEXT);
+		String state = level <= 0 ? "Locked" : pickaxeAbility(shown) ? "Pickaxe ability" : perkMaxed(shown, level) ? "Level " + level + ", maxed" : "Level " + level + " of " + perkMax(shown);
+		GuiDraw.small(graphics, font, state, left + 8, cy + 21, perkColor(shown, level));
+		float ty = cy + 36;
+		for (String row : wrap(font, perkDesc(shown), sideW - 16)) {
+			if (ty + 10 > cy + perkH) {
+				break;
+			}
+			GuiDraw.small(graphics, font, row, left + 8, ty, SignatureLook.SOFT);
+			ty += 11;
+		}
 	}
 
-	private void drawHotmTree(
+	private static final int PERK_MAXED = 0xFF4DE3E8;
+	private static final int PERK_OPEN = 0xFF5FDC8C;
+	private static final int PERK_ABILITY = 0xFFFFB14D;
+
+	private static int perkColor(String id, int level) {
+		return level <= 0 ? StageUi.MUTED : pickaxeAbility(id) ? PERK_ABILITY : perkMaxed(id, level) ? PERK_MAXED : PERK_OPEN;
+	}
+
+	private static List<String> wrap(Font font, String text, float max) {
+		List<String> out = new ArrayList<>();
+		String line = "";
+		for (String word : text.split(" ")) {
+			String longer = line.isEmpty() ? word : line + " " + word;
+			if (!line.isEmpty() && GuiDraw.smallWidth(font, longer) > max) {
+				out.add(line);
+				line = word;
+			} else {
+				line = longer;
+			}
+		}
+		out.add(line);
+		return out;
+	}
+
+	/** The perk at a place in the tree, or null for a gap. */
+	private static String perkAt(int row, int col) {
+		String id = row < 0 || row >= HOTM_TREE.length || col < 0 || col >= HOTM_TREE[0].length ? null : HOTM_TREE[row][col];
+		return GLASS.equals(id) ? null : id;
+	}
+
+	/**
+	 * The tree as the game lays it out, each perk with its icon and level, and lines between
+	 * neighbours that light up when both are unlocked. Returns the hovered perk, else the peak.
+	 */
+	private String drawHotmTree(
 		GuiGraphicsExtractor graphics,
 		Font font,
 		int mouseX,
@@ -1272,38 +1561,76 @@ public class ProfileViewerScreen extends Screen {
 		ProfileViewer.Mining mining
 	) {
 		int rows = HOTM_TREE.length;
-		int cols = HOTM_TREE[0].length;
-		float node = Math.min(40f, Math.min((w - 2) / cols, (h - 2) / rows));
-		float gridW = cols * node;
-		float gridH = rows * node;
-		float ox = x + Math.max(0f, (w - gridW) * 0.5f);
-		float oy = y + Math.max(0f, (h - gridH) * 0.05f);
+		int cols = HOTM_TREE[0].length - 2;
+		float tierW = 14;
+		float stepX = Math.min(66f, (w - tierW) / cols);
+		float stepY = Math.min(40f, h / rows);
+		float boxW = Math.min(46f, stepX - 8f);
+		float boxH = stepY - 9f;
+		float ox = x + tierW + (w - tierW - stepX * cols) * 0.5f;
+		String shown = "special_0";
+		int[][] levels = new int[rows][cols + 2];
 		for (int row = 0; row < rows; row++) {
-			for (int col = 0; col < cols; col++) {
-				String id = HOTM_TREE[row][col];
-				if (id == null) {
-					continue;
-				}
-				float nx = ox + col * node;
-				float ny = oy + row * node;
-				float size = node - 1;
-				if (GLASS.equals(id)) {
-					continue;
-				}
-				int level = mining.perk(id, aliasPerk(id));
-				boolean on = level > 0;
-				boolean hover = GuiDraw.hovered(mouseX, mouseY, nx, ny, size, size);
-				ItemStack icon = perkIcon(id, on, level);
-				paintItem(graphics, font, icon, nx + 1, ny + 1, Math.max(8f, size - 2f), false);
-				if (on && level > 1) {
-					String text = String.valueOf(level);
-					GuiDraw.menu(graphics, font, text, nx + size - GuiDraw.menuWidth(font, text) - 1, ny + size - 11, StageUi.TEXT);
-				}
-				if (hover) {
-					hoverStack = perkTooltip(id, level, on);
+			for (int col = 1; col <= cols; col++) {
+				String id = perkAt(row, col);
+				levels[row][col] = id == null ? 0 : mining.perk(id, aliasPerk(id));
+			}
+		}
+		// Lit lines over the dark ones, so a dark one never crosses a lit one.
+		for (int pass = 0; pass < 2; pass++) {
+			for (int row = 0; row < rows; row++) {
+				for (int col = 1; col <= cols; col++) {
+					if (perkAt(row, col) == null) {
+						continue;
+					}
+					float cx = ox + (col - 0.5f) * stepX;
+					float cy = y + (row + 0.5f) * stepY;
+					if (perkAt(row, col + 1) != null && col < cols) {
+						boolean lit = levels[row][col] > 0 && levels[row][col + 1] > 0;
+						if (lit == (pass == 1)) {
+							GuiDraw.fillSmooth(graphics, cx + boxW * 0.5f, cy - 0.75f, stepX - boxW, 1.5f, lit ? ACC : SignatureLook.LINE_HOT);
+						}
+					}
+					if (perkAt(row + 1, col) != null) {
+						boolean lit = levels[row][col] > 0 && levels[row + 1][col] > 0;
+						if (lit == (pass == 1)) {
+							GuiDraw.fillSmooth(graphics, cx - 0.75f, cy + boxH * 0.5f, 1.5f, stepY - boxH, lit ? ACC : SignatureLook.LINE_HOT);
+						}
+					}
 				}
 			}
 		}
+		for (int row = 0; row < rows; row++) {
+			String tier = String.valueOf(rows - row);
+			GuiDraw.small(graphics, font, tier, x, y + (row + 0.5f) * stepY - 4, rows - row <= mining.hotm() ? StageUi.TEXT : StageUi.MUTED);
+			for (int col = 1; col <= cols; col++) {
+				String id = perkAt(row, col);
+				if (id == null) {
+					continue;
+				}
+				int level = levels[row][col];
+				float bx = ox + (col - 0.5f) * stepX - boxW * 0.5f;
+				float by = y + (row + 0.5f) * stepY - boxH * 0.5f;
+				boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, boxW, boxH);
+				float[] b = GuiDraw.snap(graphics, bx, by, boxW, boxH);
+				int edge = level <= 0 ? hover ? StageUi.MUTED : SignatureLook.LINE_HOT : perkColor(id, level);
+				GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], StageUi.CONTROL_R, hover ? SignatureLook.LINE_HOT : SignatureLook.PICKED);
+				GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], StageUi.CONTROL_R, edge);
+				float icon = Math.min(16f, boxH - 4f);
+				boolean number = level > 0 && !pickaxeAbility(id) && boxW >= icon + 20;
+				String text = String.valueOf(level);
+				float textW = number ? inkWidth(font, text) + 3 : 0;
+				float ix = bx + (boxW - icon - textW) * 0.5f;
+				paintItem(graphics, font, perkIcon(id, level > 0, level), ix, by + (boxH - icon) * 0.5f, icon, false);
+				if (number) {
+					ink(graphics, font, text, ix + icon + 3, GuiDraw.middle(by, boxH), StageUi.TEXT);
+				}
+				if (hover) {
+					shown = id;
+				}
+			}
+		}
+		return shown;
 	}
 
 	private void drawCollections(
@@ -1319,7 +1646,7 @@ public class ProfileViewerScreen extends Screen {
 	) {
 		List<ProfileViewer.Collection> collections = profile.collections();
 		if (collections == null || collections.isEmpty()) {
-			GuiDraw.menu(graphics, font, "No collections on this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No collections on this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		float pad = 10;
@@ -1330,10 +1657,9 @@ public class ProfileViewerScreen extends Screen {
 		int columns = Math.max(3, (int) (gridW / 92f));
 		float gap = 6;
 		float cardW = (gridW - (columns - 1) * gap) / columns;
-		float cardH = 52;
+		float cardH = 36;
 		float rowH = cardH + gap;
 		float headerH = 22;
-		int gold = 0xFFFFAA00;
 		Map<String, List<ProfileViewer.Collection>> grouped = new HashMap<>();
 		for (ProfileViewer.Collection collection : collections) {
 			String type = collection.type() == null || collection.type().isBlank() ? "OTHER" : collection.type();
@@ -1375,11 +1701,10 @@ public class ProfileViewerScreen extends Screen {
 					&& GuiDraw.hovered(mouseX, mouseY, left, top, gridW, gridH);
 				card(graphics, cx, cy, cardW, cardH, 8, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
 				ItemStack icon = collectionIcon(collection.id());
-				paintItem(graphics, font, icon, cx + 8, cy + 16, 20, false);
-				int nameColor = collection.maxed() ? gold : StageUi.MUTED;
-				int valueColor = collection.maxed() ? gold : StageUi.TEXT;
-				GuiDraw.menu(graphics, font, clip(font, collection.name(), cardW - 40), cx + 32, cy + 10, nameColor);
-				GuiDraw.menu(graphics, font, compact(collection.amount()), cx + 32, cy + 24, valueColor);
+				paintItem(graphics, font, icon, cx + 8, cy + 9, 18, false);
+				int valueColor = collection.maxed() ? GOLD : StageUi.TEXT;
+				ink(graphics, font, clip(font, collection.name(), cardW - 40), cx + 32, cy + 8, StageUi.MUTED);
+				ink(graphics, font, compact(collection.amount()), cx + 32, cy + 20, valueColor);
 				if (hover) {
 					hoverStack = icon;
 					tooltip = collection.name()
@@ -1409,7 +1734,7 @@ public class ProfileViewerScreen extends Screen {
 	) {
 		List<ProfileViewer.Pet> pets = profile.pets();
 		if (pets.isEmpty()) {
-			GuiDraw.menu(graphics, font, "No pets on this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No pets on this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		for (ProfileViewer.Pet pet : pets) {
@@ -1425,10 +1750,10 @@ public class ProfileViewerScreen extends Screen {
 		if (shown != null) {
 			ItemStack icon = petStack(shown);
 			paintItem(graphics, font, icon, px + (previewW - 64) * 0.5f, py + 22, 64, false);
-			GuiDraw.menu(graphics, font, clip(font, shown.name(), previewW - 16), px + 10, py + 98, StageUi.TEXT);
-			GuiDraw.menu(graphics, font, shown.tier() + "  " + shown.level(), px + 10, py + 114, tierColor(shown.tier()));
+			ink(graphics, font, clip(font, shown.name(), previewW - 16), px + 10, py + 98, StageUi.TEXT);
+			ink(graphics, font, shown.tier() + "  " + shown.level(), px + 10, py + 114, tierColor(shown.tier()));
 			if (shown.active()) {
-				GuiDraw.menu(graphics, font, "Active", px + 10, py + 130, ACC);
+				ink(graphics, font, "Active", px + 10, py + 130, ACC);
 			}
 			hoverStack = GuiDraw.hovered(mouseX, mouseY, px, py, previewW, ph) ? icon : hoverStack;
 		}
@@ -1462,8 +1787,9 @@ public class ProfileViewerScreen extends Screen {
 				on || hover ? Theme.CARD_HOVER : Theme.CARD,
 				on ? ACC : LINE
 			);
-			paintItem(graphics, font, petStack(pet), cx + 5, cy + 4, cell - 16, false);
-			GuiDraw.menu(graphics, font, String.valueOf(pet.level()), cx + 5, cy + cell - 14, StageUi.MUTED);
+			GuiDraw.roundedFine(graphics, cx + 4, cy + cell - 6, cell - 11, 1.5f, 0.75f, tierColor(pet.tier()));
+			paintItem(graphics, font, petStack(pet), cx + 5, cy + 3, cell - 16, false);
+			ink(graphics, font, String.valueOf(pet.level()), cx + 5, cy + cell - 17, StageUi.TEXT);
 			if (hover) {
 				hoverStack = petStack(pet);
 			}
@@ -1479,11 +1805,11 @@ public class ProfileViewerScreen extends Screen {
 	private void drawShards(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
 		List<dev.stray.client.profile.AttributeShards.Row> all = dev.stray.client.profile.AttributeShards.rows(profile.id());
 		if (all == null) {
-			GuiDraw.menu(graphics, font, "Loading shard prices...", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "Loading shard prices...", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		if (!dev.stray.client.profile.AttributeShards.has(profile.id())) {
-			GuiDraw.menu(graphics, font, "No attribute data on this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No attribute data on this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
 		float viewX = x + 10;
@@ -1528,7 +1854,7 @@ public class ProfileViewerScreen extends Screen {
 			float sx = left + i * (statW + statGap);
 			card(graphics, sx, top, statW, 34, 8, Theme.CARD, LINE);
 			GuiDraw.small(graphics, font, stats[i][0], sx + 8, top + 6, StageUi.MUTED);
-			GuiDraw.menu(graphics, font, stats[i][1], sx + 8, top + 18, i == 0 ? 0xFFFFAA00 : StageUi.TEXT);
+			ink(graphics, font, stats[i][1], sx + 8, top + 18, i == 0 ? GOLD : StageUi.TEXT);
 		}
 		top += 42;
 
@@ -1546,7 +1872,7 @@ public class ProfileViewerScreen extends Screen {
 
 		List<dev.stray.client.profile.AttributeShards.Row> rows = shardView(all);
 		if (rows.isEmpty()) {
-			GuiDraw.menu(graphics, font, "Every attribute is maxed.", left, top + 4, 0xFFFFAA00);
+			ink(graphics, font, "Every attribute is maxed.", left, top + 4, GOLD);
 			return;
 		}
 
@@ -1571,16 +1897,16 @@ public class ProfileViewerScreen extends Screen {
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, cardW, cardH) && GuiDraw.hovered(mouseX, mouseY, left, top, innerW, gridH);
 			card(graphics, bx, by, cardW, cardH, 8, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
 			String cost = row.maxed() ? "Maxed" : row.priced() ? compact(row.instant()) : "Not on Bazaar";
-			int costW = GuiDraw.menuWidth(font, cost);
-			GuiDraw.menu(graphics, font, clip(font, shard.name(), cardW - costW - 22), bx + 8, by + 7, tierColor(shard.rarity()));
-			GuiDraw.menu(graphics, font, cost, bx + cardW - 8 - costW, by + 7, row.maxed() ? 0xFFFFAA00 : StageUi.TEXT);
+			int costW = inkWidth(font, cost);
+			ink(graphics, font, clip(font, shard.name(), cardW - costW - 22), bx + 8, by + 7, tierColor(shard.rarity()));
+			ink(graphics, font, cost, bx + cardW - 8 - costW, by + 7, row.maxed() ? GOLD : StageUi.TEXT);
 			String sub = shard.attribute() + "  " + shard.rarity().charAt(0) + shard.rarity().substring(1).toLowerCase(Locale.ROOT);
 			GuiDraw.small(graphics, font, clip(font, sub, cardW - 16), bx + 8, by + 20, StageUi.MUTED);
 			int have = Math.min(shard.need(), row.used() + row.owned());
 			float barW = cardW - 16;
 			GuiDraw.roundedFine(graphics, bx + 8, by + 33, barW, 3, 1.5f, SignatureLook.LINE);
 			if (have > 0) {
-				GuiDraw.roundedFine(graphics, bx + 8, by + 33, Math.max(3f, barW * have / shard.need()), 3, 1.5f, row.maxed() ? 0xFFFFAA00 : ACC);
+				GuiDraw.roundedFine(graphics, bx + 8, by + 33, Math.max(3f, barW * have / shard.need()), 3, 1.5f, row.maxed() ? GOLD : ACC);
 			}
 			GuiDraw.small(graphics, font, have + " / " + shard.need(), bx + 8, by + 39, StageUi.MUTED);
 			if (hover) {
@@ -1675,7 +2001,6 @@ public class ProfileViewerScreen extends Screen {
 		top += 26;
 
 		List<ClassShard> shards = classShards(all, current);
-		int gold = 0xFFFFAA00;
 		float listH = y + h - pad - top;
 		int columns = innerW >= 440 ? 2 : 1;
 		float gap = 6;
@@ -1702,9 +2027,9 @@ public class ProfileViewerScreen extends Screen {
 				}
 			}
 			String title = priority == 0 ? "Not needed" : "Priority " + priority;
-			GuiDraw.menu(graphics, font, title, left, cursor + 5, priority == 0 ? StageUi.MUTED : StageUi.TEXT);
+			ink(graphics, font, title, left, cursor + 5, priority == 0 ? StageUi.MUTED : StageUi.TEXT);
 			String count = done + " / " + (end - start) + " maxed";
-			GuiDraw.small(graphics, font, count, left + innerW - GuiDraw.smallWidth(font, count), cursor + 6, done == end - start ? gold : StageUi.MUTED);
+			GuiDraw.small(graphics, font, count, left + innerW - GuiDraw.smallWidth(font, count), cursor + 6, done == end - start ? GOLD : StageUi.MUTED);
 			cursor += headH;
 			for (int i = start; i < end; i++) {
 				float bx = left + ((i - start) % columns) * (cardW + gap);
@@ -1717,16 +2042,16 @@ public class ProfileViewerScreen extends Screen {
 				dev.stray.client.profile.AttributeShards.Shard shard = row.shard();
 				boolean hover = inList && GuiDraw.hovered(mouseX, mouseY, bx, by, cardW, cardH);
 				card(graphics, bx, by, cardW, cardH, 8, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
-				GuiDraw.icon(graphics, font, row.maxed() ? MenuFont.CHECK : MenuFont.CROSS, bx + 7, by + cardH / 2f - 8, 1.7f, row.maxed() ? 0xFF3DDC84 : 0xFFFF5555);
+				GuiDraw.icon(graphics, font, row.maxed() ? MenuFont.CHECK : MenuFont.CROSS, bx + 7, by + cardH / 2f - 8, 1.7f, row.maxed() ? GREEN : 0xFFFF6B6B);
 				float textX = bx + 28;
 				int have = Math.min(shard.need(), row.used() + row.owned());
 				String cost = row.maxed() ? "Maxed" : row.priced() ? compact(row.instant()) : "Not on Bazaar";
 				String progress = have + " / " + shard.need();
-				int costW = GuiDraw.menuWidth(font, cost);
+				int costW = inkWidth(font, cost);
 				int progressW = GuiDraw.smallWidth(font, progress);
 				float right = bx + cardW - 8;
-				GuiDraw.menu(graphics, font, clip(font, shard.name(), right - costW - 8 - textX), textX, by + 7, tierColor(shard.rarity()));
-				GuiDraw.menu(graphics, font, cost, right - costW, by + 7, row.maxed() ? gold : StageUi.TEXT);
+				ink(graphics, font, clip(font, shard.name(), right - costW - 8 - textX), textX, by + 7, tierColor(shard.rarity()));
+				ink(graphics, font, cost, right - costW, by + 7, row.maxed() ? GOLD : StageUi.TEXT);
 				GuiDraw.small(graphics, font, clip(font, entry.effect(), right - progressW - 8 - textX), textX, by + 21, StageUi.MUTED);
 				GuiDraw.small(graphics, font, progress, right - progressW, by + 21, StageUi.MUTED);
 				if (hover) {
@@ -1803,12 +2128,10 @@ public class ProfileViewerScreen extends Screen {
 
 	/** A chip that stays lit while {@code on}; returns the x after it. */
 	private float toggleChip(GuiGraphicsExtractor graphics, Font font, float x, float y, int mouseX, int mouseY, String label, boolean on, Runnable click) {
-		float w = GuiDraw.menuWidth(font, label) + 14;
+		float w = inkWidth(font, label) + 14;
 		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 18);
-		if (on || hover) {
-			GuiDraw.roundedFine(graphics, x, y, w, 18, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP_HOVER);
-		}
-		GuiDraw.menu(graphics, font, label, x + 7, GuiDraw.middle(y, 18), on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED);
+		SignatureLook.control(graphics, x, y, w, 18, hover, on);
+		ink(graphics, font, label, x + 7, GuiDraw.middle(y, 18), on ? StageUi.TEXT : hover ? SignatureLook.SOFT : StageUi.MUTED);
 		hits.add(new Hit(x, y, w, 18, click));
 		return x + w + 4;
 	}
@@ -1817,18 +2140,17 @@ public class ProfileViewerScreen extends Screen {
 	private void drawKuudra(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
 		dev.stray.client.profile.KuudraData.Info info = dev.stray.client.profile.KuudraData.info(profile.id());
 		if (!info.any()) {
-			GuiDraw.menu(graphics, font, "No Crimson Isle data on this profile.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, "No Crimson Isle data on this profile.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
-		float pad = 10;
+		float pad = PAD;
 		float left = x + pad;
 		float top = y + pad;
 		float innerW = w - pad * 2;
-		int gold = 0xFFFFAA00;
 
 		sectionTitle(graphics, font, left, top, innerW, new ItemStack(Items.FIRE_CHARGE), "Kuudra");
 		String runs = prettyNumber(info.totalClears()) + " runs";
-		GuiDraw.menu(graphics, font, runs, left + innerW - GuiDraw.menuWidth(font, runs), top + 3, StageUi.MUTED);
+		ink(graphics, font, runs, left + innerW - inkWidth(font, runs), top + 3, StageUi.MUTED);
 		top += 20;
 
 		// One card per tier, the highest one with clears marked.
@@ -1847,7 +2169,7 @@ public class ProfileViewerScreen extends Screen {
 			boolean top1 = i == highest;
 			card(graphics, tx, top, tierW, tierH, 8, Theme.CARD, top1 ? ACC : LINE);
 			GuiDraw.small(graphics, font, dev.stray.client.profile.KuudraData.TIERS[i][1], tx + 8, top + 6, top1 ? 0xFFFF8A6A : StageUi.MUTED);
-			GuiDraw.menu(graphics, font, prettyNumber(info.clears()[i]), tx + 8, top + 18, top1 ? gold : StageUi.TEXT);
+			ink(graphics, font, prettyNumber(info.clears()[i]), tx + 8, top + 18, top1 ? GOLD : StageUi.TEXT);
 			int wave = info.bestWave()[i];
 			GuiDraw.small(graphics, font, wave > 0 ? "Best wave " + wave : "No waves", tx + 8, top + 32, StageUi.MUTED);
 			if (GuiDraw.hovered(mouseX, mouseY, tx, top, tierW, tierH)) {
@@ -1878,27 +2200,32 @@ public class ProfileViewerScreen extends Screen {
 		// Minibosses and the Matriarch.
 		sectionTitle(graphics, font, left, top, leftW, new ItemStack(Items.MAGMA_CREAM), "Recent minibosses");
 		top += 20;
+		float bossesH = Math.max(info.minibosses().size() * 13 + 28, y + h - PAD - top);
+		panel(graphics, left, top, leftW, bossesH);
+		float bossH = Mth.clamp((bossesH - 28) / Math.max(1, info.minibosses().size()), 13f, 22f);
+		top += 7;
 		if (info.minibosses().isEmpty()) {
-			GuiDraw.small(graphics, font, "None killed yet", left + 2, top, StageUi.MUTED);
+			GuiDraw.small(graphics, font, "None killed yet", left + 8, top, StageUi.MUTED);
 			top += 14;
 		} else {
 			for (String boss : info.minibosses()) {
-				GuiDraw.menu(graphics, font, clip(font, boss, leftW - 4), left + 2, top, StageUi.TEXT);
-				top += 13;
+				ink(graphics, font, clip(font, boss, leftW - 16), left + 8, GuiDraw.middle(top, bossH), StageUi.TEXT);
+				top += bossH;
 			}
 		}
 		top += 4;
-		GuiDraw.small(graphics, font, "Matriarch: " + info.pearls() + (info.pearls() == 1 ? " pearl" : " pearls") + " last time", left + 2, top, StageUi.MUTED);
+		GuiDraw.small(graphics, font, "Matriarch: " + info.pearls() + (info.pearls() == 1 ? " pearl" : " pearls") + " last time", left + 8, top, StageUi.MUTED);
 
 		// Dojo.
 		float dy = colTop;
 		sectionTitle(graphics, font, rx, dy, rightW, new ItemStack(Items.IRON_SWORD), "Dojo");
 		String total = prettyNumber(info.dojoTotal()) + " points";
-		GuiDraw.menu(graphics, font, total, rx + rightW - GuiDraw.menuWidth(font, total), dy + 3, StageUi.MUTED);
+		ink(graphics, font, total, rx + rightW - inkWidth(font, total), dy + 3, StageUi.MUTED);
 		dy += 20;
 		int tests = dev.stray.client.profile.KuudraData.DOJO.length;
-		float lineH = 16;
-		card(graphics, rx, dy, rightW, tests * lineH + 8, 8, Theme.CARD, LINE);
+		float dojoH = Math.max(tests * 16f + 8, y + h - PAD - dy);
+		float lineH = Math.min(26f, (dojoH - 8) / tests);
+		card(graphics, rx, dy, rightW, dojoH, 8, Theme.CARD, LINE);
 		dy += 4;
 		float timeW = 44;
 		for (int i = 0; i < tests; i++) {
@@ -1907,9 +2234,9 @@ public class ProfileViewerScreen extends Screen {
 			String score = prettyNumber(points);
 			String time = clock(info.dojoTimeMs()[i]);
 			float my = GuiDraw.middle(dy, lineH);
-			GuiDraw.menu(graphics, font, name, rx + 8, my, points > 0 ? StageUi.TEXT : StageUi.MUTED);
-			GuiDraw.menu(graphics, font, score, rx + rightW - 8 - timeW - GuiDraw.menuWidth(font, score), my, points >= 1000 ? gold : StageUi.TEXT);
-			GuiDraw.menu(graphics, font, time, rx + rightW - 8 - GuiDraw.menuWidth(font, time), my, StageUi.MUTED);
+			ink(graphics, font, name, rx + 8, my, points > 0 ? StageUi.TEXT : StageUi.MUTED);
+			ink(graphics, font, score, rx + rightW - 8 - timeW - inkWidth(font, score), my, points >= 1000 ? GOLD : StageUi.TEXT);
+			ink(graphics, font, time, rx + rightW - 8 - inkWidth(font, time), my, StageUi.MUTED);
 			if (GuiDraw.hovered(mouseX, mouseY, rx, dy, rightW, lineH)) {
 				tooltip = name + "\nBest score: " + score + (info.dojoTimeMs()[i] > 0 ? "\nTime: " + time : "");
 			}
@@ -1920,8 +2247,8 @@ public class ProfileViewerScreen extends Screen {
 	/** One faction line with its reputation and a bar against the higher of the two; returns the y after it. */
 	private float factionRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String name, double rep, double best, boolean selected, int color) {
 		String value = String.format(Locale.ROOT, "%,.0f", rep);
-		GuiDraw.menu(graphics, font, name, x + 8, y, selected ? color : StageUi.MUTED);
-		GuiDraw.menu(graphics, font, value, x + w - 8 - GuiDraw.menuWidth(font, value), y, selected ? StageUi.TEXT : StageUi.MUTED);
+		ink(graphics, font, name, x + 8, y, selected ? color : StageUi.MUTED);
+		ink(graphics, font, value, x + w - 8 - inkWidth(font, value), y, selected ? StageUi.TEXT : StageUi.MUTED);
 		float barW = w - 16;
 		GuiDraw.roundedFine(graphics, x + 8, y + 12, barW, 3, 1.5f, SignatureLook.LINE);
 		if (rep > 0 && best > 0) {
@@ -1944,22 +2271,26 @@ public class ProfileViewerScreen extends Screen {
 	) {
 		ProfileViewer.Extras extras = profile.extras();
 		if (profile.armor().vacant() && extras.vacant()) {
-			GuiDraw.menu(graphics, font, ProfileViewer.itemsLoading() ? "Loading gear..." : "Gear is hidden or empty.", x + 12, y + 14, StageUi.MUTED);
+			ink(graphics, font, ProfileViewer.itemsLoading() ? "Loading gear..." : "Gear is hidden or empty.", x + 12, y + 14, StageUi.MUTED);
 			return;
 		}
-		float modelW = Mth.clamp(w * 0.30f, 120f, 190f);
-		float rx = x + modelW + 14;
-		float rw = x + w - 8 - rx;
+		float modelW = Mth.clamp((w - PAD * 2) * 0.30f, 110f, 200f);
+		float modelX = x + PAD;
+		panel(graphics, modelX, y + PAD, modelW, h - PAD * 2);
+		float gearX = modelX + modelW + GAP;
+		panel(graphics, gearX, y + PAD, x + w - PAD - gearX, h - PAD * 2);
+		float rx = gearX + 10;
+		float rw = x + w - PAD - 10 - rx;
 		int hovered = -1;
 
 		// Right side first so a hovered wardrobe set can be previewed on the model.
-		float cy = y + 4;
-		float gap = 2f;
-		slot = Mth.clamp((rw - 8 * gap) / 9f, 16f, 26f);
+		float cy = y + PAD + 9;
+		float gap = 4f;
+		slot = Mth.clamp(Math.min((rw - 8 * gap) / 9f, (h - 130) / 5f - gap), 16f, 40f);
 		float step = slot + gap;
-		StageUi.label(graphics, font, "WEARING", rx, cy, StageUi.MUTED);
+		StageUi.label(graphics, font, "Wearing", rx, cy, StageUi.MUTED);
 		float eqX = rx + 4 * step + 14;
-		StageUi.label(graphics, font, "EQUIPMENT", eqX, cy, StageUi.MUTED);
+		StageUi.label(graphics, font, "Equipment", eqX, cy, StageUi.MUTED);
 		cy += 11;
 		int[] order = {3, 2, 1, 0};
 		for (int i = 0; i < 4; i++) {
@@ -1979,17 +2310,17 @@ public class ProfileViewerScreen extends Screen {
 		int pages = Math.max(1, (int) Math.ceil(bag.size() / 36.0));
 		wardrobePage = Mth.clamp(wardrobePage, 0, pages - 1);
 		if (pages > 1) {
-			float px = x + w - 8;
+			float px = rx + rw;
 			for (int i = pages - 1; i >= 0; i--) {
 				String label = String.valueOf(i + 1);
-				float pw = GuiDraw.menuWidth(font, label) + 12;
+				float pw = inkWidth(font, label) + 12;
 				px -= pw;
 				boolean on = i == wardrobePage;
 				boolean over = GuiDraw.hovered(mouseX, mouseY, px, cy - 2, pw, 16);
 				if (on || over) {
 					GuiDraw.roundedFine(graphics, px, cy - 2, pw, 16, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP);
 				}
-				GuiDraw.menu(graphics, font, label, px + 6, GuiDraw.middle(cy - 2, 16), on ? StageUi.TEXT : StageUi.MUTED);
+				ink(graphics, font, label, px + 6, GuiDraw.middle(cy - 2, 16), on ? StageUi.TEXT : StageUi.MUTED);
 				int page = i;
 				hits.add(new Hit(px, cy - 2, pw, 16, () -> wardrobePage = page));
 				px -= 3;
@@ -2025,7 +2356,7 @@ public class ProfileViewerScreen extends Screen {
 				}
 				drawSlot(graphics, font, mouseX, mouseY, sx, cy + row * step, item);
 			}
-			GuiDraw.menu(graphics, font, String.valueOf(wardrobePage * 9 + col + 1), sx + (slot - GuiDraw.menuWidth(font, String.valueOf(wardrobePage * 9 + col + 1))) * 0.5f, cy - 11, col == equippedCol ? StageUi.TEXT : StageUi.FAINT);
+			ink(graphics, font, String.valueOf(wardrobePage * 9 + col + 1), sx + (slot - inkWidth(font, String.valueOf(wardrobePage * 9 + col + 1))) * 0.5f, cy - 11, col == equippedCol ? StageUi.TEXT : StageUi.MUTED);
 		}
 
 		// Model: the hovered wardrobe set, otherwise what they wear now.
@@ -2037,24 +2368,14 @@ public class ProfileViewerScreen extends Screen {
 			gear = new PlayerPreview.Gear(stackOf(w4.at(base)), stackOf(w4.at(base + 9)), stackOf(w4.at(base + 18)), stackOf(w4.at(base + 27)));
 			caption = "Wardrobe slot " + (wardrobePage * 9 + hovered + 1);
 		}
-		float stageH = h - 18;
-		StageUi.floor(graphics, x + modelW * 0.5f, PlayerPreview.equippedFeet(y + 2, modelW - 4, stageH - 10, 70f, snap.uuid()), Math.min(56f, modelW * 0.34f));
-		hits.add(new Hit(x, y, modelW, stageH, () -> rotating = true));
-		PlayerPreview.drawEquipped(
-			graphics,
-			x + 2,
-			y + 2,
-			modelW - 4,
-			stageH - 10,
-			yaw,
-			0f,
-			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift),
-			gear,
-			70f,
-			skinOf(snap),
-			snap.uuid()
-		);
-		GuiDraw.menu(graphics, font, caption, x + (modelW - GuiDraw.menuWidth(font, caption)) * 0.5f, y + h - 12, StageUi.FAINT);
+		float modelY = y + PAD + 8;
+		float modelH = h - PAD * 2 - 34;
+		float size = 110f;
+		StageUi.floor(graphics, modelX + modelW * 0.5f, PlayerPreview.equippedFeet(modelY, modelW - 4, modelH, size, snap.uuid()), Math.min(64f, modelW * 0.3f));
+		hits.add(new Hit(modelX, y + PAD, modelW, h - PAD * 2, () -> rotating = true));
+		PlayerPreview.drawEquipped(graphics, modelX + 2, modelY, modelW - 4, modelH, yaw, 0f,
+			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift), gear, size, skinOf(snap), snap.uuid());
+		ink(graphics, font, caption, modelX + (modelW - inkWidth(font, caption)) * 0.5f, y + h - PAD - 17, StageUi.MUTED);
 	}
 
 	private void drawItems(
@@ -2070,12 +2391,17 @@ public class ProfileViewerScreen extends Screen {
 	) {
 		if (profile.inventory().vacant() && profile.ender().isEmpty() && profile.backpacks().isEmpty() && profile.extras().vacant()) {
 			if (ProfileViewer.itemsLoading()) {
-				GuiDraw.menu(graphics, font, "Loading inventory...", x + 12, y + 14, StageUi.MUTED);
+				ink(graphics, font, "Loading inventory...", x + 12, y + 14, StageUi.MUTED);
 			} else {
-				GuiDraw.menu(graphics, font, "Inventory is hidden or empty.", x + 12, y + 14, StageUi.MUTED);
+				ink(graphics, font, "Inventory is hidden or empty.", x + 12, y + 14, StageUi.MUTED);
 			}
 			return;
 		}
+		panel(graphics, x + PAD, y + PAD, w - PAD * 2, h - PAD * 2);
+		x += PAD;
+		y += PAD + 4;
+		w -= PAD * 2;
+		h -= PAD * 2 + 4;
 		List<Pane> panes = panes(profile);
 		Pane pane = panes.get(0);
 		for (Pane candidate : panes) {
@@ -2088,7 +2414,7 @@ public class ProfileViewerScreen extends Screen {
 		float chipX = x + 8;
 		for (Pane candidate : panes) {
 			String label = candidate.name();
-			float cw = GuiDraw.menuWidth(font, label) + 14 + 5;
+			float cw = inkWidth(font, label) + 14 + 5;
 			if (chipX + cw > x + w - 4) {
 				chipX = x + 8;
 				chipY += 20;
@@ -2113,7 +2439,7 @@ public class ProfileViewerScreen extends Screen {
 			float px = x + 8;
 			for (int i = 0; i < pages.size(); i++) {
 				String label = pages.get(i).name().isBlank() || accessories ? String.valueOf(i + 1) : shortPage(pages.get(i).name(), i);
-				float pw = GuiDraw.menuWidth(font, label) + 12;
+				float pw = inkWidth(font, label) + 12;
 				if (px + pw > x + w - 120 && px > x + 8) {
 					px = x + 8;
 					rowY += 19;
@@ -2123,7 +2449,7 @@ public class ProfileViewerScreen extends Screen {
 				if (on || over) {
 					GuiDraw.roundedFine(graphics, px, rowY, pw, 16, StageUi.CONTROL_R, on ? StageUi.TILE_SEL : StageUi.CHIP);
 				}
-				GuiDraw.menu(graphics, font, label, px + 6, GuiDraw.middle(rowY, 16), on ? StageUi.TEXT : StageUi.MUTED);
+				ink(graphics, font, label, px + 6, GuiDraw.middle(rowY, 16), on ? StageUi.TEXT : StageUi.MUTED);
 				int page = i;
 				hits.add(new Hit(px, rowY, pw, 16, () -> {
 					itemPage = page;
@@ -2136,9 +2462,9 @@ public class ProfileViewerScreen extends Screen {
 		if (accessories) {
 			ProfileViewer.Extras extras = profile.extras();
 			String mp = prettyNumber(Math.max(0, extras.magicalPower()));
-			float vx = x + w - 10 - GuiDraw.menuWidth(font, mp);
-			GuiDraw.menu(graphics, font, mp, vx, GuiDraw.middle(rowY, 16), 0xFFE7B0FF);
-			StageUi.label(graphics, font, "MAGICAL POWER", vx - 6 - StageUi.labelWidth(font, "MAGICAL POWER"), GuiDraw.middle(rowY, 16) + 1, StageUi.MUTED);
+			float vx = x + w - 10 - inkWidth(font, mp);
+			ink(graphics, font, mp, vx, GuiDraw.middle(rowY, 16), 0xFFE7B0FF);
+			StageUi.label(graphics, font, "Magical power", vx - 6 - StageUi.labelWidth(font, "Magical power"), GuiDraw.middle(rowY, 16) + 1, StageUi.MUTED);
 			hits.add(new Hit(vx - 90, rowY, x + w - vx + 90, 16, () -> { }));
 			if (GuiDraw.hovered(mouseX, mouseY, vx - 90, rowY, x + w - vx + 90, 16)) {
 				String power = extras.selectedPower() == null || extras.selectedPower().isBlank() ? "none" : prettyPower(extras.selectedPower());
@@ -2184,7 +2510,7 @@ public class ProfileViewerScreen extends Screen {
 		} else if (!bag.vacant() || bag.size() > 0) {
 			drawGrid(graphics, font, mouseX, mouseY, gridX, gridY, cols, rows, bag, 0);
 		} else {
-			GuiDraw.menu(graphics, font, "Nothing in this bag.", gridX, gridY + 6, StageUi.MUTED);
+			ink(graphics, font, "Nothing in this bag.", gridX, gridY + 6, StageUi.MUTED);
 		}
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
@@ -2260,10 +2586,10 @@ public class ProfileViewerScreen extends Screen {
 		boolean on,
 		Runnable click
 	) {
-		float w = GuiDraw.menuWidth(font, label) + 14;
+		float w = inkWidth(font, label) + 14;
 		boolean over = GuiDraw.hovered(mouseX, mouseY, x, y, w, 16);
-		card(graphics, x, y, w, 16, 5, on || over ? Theme.CARD_HOVER : Theme.CARD, on ? ACC : LINE);
-		GuiDraw.menu(graphics, font, label, x + 7, GuiDraw.middle(y, 16), on ? ACC : StageUi.TEXT);
+		SignatureLook.control(graphics, x, y, w, 16, over, on);
+		ink(graphics, font, label, x + 7, GuiDraw.middle(y, 16), on ? StageUi.TEXT : StageUi.MUTED);
 		hits.add(new Hit(x, y, w, 16, click));
 		return x + w + 5;
 	}
@@ -2410,105 +2736,8 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	private void sectionTitle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, ItemStack icon, String title) {
-		paintItem(graphics, font, icon, x, y - 1, 16, false);
-		GuiDraw.menu(graphics, font, title, x + 20, y + 3, ACC);
-		float lineX = x + 24 + GuiDraw.menuWidth(font, title);
-		if (lineX + 12 < x + w) {
-			GuiDraw.rounded(graphics, lineX, y + 6, x + w - lineX, 1, 0.5f, LINE);
-		}
-	}
-
-	private void infoRow(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w,
-		ItemStack icon,
-		String label,
-		String value,
-		String tip
-	) {
-		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, w, 20);
-		if (hover) {
-			GuiDraw.rounded(graphics, x - 2, y - 1, w + 4, 20, 4, 0x10FFFFFF);
-			tooltip = tip == null || tip.isBlank() ? label + "  " + value : tip;
-		}
-		paintItem(graphics, font, icon, x, y, 18, false);
-		GuiDraw.menu(graphics, font, label, x + 22, GuiDraw.middle(y, 18), StageUi.MUTED);
-		GuiDraw.menu(graphics, font, value, x + w - GuiDraw.menuWidth(font, value), GuiDraw.middle(y, 18), StageUi.TEXT);
-	}
-
-	private float skillChips(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w,
-		float maxY,
-		List<ProfileViewer.Skill> skills
-	) {
-		float cx = x;
-		float cy = y;
-		for (ProfileViewer.Skill skill : skills) {
-			String level = String.valueOf(skill.level());
-			float cw = 16 + 4 + GuiDraw.menuWidth(font, level) + 8;
-			if (cx + cw > x + w && cx > x) {
-				cx = x;
-				cy += CHIP_H + 4;
-			}
-			if (cy + CHIP_H > maxY) {
-				return cy;
-			}
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, cy, cw, CHIP_H);
-			card(graphics, cx, cy, cw, CHIP_H, 6, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
-			paintItem(graphics, font, skillIcon(skill.name()), cx + 3, cy + 3, 16, false);
-			GuiDraw.menu(graphics, font, level, cx + 22, GuiDraw.middle(cy, CHIP_H), StageUi.TEXT);
-			if (hover) {
-				tooltip = skill.name() + "  " + skill.level() + " / " + skill.cap();
-			}
-			cx += cw + 5;
-		}
-		return cy + CHIP_H;
-	}
-
-	private float slayerChips(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w,
-		float maxY,
-		List<ProfileViewer.Slayer> slayers
-	) {
-		float cx = x;
-		float cy = y;
-		for (ProfileViewer.Slayer slayer : slayers) {
-			String level = String.valueOf(slayer.level());
-			float cw = 16 + 4 + GuiDraw.menuWidth(font, level) + 8;
-			if (cx + cw > x + w && cx > x) {
-				cx = x;
-				cy += CHIP_H + 4;
-			}
-			if (cy + CHIP_H > maxY) {
-				return cy;
-			}
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, cy, cw, CHIP_H);
-			card(graphics, cx, cy, cw, CHIP_H, 6, hover ? Theme.CARD_HOVER : Theme.CARD, hover ? ACC : LINE);
-			paintItem(graphics, font, slayerIcon(slayer.name()), cx + 3, cy + 3, 16, false);
-			GuiDraw.menu(graphics, font, level, cx + 22, GuiDraw.middle(cy, CHIP_H), StageUi.TEXT);
-			if (hover) {
-				tooltip = slayer.name() + "  " + slayer.level() + "  " + compact(slayer.xp()) + " xp";
-			}
-			cx += cw + 5;
-		}
-		return cy + CHIP_H;
+		paintItem(graphics, font, icon, x, y - 1, 14, false);
+		ink(graphics, font, clip(font, title, w - 18), x + 18, y + 2, StageUi.TEXT);
 	}
 
 	private void paintItem(GuiGraphicsExtractor graphics, Font font, ItemStack stack, float x, float y, float size, boolean decorations) {
@@ -2536,7 +2765,7 @@ public class ProfileViewerScreen extends Screen {
 		if (hover) {
 			GuiDraw.roundedFine(graphics, x, y, w, 18, StageUi.CONTROL_R, StageUi.CHIP_HOVER);
 		}
-		GuiDraw.menu(graphics, font, label, x + (w - GuiDraw.menuWidth(font, label)) * 0.5f, GuiDraw.middle(y, 18), hover ? StageUi.TEXT : StageUi.MUTED);
+		ink(graphics, font, label, x + (w - inkWidth(font, label)) * 0.5f, GuiDraw.middle(y, 18), hover ? StageUi.TEXT : StageUi.MUTED);
 		hits.add(new Hit(x, y, w, 18, click));
 	}
 
@@ -2546,7 +2775,7 @@ public class ProfileViewerScreen extends Screen {
 		float radius = Math.min(StageUi.CONTROL_R, Math.min(w, h) * 0.5f);
 		float[] b = GuiDraw.snap(graphics, x, y, w, h);
 		GuiDraw.roundedFine(graphics, b[0], b[1], b[2], b[3], radius, f);
-		GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], radius, line == ACC ? SignatureLook.LINE_HOT : SignatureLook.LINE);
+		GuiDraw.hairline(graphics, b[0], b[1], b[2], b[3], radius, line == ACC ? ACC : SignatureLook.LINE);
 	}
 
 	private void layout() {
@@ -2590,6 +2819,8 @@ public class ProfileViewerScreen extends Screen {
 	private void load() {
 		listScroll = 0f;
 		selectedPet = -1;
+		hotmTree = -1;
+		profileList = false;
 		if (query.isBlank()) {
 			ProfileViewer.openSelf();
 		} else {
@@ -2746,25 +2977,6 @@ public class ProfileViewerScreen extends Screen {
 			return new ItemStack(Items.COAL);
 		}
 		return new ItemStack(perkMaxed(key, level) ? Items.DIAMOND : Items.EMERALD);
-	}
-
-	private static ItemStack perkTooltip(String id, int level, boolean on) {
-		ItemStack stack = perkIcon(id, on, level);
-		String title = (on ? "§a" : "§c") + perkName(id);
-		List<String> lore = new ArrayList<>();
-		if (on) {
-			int max = perkMax(id);
-			lore.add(perkMaxed(id, level) ? "§7Level " + level : "§7Level " + level + "§8/" + max);
-		} else {
-			lore.add("§cLocked");
-		}
-		String desc = perkDesc(id);
-		if (!desc.isBlank()) {
-			lore.add("");
-			lore.add("§7" + desc);
-		}
-		ItemText.fromLegacy(title, lore).apply(stack);
-		return stack;
 	}
 
 	private static String perkDesc(String id) {
@@ -3092,9 +3304,9 @@ public class ProfileViewerScreen extends Screen {
 	private static int tierColor(String tier) {
 		return switch (tier == null ? "" : tier.toLowerCase(Locale.ROOT)) {
 			case "uncommon" -> 0xFF55FF55;
-			case "rare" -> 0xFF5555FF;
-			case "epic" -> 0xFFAA00AA;
-			case "legendary" -> 0xFFFFAA00;
+			case "rare" -> 0xFF8494FF;
+			case "epic" -> 0xFFC678FF;
+			case "legendary" -> GOLD;
 			case "mythic" -> 0xFFFF55FF;
 			default -> StageUi.TEXT;
 		};
@@ -3110,15 +3322,6 @@ public class ProfileViewerScreen extends Screen {
 		return minutes + ":" + (seconds < 10 ? "0" + seconds : String.valueOf(seconds));
 	}
 
-	private static ProfileViewer.Skill skill(ProfileViewer.Profile profile, String name) {
-		for (ProfileViewer.Skill skill : profile.skills()) {
-			if (name.equals(skill.name())) {
-				return skill;
-			}
-		}
-		return new ProfileViewer.Skill(name, 0, 60, 0, 0f);
-	}
-
 	private static String skyblockLevel(ProfileViewer.Profile profile) {
 		int level = profile.skyblockLevel();
 		int progress = Math.max(0, Math.min(99, Math.round(profile.skyblockProgress() * 100f)));
@@ -3126,14 +3329,6 @@ public class ProfileViewerScreen extends Screen {
 			return String.valueOf(level);
 		}
 		return level + "." + (progress < 10 ? "0" + progress : String.valueOf(progress));
-	}
-
-	private static String kd(ProfileViewer.Profile profile) {
-		if (profile.deaths() <= 0L) {
-			return compact(profile.kills()) + "/0";
-		}
-		double ratio = profile.kills() / (double) profile.deaths();
-		return compact(profile.kills()) + "/" + compact(profile.deaths()) + "  " + trim(ratio);
 	}
 
 	private static String date(long raw) {
@@ -3198,11 +3393,11 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	private static String clip(Font font, String text, float max) {
-		if (GuiDraw.menuWidth(font, text) <= max) {
+		if (inkWidth(font, text) <= max) {
 			return text;
 		}
 		String trimmed = text;
-		while (trimmed.length() > 1 && GuiDraw.menuWidth(font, trimmed + "..") > max) {
+		while (trimmed.length() > 1 && inkWidth(font, trimmed + "..") > max) {
 			trimmed = trimmed.substring(0, trimmed.length() - 1);
 		}
 		return trimmed + "..";
@@ -3264,6 +3459,10 @@ public class ProfileViewerScreen extends Screen {
 				queryFocused = false;
 				TextKeys.clear();
 			}
+			return true;
+		}
+		if (event.isEscape() && profileList) {
+			profileList = false;
 			return true;
 		}
 		if (event.isEscape() || (minecraft != null && minecraft.options.keyInventory.matches(event)) || StrayClient.profileKey(event)) {

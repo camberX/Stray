@@ -282,9 +282,19 @@ public final class ProfileViewer {
 	public record Perk(String id, String name, int level) {
 	}
 
-	public record Mining(int hotm, long mithril, long gemstone, long glacite, List<Perk> perks) {
+	/** One saved Heart of the Mountain tree with the name its owner gave it. */
+	public record Tree(String name, List<Perk> perks) {
+	}
+
+	/** {@code perks} are those of the tree in use, which is {@code trees.get(tree)} when there are any. */
+	public record Mining(int hotm, long mithril, long gemstone, long glacite, List<Perk> perks, List<Tree> trees, int tree) {
 		public static Mining empty() {
-			return new Mining(0, 0L, 0L, 0L, List.of());
+			return new Mining(0, 0L, 0L, 0L, List.of(), List.of(), 0);
+		}
+
+		/** The same profile with another of its trees. */
+		public Mining with(int index) {
+			return index < 0 || index >= trees.size() ? this : new Mining(hotm, mithril, gemstone, glacite, trees.get(index).perks(), trees, index);
 		}
 
 		public int perk(String... ids) {
@@ -2037,7 +2047,22 @@ public final class ProfileViewer {
 		if (hotm == 0 && (Json.bool(core, "received_free_tier") || !perks.isEmpty())) {
 			hotm = 1;
 		}
-		return new Mining(hotm, powder(core, "mithril"), powder(core, "gemstone"), powder(core, "glacite"), perks);
+		List<Tree> trees = new ArrayList<>();
+		int inUse = 0;
+		JsonObject saved = Json.object(tree, "nodes");
+		for (int slot = 1; saved != null && slot <= 9; slot++) {
+			String key = slot == 1 ? "mining" : "mining_" + slot;
+			JsonObject map = Json.object(saved, key);
+			if (!hasPerkLevels(map)) {
+				continue;
+			}
+			if (map == nodes) {
+				inUse = trees.size();
+			}
+			String name = string(Json.object(tree, key), "custom_name");
+			trees.add(new Tree(name.isBlank() ? "Tree " + slot : name, parsePerks(map)));
+		}
+		return new Mining(hotm, powder(core, "mithril"), powder(core, "gemstone"), powder(core, "glacite"), perks, List.copyOf(trees), inUse);
 	}
 
 	private static JsonObject firstSkillTree(JsonObject member, JsonObject extra) {
