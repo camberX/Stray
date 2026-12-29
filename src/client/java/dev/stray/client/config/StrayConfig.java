@@ -803,6 +803,27 @@ public final class StrayConfig {
 	/** Molten swirls moving in the blur, 0 to 1. */
 	public float doorEspHaze = 0.25f;
 	public float doorEspWidth = 2.5f;
+	/** Secret waypoints. */
+	public boolean secretWaypoints = false;
+	public boolean secretWaypointThroughWalls = true;
+	/** Kinds shown: bits, see SecretWaypoints.Type. */
+	public int secretWaypointTypes = 0x3F;
+	public float secretWaypointBlur = 0.6f;
+	public float secretWaypointTint = 0f;
+	public float secretWaypointHaze = 0.25f;
+	public float secretWaypointWidth = 2f;
+	public int secretColorChest = 0xFFFF55FF;
+	public int secretColorItem = 0xFF5BC0EB;
+	public int secretColorBat = 0xFF55FF55;
+	public int secretColorEssence = 0xFFB9A6FF;
+	public int secretColorKey = 0xFFFF5555;
+	public int secretColorLever = 0xFFFFE14D;
+	public int secretBlurChest = 0x40FF55FF;
+	public int secretBlurItem = 0x405BC0EB;
+	public int secretBlurBat = 0x4055FF55;
+	public int secretBlurEssence = 0x40B9A6FF;
+	public int secretBlurKey = 0x40FF5555;
+	public int secretBlurLever = 0x40FFE14D;
 	/** The HUD's font: 0 Stray's, 1 Minecraft's (see MenuFont.hudFont). */
 	public int hudFont = 0;
 	/** 0 checkmarks, 1 secrets, 2 room names, 3 names + secrets, 4 secrets + puzzle names. */
@@ -2243,7 +2264,11 @@ public final class StrayConfig {
 				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);
 				loaded.doorEspTint = clamp(loaded.doorEspTint, 0f, 1f);
 				loaded.doorEspHaze = clamp(loaded.doorEspHaze, 0f, 1f);
+				loaded.secretWaypointHaze = clamp(loaded.secretWaypointHaze, 0f, 1f);
 				loaded.doorEspWidth = clamp(loaded.doorEspWidth, 0f, 8f);
+				loaded.secretWaypointBlur = clamp(loaded.secretWaypointBlur, 0f, 1f);
+				loaded.secretWaypointTint = clamp(loaded.secretWaypointTint, 0f, 1f);
+				loaded.secretWaypointWidth = clamp(loaded.secretWaypointWidth, 0f, 8f);
 				if (loaded.hudNoGlow == null) {
 					loaded.hudNoGlow = new java.util.ArrayList<>();
 				}

@@ -532,6 +532,7 @@ public final class ClickGui {
 		java.util.Map.entry("Etherwarp aim", "Sneak with an etherwarp item: the crosshair is pulled to your points for the room and it right clicks when it is on one. Edit mode: middle click a block to add or remove a point."),
 		java.util.Map.entry("Terminal GUI", "F7 terminals in a clean window in the theme's look: only the slots left to click light up, and a click anywhere on one goes to that slot. Try it with /stray debug dev terminal."),
 		java.util.Map.entry("Wither door ESP", "A box with the world blurred inside it on closed wither and blood doors, in one colour without the key and another with it. Shows the doors your map shows, or all of them."),
+		java.util.Map.entry("Secret waypoints", "NoammAddons' secret waypoints as boxes with the world blurred inside: every secret of the room you are in that you have not taken yet, each kind in its own colour."),
 		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it. The Stand hitbox style only boxes the terminal's armor stand."),
 		java.util.Map.entry("Auto hotbar", "A chat message you pick moves your mapped items into their hotbar slots. Swaps while your inventory is open (it can open and close it for you), or with Swap without inventory like NoammAddons did. Not in Stray Legit."),
 		java.util.Map.entry("Auto pet", "A chat message you pick swaps to the pet you chose for it: opens /pets, clicks the pet and closes the menu. Open your pets menu once so it knows your pets. Not in Stray Legit."),
@@ -693,7 +694,7 @@ public final class ClickGui {
 	/** Modules Stray Legit leaves out: they automate input or are the loadouts / wardrobe menus. */
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
-		"Command rings", "Movement rings", "Align triggerbot", "Auto I4", "Wither door ESP", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
+		"Command rings", "Movement rings", "Align triggerbot", "Auto I4", "Wither door ESP", "Secret waypoints", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
 		"Build triggerbot", "Supply triggerbot", "Auto excavator"
 	);
 
@@ -746,6 +747,7 @@ public final class ClickGui {
 		mods.add(mod(TITLES, "Dungeons", StrayScreen.Feature.F7_TITLES, null, () -> config.f7TitlesEnabled, v -> config.f7TitlesEnabled = v, true, false));
 		mods.add(mod("Run splits", "Dungeons", StrayScreen.Feature.RUN_SPLITS, null, () -> config.runSplits, v -> config.runSplits = v, true, false));
 		mods.add(mod("Wither door ESP", "Dungeons", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
+		mods.add(mod("Secret waypoints", "Dungeons", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
 		mods.add(mod("Terminal highlight", "Dungeons", StrayScreen.Feature.TERM_HIGHLIGHT, null, () -> config.terminalHighlight, v -> config.terminalHighlight = v, true, false));
 		mods.add(mod("P3 start timer", "Dungeons", null, null, () -> config.p3StartTimer, v -> config.p3StartTimer = v, true, false));
 		mods.add(mod(ALIGN, "Dungeons", StrayScreen.Feature.ALIGN_BOT, null, () -> config.alignTriggerbot, v -> config.alignTriggerbot = v, true, false));

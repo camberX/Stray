@@ -61,5 +61,8 @@ public class MultiPlayerGameModeMixin {
 			cir.setReturnValue(InteractionResult.SUCCESS);
 			return;
 		}
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.SecretWaypoints.onUse(hit.getBlockPos());
+		}
 	}
 }

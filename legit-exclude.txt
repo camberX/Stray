@@ -18,8 +18,9 @@ dev/stray/client/farming/PestLoadoutSwap*.class
 dev/stray/client/dungeon/AlignTriggerbot*.class
 # Auto I4 (NoammAddons): shoots the F7 fourth device, rod / mask swap, leap
 dev/stray/client/dungeon/AutoI4*.class
-# Through-walls boxes on dungeon doors
+# Through-walls boxes on dungeon doors and secrets
 dev/stray/client/dungeon/WitherDoorEsp*.class
+dev/stray/client/dungeon/SecretWaypoints*.class
 dev/stray/client/render/GlowBox*.class
 dev/stray/client/dungeon/EtherwarpAim*.class
 dev/stray/client/debug/MenuSwapTest*.class

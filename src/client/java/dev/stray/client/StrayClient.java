@@ -221,6 +221,7 @@ public final class StrayClient implements ClientModInitializer {
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AutoI4.init(); }
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.WitherDoorEsp.init();
+			dev.stray.client.dungeon.SecretWaypoints.init();
 		}
 		dev.stray.client.dungeon.map.Rooms.start();
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
@@ -661,6 +662,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.dungeon.autoleap.LeapRunner.tick(client);
 				dev.stray.client.dungeon.autoleap.AutoLeap.tick(client);
 				dev.stray.client.dungeon.AutoI4.tick(client);
+				dev.stray.client.dungeon.SecretWaypoints.tick(client);
 				dev.stray.client.dungeon.autoleap.InstantLeap.tick(client);
 			}
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.terminal.TerminalSession.tick(client); }

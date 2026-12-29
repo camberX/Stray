@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -166,7 +167,8 @@ public final class Rooms {
 				List.copyOf(list),
 				num(obj, "secrets"),
 				num(obj, "crypts"),
-				num(obj, "trappedChests")
+				num(obj, "trappedChests"),
+				secrets(obj.get("secretCoords"))
 			);
 			for (int core : list) {
 				cores.put(core, data);
@@ -180,6 +182,25 @@ public final class Rooms {
 		byName = names;
 		source = names.size() + " rooms, " + label;
 		return true;
+	}
+
+	private static Map<String, List<BlockPos>> secrets(JsonElement element) {
+		if (element == null || !element.isJsonObject()) {
+			return Map.of();
+		}
+		Map<String, List<BlockPos>> out = new HashMap<>();
+		for (Map.Entry<String, JsonElement> kind : element.getAsJsonObject().entrySet()) {
+			if (!kind.getValue().isJsonArray()) {
+				continue;
+			}
+			List<BlockPos> list = new ArrayList<>();
+			for (JsonElement spot : kind.getValue().getAsJsonArray()) {
+				JsonObject at = spot.getAsJsonObject();
+				list.add(new BlockPos(num(at, "x"), num(at, "y"), num(at, "z")));
+			}
+			out.put(kind.getKey(), List.copyOf(list));
+		}
+		return out;
 	}
 
 	private static String str(JsonObject obj, String key, String fallback) {

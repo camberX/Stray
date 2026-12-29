@@ -71,6 +71,31 @@ public class ClientPacketListenerMixin {
 		}
 	}
 
+	/** Secret waypoints: bats and items taken. */
+	@Inject(method = "handleSoundEvent", at = @At("HEAD"))
+	private void stray$secretBat(net.minecraft.network.protocol.game.ClientboundSoundPacket packet, CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT && net.minecraft.client.Minecraft.getInstance().isSameThread()) {
+			dev.stray.client.dungeon.SecretWaypoints.onSound(packet.getSound().value(), packet.getX(), packet.getY(), packet.getZ());
+		}
+	}
+
+	@Inject(method = "handleTakeItemEntity", at = @At("HEAD"))
+	private void stray$secretItem(net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT && net.minecraft.client.Minecraft.getInstance().isSameThread()) {
+			dev.stray.client.dungeon.SecretWaypoints.onItemGone(packet.getItemId());
+		}
+	}
+
+	@Inject(method = "handleRemoveEntities", at = @At("HEAD"))
+	private void stray$secretItems(net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket packet, CallbackInfo ci) {
+		if (!dev.stray.Edition.LEGIT && net.minecraft.client.Minecraft.getInstance().isSameThread()) {
+			//? if >=26.3 {
+			packet.entityIds().forEach(dev.stray.client.dungeon.SecretWaypoints::onItemGone);
+			//?} else {
+			/*packet.getEntityIds().forEach((int id) -> dev.stray.client.dungeon.SecretWaypoints.onItemGone(id));*///?}
+		}
+	}
+
 	/** Dungeon score: the mimic died. */
 	@Inject(method = "handleEntityEvent", at = @At("HEAD"))
 	private void stray$mimicDeath(net.minecraft.network.protocol.game.ClientboundEntityEventPacket packet, CallbackInfo ci) {

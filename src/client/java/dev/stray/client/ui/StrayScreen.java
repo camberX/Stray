@@ -200,6 +200,7 @@ public class StrayScreen extends Screen {
 		PLAYER_HUD("Player HUD", 6),
 		HUD_GLOW("HUD glow", 5),
 		DOOR_ESP("Wither door ESP", 11),
+		SECRET_WAYPOINTS("Secret waypoints", 11),
 		CROSSHAIR("Custom crosshair", 5),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
@@ -327,6 +328,9 @@ public class StrayScreen extends Screen {
 			if (this == SCOREBOARD) {
 				return baseRows + ("scoreboardstyle".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.STYLES.length : 0)
 					+ (StrayConfig.get().scoreboardStyle == 1 ? 2 + ("scoreboardteam".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.TEAM.length : 0) : 0);
+			}
+			if (this == SECRET_WAYPOINTS) {
+				return baseRows + 2 * Integer.bitCount(StrayConfig.get().secretWaypointTypes);
 			}
 			if (this == HUD_GLOW) {
 				StrayConfig c = StrayConfig.get();
@@ -4540,6 +4544,23 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Blood door", config.doorEspBlood, v -> config.doorEspBlood = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Doors not on the map yet", config.doorEspAll, v -> config.doorEspAll = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.doorEspThroughWalls, v -> config.doorEspThroughWalls = v);
+			}
+			case SECRET_WAYPOINTS -> {
+				if (!dev.stray.Edition.LEGIT) {
+					for (dev.stray.client.dungeon.SecretWaypoints.Type type : dev.stray.client.dungeon.SecretWaypoints.Type.values()) {
+						int bit = 1 << type.ordinal();
+						y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, type.label, type.on(), v -> config.secretWaypointTypes ^= bit);
+						if (type.on()) {
+							y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, type.label + " outline", type.color);
+							y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, type.label + " blur", type.blur);
+						}
+					}
+				}
+				y = slider(graphics, font, ix, y, iw, "Outline width", config.secretWaypointWidth == 0f ? "Off" : String.format(Locale.ROOT, "%.1f", config.secretWaypointWidth), config.secretWaypointWidth / 8f, v -> config.secretWaypointWidth = Math.round(v * 16f) / 2f);
+				y = slider(graphics, font, ix, y, iw, "Blur inside", config.secretWaypointBlur == 0f ? "Off" : Math.round(config.secretWaypointBlur * 100f) + "%", config.secretWaypointBlur, v -> config.secretWaypointBlur = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Molten haze", config.secretWaypointHaze == 0f ? "Off" : Math.round(config.secretWaypointHaze * 100f) + "%", config.secretWaypointHaze, v -> config.secretWaypointHaze = Math.round(v * 20f) / 20f);
+				y = slider(graphics, font, ix, y, iw, "Edge glow", config.secretWaypointTint == 0f ? "Off" : Math.round(config.secretWaypointTint * 100f) + "%", config.secretWaypointTint, v -> config.secretWaypointTint = Math.round(v * 20f) / 20f);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.secretWaypointThroughWalls, v -> config.secretWaypointThroughWalls = v);
 			}
 			case HUD_GLOW -> {
 				int minSize = dev.stray.client.render.HudGlow.MIN_SIZE;

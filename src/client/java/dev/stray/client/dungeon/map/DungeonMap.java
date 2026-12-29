@@ -84,8 +84,8 @@ public final class DungeonMap {
 		if (config.dungeonMapEnabled) {
 			DungeonScore.tick(client);
 		}
-		// The door ESP goes by which doors the map item shows.
-		if (!config.dungeonMapEnabled && !config.doorEsp) {
+		// Door ESP and Secret waypoints go by which doors and rooms the map item shows.
+		if (!config.dungeonMapEnabled && !config.doorEsp && !config.secretWaypoints) {
 			return;
 		}
 		syncPlayers(client);
@@ -104,6 +104,7 @@ public final class DungeonMap {
 		DungeonScore.reset();
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.WitherDoorEsp.reset();
+			dev.stray.client.dungeon.SecretWaypoints.reset();
 		}
 		maxPuzzleCount = 0;
 		started = false;
