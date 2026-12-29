@@ -61,7 +61,8 @@ public class EntityRendererMixin {
 		}
 		MobGlowRenderer.outlined(state.outlineColor);
 		if (NametagRenderer.hidingVanilla(entity)) {
-			state.nameTag = null;
+			// A player's name goes on to other mods, then AvatarNameTagMixin takes it.
+			state.nameTag = entity instanceof net.minecraft.world.entity.Avatar ? entity.getDisplayName() : null;
 			state.scoreText = null;
 			return;
 		}

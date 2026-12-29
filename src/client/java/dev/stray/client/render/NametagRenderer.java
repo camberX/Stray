@@ -317,8 +317,34 @@ public final class NametagRenderer {
 	private static int occlusionTick = Integer.MIN_VALUE;
 	private static final Map<UUID, Boolean> OCCLUSION = new HashMap<>();
 
-	private static Component label(AbstractClientPlayer player) {
+	/** A player's name as the game had it, and as it was once other mods were done with it. */
+	private record Finished(String plain, Component name) {
+	}
+
+	private static final Map<UUID, Finished> FINISHED = new HashMap<>();
+
+	/** Remembers the finished vanilla nametag of a player whose name Stray draws. */
+	public static void takeName(Entity entity, Component name) {
+		if (FINISHED.size() > 512) {
+			FINISHED.clear();
+		}
+		Component plain = entity.getDisplayName();
+		if (name == null || plain == null) {
+			FINISHED.remove(entity.getUUID());
+		} else {
+			FINISHED.put(entity.getUUID(), new Finished(plain.getString(), name));
+		}
+	}
+
+	/** The player's name with what other mods add to it (badges); a changed name waits for the next one taken. */
+	private static Component finishedName(AbstractClientPlayer player) {
 		Component name = player.getDisplayName();
+		Finished finished = FINISHED.get(player.getUUID());
+		return finished != null && name != null && finished.plain().equals(name.getString()) ? finished.name() : name;
+	}
+
+	private static Component label(AbstractClientPlayer player) {
+		Component name = finishedName(player);
 		if (player == Minecraft.getInstance().player) {
 			// Only the name is swapped, so Hypixel's level, rank and emblem around it stay.
 			Component rewritten = NickHider.rewrite(name);
@@ -349,7 +375,7 @@ public final class NametagRenderer {
 		if (tag.plates) {
 			boolean showDist = showDistance && !tag.self;
 			boolean badge = tag.badge();
-			Component name = MenuFont.vanilla(tag.name);
+			Component name = MenuFont.vanillaName(tag.name);
 			float nameW = pillWidth(font.width(name), showDist ? distWidth(font, tag.dist) : 0f);
 			float badgeW = badge ? badgeWidth(font, tag) : 0f;
 			float w = Math.max(nameW, badgeW);
@@ -449,13 +475,14 @@ public final class NametagRenderer {
 		int accent = Anim.fade(Theme.ACCENT, alpha);
 		int warn = Anim.fade(Theme.WARN, alpha);
 		boolean showDist = showDistance && !tag.self;
-		int nameW = font.width(MenuFont.vanilla(tag.name));
+		Component name = MenuFont.vanillaName(tag.name);
+		int nameW = font.width(name);
 		int distW = showDist ? Math.round(distWidth(font, tag.dist)) : 0;
 		int inner = nameW + (distW > 0 ? 5 + distW : 0);
 		int nx = Math.round(-inner * 0.5f);
 		int nameTop = tag.badge() ? -22 : -11;
 		graphics.fill(nx - 1, nameTop - 1, nx + inner + 1, nameTop + 9, bg);
-		GuiDraw.text(graphics, font, MenuFont.vanilla(tag.name), nx, nameTop, white, false);
+		GuiDraw.text(graphics, font, name, nx, nameTop, white, false);
 		if (showDist) {
 			GuiDraw.text(graphics, font, MenuFont.vanilla(GuiDraw.meters(tag.dist)), nx + nameW + 5, nameTop, muted, false);
 		}

@@ -532,6 +532,11 @@ public final class MenuFont {
 		return withFallback(value, VANILLA);
 	}
 
+	/** {@link #vanilla(Component)}, but parts in a font of their own keep it: icons other mods put in names. */
+	public static Component vanillaName(Component value) {
+		return withFallback(value, VANILLA, true);
+	}
+
 	public static Component applyBody(Component value) {
 		return withFallback(value, bodyStyle());
 	}
@@ -591,10 +596,18 @@ public final class MenuFont {
 	}
 
 	private static Component withFallback(Component value, Style custom) {
+		return withFallback(value, custom, false);
+	}
+
+	private static Component withFallback(Component value, Style custom, boolean keepFonts) {
 		Component text = value == null ? Component.empty() : value;
 		MutableComponent out = Component.empty();
 		text.visit((style, string) -> {
 			if (string != null && !string.isEmpty()) {
+				if (keepFonts && !FontDescription.DEFAULT.equals(style.getFont())) {
+					out.append(Component.literal(string).withStyle(style));
+					return Optional.empty();
+				}
 				Style run = style.withFont(custom.getFont());
 				out.append(applyLegacy(string, run));
 			}

@@ -18,6 +18,7 @@
 		"AbstractSliderButtonMixin",
 		"AbstractWidgetInvoker",
 		"AvatarRendererMixin",
+		"AvatarNameTagMixin",
 		"HitFlashRendererMixin",
 		"HitFlashStateMixin",
 		"OverlayTextureAccessor",
