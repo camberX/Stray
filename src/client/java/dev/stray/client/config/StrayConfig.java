@@ -964,6 +964,32 @@ public final class StrayConfig {
 	/** How fast it glides (higher is quicker). */
 	public int smoothHotbarSpeed = 18;
 	public boolean hudScoreboard = false;
+	/** Player HUD: SkyBlock stats as single elements. */
+	public boolean playerHudEnabled = false;
+	/** One bit per PlayerHud.Stat; everything but effective HP and speed at first. */
+	public int playerHudStats = 0b110011111;
+	/** One bit per PlayerHud.Stat drawn on a panel. */
+	public int playerHudBackground = 0;
+	/** One bit per entry of PlayerHud.HIDE. */
+	public int playerHudHide = 1;
+	public boolean playerHudIcons = true;
+	public boolean playerHudBar = true;
+	public boolean playerHudMax = true;
+	public boolean playerHudPulse = true;
+	public int playerHudHealthColor = 0xFFFF7A7E;
+	public int playerHudOverhealColor = 0xFFF5C542;
+	/** What a hit just took, on the bar. */
+	public int playerHudLostColor = 0xFFEBE8E2;
+	public int playerHudDefenseColor = 0xFF7BD88F;
+	public int playerHudManaColor = 0xFF7CC0FF;
+	public int playerHudOverflowColor = 0xFF35C9BB;
+	public int playerHudVitalityColor = 0xFFE0605A;
+	public int playerHudEffectiveColor = 0xFF5FB97C;
+	public int playerHudSpeedColor = 0xFFEBE8E2;
+	public int playerHudStacksColor = 0xFFF0A13C;
+	public int playerHudSkillColor = 0xFF5FD0D6;
+	/** Where each stat sits, by PlayerHud.Stat name. */
+	public java.util.Map<String, HudSlot> playerHudSlots = new java.util.HashMap<>();
 	/** Hides the lobby id after the date on the SkyBlock scoreboard (vanilla and Stray's). */
 	public boolean hideLobbyId = false;
 	/** Joining a server you were on in the last recentLobbyMinutes says "Recent Server" in chat with when you last joined it. */
@@ -2149,6 +2175,10 @@ public final class StrayConfig {
 				loaded.slotMount = hudSlot(loaded.slotMount);
 				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
 				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
+				if (loaded.playerHudSlots == null) {
+					loaded.playerHudSlots = new java.util.HashMap<>();
+				}
+				loaded.playerHudSlots.replaceAll((stat, slot) -> hudSlot(slot));
 				loaded.slotGardenPest = hudSlot(loaded.slotGardenPest);
 				loaded.slotGardenFever = hudSlot(loaded.slotGardenFever);
 				loaded.slotScatha = hudSlot(loaded.slotScatha);
@@ -2947,6 +2977,11 @@ public final class StrayConfig {
 		public float x = -1f;
 		public float y = -1f;
 		public float scale = 1f;
+		/** The screen (in GUI pixels) and the element's size when it was placed; 0 in older configs. */
+		public int screenW;
+		public int screenH;
+		public float w;
+		public float h;
 	}
 
 	public static final class CommandKey {

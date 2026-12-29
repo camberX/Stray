@@ -16,6 +16,9 @@ import java.util.List;
 public final class HudLayout {
 	public static final float MARGIN = 8f;
 	public static final float SNAP = 6f;
+	/** Half the hotbar's width, and how far from it still counts as beside it. */
+	private static final float HOTBAR_HALF = 91f;
+	private static final float BESIDE_HOTBAR = 60f;
 	public static final float SCALE_MIN = 0.50f;
 	public static final float SCALE_MAX = 2.00f;
 
@@ -39,6 +42,15 @@ public final class HudLayout {
 		EXPERIENCE("Experience"),
 		MOUNT("Mount"),
 		SCOREBOARD("Scoreboard"),
+		PLAYER_HEALTH("Health"),
+		PLAYER_DEFENSE("Defense"),
+		PLAYER_MANA("Mana"),
+		PLAYER_OVERFLOW("Overflow"),
+		PLAYER_VITALITY("Vitality"),
+		PLAYER_EFFECTIVE("Eff. HP"),
+		PLAYER_SPEED("Speed"),
+		PLAYER_STACKS("Stacks"),
+		PLAYER_SKILL("Skill XP"),
 		SLAYER("Slayer"),
 		SLAYER_PROFIT("Slayer profit"),
 		SLAYER_RNG("Slayer RNG meter"),
@@ -136,11 +148,20 @@ public final class HudLayout {
 
 	/** Whether the element draws its background panel (on unless turned off in the HUD editor). */
 	public static boolean background(Id id) {
+		PlayerHud.Stat stat = PlayerHud.stat(id);
+		if (stat != null) {
+			return PlayerHud.background(stat);
+		}
 		List<String> list = StrayConfig.get().hudNoBackground;
 		return list == null || !list.contains(id.name());
 	}
 
 	public static void setBackground(Id id, boolean on) {
+		PlayerHud.Stat stat = PlayerHud.stat(id);
+		if (stat != null) {
+			PlayerHud.setBackground(stat, on);
+			return;
+		}
 		StrayConfig config = StrayConfig.get();
 		if (config.hudNoBackground == null) {
 			config.hudNoBackground = new ArrayList<>();
@@ -182,8 +203,9 @@ public final class HudLayout {
 		StrayConfig config = StrayConfig.get();
 		StrayConfig.HudSlot slot = slot(id);
 		if (slot != null && placed(slot.x) && placed(slot.y)) {
-			x = slot.x;
-			y = slot.y;
+			adopt(id, slot, w, h, guiW, guiH);
+			x = slotX(slot, centred(id), w, guiW);
+			y = slotY(slot, h, guiH);
 		} else {
 			switch (id) {
 				case WATERMARK -> {
@@ -275,8 +297,13 @@ public final class HudLayout {
 		StrayConfig config = StrayConfig.get();
 		StrayConfig.HudSlot slot = slot(id);
 		if (slot != null) {
-			slot.x = x;
+			Minecraft client = Minecraft.getInstance();
+			slot.w = width(id, client.font);
+			slot.h = height(id, client.font);
+			slot.x = centred(id) ? x + slot.w * 0.5f : x;
 			slot.y = y;
+			slot.screenW = client.getWindow().getGuiScaledWidth();
+			slot.screenH = client.getWindow().getGuiScaledHeight();
 			return;
 		}
 		switch (id) {
@@ -436,6 +463,7 @@ public final class HudLayout {
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
 			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> false;
 			case SCOREBOARD -> config.hudScoreboard;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.enabled(id);
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.configured(id);
 		};
 	}
@@ -497,6 +525,7 @@ public final class HudLayout {
 			case EXPERIENCE -> config.slotExperience;
 			case MOUNT -> config.slotMount;
 			case SCOREBOARD -> config.slotScoreboard;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.slot(id);
 			case PEST_COOLDOWN -> config.slotGardenPest;
 			case CROP_FEVER -> config.slotGardenFever;
 			case SCATHA -> config.slotScatha;
@@ -561,6 +590,7 @@ public final class HudLayout {
 	private static float defaultX(Id id, Font font, int guiW, float w) {
 		return switch (id) {
 			case HOTBAR -> (guiW - w) * 0.5f;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultX(id, guiW, w);
 			case HEALTH, ARMOR -> guiW * 0.5f - 91;
 			case HUNGER, AIR, MOUNT -> guiW * 0.5f + 91 - w;
 			case EXPERIENCE -> (guiW - w) * 0.5f;
@@ -583,6 +613,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, MOUNT -> status;
 			case ARMOR, AIR -> status - 3 - h;
 			case SCOREBOARD -> MARGIN;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultY(id, guiH, h);
 			case DUNGEON_MAP -> guiH * 0.5f - h * 0.5f;
 			case RUN_SPLITS -> guiH * 0.3f;
 			case P3_START -> guiH * 0.5f - 24f;
@@ -678,6 +709,7 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_W * scale;
 			case EXPERIENCE -> StatusHudRenderer.xpWidth() * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawWidth(font) * scale;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.width(id, font) * scale;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.width(id, font) * scale;
 		};
 	}
@@ -711,8 +743,82 @@ public final class HudLayout {
 			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_H * scale;
 			case EXPERIENCE -> StatusHudRenderer.XP_BOX_H * scale;
 			case SCOREBOARD -> ScoreboardHudRenderer.drawHeight(font) * scale;
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.height(id) * scale;
 			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.height(id) * scale;
 		};
+	}
+
+	/** Elements whose width changes with what they show keep their middle in place, not their left edge. */
+	private static boolean centred(Id id) {
+		return id == Id.PLAYER_SKILL;
+	}
+
+	/**
+	 * A player HUD position saved without its screen size: the first screen it fits on is taken as
+	 * the one it was placed on, so it holds from then on without being dragged again.
+	 */
+	private static void adopt(Id id, StrayConfig.HudSlot slot, float w, float h, int guiW, int guiH) {
+		float left = centred(id) ? slot.x - w * 0.5f : slot.x;
+		if (slot.screenW > 0 || PlayerHud.stat(id) == null || left + w > guiW || slot.y + h > guiH) {
+			return;
+		}
+		slot.w = w;
+		slot.h = h;
+		slot.screenW = guiW;
+		slot.screenH = guiH;
+		StrayConfig.get().save();
+	}
+
+	/**
+	 * Where a placed element goes on a screen this wide. It keeps its distance to what it was next
+	 * to when it was placed: the left or right edge, or the hotbar in the middle. Beside the hotbar
+	 * and on the right it also keeps the edge facing that when its own width changes.
+	 */
+	private static float slotX(StrayConfig.HudSlot slot, boolean centred, float w, int guiW) {
+		float left = centred ? slot.x - slot.w * 0.5f : slot.x;
+		if (slot.screenW <= 0) {
+			return centred ? slot.x - w * 0.5f : left;
+		}
+		float right = left + slot.w;
+		float rightGap = slot.screenW - right;
+		int middle = slot.screenW / 2;
+		float hotbarGap = Math.max(0f, Math.max(middle - HOTBAR_HALF - right, left - middle - HOTBAR_HALF));
+		boolean besideHotbar = fromBottom(slot) && hotbarGap <= BESIDE_HOTBAR && Math.min(left, rightGap) > MARGIN;
+		boolean toMiddle = besideHotbar || hotbarGap <= Math.min(left, rightGap);
+		boolean toRight = !toMiddle && rightGap < left;
+		int moved = toMiddle ? guiW / 2 - middle : toRight ? guiW - slot.screenW : 0;
+		if (centred) {
+			return slot.x + moved - w * 0.5f;
+		}
+		boolean keepRight = toRight || toMiddle && right <= middle - HOTBAR_HALF;
+		return (keepRight ? right - w : left) + moved;
+	}
+
+	/** The same for the height: the top or bottom edge, or the crosshair for what is right by it. */
+	private static float slotY(StrayConfig.HudSlot slot, float h, int guiH) {
+		if (slot.screenH <= 0) {
+			return slot.y;
+		}
+		if (byCrosshair(slot)) {
+			return slot.y + guiH / 2 - slot.screenH / 2;
+		}
+		return fromBottom(slot) ? guiH - slot.screenH + slot.y + slot.h - h : slot.y;
+	}
+
+	private static boolean byCrosshair(StrayConfig.HudSlot slot) {
+		int middle = slot.screenH / 2;
+		float gap = Math.max(0f, Math.max(slot.y - middle, middle - slot.y - slot.h));
+		return gap * 3f < Math.min(slot.y, slot.screenH - slot.y - slot.h);
+	}
+
+	private static boolean fromBottom(StrayConfig.HudSlot slot) {
+		return !byCrosshair(slot) && slot.screenH - slot.y - slot.h < slot.y;
+	}
+
+	/** Dragged somewhere in the HUD editor (only for elements with their own slot). */
+	static boolean moved(Id id) {
+		StrayConfig.HudSlot slot = slot(id);
+		return slot != null && placed(slot.x) && placed(slot.y);
 	}
 
 	private static boolean placed(float value) {

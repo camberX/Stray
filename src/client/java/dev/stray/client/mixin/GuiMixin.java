@@ -102,6 +102,49 @@ public class GuiMixin {
 		original.call(graphics, font, level);
 	}
 
+	/** Player HUD: reads your stats from the action bar, and takes out the ones it shows itself. */
+	@org.spongepowered.asm.mixin.injection.ModifyVariable(method = "setOverlayMessage", at = @At("HEAD"), argsOnly = true)
+	private Component stray$playerStats(Component message) {
+		return dev.stray.client.render.PlayerHud.onActionBar(message);
+	}
+
+	@Inject(method = "extractHearts", at = @At("HEAD"), cancellable = true)
+	private void stray$hideHearts(CallbackInfo ci) {
+		if (dev.stray.client.render.PlayerHud.hides(dev.stray.client.render.PlayerHud.HIDE_HEARTS)) {
+			ci.cancel();
+		}
+	}
+
+	/** No absorption hearts: taken out where the rows are counted, so the armor moves down too. */
+	@com.llamalad7.mixinextras.injector.ModifyExpressionValue(
+		method = "extractPlayerHealth",
+		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/player/Player;getAbsorptionAmount()F")
+	)
+	private float stray$hideAbsorption(float amount) {
+		return dev.stray.client.render.PlayerHud.hides(dev.stray.client.render.PlayerHud.HIDE_ABSORPTION) ? 0f : amount;
+	}
+
+	@Inject(method = "extractArmor", at = @At("HEAD"), cancellable = true)
+	private static void stray$hideArmor(CallbackInfo ci) {
+		if (dev.stray.client.render.PlayerHud.hides(dev.stray.client.render.PlayerHud.HIDE_ARMOR)) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "extractFood", at = @At("HEAD"), cancellable = true)
+	private void stray$hideFood(CallbackInfo ci) {
+		if (dev.stray.client.render.PlayerHud.hides(dev.stray.client.render.PlayerHud.HIDE_FOOD)) {
+			ci.cancel();
+		}
+	}
+
+	@Inject(method = "extractAirBubbles", at = @At("HEAD"), cancellable = true)
+	private void stray$hideAir(CallbackInfo ci) {
+		if (dev.stray.client.render.PlayerHud.hides(dev.stray.client.render.PlayerHud.HIDE_AIR)) {
+			ci.cancel();
+		}
+	}
+
 	@Inject(method = "setTitle", at = @At("HEAD"), cancellable = true)
 	private void stray$slayerTitle(Component title, CallbackInfo ci) {
 		if (!dev.stray.client.slayer.SlayerBosses.onTitle(title) || !dev.stray.client.dungeon.F7Titles.onTitle(title)) {

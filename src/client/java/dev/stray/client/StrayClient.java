@@ -736,6 +736,7 @@ public final class StrayClient implements ClientModInitializer {
 		});
 
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
+			dev.stray.client.hud.PlayerStats.reset();
 			if (!dev.stray.Edition.LEGIT) { FarmKeys.onWorldChange(); }
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();

@@ -124,6 +124,8 @@ public final class StrayHud {
 		HudChrome.element(null);
 		InventoryHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
+		PlayerHud.extract(graphics);
+		HudChrome.element(null);
 		MiningHudRenderer.extract(graphics, delta);
 		HudChrome.element(null);
 		HudChrome.element(null);

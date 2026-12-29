@@ -196,6 +196,7 @@ public class StrayScreen extends Screen {
 		TERM_HIGHLIGHT("Terminal highlight", 5),
 		RUN_SPLITS("Run splits", 4),
 		SCOREBOARD("Scoreboard", 1),
+		PLAYER_HUD("Player HUD", 6),
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
 		AUTO_CRIT("Auto crit", 1),
@@ -318,6 +319,12 @@ public class StrayScreen extends Screen {
 			}
 			if (this == GEMSTONE) {
 				return baseRows + (foldedGroups.contains("gems") ? 0 : dev.stray.client.mining.GemstoneTracker.Gem.values().length);
+			}
+			if (this == PLAYER_HUD) {
+				int stats = StrayConfig.get().playerHudStats;
+				return baseRows + Integer.bitCount(stats) + (stats & 1) + (StrayConfig.get().playerHudBar ? 1 : 0)
+					+ (foldedGroups.contains("playerstats") ? 0 : dev.stray.client.render.PlayerHud.LABELS.length)
+					+ (foldedGroups.contains("playerhide") ? 0 : dev.stray.client.render.PlayerHud.HIDE.length);
 			}
 			if (this == TERM_HIGHLIGHT) {
 				return baseRows + ("termhighlight".equals(dropdownOpen) ? dev.stray.client.dungeon.TerminalHighlight.STYLES.length : 0);
@@ -632,6 +639,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Spotify", Tab.MEDIA, "Media"),
 		new SearchEntry("YouTube Music", Tab.MEDIA, "Media"),
 		new SearchEntry("Scoreboard", Tab.BARS, "Bars"),
+		new SearchEntry("Player HUD", Tab.BARS, "Bars"),
 		new SearchEntry("HUD font", Tab.BARS, "Bars"),
 		new SearchEntry("Boss bar", Tab.BARS, "Bars"),
 		new SearchEntry("Effects", Tab.BARS, "Bars"),
@@ -4495,6 +4503,28 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, true);
 			case FAST_LEAP -> drawLeapPanel(graphics, font, ix, y, iw, mouseX, mouseY, false);
+			case PLAYER_HUD -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Icons", config.playerHudIcons, v -> config.playerHudIcons = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Bar below", config.playerHudBar, v -> config.playerHudBar = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show maximum", config.playerHudMax, v -> config.playerHudMax = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pulse at low health", config.playerHudPulse, v -> config.playerHudPulse = v);
+				y = pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "playerstats", "Stats", dev.stray.client.render.PlayerHud.LABELS,
+					i -> (config.playerHudStats & 1 << i) != 0, i -> config.playerHudStats ^= 1 << i);
+				for (dev.stray.client.render.PlayerHud.Stat stat : dev.stray.client.render.PlayerHud.Stat.values()) {
+					if (!stat.on()) {
+						continue;
+					}
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, stat.label + " colour", stat.color);
+					if (stat == dev.stray.client.render.PlayerHud.Stat.HEALTH) {
+						y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Colour above max health", "playerHudOverhealColor");
+					}
+				}
+				if (config.playerHudBar) {
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Lost part of the bar", "playerHudLostColor");
+				}
+				y = pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "playerhide", "Hide", dev.stray.client.render.PlayerHud.HIDE,
+					i -> (config.playerHudHide & 1 << i) != 0, i -> config.playerHudHide ^= 1 << i);
+			}
 			case SCOREBOARD -> {
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide lobby ID", config.hideLobbyId, v -> config.hideLobbyId = v);
 			}
