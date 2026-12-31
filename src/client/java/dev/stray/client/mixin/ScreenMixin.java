@@ -64,7 +64,7 @@ public abstract class ScreenMixin {
 		if (ContainerChrome.applies(self) && !stray$storageOverlay()) {
 			ContainerChrome.cover(graphics, self);
 		}
-		dev.stray.client.ui.MenuLayouts.frame(graphics, self);
+		dev.stray.client.ui.MenuLayouts.frame(graphics, self, mouseX, mouseY);
 		dev.stray.client.ui.MenuLayouts.drawing(true);
 	}
 

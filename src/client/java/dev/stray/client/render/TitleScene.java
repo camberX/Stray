@@ -94,8 +94,10 @@ public final class TitleScene {
 				.build();
 		}
 		int accent = SignatureLook.accent();
+		float[] haze = dev.stray.client.ui.MoltenMenu.haze();
 		Vector4f color = new Vector4f((accent >> 16 & 0xFF) / 255f, (accent >> 8 & 0xFF) / 255f, (accent & 0xFF) / 255f, 1f);
-		Matrix4f extra = new Matrix4f().m00(ExMotion.reduced() ? 0f : HazeNoise.time()).m01(main.width).m02(main.height).m03(shade);
+		Matrix4f extra = new Matrix4f().m00(ExMotion.reduced() ? 0f : HazeNoise.time()).m01(main.width).m02(main.height).m03(shade)
+			.m10(haze[0]).m11(haze[1]).m12(haze[2]).m13(haze[3]);
 		GpuBufferSlice uniforms = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(), color, new Vector3f(), extra);
 		GpuTextureView noise = HazeNoise.texture();
 		var sampler = RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR);

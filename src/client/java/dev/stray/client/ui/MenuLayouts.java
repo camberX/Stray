@@ -304,6 +304,7 @@ public final class MenuLayouts {
 	private static void row(List<AbstractWidget> icons, float x, float y) {
 		for (AbstractWidget icon : icons) {
 			icon.setPosition(Math.round(x), Math.round(y));
+			icon.setAlpha(style == StrayTitleScreen.MOLTEN ? MoltenMenu.in(screen, y) : 1f);
 			x += 24;
 		}
 	}
@@ -502,9 +503,12 @@ public final class MenuLayouts {
 	// ------------------------------------------------------------------ drawing
 
 	/** What's behind the widgets: the window, the title, a panel behind small dialogs. */
-	public static void frame(GuiGraphicsExtractor graphics, Screen now) {
+	public static void frame(GuiGraphicsExtractor graphics, Screen now, int mouseX, int mouseY) {
 		if (now != screen || !active()) {
 			return;
+		}
+		if (style == StrayTitleScreen.MOLTEN) {
+			MoltenMenu.frame(now, mouseX, mouseY);
 		}
 		if (dialog) {
 			dialog(graphics, now);
@@ -518,8 +522,17 @@ public final class MenuLayouts {
 			SignatureLook.window(graphics, window[0], window[1], window[2], window[3], 1f);
 		}
 		float x = centred ? (now.width - titleWidth(titleScale)) * 0.5f : titleX;
-		label(graphics, title, x, titleY, titleScale, SignatureLook.TEXT, true);
-		label(graphics, ".", x + width(title, titleScale, true), titleY, titleScale, SignatureLook.accent(), true);
+		if (style == StrayTitleScreen.MOLTEN && latin(title)) {
+			GuiDraw.exactUnits = 1f;
+			try {
+				MoltenMenu.wordmark(graphics, Minecraft.getInstance().font, title, x, titleY, titleScale);
+			} finally {
+				GuiDraw.exactUnits = 0f;
+			}
+		} else {
+			label(graphics, title, x, titleY, titleScale, SignatureLook.TEXT, true);
+			label(graphics, ".", x + width(title, titleScale, true), titleY, titleScale, SignatureLook.accent(), true);
+		}
 		if (!note.isEmpty() && noteY > 0 && !(now instanceof PackSelectionScreen)) {
 			float w = width(note, 1f, false);
 			label(graphics, note, noteX < 0 ? (now.width - w) * 0.5f : noteX, noteY, 1f, SignatureLook.MUTED, false);
@@ -581,7 +594,11 @@ public final class MenuLayouts {
 		float w = widget.getWidth();
 		float h = widget.getHeight();
 		float before = GuiDraw.alphaScale;
-		GuiDraw.alphaScale = before * widget.getAlpha();
+		// Molten's menus come in from the left, one line after the other. The game draws the pictures of icon buttons itself.
+		float in = style == StrayTitleScreen.MOLTEN && arranged() && !iconOnly(widget) ? MoltenMenu.in(screen, y) : 1f;
+		GuiDraw.alphaScale = before * widget.getAlpha() * in;
+		graphics.pose().pushMatrix();
+		graphics.pose().translate((in - 1f) * 18f, 0f);
 		try {
 			Role role = arranged() || widget.getWidth() > 0 ? ROLES.get(widget) : null;
 			if (iconOnly(widget)) {
@@ -600,6 +617,7 @@ public final class MenuLayouts {
 				label(graphics, text, x + (w - width(text, 1f, false)) * 0.5f, GuiDraw.middle(y, h), 1f, ink(widget, on), false);
 			}
 		} finally {
+			graphics.pose().popMatrix();
 			GuiDraw.alphaScale = before;
 		}
 	}
@@ -633,9 +651,9 @@ public final class MenuLayouts {
 	}
 
 	private static void underline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float on) {
-		GuiDraw.fillSmooth(graphics, x, y + h - 1, w, GuiDraw.pixel(), 0x2EFFFFFF);
+		GuiDraw.fillSmooth(graphics, x, y + h - 1, w, GuiDraw.pixel(), GuiDraw.fade(0x2EFFFFFF));
 		if (on > 0.02f) {
-			GuiDraw.fillSmooth(graphics, x, y + h - 1, w * on, GuiDraw.pixel() * 2, SignatureLook.accent());
+			GuiDraw.fillSmooth(graphics, x, y + h - 1, w * on, GuiDraw.pixel() * 2, GuiDraw.fade(SignatureLook.accent()));
 		}
 	}
 
@@ -644,10 +662,6 @@ public final class MenuLayouts {
 		float on = Mth.clamp(spring, 0f, 1f);
 		float scale = Mth.clamp(h / 24f * 1.65f, 1f, 1.65f);
 		float cy = GuiDraw.middle(y, h) - (scale - 1f) * 4.5f;
-		if (on > 0.02f) {
-			float bar = 8.5f * scale * on;
-			GuiDraw.roundedFine(graphics, x, y + (h - bar) * 0.5f, 2, bar, 1, SignatureLook.accent());
-		}
 		String name = plain(widget.getMessage());
 		String value = value(widget.getMessage());
 		if (value != null) {
@@ -656,14 +670,27 @@ public final class MenuLayouts {
 		int color = widget.active ? Anim.fade(SignatureLook.TEXT, 0.68f + 0.32f * on) : off();
 		float at = x + spring * 8;
 		scale = Math.max(0.8f, Math.min(scale, scale * (w - 8) / Math.max(1f, width(name, scale, false))));
-		label(graphics, name, at, cy, scale, color, false);
+		if (latin(name)) {
+			GuiDraw.exactUnits = 1f;
+			try {
+				MoltenMenu.line(graphics, Minecraft.getInstance().font, name, x, cy, y + h * 0.5f, scale, spring, 8, GuiDraw.alphaScale, widget.active, off());
+			} finally {
+				GuiDraw.exactUnits = 0f;
+			}
+		} else {
+			if (on > 0.02f) {
+				float bar = 8.5f * scale * on;
+				GuiDraw.roundedFine(graphics, x, y + (h - bar) * 0.5f, 2, bar, 1, GuiDraw.fade(SignatureLook.accent()));
+			}
+			label(graphics, name, at, cy, scale, color, false);
+		}
 		if (value != null) {
-			label(graphics, value, at + width(name, scale, false) + 8, cy, scale, SignatureLook.accent(), false);
+			label(graphics, value, at + width(name, scale, false) + 8 - (latin(name) ? (1f - GuiDraw.alphaScale) * 26f : 0f), cy, scale, SignatureLook.accent(), false);
 		}
 		if (slider >= 0) {
 			float line = y + h - 2;
-			GuiDraw.fillSmooth(graphics, x, line, w * 0.7f, GuiDraw.pixel(), 0x40FFFFFF);
-			GuiDraw.fillSmooth(graphics, x, line - GuiDraw.pixel() * 0.5f, w * 0.7f * (float) slider, GuiDraw.pixel() * 2, SignatureLook.accent());
+			GuiDraw.fillSmooth(graphics, x, line, w * 0.7f, GuiDraw.pixel(), GuiDraw.fade(0x40FFFFFF));
+			GuiDraw.fillSmooth(graphics, x, line - GuiDraw.pixel() * 0.5f, w * 0.7f * (float) slider, GuiDraw.pixel() * 2, GuiDraw.fade(SignatureLook.accent()));
 		}
 	}
 
@@ -695,7 +722,7 @@ public final class MenuLayouts {
 		boolean molten = style == StrayTitleScreen.MOLTEN;
 		if (molten) {
 			if (on > 0.02f) {
-				GuiDraw.roundedFine(graphics, x, y, w, h, 3, Anim.fade(0x22FFFFFF, on));
+				GuiDraw.roundedFine(graphics, x, y, w, h, 3, GuiDraw.fade(Anim.fade(0x22FFFFFF, on)));
 			}
 			if (slider < 0) {
 				underline(graphics, x, y, w, h, on);
@@ -719,7 +746,10 @@ public final class MenuLayouts {
 			float pos = SignatureLook.spring("menu-on-" + System.identityHashCode(widget), set);
 			float before = GuiDraw.alphaScale;
 			GuiDraw.alphaScale = before * (widget.active ? 1f : 0.4f);
-			SignatureLook.toggle(graphics, right - 20, y + (h - 11) * 0.5f, 20, 11, pos);
+			if (before > 0.4f) {
+				// A switch doesn't fade; it waits until the line has mostly come in.
+				SignatureLook.toggle(graphics, right - 20, y + (h - 11) * 0.5f, 20, 11, pos);
+			}
 			GuiDraw.alphaScale = before;
 			right -= 26;
 		} else {
@@ -733,9 +763,9 @@ public final class MenuLayouts {
 			float cy = y + h - (molten ? 1.5f : 4f);
 			float px = GuiDraw.pixel();
 			float track = w - pad * 2;
-			GuiDraw.fillSmooth(graphics, x + pad, cy, track, px * 2, 0x33FFFFFF);
-			GuiDraw.fillSmooth(graphics, x + pad, cy, track * (float) slider, px * 2, SignatureLook.accent());
-			GuiDraw.roundedFine(graphics, x + pad + (track - 3) * (float) slider, cy + px - 2.5f, 3, 5, 1, SignatureLook.TEXT);
+			GuiDraw.fillSmooth(graphics, x + pad, cy, track, px * 2, GuiDraw.fade(0x33FFFFFF));
+			GuiDraw.fillSmooth(graphics, x + pad, cy, track * (float) slider, px * 2, GuiDraw.fade(SignatureLook.accent()));
+			GuiDraw.roundedFine(graphics, x + pad + (track - 3) * (float) slider, cy + px - 2.5f, 3, 5, 1, GuiDraw.fade(SignatureLook.TEXT));
 		}
 	}
 
