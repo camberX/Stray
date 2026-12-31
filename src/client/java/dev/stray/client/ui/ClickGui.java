@@ -557,7 +557,7 @@ public final class ClickGui {
 		java.util.Map.entry("Player size", "Makes players wider, taller, deeper or upside down, like NoammAddons' custom sizes. Client side, only you see it."),
 		java.util.Map.entry("Leap menu", "Spirit Leap as four big panels, optionally showing what each teammate sees. Leap logic from NoammAddons."),
 		java.util.Map.entry("Watermark", "The Stray watermark in a corner of the screen."),
-		java.util.Map.entry("Music", "What is playing right now, with controls."),
+		java.util.Map.entry("Music", "What is playing right now, with controls. Can share each new song in party chat."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
 		java.util.Map.entry("Collection tracker", "HUD with one of your collections, counting live. Pick it with /stray collection <name> [goal]. With a goal it also shows what is left, the rate per hour and the time to go. Items that go into your sacks only count live with SkyBlock's sack messages turned on."),
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),

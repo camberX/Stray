@@ -231,6 +231,8 @@ public final class StrayConfig {
 	public boolean musicHideIdle = false;
 	public boolean musicChatAnnounce = false;
 	public boolean musicChatOffDefault = false;
+	/** Sends each new song to party chat (MusicPartyShare). */
+	public boolean musicPartyShare = false;
 	public boolean spotifyEnabled = false;
 	public int musicApiPort = 0;
 	public String musicApiToken = "";

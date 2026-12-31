@@ -371,7 +371,8 @@ public record NowPlaying(
 		String a = normalizeTitle(left);
 		String b = normalizeTitle(right);
 		if (a.isEmpty() || b.isEmpty()) {
-			return false;
+			// Titles without a single Latin letter or digit.
+			return left != null && right != null && !left.isBlank() && left.trim().equalsIgnoreCase(right.trim());
 		}
 		return a.equals(b) || a.contains(b) || b.contains(a);
 	}

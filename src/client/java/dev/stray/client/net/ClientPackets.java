@@ -146,6 +146,7 @@ public final class ClientPackets {
 				dev.stray.client.dungeon.P3StartTimer.onChat(text);
 				dev.stray.client.dungeon.UltimateBlock.onChat(text);
 				dev.stray.client.dungeon.LagTracker.onChat(text);
+				dev.stray.client.media.MusicPartyShare.onChat(text);
 			});
 		} else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {
 			var event = sound.getSound().value();

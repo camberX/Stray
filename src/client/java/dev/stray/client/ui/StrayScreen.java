@@ -165,7 +165,7 @@ public class StrayScreen extends Screen {
 		WARDROBE("Wardrobe", 10),
 		NUCLEUS("Nucleus alerts", 2),
 		WATERMARK("Watermark", 4),
-		MUSIC("Music", 4),
+		MUSIC("Music", 5),
 		PIP("Picture in picture", 3),
 		RAWMATS("Raw mats", 3),
 		MINING("Mining HUDs", 24),
@@ -654,6 +654,7 @@ public class StrayScreen extends Screen {
 		new SearchEntry("Window capture", Tab.OVERLAY, "Overlay"),
 		new SearchEntry("Song Notification", Tab.MEDIA, "Media"),
 		new SearchEntry("Song chat", Tab.MEDIA, "Media"),
+		new SearchEntry("Share in party chat", Tab.MEDIA, "Media"),
 		new SearchEntry("Now playing chat", Tab.MEDIA, "Media"),
 		new SearchEntry("Raw mats", Tab.OVERLAY, "Overlay"),
 		new SearchEntry("Remaining materials", Tab.OVERLAY, "Overlay"),
@@ -4175,6 +4176,7 @@ public class StrayScreen extends Screen {
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "music", "Layout", StrayConfig.MUSIC_LAYOUT_LABELS, config.musicLayoutIndexOf(), i -> config.setMusicLayout(StrayConfig.MUSIC_LAYOUTS[i]));
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide when idle", config.musicHideIdle, v -> config.musicHideIdle = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Song Notification", config.musicChatAnnounce, v -> config.musicChatAnnounce = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Share in party chat", config.musicPartyShare, v -> config.musicPartyShare = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Spotify", config.spotifyEnabled, v -> config.spotifyEnabled = v);
 			}
 			case PIP -> {

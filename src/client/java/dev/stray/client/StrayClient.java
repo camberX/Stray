@@ -584,6 +584,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.chess.ChessNet::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.media.MusicPartyShare::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			dev.stray.client.kuudra.Kuudra.tick(client);
