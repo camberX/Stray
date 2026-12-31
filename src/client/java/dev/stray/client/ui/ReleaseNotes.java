@@ -15,6 +15,9 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.25", new String[]{
+			"Scoreboard (HUD): the Box style has a Hide list. Pick what it leaves out: the title, the website link, empty lines, dates, location, purse, bits, objective, slayer quest and the dungeon lines."
+		}),
 		new Entry("1.6.24", new String[]{
 			"Cat ears: a new cosmetic in three styles, Cat, Fluffy and Floppy. They match your hair or take your own colours, and they flick, bob and fold back. If you have them, set them up under Cosmetics.",
 			"Capes can be animated GIFs now. Other people with Stray see them move too.",
