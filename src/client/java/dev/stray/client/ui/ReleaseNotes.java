@@ -15,6 +15,16 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.26", new String[]{
+			"Chess: play other Stray users for fun or for chips, or bots in several strengths. Ratings, clocks, premoves and a review after the game. Open it with /stray chess or from the casino.",
+			"Main menu: two new layouts, Molten and Cards, and two new backgrounds, Molten haze and Panorama. Pick them in Look.",
+			"The esc menu, options, worlds, servers and resource packs now match the main menu layout you picked, and follow the glass slider.",
+			"Music: Share in party chat sends each new song to your party. Off until you turn it on.",
+			"Lowest BIN: when nothing on the auction house matches your item, the price is worked out from past sales of matching items.",
+			"Casino and cosmetics: fixed logins that failed with \"Could not verify your account\".",
+			"IRC: messages no longer show up several times.",
+			"HUD editor: picture in picture no longer shows while it is off."
+		}),
 		new Entry("1.6.25", new String[]{
 			"Scoreboard (HUD): the Box style has a Hide list. Pick what it leaves out: the title, the website link, empty lines, dates, location, purse, bits, objective, slayer quest and the dungeon lines."
 		}),
