@@ -567,7 +567,7 @@ public final class ClickGui {
 		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count], where the count can be a sum like 5*2) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
-		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar, as a box or as a slim strip at the top of the screen."),
+		java.util.Map.entry("Scoreboard", "Stray's restyled sidebar, as a box or as a slim strip at the top of the screen. The box can hide the title, the website link, the date and more."),
 		java.util.Map.entry("Custom crosshair", "Your own crosshair in place of the game's: draw it pixel by pixel, with size, opacity, outline and mirroring. Also /stray crosshair."),
 		java.util.Map.entry("HUD glow", "A soft glow behind Stray's HUD elements, with your own colour, size and strength. Turn it off for single elements in the HUD editor."),
 		java.util.Map.entry("Player HUD", "Your SkyBlock stats as single elements: health, defense, mana, overflow, vitality, effective HP, speed, armor stacks and skill XP. Place and scale each one in the HUD editor."),

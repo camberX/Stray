@@ -338,6 +338,7 @@ public class StrayScreen extends Screen {
 
 			if (this == SCOREBOARD) {
 				return baseRows + ("scoreboardstyle".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.STYLES.length : 0)
+					+ (StrayConfig.get().scoreboardStyle == 0 ? 1 + (foldedGroups.contains("scoreboardhide") ? 0 : dev.stray.client.render.ScoreboardHide.LABELS.length) : 0)
 					+ (StrayConfig.get().scoreboardStyle == 1 ? 2 + ("scoreboardteam".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.TEAM.length : 0) : 0);
 			}
 
@@ -4630,7 +4631,11 @@ public class StrayScreen extends Screen {
 						config.scoreboardStripTeam, i -> config.scoreboardStripTeam = i);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress line", config.scoreboardStripProgress, v -> config.scoreboardStripProgress = v);
 				}
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide lobby ID", config.hideLobbyId, v -> config.hideLobbyId = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide lobby ID", config.hideLobbyId, v -> config.hideLobbyId = v);
+				if (config.scoreboardStyle == 0) {
+					pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "scoreboardhide", "Hide", dev.stray.client.render.ScoreboardHide.LABELS,
+						i -> (config.scoreboardHide & 1 << i) != 0, i -> config.scoreboardHide ^= 1 << i);
+				}
 			}
 			case TERM_HIGHLIGHT -> {
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "termhighlight", "Style", dev.stray.client.dungeon.TerminalHighlight.STYLES,

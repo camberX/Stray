@@ -1069,6 +1069,8 @@ public final class StrayConfig {
 	public boolean hudScoreboard = false;
 	/** 0 the box, 1 the top strip. */
 	public int scoreboardStyle = 0;
+	/** What the box leaves out, one bit per entry of render.ScoreboardHide.LABELS. */
+	public int scoreboardHide = 0;
 	/** Top strip, teammates in a dungeon: 0 class tags, 1 tags and health, 2 off. */
 	public int scoreboardStripTeam = 0;
 	public boolean scoreboardStripProgress = true;

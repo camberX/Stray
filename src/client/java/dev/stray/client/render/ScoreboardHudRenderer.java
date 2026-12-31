@@ -1,5 +1,6 @@
 package dev.stray.client.render;
 
+import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
@@ -75,9 +76,12 @@ public final class ScoreboardHudRenderer {
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, Layout layout, float x, float y) {
 		HudChrome.panel(graphics, x, y, layout.w, layout.h, 6, Theme.WINDOW, Theme.LINE);
-		float tw = GuiDraw.hudWidth(font, layout.title);
-		GuiDraw.hud(graphics, font, layout.title, x + Math.round((layout.w - tw) / 2f), y + PAD, 0xFFFFFFFF);
-		float ly = y + PAD + HEAD + 2;
+		float ly = y + PAD;
+		if (layout.title != null) {
+			float tw = GuiDraw.hudWidth(font, layout.title);
+			GuiDraw.hud(graphics, font, layout.title, x + Math.round((layout.w - tw) / 2f), ly, 0xFFFFFFFF);
+			ly += HEAD + 2;
+		}
 		for (Line line : layout.lines) {
 			GuiDraw.hud(graphics, font, line.name, x + PAD + 4, ly, 0xFFFFFFFF);
 			if (line.scoreWidth > 0) {
@@ -109,10 +113,10 @@ public final class ScoreboardHudRenderer {
 			return new Layout(Component.literal("Skyblock"), List.of(), MIN_W, EMPTY_H);
 		}
 		List<Line> lines = lines(objective.getScoreboard(), objective, font);
-		Component title = MenuFont.applyBody(objective.getDisplayName());
-		float maxLine = GuiDraw.hudWidth(font, title);
+		Component title = ScoreboardHide.title(StrayConfig.get().scoreboardHide) ? null : MenuFont.applyBody(objective.getDisplayName());
+		float maxLine = title == null ? 0f : GuiDraw.hudWidth(font, title);
 		// At least as wide as vanilla's sidebar: its width in the vanilla font, as vanilla measures it.
-		float vanilla = font.width(objective.getDisplayName());
+		float vanilla = title == null ? 0f : font.width(objective.getDisplayName());
 		for (Line line : lines) {
 			maxLine = Math.max(maxLine, line.width);
 			vanilla = Math.max(vanilla, line.vanilla);
@@ -120,7 +124,7 @@ public final class ScoreboardHudRenderer {
 		maxLine = Math.max(maxLine, vanilla - 10);
 		int rows = Math.max(1, lines.size());
 		float w = Math.min(MAX_W, Math.max(MIN_W, maxLine + PAD * 2 + 10));
-		float h = PAD + HEAD + rows * ROW + PAD - 2;
+		float h = PAD + (title == null ? -2 : HEAD) + rows * ROW + PAD - 2;
 		return new Layout(title, lines, w, h);
 	}
 
@@ -148,8 +152,18 @@ public final class ScoreboardHudRenderer {
 		if (entries.size() > MAX_ROWS) {
 			entries = entries.subList(0, MAX_ROWS);
 		}
-		List<Line> out = new ArrayList<>(entries.size());
+		List<String> texts = new ArrayList<>(entries.size());
 		for (PlayerScoreEntry entry : entries) {
+			Component raw = entry.display() != null ? entry.display() : Component.literal(entry.owner());
+			texts.add(PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), raw).getString());
+		}
+		boolean[] hidden = ScoreboardHide.hidden(texts, StrayConfig.get().scoreboardHide);
+		List<Line> out = new ArrayList<>(entries.size());
+		for (int i = 0; i < hidden.length; i++) {
+			if (hidden[i]) {
+				continue;
+			}
+			PlayerScoreEntry entry = entries.get(i);
 			Component raw = entry.display() != null ? entry.display() : Component.literal(entry.owner());
 			Component name = MenuFont.applyBody(dev.stray.client.visual.OtherNames.rewriteScoreboard(dev.stray.client.visual.LobbyIdHider.strip(
 				PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), raw))));
@@ -167,6 +181,7 @@ public final class ScoreboardHudRenderer {
 	private record Line(Component name, Component score, float width, int scoreWidth, int vanilla) {
 	}
 
+	/** No title when it is hidden. */
 	private record Layout(Component title, List<Line> lines, float w, float h) {
 	}
 }
