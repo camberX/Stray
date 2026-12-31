@@ -84,8 +84,8 @@ public final class AdminScreen extends SubScreen {
 
 	@Override
 	protected float body(float x, float y, float w) {
-		if (!DevTag.mine()) {
-			text("This panel is only for the owner's account.", x, y, ROW, MUTED);
+		if (!DevTag.admin()) {
+			text("Your account can't open this panel.", x, y, ROW, MUTED);
 			return y + ROW;
 		}
 		if (!OwnerApi.unlocked()) {
@@ -97,8 +97,10 @@ public final class AdminScreen extends SubScreen {
 			String label = i == 0 && online != null ? "Online " + online.size() : i == 1 && players != null ? "Players " + players.size() : TABS[i];
 			cx += chip(label, cx, y, tab == i, () -> show(at)) + 3f;
 		}
-		String edit = "Edit my tag";
-		chip(edit, x + w - chipWidth(edit), y, false, () -> minecraft.gui.setScreen(new DevTagScreen(this)));
+		if (DevTag.mine()) {
+			String edit = "Edit my tag";
+			chip(edit, x + w - chipWidth(edit), y, false, () -> minecraft.gui.setScreen(new DevTagScreen(this)));
+		}
 		y += 18f + GAP;
 		float h = Math.max(120f, Math.min(AREA_H, room(y, 16f)));
 		switch (tab) {
@@ -361,7 +363,7 @@ public final class AdminScreen extends SubScreen {
 	@Override
 	protected void submit() {
 		if (!OwnerApi.unlocked()) {
-			if (busy > 0 || password.get().isEmpty() || !DevTag.mine()) {
+			if (busy > 0 || password.get().isEmpty() || !DevTag.admin()) {
 				return;
 			}
 			busy++;

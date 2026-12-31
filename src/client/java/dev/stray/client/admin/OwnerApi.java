@@ -17,7 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * stray.gay's desk from inside the game. The server only lets the owner's Minecraft account in
+ * stray.gay's desk from inside the game. The server only lets a few Minecraft accounts in
  * (proven with the chat key Mojang issued for it) and only with the desk's password typed in, and
  * answers with a session. That is kept in memory, never on disk, so every start of the game asks
  * for the password again.
@@ -71,7 +71,7 @@ public final class OwnerApi {
 		body.addProperty("challenge", challenge);
 		body.addProperty("password", password);
 		Result result = send("POST", "/api/owner/login", body, null);
-		if (result.ok() && !DevTag.mine()) {
+		if (result.ok() && !DevTag.admin()) {
 			// Switched accounts while it was logging in.
 			return new Result(null, "The account changed. Try again.");
 		}

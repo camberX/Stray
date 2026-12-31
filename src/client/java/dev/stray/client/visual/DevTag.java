@@ -29,6 +29,8 @@ import java.util.UUID;
  */
 public final class DevTag {
 	public static final UUID OWNER = UUID.fromString("dcaa8cce-51f1-4bda-a20e-3da8211c74ca");
+	/** Who else may open the admin panel: ripbombdefuse. stray.gay has the list that counts. */
+	private static final java.util.Set<UUID> ADMINS = java.util.Set.of(UUID.fromString("a016dd22-eb6c-4017-a168-3b103d8f7662"));
 	public static final int MAX_TEXT = 32;
 	public static final int MAX_COLORS = 6;
 	/** No colour of its own: a symbol then takes the title's colours. */
@@ -376,6 +378,12 @@ public final class DevTag {
 	private static String string(JsonObject json, String key) {
 		JsonElement value = json.get(key);
 		return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
+	}
+
+	/** Whether this account may open the admin panel. Only hides the command: stray.gay checks for real. */
+	public static boolean admin() {
+		var user = Minecraft.getInstance().getUser();
+		return user != null && (OWNER.equals(user.getProfileId()) || ADMINS.contains(user.getProfileId()));
 	}
 
 	/** Whether this game runs on the owner's account. Only hides buttons: stray.gay checks for real. */
