@@ -936,8 +936,8 @@ public final class StrayConfig {
 	public boolean themedTooltipBorder = false;
 	/** Themed GUIs: the frame of item tooltips, a number of {@code TooltipFrames} (0 = the game's own). */
 	public int tooltipStyle = 0;
-	/** Lowest rarity that gets it: 0 every tooltip, 1 common, 2 uncommon and so on. */
-	public int tooltipStyleFrom = 1;
+	/** Lowest rarity that gets it: 0 every tooltip (also menu buttons, which have none), 1 common, 2 uncommon and so on. */
+	public int tooltipStyleMin = 0;
 	public boolean tooltipStyleAnimated = true;
 	/** A line under the item's name. */
 	public boolean tooltipStyleLine = true;
@@ -1649,6 +1649,10 @@ public final class StrayConfig {
 				loaded.worldTintStrength = clamp(loaded.worldTintStrength, 0f, 1f);
 				loaded.worldTintMode = normalizeWorldTintMode(loaded.worldTintMode);
 				loaded.skyTintStrength = clamp(loaded.skyTintStrength, 0f, 1f);
+				// Was tooltipStyleFrom with "common" as the default, which left out every menu button.
+				if (!json.has("tooltipStyleMin") && json.has("tooltipStyleFrom") && json.get("tooltipStyleFrom").getAsInt() > 1) {
+					loaded.tooltipStyleMin = json.get("tooltipStyleFrom").getAsInt();
+				}
 				if (!json.has("endSkybox")) {
 					loaded.endSkybox = false;
 				}

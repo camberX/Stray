@@ -19,14 +19,14 @@ import net.minecraft.network.chat.TextColor;
  * is shown. The idea comes from Legendary Tooltips by Grend; the frames are Stray's own.
  */
 public final class TooltipStyle {
-	/** Lowest first; what {@link StrayConfig#tooltipStyleFrom} counts in (0 = every tooltip, 1 = the first of these). */
+	/** Lowest first; what {@link StrayConfig#tooltipStyleMin} counts in (0 = every tooltip, 1 = the first of these). */
 	private static final String[] RARITIES = {"COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY SPECIAL", "ULTIMATE", "SUPREME", "ADMIN"};
 	private static final int[] COLORS = {0xFFFFFF, 0x55FF55, 0x5555FF, 0xAA00AA, 0xFFAA00, 0xFF55FF, 0x55FFFF, 0xFF5555, 0xFF5555, 0xAA0000, 0xAA0000, 0xAA0000};
 	private static final int[] BY_RARITY = {TooltipFrames.SIMPLE, TooltipFrames.VERDANT, TooltipFrames.FROST, TooltipFrames.ARCANE, TooltipFrames.REGAL,
 		TooltipFrames.BLOSSOM, TooltipFrames.CELESTIAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.CIRCUIT};
 	public static final String[] FROM_LABELS = {"Every tooltip", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Special"};
 	/** A rarity line: all capitals, with a stray letter on both sides if the item is recombobulated. */
-	private static final Pattern RARITY_LINE = Pattern.compile("^(?:\\S )?(?:SHINY )?(VERY SPECIAL|SPECIAL|ULTIMATE|SUPREME|ADMIN|DIVINE|MYTHIC|LEGENDARY|EPIC|RARE|UNCOMMON|COMMON)(?: [A-Z' -]+)?(?: \\S)?$");
+	private static final Pattern RARITY_LINE = Pattern.compile("^(?:\\S )?(?:SHINY )?(VERY SPECIAL|SPECIAL|ULTIMATE|SUPREME|ADMIN|DIVINE|MYTHIC|LEGENDARY|EPIC|RARE|UNCOMMON|COMMON)(?: [A-Z' -]+)?(?: \\(ID [A-Z0-9]+\\))?(?: \\S)?$");
 
 	/** Collects a frame's rectangles, to draw them in one go. */
 	private static final class Rects implements TooltipFrames.Canvas {
@@ -123,7 +123,7 @@ public final class TooltipStyle {
 	}
 
 	private static boolean styled(StrayConfig config, int rarity) {
-		return on(config) && (config.tooltipStyleFrom <= 0 || rarity >= config.tooltipStyleFrom - 1);
+		return on(config) && (config.tooltipStyleMin <= 0 || rarity >= config.tooltipStyleMin - 1);
 	}
 
 	/** Index in {@link #RARITIES}, or -1. */

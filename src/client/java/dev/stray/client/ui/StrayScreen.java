@@ -4560,7 +4560,7 @@ public class StrayScreen extends Screen {
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipstyle", "Tooltip style", dev.stray.client.render.TooltipFrames.LABELS,
 					Math.floorMod(config.tooltipStyle, dev.stray.client.render.TooltipFrames.LABELS.length), i -> config.tooltipStyle = i);
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipfrom", "Style from rarity", dev.stray.client.render.TooltipStyle.FROM_LABELS,
-					Math.floorMod(config.tooltipStyleFrom, dev.stray.client.render.TooltipStyle.FROM_LABELS.length), i -> config.tooltipStyleFrom = i);
+					Math.floorMod(config.tooltipStyleMin, dev.stray.client.render.TooltipStyle.FROM_LABELS.length), i -> config.tooltipStyleMin = i);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animated style", config.tooltipStyleAnimated, v -> config.tooltipStyleAnimated = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line under the name", config.tooltipStyleLine, v -> config.tooltipStyleLine = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Centred name", config.tooltipStyleCentered, v -> config.tooltipStyleCentered = v);
