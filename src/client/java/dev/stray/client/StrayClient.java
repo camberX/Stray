@@ -686,6 +686,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.dungeon.m4.M4.onWorldLoad();
 			dev.stray.client.dungeon.RunSplits.reset();
 			dev.stray.client.dungeon.P3StartTimer.reset();
+			dev.stray.client.dungeon.UltimateBlock.reset();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.menu.AutoHarp.reset(); }
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.onWorldChange(); }
 			LassoReel.reset();

@@ -747,6 +747,8 @@ public final class StrayConfig {
 	/** Bonzo / Spirit Mask and Phoenix Pet cooldowns (NoammAddons, Zyryon look). */
 	/** F7/M7: 3 second server-tick countdown from Storm's death to P3 (Blade Addons). */
 	public boolean p3StartTimer = false;
+	/** Archer on F7/M7: no ultimate in the boss fight before Storm's first lightning (UltimateBlock). */
+	public boolean archerUltBlock = false;
 	/** Dungeon run splits HUD (NoammAddons' timings) with personal bests. */
 	public boolean runSplits = false;
 	public boolean runSplitsBest = true;

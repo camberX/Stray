@@ -144,6 +144,7 @@ public final class ClientPackets {
 			Minecraft.getInstance().execute(() -> {
 				dev.stray.client.dungeon.RunSplits.onChat(text);
 				dev.stray.client.dungeon.P3StartTimer.onChat(text);
+				dev.stray.client.dungeon.UltimateBlock.onChat(text);
 				dev.stray.client.dungeon.LagTracker.onChat(text);
 			});
 		} else if (packet instanceof net.minecraft.network.protocol.game.ClientboundSoundPacket sound) {

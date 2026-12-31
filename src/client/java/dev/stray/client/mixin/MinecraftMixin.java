@@ -34,6 +34,7 @@ public class MinecraftMixin {
 		}
 		Minecraft client = (Minecraft) (Object) this;
 		dev.stray.client.movement.Freecam.preKeybinds(client);
+		dev.stray.client.dungeon.UltimateBlock.beforeKeybinds(client);
 		if (!dev.stray.Edition.LEGIT) {
 			LoadoutSwap.preKeybinds(client);
 			EmptyVacuum.preKeybinds(client);
