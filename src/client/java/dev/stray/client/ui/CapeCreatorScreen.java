@@ -21,6 +21,8 @@ public class CapeCreatorScreen extends SubScreen {
 	private static final float PREVIEW_H = 106f;
 
 	private final byte[] imageBytes;
+	/** The whole GIF when the picture is its first frame, else null. */
+	private final byte[] gif;
 	private CapeCrop crop;
 	private int srcW;
 	private int srcH;
@@ -31,9 +33,10 @@ public class CapeCreatorScreen extends SubScreen {
 	private boolean panning;
 	private boolean ready;
 
-	public CapeCreatorScreen(Screen parent, byte[] imageBytes) {
+	public CapeCreatorScreen(Screen parent, byte[] imageBytes, byte[] gif) {
 		super("Cape creator", parent, 380);
 		this.imageBytes = imageBytes;
+		this.gif = gif;
 	}
 
 	@Override
@@ -121,7 +124,7 @@ public class CapeCreatorScreen extends SubScreen {
 		if (crop == null) {
 			return;
 		}
-		CustomCape.applyCrop(imageBytes, new CapeCrop(crop.x, crop.y, crop.w, crop.h));
+		CustomCape.applyCrop(imageBytes, new CapeCrop(crop.x, crop.y, crop.w, crop.h), gif);
 		onClose();
 	}
 

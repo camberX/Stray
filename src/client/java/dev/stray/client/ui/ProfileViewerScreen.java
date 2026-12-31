@@ -776,6 +776,7 @@ public class ProfileViewerScreen extends Screen {
 			return skin;
 		}
 		ShopCape.lookUp(snap.uuid());
+		ShopCape.seen(snap.uuid());
 		return ShopCape.patch(snap.uuid(), ShopSkin.patch(snap.uuid(), skin));
 	}
 

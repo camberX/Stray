@@ -150,7 +150,7 @@ final class CapeAtlas {
 		}
 	}
 
-	private static void paintEdges(NativeImage atlas, int scale) {
+	static void paintEdges(NativeImage atlas, int scale) {
 		int fu = 1 * scale;
 		int fv = 1 * scale;
 		int fw = FACE_W * scale;

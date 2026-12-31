@@ -46,6 +46,7 @@ public class AvatarRendererMixin {
 		state.skin = ShopCape.patch(entity.getUUID(), state.skin);
 		if (ShopCape.showing(entity.getUUID())) {
 			state.showCape = true;
+			ShopCape.seen(entity.getUUID());
 		}
 		if (state instanceof WingsHolder holder) {
 			holder.stray$setWings(ShopWings.get(entity.getUUID()));

@@ -42,6 +42,7 @@ public final class CustomCape {
 	private static volatile Status status = Status.EMPTY;
 	private static volatile String error = "";
 	private static volatile ClientAsset.Texture asset;
+	private static volatile CapeAnimation animation;
 	private static volatile int texW;
 	private static volatile int texH;
 	private static volatile int srcW;
@@ -122,6 +123,14 @@ public final class CustomCape {
 		return new PlayerSkin(skin.body(), asset, skin.elytra(), skin.model(), skin.secure());
 	}
 
+	/** Your cape is being drawn: moves it on when it's an animated one. */
+	static void seen() {
+		CapeAnimation playing = animation;
+		if (playing != null) {
+			playing.seen();
+		}
+	}
+
 	public static void applyUrl(String url) {
 		if (!ShopCape.allowed()) {
 			fail("uuid not whitelisted");
@@ -138,7 +147,13 @@ public final class CustomCape {
 		pickFile(true);
 	}
 
-	public static void applyCrop(byte[] source, CapeCrop crop) {
+	/**
+	 * Wears the picked part of an image.
+	 *
+	 * @param source the image as a PNG; for a GIF its first frame
+	 * @param gif the whole GIF, or null for a still image
+	 */
+	public static void applyCrop(byte[] source, CapeCrop crop, byte[] gif) {
 		if (!ShopCape.allowed()) {
 			fail("uuid not whitelisted");
 			return;
@@ -151,6 +166,10 @@ public final class CustomCape {
 		status = Status.LOADING;
 		error = "";
 		Util.nonCriticalIoPool().execute(() -> {
+			if (gif != null) {
+				bakeGif(gen, gif, crop);
+				return;
+			}
 			NativeImage image;
 			try {
 				image = NativeImage.read(source);
@@ -195,6 +214,21 @@ public final class CustomCape {
 		});
 	}
 
+	/** {@code crop} null: the GIF is a ready-made cape texture. */
+	private static void bakeGif(int gen, byte[] gif, CapeCrop crop) {
+		try {
+			GifDecoder.GifImage source = CapeGif.open(gif);
+			if (crop != null) {
+				crop.clamp(source.getWidth(), source.getHeight());
+			}
+			CapeGif.Baked baked = CapeGif.bake(gif, crop, PUBLISH_MAX_BYTES, CustomCape::encodePng);
+			install(gen, baked.atlas(), baked.png(), source.getWidth(), source.getHeight(), false, true, true);
+		} catch (Exception exception) {
+			Stray.LOGGER.warn("Custom cape: can't use this GIF", exception);
+			failOn(gen, "Can't convert GIF");
+		}
+	}
+
 	private static void pickFile(boolean create) {
 		if (!ShopCape.allowed()) {
 			fail("uuid not whitelisted");
@@ -209,7 +243,7 @@ public final class CustomCape {
 			client.mouseHandler.releaseMouse();
 		} catch (Exception ignored) {
 		}
-		FilePicker.open("Select cape image", "PNG or JPEG", "png;jpg;jpeg", picked -> {
+		FilePicker.open("Select cape image", "PNG, JPEG or GIF", "png;jpg;jpeg;gif", picked -> {
 			picking = false;
 			restoreMouse();
 			applyPicked(picked == null ? null : picked.toString(), create);
@@ -238,7 +272,8 @@ public final class CustomCape {
 			tell("Can't open that file.");
 			return;
 		}
-		if (!create) {
+		// GIFs always go through the creator: only its output can be worn and shared.
+		if (!create && !path.toString().toLowerCase(java.util.Locale.ROOT).endsWith(".gif")) {
 			loadPath(path, true);
 			return;
 		}
@@ -253,9 +288,15 @@ public final class CustomCape {
 					return;
 				}
 				byte[] raw = Files.readAllBytes(path);
+				if (CapeGif.isGif(raw)) {
+					if (!openGif(generation, raw)) {
+						tell("That GIF is too small (at least 16x16).");
+					}
+					return;
+				}
 				byte[] bytes = creatorPng(raw);
 				if (bytes == null) {
-					tell("Couldn't read " + path.getFileName() + ". Use a PNG or JPEG.");
+					tell("Couldn't read " + path.getFileName() + ". Use a PNG, JPEG or GIF.");
 					return;
 				}
 				NativeImage image = NativeImage.read(bytes);
@@ -274,13 +315,40 @@ public final class CustomCape {
 						return;
 					}
 					Screen parent = Minecraft.getInstance().gui.screen();
-					Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes));
+					Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes, null));
 				});
 			} catch (Exception exception) {
 				Stray.LOGGER.warn("Cape creator: could not read {}", path, exception);
 				tell("Couldn't read " + path.getFileName() + ".");
 			}
 		});
+	}
+
+	/** Opens the creator on a GIF, or wears it as is when it's a ready-made cape texture. False when it's too small. */
+	private static boolean openGif(int gen, byte[] gif) throws java.io.IOException {
+		GifDecoder.GifImage image = CapeGif.open(gif);
+		int width = image.getWidth();
+		int height = image.getHeight();
+		if (width < 16 || height < 16) {
+			return false;
+		}
+		boolean vanilla = CapeAtlas.isVanillaLayout(width, height);
+		byte[] still = scaledPng(CapeGif.firstFrame(image));
+		Minecraft.getInstance().execute(() -> {
+			if (gen != generation) {
+				return;
+			}
+			if (vanilla) {
+				int wearing = ++generation;
+				status = Status.LOADING;
+				error = "";
+				Util.nonCriticalIoPool().execute(() -> bakeGif(wearing, gif, null));
+				return;
+			}
+			Screen parent = Minecraft.getInstance().gui.screen();
+			Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, still, gif));
+		});
+		return true;
 	}
 
 	/** Dialogs on some desktops hand back a file:// URI instead of a path. */
@@ -317,6 +385,10 @@ public final class CustomCape {
 		if (source == null) {
 			return null;
 		}
+		return scaledPng(source);
+	}
+
+	private static byte[] scaledPng(java.awt.image.BufferedImage source) throws java.io.IOException {
 		int w = source.getWidth();
 		int h = source.getHeight();
 		double scale = Math.min(1.0, (double) CREATE_MAX_SIDE / Math.max(w, h));
@@ -410,6 +482,12 @@ public final class CustomCape {
 				byte[] body;
 				try (InputStream in = response.body()) {
 					body = in == null ? new byte[0] : in.readAllBytes();
+				}
+				if (CapeGif.isGif(body)) {
+					if (body.length > CREATE_MAX_BYTES || !openGif(gen, body)) {
+						failOn(gen, "Bad size");
+					}
+					return;
 				}
 				if (cropIfNeeded && openCreatorIfNeeded(gen, body)) {
 					return;
@@ -513,7 +591,7 @@ public final class CustomCape {
 				return;
 			}
 			Screen parent = Minecraft.getInstance().gui.screen();
-			Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes));
+			Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes, null));
 		});
 		return true;
 	}
@@ -528,6 +606,7 @@ public final class CustomCape {
 		boolean croppedImage,
 		boolean publish
 	) {
+		GifDecoder.GifImage gif = CapeGif.animation(png);
 		Minecraft.getInstance().execute(() -> {
 			if (gen != generation) {
 				atlas.close();
@@ -543,7 +622,9 @@ public final class CustomCape {
 					config.save();
 				}
 				DynamicTexture texture = new DynamicTexture(() -> "stray-cape", atlas);
+				stop();
 				Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, texture);
+				animation = CapeAnimation.of(gif, texture);
 				asset = new ClientAsset.ResourceTexture(TEXTURE_ID, TEXTURE_ID);
 				texW = atlas.getWidth();
 				texH = atlas.getHeight();
@@ -588,7 +669,16 @@ public final class CustomCape {
 		error = message;
 	}
 
+	private static void stop() {
+		CapeAnimation playing = animation;
+		animation = null;
+		if (playing != null) {
+			playing.close();
+		}
+	}
+
 	private static void drop() {
+		stop();
 		asset = null;
 		texW = 0;
 		texH = 0;

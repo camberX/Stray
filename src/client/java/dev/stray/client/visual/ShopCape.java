@@ -206,6 +206,27 @@ public final class ShopCape {
 		return skin;
 	}
 
+	/** This player is being drawn: moves their cape on when it's an animated one. */
+	public static void seen(UUID uuid) {
+		Minecraft client = Minecraft.getInstance();
+		boolean self = client.player != null && uuid.equals(client.player.getUUID());
+		if (self && client.gui.screen() == null && client.options.getCameraType().isFirstPerson()) {
+			// 26.3 prepares your own model in first person too, but nobody sees the cape.
+			return;
+		}
+		Slot slot = SLOTS.get(uuid);
+		if (slot == null || slot.asset == null) {
+			if (self) {
+				CustomCape.seen();
+			}
+			return;
+		}
+		CapeAnimation animation = slot.animation;
+		if (animation != null) {
+			animation.seen();
+		}
+	}
+
 	public static boolean showing(UUID uuid) {
 		if (uuid == null) {
 			return false;
@@ -277,7 +298,10 @@ public final class ShopCape {
 					if (gen != publishGen) {
 						return;
 					}
-					SLOTS.remove(uuid);
+					Slot old = SLOTS.remove(uuid);
+					if (old != null) {
+						old.stop();
+					}
 					Minecraft.getInstance().getTextureManager().release(textureId(uuid));
 					publishStatus = "Shop cape removed.";
 				});
@@ -558,12 +582,15 @@ public final class ShopCape {
 			failKeep(slot);
 			return;
 		}
+		GifDecoder.GifImage gif = CapeGif.animation(bytes);
 		Minecraft.getInstance().execute(() -> {
 			try {
 				// One id per player: registering again frees the previous cape's texture.
 				Identifier id = textureId(uuid);
 				DynamicTexture texture = new DynamicTexture(() -> "stray-shop-cape-" + uuid, atlas);
+				slot.stop();
 				Minecraft.getInstance().getTextureManager().register(id, texture);
+				slot.animation = CapeAnimation.of(gif, texture);
 				slot.asset = new ClientAsset.ResourceTexture(id, id);
 				slot.hash = hash == null ? "" : hash;
 				done(slot, Kind.READY);
@@ -576,6 +603,7 @@ public final class ShopCape {
 
 	private static void missCape(Slot slot) {
 		slot.asset = null;
+		slot.stop();
 		slot.hash = "";
 		done(slot, Kind.MISS);
 	}
@@ -696,5 +724,15 @@ public final class ShopCape {
 		PlayerSkin patched;
 		PlayerSkin patchedFrom;
 		ClientAsset.Texture patchedAsset;
+		/** Plays the cape when it's an animated one. */
+		volatile CapeAnimation animation;
+
+		void stop() {
+			CapeAnimation playing = animation;
+			animation = null;
+			if (playing != null) {
+				playing.close();
+			}
+		}
 	}
 }

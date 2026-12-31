@@ -1,0 +1,8 @@
+GifDecoder (dev.stray.client.visual.GifDecoder), used for animated capes
+
+Copyright 2014 Dhyan Blum
+Licensed under the Apache License, Version 2.0.
+You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+Modified by Noamm9 and ImJoyler for NoammAddons, and modified again for Stray: frames are drawn
+on request and not kept, and images over a pixel limit are refused.
