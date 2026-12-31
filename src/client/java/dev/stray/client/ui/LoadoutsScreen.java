@@ -156,7 +156,7 @@ public class LoadoutsScreen extends Screen {
 
 	/** Keybind swap: click the chest when it arrives and never show the menu. */
 	public static void armHidden(int index) {
-		if (index < 0 || index > 8) {
+		if (index < 0 || index >= StrayConfig.LOADOUTS_PER_PAGE) {
 			return;
 		}
 		pendingEquipIndex = index;
@@ -384,7 +384,7 @@ public class LoadoutsScreen extends Screen {
 	}
 
 	private int tiles() {
-		return Math.max(1, Math.min(12, snapshot.loadouts().size()));
+		return Math.max(1, Math.min(StrayConfig.LOADOUTS_PER_PAGE, snapshot.loadouts().size()));
 	}
 
 	private int shownIndex() {

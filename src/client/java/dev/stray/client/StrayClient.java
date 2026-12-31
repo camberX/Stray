@@ -390,10 +390,10 @@ public final class StrayClient implements ClientModInitializer {
 					context.getSource().sendFeedback(Chat.line("Edge jump " + (config.edgeJump ? "§aarmed§7: jumps at the next edge, then turns off" : "§coff")));
 					return Command.SINGLE_SUCCESS;
 				}));
-				// /stray loadout <1-9>: silent swap to that loadout, the same way the pest
+				// /stray loadout <1-12>: silent swap to that loadout, the same way the pest
 				// cooldown's auto loadout does it (hidden menu, click at tick start).
 				root.then(ClientCommands.literal("loadout")
-					.then(ClientCommands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 9)).executes(context -> {
+					.then(ClientCommands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, StrayConfig.LOADOUTS_PER_PAGE)).executes(context -> {
 						int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "slot");
 						if (LoadoutSwap.queue(slot - 1)) {
 							context.getSource().sendFeedback(Chat.line("Swapping to loadout §f" + slot));

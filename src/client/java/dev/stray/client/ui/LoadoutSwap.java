@@ -47,7 +47,7 @@ public final class LoadoutSwap {
 
 	/** Equip one configured loadout. The click starts on the next keybind pass. */
 	public static boolean queue(int index) {
-		if (index < 0 || index > 8 || phase != Phase.IDLE || queued >= 0) {
+		if (index < 0 || index >= StrayConfig.LOADOUTS_PER_PAGE || phase != Phase.IDLE || queued >= 0) {
 			return false;
 		}
 		queued = index;

@@ -3002,17 +3002,17 @@ public final class StrayConfig {
 	}
 
 	public void cycleLoadoutSwapSlotA() {
-		loadoutSwapSlotA = clampLoadoutSwapSlot(loadoutSwapSlotA) % 9 + 1;
+		loadoutSwapSlotA = clampLoadoutSwapSlot(loadoutSwapSlotA) % LOADOUTS_PER_PAGE + 1;
 		save();
 	}
 
 	public void cycleLoadoutSwapSlotB() {
-		loadoutSwapSlotB = clampLoadoutSwapSlot(loadoutSwapSlotB) % 9 + 1;
+		loadoutSwapSlotB = clampLoadoutSwapSlot(loadoutSwapSlotB) % LOADOUTS_PER_PAGE + 1;
 		save();
 	}
 
 	public void cycleLoadoutSwapSlotC() {
-		loadoutSwapSlotC = clampLoadoutSwapSlot(loadoutSwapSlotC) % 9 + 1;
+		loadoutSwapSlotC = clampLoadoutSwapSlot(loadoutSwapSlotC) % LOADOUTS_PER_PAGE + 1;
 		save();
 	}
 
@@ -3091,15 +3091,22 @@ public final class StrayConfig {
 		pestLoadoutAt = formatPestClock(pestLoadoutAtSeconds);
 	}
 
+	/** Loadouts on one page of Hypixel's menu. */
+	public static final int LOADOUTS_PER_PAGE = 12;
+
 	public static int clampLoadoutSwapSlot(int slot) {
-		return slot < 1 || slot > 9 ? 1 : slot;
+		return slot < 1 || slot > LOADOUTS_PER_PAGE ? 1 : slot;
 	}
 
 	public static String[] defaultMenuSlotKeys() {
-		String[] keys = new String[9];
+		// The keys along the number row: 1 to 9, then 0, - and = for the last three loadouts.
+		String[] keys = new String[LOADOUTS_PER_PAGE];
 		for (int i = 0; i < 9; i++) {
 			keys[i] = "key.keyboard." + (i + 1);
 		}
+		keys[9] = "key.keyboard.0";
+		keys[10] = "key.keyboard.minus";
+		keys[11] = "key.keyboard.equal";
 		return keys;
 	}
 
@@ -3108,7 +3115,7 @@ public final class StrayConfig {
 		if (raw == null) {
 			return keys;
 		}
-		for (int i = 0; i < 9 && i < raw.length; i++) {
+		for (int i = 0; i < keys.length && i < raw.length; i++) {
 			if (raw[i] != null && !raw[i].isBlank()) {
 				keys[i] = raw[i].trim();
 			}

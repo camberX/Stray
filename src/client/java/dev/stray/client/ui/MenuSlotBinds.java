@@ -5,7 +5,7 @@ import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 
 /**
- * Shared 1-9 (or remapped) keys for loadout and wardrobe slots.
+ * Shared 1-9, 0, - and = (or remapped) keys for loadout and wardrobe slots. The wardrobe only has 9.
  */
 public final class MenuSlotBinds {
 	private MenuSlotBinds() {
@@ -44,6 +44,6 @@ public final class MenuSlotBinds {
 				return "Slot keys";
 			}
 		}
-		return "1-9";
+		return "1-9, 0, -, =";
 	}
 }

@@ -161,7 +161,7 @@ public class StrayScreen extends Screen {
 		FX_PROCS("Pristine procs", 32),
 		FX_TRACKER("Proc tracker", 2),
 		RINGS("Command rings", 4),
-		LOADOUTS("Loadouts", 13),
+		LOADOUTS("Loadouts", 16),
 		WARDROBE("Wardrobe", 10),
 		NUCLEUS("Nucleus alerts", 2),
 		WATERMARK("Watermark", 4),
@@ -744,6 +744,8 @@ public class StrayScreen extends Screen {
 	private Feature featureId;
 	private String fieldScope = "";
 	private int bindListen;
+	/** {@link #bindListen} of the first loadout / wardrobe slot key; the other slots follow. */
+	private static final int SLOT_BIND = 100;
 	private boolean capeFocused;
 	private boolean nickFocused;
 	private boolean hexFocused;
@@ -5027,13 +5029,13 @@ public class StrayScreen extends Screen {
 					}
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "TriSwap", config.loadoutSwapTri, v -> config.loadoutSwapTri = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide default menu", config.loadoutHideDefault, v -> config.loadoutHideDefault = v);
-					drawSlotKeybinds(graphics, font, ix, y, iw, mouseX, mouseY);
+					drawSlotKeybinds(graphics, font, ix, y, iw, mouseX, mouseY, StrayConfig.LOADOUTS_PER_PAGE);
 				}
 			}
 			case WARDROBE -> {
 				if (!dev.stray.Edition.LEGIT) {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Custom GUI", config.wardrobeMenuEnabled, v -> config.wardrobeMenuEnabled = v);
-					drawSlotKeybinds(graphics, font, ix, y, iw, mouseX, mouseY);
+					drawSlotKeybinds(graphics, font, ix, y, iw, mouseX, mouseY, 9);
 				}
 			}
 			case ACCENT -> {
@@ -5163,11 +5165,12 @@ public class StrayScreen extends Screen {
 		float y,
 		float w,
 		int mouseX,
-		int mouseY
+		int mouseY,
+		int count
 	) {
 		StrayConfig config = StrayConfig.get();
-		for (int i = 0; i < 9; i++) {
-			y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Slot " + (i + 1), 20 + i, OdinClicks.parseKey(config.menuSlotKey(i)));
+		for (int i = 0; i < count; i++) {
+			y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Slot " + (i + 1), SLOT_BIND + i, OdinClicks.parseKey(config.menuSlotKey(i)));
 		}
 		return y;
 	}
@@ -5266,7 +5269,11 @@ public class StrayScreen extends Screen {
 			case 33 -> config.dianaWarpKey = name;
 			case 16 -> config.freecamKey = name;
 			case 17 -> config.editorKey = name;
-			case 20, 21, 22, 23, 24, 25, 26, 27, 28 -> config.setMenuSlotKey(bindListen - 20, name);
+			default -> {
+				if (bindListen >= SLOT_BIND) {
+					config.setMenuSlotKey(bindListen - SLOT_BIND, name);
+				}
+			}
 		}
 		bindListen = 0;
 		config.save();
