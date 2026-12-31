@@ -1215,6 +1215,11 @@ public final class SignatureMenu {
 
 	/** This frame's dim is already down, under the HUD. */
 	private static boolean dimmed;
+	/**
+	 * Gnetum draws the HUD only every few frames and shows a saved picture of it in between. A dim
+	 * in that picture comes on top of the menu's own, so the world would flicker darker.
+	 */
+	private static boolean hudCached = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("gnetum");
 
 	/** The world darkened behind the menu, unless {@link #dimUnderHud} already did it this frame. */
 	private static void dim(GuiGraphicsExtractor graphics, float w, float h) {
@@ -1230,7 +1235,7 @@ public final class SignatureMenu {
 	 */
 	public static void dimUnderHud(GuiGraphicsExtractor graphics) {
 		dimmed = false;
-		if (SignatureLook.glass() <= 0f || !StrayConfig.get().clickGui || !(Minecraft.getInstance().gui.screen() instanceof StrayScreen screen)) {
+		if (hudCached || SignatureLook.glass() <= 0f || !StrayConfig.get().clickGui || !(Minecraft.getInstance().gui.screen() instanceof StrayScreen screen)) {
 			return;
 		}
 		float was = GuiDraw.alphaScale;
