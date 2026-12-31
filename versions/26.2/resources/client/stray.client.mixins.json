@@ -60,7 +60,6 @@
 		"BakedSheetGlyphAccessor",
 		"FontGlyphInvoker",
 		"GuiAccessor",
-		"GuiItemAtlasMixin",
 		"GuiMixin",
 		"LeapSilentMixin",
 		"HandOnlyBobbingMixin",
