@@ -155,16 +155,16 @@ public final class MiningWorldRenderer {
 			}
 			String key = "gem:" + gem.name();
 			if (GemstoneTracker.fromCommission(gem)) {
-				drawBlocks(key, blocks, config.commissionEspReachColor, config.commissionEspGemColors ? gem.rgb : config.titaniumEspRgb,
+				drawBlocks(key, blocks, config.commissionEspReachColor, ARGB.opaque(config.commissionEspGemColors ? gem.rgb : config.titaniumEspRgb),
 					config.commissionEspHiddenColor, StrayConfig.clamp(config.titaniumEspOpacity, 0.05f, 0.9f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
 			} else {
-				drawBlocks(key, blocks, config.gemstoneEspReachColor, config.gemstoneEspGemColors ? gem.rgb : config.gemstoneEspVisibleColor,
+				drawBlocks(key, blocks, config.gemstoneEspReachColor, config.gemstoneEspGemColors ? ARGB.opaque(gem.rgb) : config.gemstoneEspVisibleColor,
 					config.gemstoneEspHiddenColor, StrayConfig.clamp(config.gemstoneEspOpacity, 0.05f, 0.9f), config.gemstoneEspThroughWalls, config.gemstoneEspStyle);
 			}
 		}
 	}
 
-	private static void drawBlocks(String key, List<BlockPos> blocks, int reachRgb, int visibleRgb, int hiddenRgb, float opacity, boolean through, int style) {
+	private static void drawBlocks(String key, List<BlockPos> blocks, int reachColor, int visibleColor, int hiddenColor, float opacity, boolean through, int style) {
 		// Behind walls in its own colour first, then what you can see over it (also on top, so
 		// the hidden colour never tints it). Near blocks are cut where something covers them and
 		// where your reach ends.
@@ -172,9 +172,9 @@ public final class MiningWorldRenderer {
 		// All in one go, so a block never drops out of one before it is in the other.
 		// Near and far blocks apart: near ones change all the time, and far ones are a lot.
 		Meshes meshes = meshes(key, blocks, List.of(split.hidden(), split.visible(), split.near(), split.reached()), split.covered(), split.open(), split.openReached());
-		int[] rgb = {hiddenRgb, visibleRgb, visibleRgb, reachRgb, hiddenRgb, visibleRgb, reachRgb};
+		int[] colors = {hiddenColor, visibleColor, visibleColor, reachColor, hiddenColor, visibleColor, reachColor};
 		for (int part : DRAW_ORDER) {
-			draw(meshes, part, rgb[part], opacity, through, style);
+			draw(meshes, part, colors[part], opacity, through, style);
 		}
 	}
 
@@ -419,21 +419,26 @@ public final class MiningWorldRenderer {
 			forget(TITANIUM);
 			return;
 		}
-		drawBlocks(TITANIUM, blocks, config.commissionEspReachColor, config.titaniumEspRgb, config.commissionEspHiddenColor,
+		drawBlocks(TITANIUM, blocks, config.commissionEspReachColor, ARGB.opaque(config.titaniumEspRgb), config.commissionEspHiddenColor,
 			StrayConfig.clamp(config.titaniumEspOpacity, 0.08f, 0.85f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
 	}
 
-	private static void draw(Meshes meshes, int index, int rgb, float opacity, boolean through, int style) {
+	/** The colour's own alpha counts on top of the opacity; at 0 nothing is drawn. */
+	private static void draw(Meshes meshes, int index, int color, float opacity, boolean through, int style) {
 		ShapeMesher.Mesh mesh = meshes.meshes[index];
 		if (mesh.faces().isEmpty()) {
 			return;
 		}
-		rgb &= 0xFFFFFF;
+		float own = ARGB.alphaFloat(color);
+		int rgb = color & 0xFFFFFF;
 		int mode = Math.floorMod(style, STYLE_LABELS.length);
-		int fill = mode == STYLE_OUTLINE ? 0 : (Math.round(opacity * 255f) << 24) | rgb;
+		int fill = mode == STYLE_OUTLINE ? 0 : (Math.round(opacity * own * 255f) << 24) | rgb;
 		// Outline only: the lines carry the whole look, so draw them solid.
 		float alpha = mode == STYLE_OUTLINE ? 1f : Math.min(1f, opacity + 0.45f);
-		int line = mode == STYLE_FILL ? 0 : (Math.round(alpha * 255f) << 24) | rgb;
+		int line = mode == STYLE_FILL ? 0 : (Math.round(alpha * own * 255f) << 24) | rgb;
+		if (ARGB.alpha(fill) == 0 && ARGB.alpha(line) == 0) {
+			return;
+		}
 		if (through && EspGpu.ready()) {
 			if (meshes.uploaded[index] == null) {
 				meshes.uploaded[index] = EspGpu.upload(meshes.data[index]);
