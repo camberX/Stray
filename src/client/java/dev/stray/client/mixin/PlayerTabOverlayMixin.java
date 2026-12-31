@@ -14,6 +14,7 @@ public class PlayerTabOverlayMixin {
 	@Inject(method = "setFooter", at = @At("HEAD"))
 	private void stray$slayerFooter(Component footer, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
 		dev.stray.client.slayer.SlayerBosses.onTabFooter(footer);
+		dev.stray.client.menu.DungeonStats.onTabFooter(footer);
 	}
 
 	@Inject(method = "getNameForDisplay", at = @At("RETURN"), cancellable = true)

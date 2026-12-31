@@ -56,6 +56,14 @@ public final class SlayerMayor {
 		return paulScore;
 	}
 
+	private static volatile boolean paulBlessings;
+
+	/** Paul's Benediction: dungeon blessings are 25% stronger. */
+	public static boolean paulBlessings() {
+		get();
+		return paulBlessings;
+	}
+
 	/** A new mayor took office: ask again shortly, the election data can lag behind the chat line. */
 	public static void onElected() {
 		nextLoad = Math.min(nextLoad, System.currentTimeMillis() + RETRY_MS);
@@ -87,6 +95,8 @@ public final class SlayerMayor {
 		paulScore = Json.array(mayor, "perks") != null && Json.array(mayor, "perks").toString().contains("EZPZ")
 			|| mayor.has("minister") && mayor.get("minister").toString().contains("EZPZ");
 		JsonArray perks = Json.array(mayor, "perks");
+		paulBlessings = perks != null && perks.toString().contains("Benediction")
+			|| mayor.has("minister") && mayor.get("minister").toString().contains("Benediction");
 		double taxes = perks != null && perks.toString().toUpperCase(java.util.Locale.ROOT).contains("QUAD TAXES") ? 4d : 1d;
 		if (perks != null) {
 			for (JsonElement perk : perks) {

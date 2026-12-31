@@ -402,6 +402,11 @@ public final class PartyFinderStats {
 	 * Murkbat is Rekindle (rare), Prince is Reborn (epic), Mimic is Faker
 	 * (epic) and Folf is Catacombs Cap (rare).
 	 */
+	/** The level (0 to 10) of one of the shard attributes in {@code SHARDS}. */
+	public static int attribute(JsonObject member, String attribute) {
+		return SHARDS.stream().filter(kind -> kind.attribute().equals(attribute)).mapToInt(kind -> shardLevel(member, attribute, kind.levels())).findFirst().orElse(0);
+	}
+
 	private static int shardLevel(JsonObject member, String attribute, int[] cumulative) {
 		JsonObject stacks = Json.object(Json.object(member, "attributes"), "stacks");
 		if (stacks == null || !stacks.has(attribute)) {

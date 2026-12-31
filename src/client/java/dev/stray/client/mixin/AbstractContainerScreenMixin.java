@@ -56,7 +56,7 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.ContainerValue.mouseReleased() | dev.stray.client.menu.AuctionTotal.mouseReleased()
-			| dev.stray.client.menu.TalismanGuide.mouseReleased()) {
+			| dev.stray.client.menu.TalismanGuide.mouseReleased() | dev.stray.client.menu.DungeonStatsPanel.mouseReleased()) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -143,7 +143,8 @@ public class AbstractContainerScreenMixin {
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.AuctionTotal.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
-			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
+			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)
+			|| dev.stray.client.menu.DungeonStatsPanel.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -208,6 +209,7 @@ public class AbstractContainerScreenMixin {
 		dev.stray.client.menu.AuctionTotal.extract(screen, graphics);
 		dev.stray.client.item.ForgeOwned.extract(screen, graphics);
 		dev.stray.client.menu.TalismanGuide.extract(screen, graphics, mouseX, mouseY);
+		dev.stray.client.menu.DungeonStatsPanel.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
 		}
@@ -216,7 +218,8 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
 	private void stray$storageScroll(double x, double y, double scrollX, double scrollY, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.ContainerValue.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)
-			|| dev.stray.client.menu.TalismanGuide.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)) {
+			|| dev.stray.client.menu.TalismanGuide.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)
+			|| dev.stray.client.menu.DungeonStatsPanel.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)) {
 			cir.setReturnValue(true);
 			return;
 		}

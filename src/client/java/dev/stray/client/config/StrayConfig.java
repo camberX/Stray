@@ -933,6 +933,20 @@ public final class StrayConfig {
 	public boolean talismanGuide = false;
 	/** Only the last step of every upgrade line, not the ones on the way there. */
 	public boolean talismanGuideMaxTiers = false;
+	/** Beside the Accessory Bag Thaumaturgy and Stats Tuning menus: your speed in a dungeon (DungeonStats). */
+	public boolean dungeonStats = false;
+	public int dungeonStatsFloor = 1;
+	/** Level of the Wisdom blessings to count with, and the one of the last run. */
+	public int dungeonStatsWisdom = 10;
+	public int dungeonStatsLastWisdom = 0;
+	/** Speed the Berserk class gave in the last run; -1 before one. */
+	public int dungeonStatsBerserk = -1;
+	/** Level of the Dungeon Potion you last drank. */
+	public int dungeonStatsPotionLevel = 7;
+	/** Whether a Jellyfish was out for it; null until seen. */
+	public Boolean dungeonStatsJellyfish = null;
+	/** Real and calculated speed at the start of the last run. */
+	public int[] dungeonStatsCheck = {};
 	public boolean containerValueInventory = false;
 	public boolean containerValueOutline = false;
 	public boolean containerValueNoSoulbound = false;

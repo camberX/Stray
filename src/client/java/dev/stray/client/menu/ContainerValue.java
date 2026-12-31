@@ -108,6 +108,9 @@ public final class ContainerValue {
 		if (!(screen instanceof ContainerScreen)) {
 			return false;
 		}
+		if (DungeonStats.thaumaturgy(screen)) {
+			return false; // its power stones are buttons, not your items
+		}
 		String title = title(screen);
 		return StoragePreview.pageOfTitle(title) >= 0 || CONTAINERS.matcher(title).matches() || MINION.matcher(title).matches();
 	}

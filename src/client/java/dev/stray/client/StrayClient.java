@@ -259,6 +259,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				SkyblockProfileApi.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.menu.DungeonStats.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 			}
 			ScathaTimer.onMessage(message, overlay);
@@ -578,6 +579,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			dev.stray.client.kuudra.Kuudra.tick(client);
+			dev.stray.client.menu.DungeonStats.tick(client);
 			// Dungeon map (read only).
 			dev.stray.client.dungeon.map.DungeonMap.tick(client);
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.tick(client); }
