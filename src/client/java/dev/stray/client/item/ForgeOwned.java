@@ -274,7 +274,8 @@ public final class ForgeOwned {
 		Theme.refresh();
 		Font font = client.font;
 		String title = "You have";
-		String note = ItemStorage.sawSacks() ? "Sacks + inventory" : "Open your sacks once";
+		// Only while the sacks are still missing from the counts.
+		String note = ItemStorage.sawSacks() ? "" : "Open your sacks once";
 		int widest = Math.max(font.width(title), font.width(note));
 		for (Row row : rows) {
 			widest = Math.max(widest, SLOT + 4 + Math.max(font.width(row.name), font.width(number(owned.getOrDefault(row.id, 0L)) + need(row))));
@@ -291,7 +292,7 @@ public final class ForgeOwned {
 			return; // no space beside the menu at this GUI scale
 		}
 		int w = Math.min(widest + PAD * 2, room);
-		int h = PAD + LINE + rows.size() * ROW + 2 + LINE - 2 + PAD;
+		int h = PAD + LINE + rows.size() * ROW - (ROW - SLOT) + (note.isEmpty() ? 0 : LINE + 2) + PAD;
 		int x = onLeft ? left - w - 4 : right + 4;
 		int y = access.stray$topPos() - margin;
 		if (themed) {
@@ -313,7 +314,9 @@ public final class ForgeOwned {
 			graphics.text(font, need(row), textX + font.width(count), rowY + 9, label, false);
 			rowY += ROW;
 		}
-		graphics.text(font, fit(font, note, w - PAD * 2), x + PAD, rowY + 2, label, false);
+		if (!note.isEmpty()) {
+			graphics.text(font, fit(font, note, w - PAD * 2), x + PAD, rowY + 2, label, false);
+		}
 	}
 
 	private record Row(String id, String name, ItemStack icon, long need) {
