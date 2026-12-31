@@ -15,6 +15,23 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.23", new String[]{
+			"Click GUI: the background no longer flickers when Gnetum is installed (OneClient has it, for example).",
+			"ESP has a category of its own, with one short settings page per ESP. Players, mobs and star mobs can be filled with a blurry haze and an outline in its own colour and width (haze: full edition).",
+			"Wither ESP: shows Maxor, Storm, Goldor and Necron in the floor 7 boss fight.",
+			"Gemstone ESP and Commission ESP: a new haze look with a thin outline. Gemstones always show in their own colour, and Gemstone ESP can show only the ones your commission needs.",
+			"HotM optimizer (Mining): pick what you want to do, and the Heart of the Mountain menu shows which level to go for on each perk with the powder you have.",
+			"Pristine procs and Proc tracker (Mining): coins and gems burst out of the block on a proc, and a HUD counts procs and what they were worth. From Kamie's GlassAddons.",
+			"Forge recipes (Mining): shows how many of each ingredient you have.",
+			"Auction and bazaar search (Menus): a search window with suggestions and prices in place of the sign, with stars and max level pets. Also /stray ah and /stray bz.",
+			"Pets menu (full edition): your pets as cards. Loadouts and Wardrobe (full edition) are now a compact bar at the bottom of the screen.",
+			"Dungeon speed (Menus): your speed at the start of a dungeon and with blessings, beside the Thaumaturgy and Stats Tuning menus.",
+			"Collection tracker: /stray collection <name> [goal] shows a collection live on your HUD.",
+			"Block archer ultimate (Dungeons): the drop key can't waste your ultimate before Storm's first lightning.",
+			"Auto Pet, Auto Loadout and Auto Hotbar triggers (full edition) can be limited to the classes you pick.",
+			"Tooltips: a Stray style with the accent outline and the menu's glass blur. Custom tooltips now show on menu buttons too.",
+			"Far less lag with themed inventories and the storage overlay, and no more thin lines around letters in the Minecraft HUD font."
+		}),
 		new Entry("1.6.22", new String[]{
 			"Profile viewer: a new look on every tab. Home shows level, networth, Catacombs and skill average at a glance, skills and slayers have progress bars, and profiles are picked from a dropdown.",
 			"Profile viewer, Mining: the Heart of the Mountain is drawn as a connected tree, with buttons for every saved tree. Powder counts no longer add spent powder twice.",
