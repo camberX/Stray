@@ -602,6 +602,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.CompactChestChat.tick();
 			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.mining.MiningInfo.tick(client);
+			dev.stray.client.mining.HotmPlan.tick(client);
 			dev.stray.client.mining.PowderProgress.tick(client);
 			dev.stray.client.collection.CollectionTracker.tick(client);
 			dev.stray.client.dungeon.PositionAlerts.tick(client);

@@ -593,6 +593,7 @@ public final class ClickGui {
 		java.util.Map.entry("Experiments", "Solves the experimentation table."),
 		java.util.Map.entry("Diana", "Mythological Ritual: the Sphinx solver (the right answer in green, click any answer to send it; Auto answer sends it for you in the full edition). From SBO."),
 		java.util.Map.entry("HOTM helper", "Look only, it never clicks. Record your Heart of the Mountain tree as named presets (scroll through the tree while recording), pick one, and every perk that differs is marked in the menu: U to unlock, the level to upgrade to, On/Off to toggle, ! when it is higher than the preset. The panel lists everything left to do."),
+		java.util.Map.entry("HotM optimizer", "Look only, it never clicks. In the Heart of the Mountain menu, pick what you want to do (commissions, gemstones, gold, powder and more) and every perk worth leveling shows the level to go for with the powder you have. Scroll through the tree once so it can be read. For your real stats, hold your drill and open your SkyBlock stats once, or show them in the tab list."),
 		java.util.Map.entry("Shortcuts", "Your own short commands: /alias runs any command you set. Also /stray shortcuts."),
 		java.util.Map.entry("Command keys", "Bind a key or mouse button to run a command. Also /stray keys."),
 		java.util.Map.entry("Auto harp", "Plays the song on Melody's Harp or a Personal Harp, timed to your ping. From HateFrance."),
@@ -786,6 +787,7 @@ public final class ClickGui {
 		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
 		mods.add(mod("Forge recipes", "Mining", null, null, () -> config.forgeOwned, v -> config.forgeOwned = v, true, false));
 		mods.add(mod("HOTM helper", "Mining", null, null, () -> config.hotmHelper, v -> config.hotmHelper = v, true, false));
+		mods.add(mod("HotM optimizer", "Mining", null, null, () -> config.hotmOptimizer, v -> config.hotmOptimizer = v, true, false));
 		mods.add(mod("Break progress", "Mining", null, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));

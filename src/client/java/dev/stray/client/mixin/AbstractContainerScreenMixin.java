@@ -56,7 +56,8 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
 		if (dev.stray.client.menu.ContainerValue.mouseReleased() | dev.stray.client.menu.AuctionTotal.mouseReleased()
-			| dev.stray.client.menu.TalismanGuide.mouseReleased() | dev.stray.client.menu.DungeonStatsPanel.mouseReleased()) {
+			| dev.stray.client.menu.TalismanGuide.mouseReleased() | dev.stray.client.menu.DungeonStatsPanel.mouseReleased()
+			| dev.stray.client.mining.HotmPlan.mouseReleased()) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -144,7 +145,8 @@ public class AbstractContainerScreenMixin {
 		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.AuctionTotal.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)
-			|| dev.stray.client.menu.DungeonStatsPanel.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
+			|| dev.stray.client.menu.DungeonStatsPanel.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)
+			|| dev.stray.client.mining.HotmPlan.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
@@ -205,6 +207,7 @@ public class AbstractContainerScreenMixin {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
+		dev.stray.client.mining.HotmPlan.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.AuctionTotal.extract(screen, graphics);
 		dev.stray.client.item.ForgeOwned.extract(screen, graphics);

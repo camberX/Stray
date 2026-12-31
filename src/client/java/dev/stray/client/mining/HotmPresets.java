@@ -198,6 +198,11 @@ public final class HotmPresets {
 
 	// ------------------------------------------------------------------ panel
 
+	/** No space left of the menu: the panel sits on the right. */
+	static boolean onRight(AbstractContainerScreen<?> screen) {
+		return ((AbstractContainerScreenAccessor) screen).stray$leftPos() - PANEL_W - 6 < 4;
+	}
+
 	private static int[] panel(AbstractContainerScreen<?> screen) {
 		AbstractContainerScreenAccessor access = (AbstractContainerScreenAccessor) screen;
 		int left = access.stray$leftPos();
@@ -265,7 +270,7 @@ public final class HotmPresets {
 		}
 		Font font = Minecraft.getInstance().font;
 		Map<String, String> preset = recording == null ? active() : null;
-		if (preset != null) {
+		if (preset != null && !HotmPlan.handles(screen)) { // the optimizer's numbers go on the same perks
 			markSlots(screen, graphics, font, preset);
 		}
 		int[] at = panel(screen);

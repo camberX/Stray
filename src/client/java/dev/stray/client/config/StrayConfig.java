@@ -263,6 +263,13 @@ public final class StrayConfig {
 	public boolean hotmHelper = false;
 	/** The preset the HOTM helper shows, or null. */
 	public String hotmHelperPreset = null;
+	/** HotM optimizer: writes the best level for the picked activity on each perk in the HOTM menu. Look only. */
+	public boolean hotmOptimizer = false;
+	public String hotmPlanActivity = "DWARVEN_COMMISSIONS";
+	public String hotmPlanGem = "RUBY";
+	public boolean hotmPlanRebuild = false;
+	/** Mining stats without the tree (speed, fortune, spread, pristine, gemstone, ore, metal fortune); -1 = not read yet. */
+	public double[] hotmStats = {-1, -1, -1, -1, -1, -1, -1};
 	/** Scatha timer: title and sound when the worm spawn cooldown is over. */
 	public boolean scathaAlert = true;
 	/** Where the HOTM presets panel was dragged to, relative to its default spot. */
@@ -2381,6 +2388,9 @@ public final class StrayConfig {
 					loaded.hotmPresets = new java.util.LinkedHashMap<>();
 				}
 				loaded.hotmPresets.values().removeIf(java.util.Objects::isNull);
+				if (loaded.hotmStats == null || loaded.hotmStats.length != 7) {
+					loaded.hotmStats = new double[] {-1, -1, -1, -1, -1, -1, -1};
+				}
 				if (!json.has("hotmHelper") && json.has("autoHotm")) {
 					loaded.hotmHelper = json.get("autoHotm").getAsBoolean();
 				}

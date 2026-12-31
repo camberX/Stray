@@ -464,7 +464,7 @@ public final class ContainerValue {
 		return String.format(Locale.ROOT, "%.0f", value);
 	}
 
-	static String fit(Font font, String text, int width) {
+	public static String fit(Font font, String text, int width) {
 		return GuiDraw.ellipsize(font, text, width, true);
 	}
 
