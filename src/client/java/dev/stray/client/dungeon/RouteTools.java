@@ -12,8 +12,6 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.ServerTicks;
 import dev.stray.client.net.SlotGuard;
 import dev.stray.client.render.PovCapture;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -52,11 +50,11 @@ public final class RouteTools {
 	private static final Deque<Undo> UNDOS = new ArrayDeque<>();
 	private static Map<String, Map<BlockPos, BlockPos>> breaks;
 	private static int breakStyle = -1, breakRgb = 0xFF8C1A, breakAlpha = 80;
-	private static boolean swapTool = true, keepNext = true, planner = true, preAim = true, splits = true, swapDue;
+	private static boolean swapTool, keepNext, planner, preAim, splits, swapDue;
 	private static int swapPoint = -2;
 	private static long minedAt = -1;
 	private static int minedWait;
-	private static boolean showBreaks = true, pointsGlow, pause = true, smart = true, wayOut = true, waitClear, hidden, loaded;
+	private static boolean showBreaks = true, pointsGlow, pause, smart, wayOut, waitClear, hidden, loaded;
 	private static final Set<String> SHOWN = new HashSet<>(); // rooms opened by a route key before they were cleared
 
 	/** breaks is null unless the step replaced them too. */
@@ -304,7 +302,7 @@ public final class RouteTools {
 
 	public static void frame(Minecraft mc) {
 		load();
-		boolean idle = mc.player != null && mc.level != null && mc.gui.screen() == null;
+		boolean idle = StrayConfig.get().etherwarpAim && mc.player != null && mc.level != null && mc.gui.screen() == null;
 		for (int i = 0; i < BOUND.length; i++) {
 			boolean down = OdinClicks.isPressed(BOUND[i]);
 			boolean pressed = down && !DOWN[i] && idle;
@@ -684,39 +682,15 @@ public final class RouteTools {
 	}
 
 	private static String news; // for chat, once there is a player
-	private static final String BUNDLED = "stray-routes-1.json"; // a new number hands them out again
 
 	/** stray/new-routes/*.json: {"Room": [[x,y,z] points, breaks as in etherwarp-breaks.json]}. Replaces those rooms; the old ones are kept as .old and for undo. */
 	private static void importRoutes() {
 		Path dir = file("new-routes");
-		unpack(dir);
 		if (!Files.isDirectory(dir)) return;
 		try (DirectoryStream<Path> found = Files.newDirectoryStream(dir, "*.json")) {
 			for (Path f : found) importRoute(f);
 		} catch (Exception e) {
 			System.err.println("[Stray] new-routes could not be read: " + e);
-		}
-	}
-
-	/** Once: hands over the routes that come with Stray, for rooms with no points yet. */
-	private static void unpack(Path dir) {
-		Path f = dir.resolve(BUNDLED);
-		if (Files.exists(f.resolveSibling(BUNDLED + ".done")) || Files.exists(f.resolveSibling(BUNDLED + ".bad"))) return;
-		try {
-			JsonObject all = bundled();
-			EtherwarpAim.savedRooms(); // loads the saved points first
-			all.keySet().removeIf(room -> !saved(room).isEmpty());
-			Files.createDirectories(dir);
-			Files.writeString(f, all.toString());
-		} catch (Exception e) {
-			System.err.println("[Stray] the bundled routes were not unpacked: " + e);
-		}
-	}
-
-	/** {"Room": [points, breaks as in etherwarp-breaks.json]} */
-	static JsonObject bundled() throws java.io.IOException {
-		try (InputStream in = RouteTools.class.getResourceAsStream("/assets/stray/etherwarp/routes.json")) {
-			return JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
 		}
 	}
 
@@ -783,6 +757,7 @@ public final class RouteTools {
 		Vec3 v = p.position(), from = lastPos;
 		lastPos = v;
 		lastKey = key;
+		if (recording && !StrayConfig.get().etherwarpAim) stopRecording();
 		if (!recording || key == null || SEALED.contains(key)) {
 			MINING.clear();
 			return;

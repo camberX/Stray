@@ -9,7 +9,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 
@@ -54,20 +53,14 @@ public final class BreakShare {
 	}
 
 	private static void left() {
-		int[] n = {0, 0};
-		Map<String, Map<BlockPos, BlockPos>> known = known();
-		RouteTools.breaks().forEach((room, blocks) -> blocks.forEach((block, owner) -> n[known.getOrDefault(room, Map.of()).containsKey(block) ? 0 : 1]++));
-		EtherwarpAim.chat("\u00a7aShared. \u00a77stray.gay only keeps warps, but anyone with this Stray gets " + n[0] + " break markers from it" + (n[1] == 0 ? "." : ". " + n[1] + " are newer than Stray's own: send \u00a7fconfig/stray/etherwarp-breaks.json\u00a77 for those."));
+		EtherwarpAim.chat("\u00a7aShared. \u00a77stray.gay did not take the break markers, only the warps.");
 	}
 
-	/** Stands in for EtherwarpAim.importRooms on the Use route button. A route shared without any markers gets the ones that come with Stray. */
+	/** Stands in for EtherwarpAim.importRooms on the Use route button. A route shared without any markers leaves yours as they are. */
 	public static int take(JsonObject in) {
 		int rooms = EtherwarpAim.importRooms(in);
 		if (rooms == 0) return rooms;
-		if (marks(in) == 0) {
-			fill(in);
-			return rooms;
-		}
+		if (marks(in) == 0) return rooms;
 		Map<String, Map<BlockPos, BlockPos>> found = new HashMap<>();
 		for (String room : in.keySet()) {
 			if (!in.get(room).isJsonArray() || points(in.getAsJsonArray(room)) == 0 || room.isBlank() || room.length() > 64) continue;
@@ -88,35 +81,6 @@ public final class BreakShare {
 		});
 		if (RouteTools.saveBreaks()) EtherwarpAim.chat("\u00a7aGot " + marks(in) + " break markers too.");
 		return rooms;
-	}
-
-	/** The markers that come with Stray, for warps that are in this route. Only adds: yours stay. */
-	private static void fill(JsonObject in) {
-		int[] added = {0};
-		known().forEach((room, blocks) -> {
-			if (!in.has(room) || !in.get(room).isJsonArray()) return;
-			Set<?> warps = EtherwarpAim.SAVED.getOrDefault(room, Set.of());
-			blocks.forEach((block, owner) -> {
-				if (!warps.contains(owner)) return;
-				if (RouteTools.breaks().computeIfAbsent(room, k -> new LinkedHashMap<>()).putIfAbsent(block, owner) == null) added[0]++;
-			});
-		});
-		if (added[0] > 0 && RouteTools.saveBreaks()) EtherwarpAim.chat("\u00a7aAdded " + added[0] + " break markers for these warps.");
-	}
-
-	private static Map<String, Map<BlockPos, BlockPos>> known() {
-		Map<String, Map<BlockPos, BlockPos>> all = new HashMap<>();
-		try {
-			JsonObject o = RouteTools.bundled();
-			for (String room : o.keySet()) {
-				Map<BlockPos, BlockPos> blocks = new LinkedHashMap<>();
-				for (JsonElement e : o.getAsJsonArray(room)) if (mark(e)) blocks.put(RouteTools.pos(e.getAsJsonArray(), 0), RouteTools.owner(e.getAsJsonArray()));
-				all.put(room, blocks);
-			}
-		} catch (Exception e) {
-			System.err.println("[Stray] the bundled break markers could not be read: " + e);
-		}
-		return all;
 	}
 
 	/** Stands in for JsonArray.size where the screen counts a room's points. */

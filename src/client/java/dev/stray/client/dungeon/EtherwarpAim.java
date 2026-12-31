@@ -173,7 +173,7 @@ public final class EtherwarpAim {
 	/** Once a tick: which room you are in and where its points are. */
 	public static void tick(Minecraft client) {
 		place(client);
-		WaitPoints.update(liveKey, live);
+		WaitPoints.update(StrayConfig.get().etherwarpAim ? liveKey : null, live);
 	}
 
 	private static void place(Minecraft client) {
