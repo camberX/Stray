@@ -28,7 +28,7 @@ public final class PipHudRenderer {
 	}
 
 	public static float drawHeight() {
-		if (!StrayConfig.get().pipEnabled && !HudLayout.editorOpen()) {
+		if (!StrayConfig.get().pipEnabled) {
 			return 0f;
 		}
 		return PAD * 2f + WIDTH / PipCapture.aspect();
@@ -40,7 +40,7 @@ public final class PipHudRenderer {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.pipEnabled && !HudLayout.editorOpen()) {
+		if (!config.pipEnabled) {
 			return;
 		}
 		PipCapture.upload();
