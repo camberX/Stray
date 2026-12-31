@@ -4,7 +4,6 @@ import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
@@ -15,7 +14,6 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.Stray;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.ArrayList;
@@ -23,7 +21,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Random;
 
 /**
  * The blurred copies of the world for {@link GlowBox}: one gaussian pass each way, on a copy half
@@ -35,7 +32,6 @@ final class GlowBoxBlur {
 	private static final float QUARTER = 6f;
 	/** How far the blur reaches, in widths; the shader stops there too. */
 	private static final float REACH = 2.5f;
-	private static final int NOISE = 256;
 	/** The slot of {@link GlowBoxModels}; the boxes use the ones after it. */
 	static final int MODELS = 0;
 
@@ -69,7 +65,6 @@ final class GlowBoxBlur {
 	private static final List<Targets> SLOTS = new ArrayList<>();
 	private static final Map<Float, GpuBuffer[]> CONFIGS = new HashMap<>();
 	private static RenderPipeline pipeline;
-	private static DynamicTexture noise;
 
 	private GlowBoxBlur() {
 	}
@@ -179,29 +174,5 @@ final class GlowBoxBlur {
 			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(made.slice(), Std140Builder.onStack(stack, size).putVec2(x, y).putFloat(width).get());
 		}
 		return made;
-	}
-
-	/**
-	 * Random values for the haze. Green is red moved by (37, 239), blue and alpha the same again:
-	 * one lookup then reads two neighbouring layers, which makes a flat picture work as 3D noise.
-	 */
-	static GpuTextureView noise() {
-		if (noise == null) {
-			byte[] red = new byte[NOISE * NOISE];
-			byte[] blue = new byte[NOISE * NOISE];
-			Random random = new Random(7L);
-			random.nextBytes(red);
-			random.nextBytes(blue);
-			NativeImage image = new NativeImage(NOISE, NOISE, false);
-			for (int y = 0; y < NOISE; y++) {
-				for (int x = 0; x < NOISE; x++) {
-					int at = y * NOISE + x;
-					int next = (y + 239) % NOISE * NOISE + (x + 37) % NOISE;
-					image.setPixel(x, y, (blue[next] & 255) << 24 | (red[at] & 255) << 16 | (red[next] & 255) << 8 | blue[at] & 255);
-				}
-			}
-			noise = new DynamicTexture(() -> "stray box haze", image);
-		}
-		return noise.getTextureView();
 	}
 }

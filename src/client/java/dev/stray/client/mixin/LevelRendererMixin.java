@@ -66,6 +66,7 @@ public class LevelRendererMixin {
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.render.GlowBox.draw();
 		}
+		dev.stray.client.render.MiningWorldRenderer.drawHaze();
 	}
 
 	@org.spongepowered.asm.mixin.Shadow

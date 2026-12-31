@@ -440,24 +440,18 @@ public final class StrayConfig {
 	public boolean gemstoneEspThroughWalls = false;
 	/** Bit per {@code GemstoneTracker.Gem}; all twelve by default. */
 	public int gemstoneEspGems = 0xFFF;
+	/** Gemstone ESP: only the gemstones an unfinished commission asks for, instead of the picked ones. */
+	public boolean gemstoneEspCommission = false;
 	public int gemstoneEspRange = 32;
 	public float gemstoneEspOpacity = 0.32f;
-	/** 0 fill + outline, 1 fill, 2 outline. */
-	public int gemstoneEspStyle = 0;
-	/** Gemstone ESP: visible blocks in their gem's own colour (else {@link #gemstoneEspVisibleColor}). */
-	public boolean gemstoneEspGemColors = true;
-	/** Gemstone ESP: colour of blocks you can see but not reach (when gem colours are off). */
-	public int gemstoneEspVisibleColor = 0xFF55FF55;
-	/** Gemstone ESP: colour of blocks behind walls (through walls on). Visible blocks draw over it. */
-	public int gemstoneEspHiddenColor = 0xFFFF5555;
-	/** Gemstone ESP: colour of what you can see and mine from where you stand. */
-	public int gemstoneEspReachColor = 0xFF55FFFF;
-	/** Commission ESP: the same three; the visible one is {@link #titaniumEspRgb}. */
+	/** 0 fill + outline, 1 fill, 2 outline, 3 haze. */
+	public int gemstoneEspStyle = 3;
+	/** Saved since haze is the look both mining ESPs start with. */
+	public boolean miningEspHaze = true;
+	/** Commission ESP: titanium you can mine from where you stand, and behind walls; the rest is {@link #titaniumEspRgb}. */
 	public int commissionEspReachColor = 0xFF55FFFF;
 	public int commissionEspHiddenColor = 0xFFFF5555;
-	/** Commission ESP: gemstones you can see (out of range) in their gem's own colour. */
-	public boolean commissionEspGemColors = true;
-	public int titaniumEspStyle = 0;
+	public int titaniumEspStyle = 3;
 	public boolean chestEspEnabled = false;
 	public boolean chestEspTracers = false;
 	public boolean chestEspThroughWalls = false;
@@ -1878,6 +1872,11 @@ public final class StrayConfig {
 				}
 				loaded.gemstoneEspRange = clamp(loaded.gemstoneEspRange <= 0 ? 32 : loaded.gemstoneEspRange, 8, 64);
 				loaded.gemstoneEspGems &= 0xFFF;
+				if (!json.has("miningEspHaze")) {
+					// The old default look; a style that was picked stays.
+					loaded.gemstoneEspStyle = loaded.gemstoneEspStyle == 0 ? 3 : loaded.gemstoneEspStyle;
+					loaded.titaniumEspStyle = loaded.titaniumEspStyle == 0 ? 3 : loaded.titaniumEspStyle;
+				}
 				loaded.gemstoneEspOpacity = json.has("gemstoneEspOpacity") ? clamp(loaded.gemstoneEspOpacity, 0.05f, 0.9f) : 0.32f;
 				loaded.titaniumEspRange = clamp(loaded.titaniumEspRange <= 0 ? 48 : loaded.titaniumEspRange, 24, 80);
 				loaded.titaniumEspRgb = loaded.titaniumEspRgb & 0xFFFFFF;

@@ -93,9 +93,9 @@ public final class GlowBoxModels {
 			return;
 		}
 		GpuTextureView blurred = GlowBoxBlur.blur(main, GlowBoxBlur.MODELS, rects, GlowBox.width(config.starHazeBlur, main.height));
-		GpuTextureView noise = GlowBoxBlur.noise();
+		GpuTextureView noise = HazeNoise.texture();
 		int tint = config.starHazeColor;
-		Vector4f state = new Vector4f(GlowBox.time(), main.width, main.height, config.starHazeAmount);
+		Vector4f state = new Vector4f(HazeNoise.time(), main.width, main.height, config.starHazeAmount);
 		List<GpuBufferSlice> uniforms = new ArrayList<>(visible.size());
 		for (Model model : visible) {
 			AABB box = model.box;

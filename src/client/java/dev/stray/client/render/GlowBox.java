@@ -67,8 +67,6 @@ public final class GlowBox {
 	private static final long ASK_NS = 50_000_000L;
 	/** Replaced buffers are kept this many frames, until the graphics card is surely done with them. */
 	private static final int KEEP_FRAMES = 8;
-	/** The haze starts over after an hour, so its time stays exact as a float. */
-	private static final long HAZE_LOOP_MS = 3_600_000L;
 	/** A line's six corners: both sides of its start (0, 1) and of its end (2, 3). */
 	private static final int[] LINE = {0, 1, 2, 3, 2, 1};
 	static final int[] QUAD = {0, 1, 2, 2, 3, 0};
@@ -250,8 +248,8 @@ public final class GlowBox {
 		GpuBufferSlice lines = RenderSystem.getDynamicUniforms().writeTransform(view, white, offset, new Matrix4f());
 		// The blur's shader reads its place in the world, the time and the screen's size from these.
 		GpuBufferSlice frosted = frost.isEmpty() ? null : RenderSystem.getDynamicUniforms().writeTransform(moved,
-			new Vector4f(time(), main.width, main.height, 0f), anchor.toVector3f(), new Matrix4f());
-		GpuTextureView noise = frost.isEmpty() ? null : GlowBoxBlur.noise();
+			new Vector4f(HazeNoise.time(), main.width, main.height, 0f), anchor.toVector3f(), new Matrix4f());
+		GpuTextureView noise = frost.isEmpty() ? null : HazeNoise.texture();
 		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Stray boxes",
 			main.getColorTextureView(), Optional.empty(), main.getDepthTextureView(), OptionalDouble.empty())) {
@@ -275,11 +273,6 @@ public final class GlowBox {
 	/** Blur width in pixels: grows slowly at first, so the low settings are barely there. */
 	static float width(float blur, int height) {
 		return (float) Math.pow(blur, 1.5) * RADIUS * height / 1080f;
-	}
-
-	/** Seconds the haze has been moving. */
-	static float time() {
-		return (System.nanoTime() / 1_000_000L % HAZE_LOOP_MS) / 1000f;
 	}
 
 	/** Whether the world shows blurred or bent in the box. */

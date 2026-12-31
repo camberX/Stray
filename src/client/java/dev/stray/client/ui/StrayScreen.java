@@ -5023,10 +5023,9 @@ public class StrayScreen extends Screen {
 			case TITANIUM -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "All areas", config.titaniumEspAll, v -> config.titaniumEspAll = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gemstone commissions", config.commissionEspGems, v -> config.commissionEspGems = v);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.titaniumEspStyle), () -> config.titaniumEspStyle = dev.stray.client.render.MiningWorldRenderer.nextStyle(config.titaniumEspStyle));
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.titaniumEspStyle), () -> config.titaniumEspStyle = Math.floorMod(config.titaniumEspStyle + 1, 4));
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.titaniumEspThroughWalls, v -> config.titaniumEspThroughWalls = v);
 				y = slider(graphics, font, ix, y, iw, "Range", config.titaniumEspRange + "m", (config.titaniumEspRange - 24) / 56f, v -> config.titaniumEspRange = StrayConfig.clamp(24 + Math.round(v * 56f), 24, 80));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gem colours when visible", config.commissionEspGemColors, v -> config.commissionEspGemColors = v);
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "In range colour", "commissionEspReachColor");
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Visible, out of range", config.titaniumEspRgb, PickerTarget.TITANIUM);
 				if (!dev.stray.Edition.LEGIT) {
@@ -5035,15 +5034,10 @@ public class StrayScreen extends Screen {
 			}
 			case GEMSTONE -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.gemstoneEspThroughWalls, v -> config.gemstoneEspThroughWalls = v);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.gemstoneEspStyle), () -> config.gemstoneEspStyle = dev.stray.client.render.MiningWorldRenderer.nextStyle(config.gemstoneEspStyle));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only for my commission", config.gemstoneEspCommission, v -> config.gemstoneEspCommission = v);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.gemstoneEspStyle), () -> config.gemstoneEspStyle = Math.floorMod(config.gemstoneEspStyle + 1, 4));
 				y = slider(graphics, font, ix, y, iw, "Range", config.gemstoneEspRange + "m", (config.gemstoneEspRange - 8) / 56f, v -> config.gemstoneEspRange = StrayConfig.clamp(8 + Math.round(v * 56f), 8, 64));
 				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.gemstoneEspOpacity * 100f) + "%", (config.gemstoneEspOpacity - 0.05f) / 0.85f, v -> config.gemstoneEspOpacity = StrayConfig.clamp(0.05f + Math.round(v * 85f) / 100f, 0.05f, 0.9f));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gem colours when visible", config.gemstoneEspGemColors, v -> config.gemstoneEspGemColors = v);
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "In range colour", "gemstoneEspReachColor");
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Visible, out of range", "gemstoneEspVisibleColor");
-				if (!dev.stray.Edition.LEGIT) {
-					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Behind walls colour", "gemstoneEspHiddenColor");
-				}
 				dev.stray.client.mining.GemstoneTracker.Gem[] gems = dev.stray.client.mining.GemstoneTracker.Gem.values();
 				String[] gemLabels = new String[gems.length];
 				for (int i = 0; i < gems.length; i++) {

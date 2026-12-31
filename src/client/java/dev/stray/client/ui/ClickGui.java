@@ -578,7 +578,7 @@ public final class ClickGui {
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
 		java.util.Map.entry("Corpse ESP", "Glacite Mineshafts: boxes and labels on every Lapis, Tungsten, Umber and Vanguard corpse, by type; greyed out once you loot it."),
-		java.util.Map.entry("Gemstone ESP", "Highlights the gemstones you pick, each in its own colour."),
+		java.util.Map.entry("Gemstone ESP", "Highlights the gemstones you pick, each in its own colour. \"Only for my commission\" shows just the ones your unfinished commissions ask for, like Onyx for the Onyx Gemstone Collector in the Glacite Tunnels. It reads the Commissions widget in the tab list."),
 		java.util.Map.entry("CH waypoints", "Waypoints for the Crystal Hollows."),
 		java.util.Map.entry("Commissions", "Highlights finished commissions in the Commissions menu and updates the mining HUD from it; auto claim with a 2-3 tick delay (full edition)."),
 		java.util.Map.entry("Routes", "Ordered waypoints per island: follow them in order with a line to the next one. /stray route to make and edit them."),

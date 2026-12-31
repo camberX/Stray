@@ -28,7 +28,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 
 /**
  * Gemstone blocks (stained glass and panes) near the player, for two features:
- * Gemstone ESP, where each gemstone is turned on by itself, and the gemstone part of the
+ * Gemstone ESP, where each gemstone is turned on by itself (or the ones a commission needs), and the gemstone part of the
  * commission ESP, which shows the gemstones that an unfinished "… Gemstone Collector"
  * commission asks for.
  */
@@ -43,9 +43,9 @@ public final class GemstoneTracker {
 		JASPER("Jasper", 0xFF4DD2, Blocks.STAINED_GLASS.pick(DyeColor.MAGENTA), Blocks.STAINED_GLASS_PANE.pick(DyeColor.MAGENTA)),
 		OPAL("Opal", 0xF2F2F2, Blocks.STAINED_GLASS.pick(DyeColor.WHITE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.WHITE)),
 		AQUAMARINE("Aquamarine", 0x3D5BFF, Blocks.STAINED_GLASS.pick(DyeColor.BLUE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BLUE)),
-		CITRINE("Citrine", 0xA8662E, Blocks.STAINED_GLASS.pick(DyeColor.BROWN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BROWN)),
-		ONYX("Onyx", 0x3A3A3A, Blocks.STAINED_GLASS.pick(DyeColor.BLACK), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BLACK)),
-		PERIDOT("Peridot", 0x3FA33F, Blocks.STAINED_GLASS.pick(DyeColor.GREEN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.GREEN));
+		CITRINE("Citrine", 0xD6863A, Blocks.STAINED_GLASS.pick(DyeColor.BROWN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BROWN)),
+		ONYX("Onyx", 0x9696AF, Blocks.STAINED_GLASS.pick(DyeColor.BLACK), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BLACK)),
+		PERIDOT("Peridot", 0x3FBE50, Blocks.STAINED_GLASS.pick(DyeColor.GREEN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.GREEN));
 
 		public final String label;
 		public final int rgb;
@@ -91,6 +91,8 @@ public final class GemstoneTracker {
 	private int revision;
 	/** Per gem: how far it is shown (0 = not shown). */
 	private final int[] want = new int[GEMS.length];
+	/** The gems Gemstone ESP shows right now. */
+	private int espMask;
 	private final ArrayDeque<Long> queue = new ArrayDeque<>();
 	private boolean dirty;
 	private boolean showing;
@@ -152,8 +154,10 @@ public final class GemstoneTracker {
 	private boolean updateWant() {
 		StrayConfig config = StrayConfig.get();
 		boolean mining = MiningTracker.inMiningIsland();
-		int espMask = mining && config.gemstoneEsp ? config.gemstoneEspGems : 0;
-		int comMask = mining && config.titaniumEsp && config.commissionEspGems ? commissionGems() : 0;
+		boolean forCommission = config.gemstoneEsp && config.gemstoneEspCommission;
+		int needed = mining && (forCommission || config.titaniumEsp && config.commissionEspGems) ? commissionGems() : 0;
+		espMask = !mining || !config.gemstoneEsp ? 0 : forCommission ? needed : config.gemstoneEspGems;
+		int comMask = config.titaniumEsp && config.commissionEspGems ? needed : 0;
 		boolean changed = false;
 		for (Gem gem : GEMS) {
 			int range = 0;
@@ -325,8 +329,7 @@ public final class GemstoneTracker {
 
 	/** Whether this gem is shown because of the commission ESP (and not Gemstone ESP). */
 	public static boolean fromCommission(Gem gem) {
-		StrayConfig config = StrayConfig.get();
-		return !(config.gemstoneEsp && (config.gemstoneEspGems & gem.bit()) != 0);
+		return (INSTANCE.espMask & gem.bit()) == 0;
 	}
 
 	/**

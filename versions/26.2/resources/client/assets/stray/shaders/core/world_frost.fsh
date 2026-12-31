@@ -17,7 +17,7 @@ in vec4 vertexColor;
 
 out vec4 fragColor;
 
-// Two smooth 3D noises in one lookup (see GlowBoxBlur.noise for how the picture is laid out).
+// Two smooth 3D noises in one lookup (see HazeNoise for how the picture is laid out).
 vec2 noise(vec3 p) {
     vec3 i = floor(p);
     vec3 f = fract(p);

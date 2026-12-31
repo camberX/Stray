@@ -640,8 +640,12 @@ final class EspParts {
 					}
 				}
 				for (int i = 1; i < n - 1; i += 2) {
-					faces.add(new ShapeMesher.Face(world(plane, part.get(0)), world(plane, part.get(i)),
-						world(plane, part.get(i + 1)), world(plane, part.get(Math.min(i + 2, n - 1)))));
+					Vec3 first = world(plane, part.get(0));
+					Vec3 second = world(plane, part.get(i));
+					Vec3 third = world(plane, part.get(i + 1));
+					Vec3 fourth = world(plane, part.get(Math.min(i + 2, n - 1)));
+					// The pieces turn the same way on every side; the faces have to be wound outwards.
+					faces.add(plane.sign > 0 ? new ShapeMesher.Face(first, second, third, fourth) : new ShapeMesher.Face(first, fourth, third, second));
 				}
 				for (int i = 0; i < n; i++) {
 					border(plane, part, part.get(i), part.get((i + 1) % n), next, lines, drawn);

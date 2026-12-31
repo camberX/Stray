@@ -24,7 +24,8 @@ public final class MiningWorldRenderer {
 	public static final int STYLE_BOTH = 0;
 	public static final int STYLE_FILL = 1;
 	public static final int STYLE_OUTLINE = 2;
-	private static final String[] STYLE_LABELS = {"Fill + outline", "Fill", "Outline"};
+	public static final int STYLE_HAZE = 3;
+	private static final String[] STYLE_LABELS = {"Fill + outline", "Fill", "Outline", "Haze"};
 	/**
 	 * A mesh with non-cube blocks (panes) follows its neighbours: it is rebuilt when a block next
 	 * to a gemstone changed ({@link GemstoneTracker#revision()}), at most this often.
@@ -124,15 +125,21 @@ public final class MiningWorldRenderer {
 		return STYLE_LABELS[Math.floorMod(style, STYLE_LABELS.length)];
 	}
 
-	public static int nextStyle(int style) {
-		return Math.floorMod(style + 1, STYLE_LABELS.length);
-	}
-
 	public static void init() {
-		LevelRenderEvents.BEFORE_GIZMOS.register(context -> emit());
+		LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
+			VeinHaze.begin(context);
+			emit();
+		});
+		//? if <26.3 {
+		/*LevelRenderEvents.END_MAIN.register(context -> drawHaze());*///?}
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
 			EspParts.onChunkLoaded(chunk.getPos().x(), chunk.getPos().z()));
 		LevelRenderEvents.END_MAIN.register(context -> EspGpu.draw(context.levelState().cameraRenderState.pos));
+	}
+
+	/** The veins with haze; the depth buffer still has to be whole. */
+	public static void drawHaze() {
+		VeinHaze.draw();
 	}
 
 	private static void emit() {
@@ -155,13 +162,16 @@ public final class MiningWorldRenderer {
 			}
 			String key = "gem:" + gem.name();
 			if (GemstoneTracker.fromCommission(gem)) {
-				drawBlocks(key, blocks, config.commissionEspReachColor, ARGB.opaque(config.commissionEspGemColors ? gem.rgb : config.titaniumEspRgb),
-					config.commissionEspHiddenColor, StrayConfig.clamp(config.titaniumEspOpacity, 0.05f, 0.9f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
+				drawGems(key, blocks, ARGB.opaque(gem.rgb), StrayConfig.clamp(config.titaniumEspOpacity, 0.05f, 0.9f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
 			} else {
-				drawBlocks(key, blocks, config.gemstoneEspReachColor, config.gemstoneEspGemColors ? ARGB.opaque(gem.rgb) : config.gemstoneEspVisibleColor,
-					config.gemstoneEspHiddenColor, StrayConfig.clamp(config.gemstoneEspOpacity, 0.05f, 0.9f), config.gemstoneEspThroughWalls, config.gemstoneEspStyle);
+				drawGems(key, blocks, ARGB.opaque(gem.rgb), StrayConfig.clamp(config.gemstoneEspOpacity, 0.05f, 0.9f), config.gemstoneEspThroughWalls, config.gemstoneEspStyle);
 			}
 		}
+	}
+
+	/** Gemstones have one colour everywhere, so nothing has to be sorted by sight or reach. */
+	private static void drawGems(String key, List<BlockPos> blocks, int color, float opacity, boolean through, int style) {
+		draw(meshes(key, blocks, List.of(blocks)), 0, color, opacity, through, style);
 	}
 
 	private static void drawBlocks(String key, List<BlockPos> blocks, int reachColor, int visibleColor, int hiddenColor, float opacity, boolean through, int style) {
@@ -432,6 +442,17 @@ public final class MiningWorldRenderer {
 		float own = ARGB.alphaFloat(color);
 		int rgb = color & 0xFFFFFF;
 		int mode = Math.floorMod(style, STYLE_LABELS.length);
+		if (mode == STYLE_HAZE && VeinHaze.ready()) {
+			int haze = Math.round(opacity * own * 255f);
+			if (haze == 0) {
+				return;
+			}
+			if (meshes.uploaded[index] == null) {
+				meshes.uploaded[index] = EspGpu.upload(meshes.data[index]);
+			}
+			VeinHaze.add(meshes.uploaded[index], haze << 24 | rgb, through);
+			return;
+		}
 		int fill = mode == STYLE_OUTLINE ? 0 : (Math.round(opacity * own * 255f) << 24) | rgb;
 		// Outline only: the lines carry the whole look, so draw them solid.
 		float alpha = mode == STYLE_OUTLINE ? 1f : Math.min(1f, opacity + 0.45f);

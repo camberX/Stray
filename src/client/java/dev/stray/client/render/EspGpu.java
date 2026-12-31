@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -40,7 +41,7 @@ final class EspGpu {
 	private static final int[] LINE = {0, 1, 2, 3, 2, 1};
 
 	/** A mesh as vertex bytes, relative to a block near it; can be made on any thread. */
-	record Data(double x, double y, double z, byte[] fill, byte[] lines, int quads, int lineCount) {
+	record Data(double x, double y, double z, byte[] fill, byte[] lines, int quads, int lineCount, AABB bounds) {
 	}
 
 	private record Draw(Uploaded mesh, int fill, int line) {
@@ -56,6 +57,14 @@ final class EspGpu {
 			this.data = data;
 			this.fill = buffer("Stray ESP fill", GpuBuffer.USAGE_VERTEX, data.fill());
 			this.lines = buffer("Stray ESP lines", GpuBuffer.USAGE_VERTEX, data.lines());
+		}
+
+		Data data() {
+			return data;
+		}
+
+		GpuBuffer fill() {
+			return fill;
 		}
 
 		void close() {
@@ -87,7 +96,7 @@ final class EspGpu {
 
 	static Data pack(ShapeMesher.Mesh mesh) {
 		if (mesh.faces().isEmpty()) {
-			return new Data(0, 0, 0, new byte[0], new byte[0], 0, 0);
+			return new Data(0, 0, 0, new byte[0], new byte[0], 0, 0, new AABB(0, 0, 0, 0, 0, 0));
 		}
 		Vec3 first = mesh.faces().get(0).a();
 		double ox = Math.floor(first.x);
@@ -100,10 +109,18 @@ final class EspGpu {
 		int color = format.getElement("Color").offset();
 		ByteBuffer fill = ByteBuffer.allocate(mesh.faces().size() * 4 * stride).order(ByteOrder.nativeOrder());
 		int at = 0;
+		double[] low = {first.x, first.y, first.z};
+		double[] high = low.clone();
 		for (ShapeMesher.Face face : mesh.faces()) {
 			for (int i = 0; i < 4; i++) {
 				Vec3 p = i == 0 ? face.a() : i == 1 ? face.b() : i == 2 ? face.c() : face.d();
 				putPosition(fill, at + position, p, ox, oy, oz);
+				low[0] = Math.min(low[0], p.x);
+				low[1] = Math.min(low[1], p.y);
+				low[2] = Math.min(low[2], p.z);
+				high[0] = Math.max(high[0], p.x);
+				high[1] = Math.max(high[1], p.y);
+				high[2] = Math.max(high[2], p.z);
 				fill.putInt(at + color, -1);
 				at += stride;
 			}
@@ -129,7 +146,7 @@ final class EspGpu {
 				at += stride;
 			}
 		}
-		return new Data(ox, oy, oz, fill.array(), lines.array(), mesh.faces().size(), mesh.lines().size());
+		return new Data(ox, oy, oz, fill.array(), lines.array(), mesh.faces().size(), mesh.lines().size(), new AABB(low[0], low[1], low[2], high[0], high[1], high[2]));
 	}
 
 	private static void putPosition(ByteBuffer out, int at, Vec3 p, double ox, double oy, double oz) {
@@ -207,11 +224,16 @@ final class EspGpu {
 		pass.drawIndexed(count * 6, 1, 0, 0, 0);
 	}
 
-	private static Vector4f color(int argb) {
+	static Vector4f color(int argb) {
 		return new Vector4f((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
 	}
 
-	private static void prepare(int quads, int lines) {
+	/** The index buffer for quads, big enough after {@link #prepare}. */
+	static GpuBuffer quads() {
+		return quadIndices;
+	}
+
+	static void prepare(int quads, int lines) {
 		if (fillPipeline == null) {
 			fillPipeline = RenderPipeline.builder()
 				.withLocation(Stray.id("pipeline/esp_fill"))
