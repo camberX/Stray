@@ -40,6 +40,7 @@ dev/stray/client/ui/LoadoutsCommands*.class
 dev/stray/client/ui/LoadoutsScreen*.class
 dev/stray/client/ui/WardrobeCommands*.class
 dev/stray/client/ui/WardrobeScreen*.class
+dev/stray/client/ui/OutfitBar*.class
 dev/stray/client/ui/MenuSlotBinds*.class
 dev/stray/client/render/LoadoutPreview*.class
 # Movement automation: command rings, recorded movement replay, path walking, aim easing.

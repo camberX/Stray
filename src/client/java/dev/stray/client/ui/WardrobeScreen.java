@@ -30,8 +30,6 @@ import java.util.List;
  * One 3D armor model per slot — clicks go through the real chest's {@code slotClicked}.
  */
 public class WardrobeScreen extends Screen {
-	private static final float MENU_W = 480;
-	private static final float MENU_H = 300;
 	private static WardrobeMenus.Snapshot cache = WardrobeMenus.Snapshot.empty();
 	private static final List<QueuedClick> QUEUE = new ArrayList<>();
 	private static final long SUPPRESS_NS = 3_000_000_000L;
@@ -43,15 +41,13 @@ public class WardrobeScreen extends Screen {
 	private AbstractContainerScreen<?> vanilla;
 	private AbstractContainerMenu menu;
 	private final List<Hit> hits = new ArrayList<>();
-	private float windowX;
-	private float windowY;
-	private float windowW = MENU_W;
-	private float windowH = MENU_H;
+	private OutfitBar bar;
+	/** The card slides from tile to tile; NaN until it is first drawn. */
+	private float cardX = Float.NaN;
 	private float viewScale = 1f;
 	private float viewCx;
 	private float viewCy;
 	private float viewLift;
-	private boolean placed;
 	private boolean closingMenu;
 	private boolean attaching;
 	private boolean handingOff;
@@ -62,10 +58,7 @@ public class WardrobeScreen extends Screen {
 	private WardrobeMenus.Snapshot snapshot = WardrobeMenus.Snapshot.empty();
 	private float yaw = -22f;
 	private boolean rotating;
-	private int hoverIndex = -1;
 	private int focusIndex = -1;
-	private int shownIndex;
-	private float dockTop;
 
 	public WardrobeScreen(AbstractContainerScreen<?> vanilla) {
 		super(vanilla.getTitle());
@@ -218,7 +211,6 @@ public class WardrobeScreen extends Screen {
 			flushQueue();
 			return;
 		}
-		placed = false;
 		appear = StrayConfig.get().loadoutsOpenAnim ? 0.08f : 1f;
 	}
 
@@ -240,11 +232,9 @@ public class WardrobeScreen extends Screen {
 		return true;
 	}
 
+	/** Only the dim behind the bar: the world stays sharp. */
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		if (minecraft.level != null) {
-			extractBlurredBackground(graphics);
-		}
 	}
 
 	@Override
@@ -260,28 +250,20 @@ public class WardrobeScreen extends Screen {
 
 		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x8C000000, appear));
 
-		float scale = (0.94f + 0.06f * appear) * MenuScale.view(windowW, windowH, width, height);
-		float lift = (1f - appear) * 10f;
-		float cx = windowX + windowW * 0.5f;
-		float cy = windowY + windowH * 0.5f;
-		viewScale = Math.max(0.35f, scale);
-		viewCx = cx;
-		viewCy = cy;
-		viewLift = lift;
+		// Slides up from the edge of the screen when Open animation is on.
+		viewLift = (1f - appear) * 30f;
+		viewCx = bar.x + bar.w * 0.5f;
+		viewCy = bar.y + bar.height * 0.5f;
 		int localMx = Math.round(localX(mouseX));
 		int localMy = Math.round(localY(mouseY));
 
 		graphics.pose().pushMatrix();
-		graphics.pose().translate(cx, cy + lift);
-		graphics.pose().scale(scale, scale);
-		graphics.pose().translate(-cx, -cy);
+		graphics.pose().translate(viewCx, viewCy + viewLift);
+		graphics.pose().scale(viewScale, viewScale);
+		graphics.pose().translate(-viewCx, -viewCy);
 
-		StageUi.window(graphics, windowX, windowY, windowW, windowH, appear);
-		hits.add(new Hit(windowX, windowY, windowW, windowH, -1, false, false));
-		hoverIndex = -1;
-		drawDock(graphics, font, localMx, localMy);
-		drawHeader(graphics, font, localMx, localMy);
-		drawStage(graphics, font, localMx, localMy);
+		drawBar(graphics, font, localMx, localMy);
+		drawCard(graphics, font, localMx, localMy);
 
 		graphics.pose().popMatrix();
 
@@ -290,228 +272,161 @@ public class WardrobeScreen extends Screen {
 		}
 	}
 
-	private void drawHeader(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float x = windowX + 16;
-		float y = windowY + 12;
-		StageUi.label(graphics, font, "WARDROBE", x, y, StageUi.MUTED);
-		String page = pageLabel(snapshot.page(), snapshot.title());
-		if (!page.isBlank()) {
-			StageUi.label(graphics, font, page, x + StageUi.labelWidth(font, "WARDROBE") + 6, y, StageUi.FAINT);
-		}
-		float bx = windowX + windowW - 26;
-		boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, windowY + 8, 16, 16);
-		if (hover) {
-			GuiDraw.circle(graphics, bx + 8, windowY + 16, 8, StageUi.CHIP_HOVER);
-		}
-		GuiDraw.menu(graphics, font, "×", bx + (16 - GuiDraw.menuWidth(font, "×")) * 0.5f, GuiDraw.middle(windowY + 8, 16), hover ? StageUi.TEXT : StageUi.MUTED);
-		hits.add(new Hit(bx, windowY + 8, 16, 16, snapshot.close() == null ? -2 : snapshot.close().slot(), false, snapshot.close() == null));
-	}
-
 	static String pageLabel(String page, String title) {
 		String src = page == null || page.isBlank() ? (title == null ? "" : title) : page;
 		java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+)\\s*/\\s*(\\d+)").matcher(src);
 		return m.find() ? m.group(1) + " / " + m.group(2) : "";
 	}
 
-	private WardrobeMenus.ArmorSet focusSet() {
-		List<WardrobeMenus.ArmorSet> sets = snapshot.sets();
-		if (sets.isEmpty()) {
-			return null;
-		}
-		int i = hoverIndex >= 0 ? hoverIndex : focusIndex;
-		if (i < 0 || i >= sets.size() || sets.get(i) == null || sets.get(i).locked()) {
-			i = -1;
-			for (int k = 0; k < sets.size(); k++) {
-				if (sets.get(k) != null && sets.get(k).selected()) {
-					i = k;
-					break;
-				}
-			}
-			if (i < 0) {
-				i = 0;
-			}
-		}
-		shownIndex = i;
-		return sets.get(i);
+	private int tiles() {
+		return Math.max(1, Math.min(9, snapshot.sets().size()));
 	}
 
-	private void drawStage(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float top = windowY + 24;
-		float bottom = dockTop - 8;
-		float modelX = windowX + 18;
-		float modelW = 170;
-		WardrobeMenus.ArmorSet set = focusSet();
-		PlayerPreview.View view = new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift);
-		StageUi.floor(graphics, modelX + modelW * 0.5f, PlayerPreview.equippedFeet(top - 4, bottom - top + 6, 78f), 58);
-		PlayerPreview.Gear gear = set == null || set.locked()
-			? PlayerPreview.Gear.none()
-			: new PlayerPreview.Gear(set.helmet(), set.chest(), set.legs(), set.boots());
-		PlayerPreview.drawEquipped(graphics, modelX, top - 4, modelW, bottom - top + 6, yaw, 0f, view, gear, 78f);
-		hits.add(new Hit(modelX, top, modelW, bottom - top, -1, true, false));
-
-		float x = modelX + modelW + 18;
-		float maxW = windowX + windowW - 20 - x;
-		float y = top + 4;
-		if (set == null) {
-			StageUi.label(graphics, font, "No armor sets", x, y, StageUi.MUTED);
-			return;
+	/** The set the card shows: the last one hovered, else the one you wear. -1 when there is none. */
+	private int shownIndex() {
+		List<WardrobeMenus.ArmorSet> sets = snapshot.sets();
+		if (focusIndex >= 0 && focusIndex < tiles() && focusIndex < sets.size() && !sets.get(focusIndex).locked()) {
+			return focusIndex;
 		}
-		int number = shownIndex + 1;
-		String status = (set.selected() ? "EQUIPPED · " : "") + "SET " + number;
-		if (set.selected()) {
-			StageUi.dot(graphics, x + 2, y + 3.5f);
-			StageUi.label(graphics, font, status, x + 9, y, StageUi.MUTED);
-		} else {
-			StageUi.label(graphics, font, status, x, y, StageUi.MUTED);
-		}
-		y += 13;
-		StageUi.title(graphics, font, setName(set, number), x, y, maxW);
-		y += 17;
-		ItemStack[] pieces = {set.helmet(), set.chest(), set.legs(), set.boots()};
-		int count = 0;
-		for (ItemStack p : pieces) {
-			if (p != null && !p.isEmpty()) {
-				count++;
+		for (int i = 0; i < sets.size() && i < tiles(); i++) {
+			if (sets.get(i).selected()) {
+				return i;
 			}
 		}
-		StageUi.label(graphics, font, set.locked() ? "Locked" : count == 0 ? "Empty slot" : count + (count == 1 ? " piece" : " pieces"), x, y, StageUi.FAINT);
-		y += 11;
-		for (ItemStack stack : pieces) {
+		return -1;
+	}
+
+	private void drawBar(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		bar.draw(graphics, font, "Wardrobe", WardrobeScreen.pageLabel(snapshot.page(), snapshot.title()));
+		float[][] buttons = bar.buttons();
+		float[] v = buttons[0];
+		float[] c = buttons[1];
+		OutfitBar.button(graphics, font, v, "Vanilla", GuiDraw.hovered(mouseX, mouseY, v[0], v[1], v[2], v[3]));
+		OutfitBar.button(graphics, font, c, "Close", GuiDraw.hovered(mouseX, mouseY, c[0], c[1], c[2], c[3]));
+		hits.add(new Hit(v[0], v[1], v[2], v[3], -1, false, false, true));
+		hits.add(new Hit(c[0], c[1], c[2], c[3], snapshot.close() == null ? -2 : snapshot.close().slot(), false, snapshot.close() == null));
+		arrow(graphics, font, bar.prevX(), bar.tileY(0), false, snapshot.prev(), mouseX, mouseY);
+		arrow(graphics, font, bar.nextX(), bar.tileY(0), true, snapshot.next(), mouseX, mouseY);
+		List<WardrobeMenus.ArmorSet> sets = snapshot.sets();
+		for (int i = 0; i < tiles(); i++) {
+			WardrobeMenus.ArmorSet set = i < sets.size() ? sets.get(i) : null;
+			float x = bar.tileX(i);
+			float y = bar.tileY(i);
+			boolean locked = set == null || set.locked();
+			boolean armor = !locked && set.hasArmor();
+			boolean hover = armor && GuiDraw.hovered(mouseX, mouseY, x, y, bar.tileW, OutfitBar.TILE_H);
+			if (hover) {
+				focusIndex = i;
+			}
+			bar.tile(graphics, font, x, y, MenuSlotBinds.keyName(i), locked ? "Locked" : setName(set, i + 1), !locked && set.selected(), hover, !armor);
+			if (armor) {
+				ItemStack[] pieces = {set.helmet(), set.chest(), set.legs(), set.boots()};
+				float icon = 13f;
+				float px = x + (bar.tileW - icon * 4) * 0.5f;
+				for (int k = 0; k < 4; k++) {
+					drawItem(graphics, pieces[k], px + k * icon, y + 15, icon / 16f);
+				}
+			}
+			hits.add(new Hit(x, y, bar.tileW, OutfitBar.TILE_H, armor ? set.slot() : -1, false, false));
+		}
+	}
+
+	/** Moves the card towards its place over a tile. */
+	private float slideCard(float cardW, int index) {
+		float want = bar.cardX(cardW, index);
+		cardX = Float.isNaN(cardX) ? want : cardX + (want - cardX) * (1f - (float) Math.exp(-22f * dt));
+		if (Math.abs(want - cardX) < 0.3f) {
+			cardX = want;
+		}
+		return cardX;
+	}
+
+	private void drawCard(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		int index = shownIndex();
+		if (index < 0) {
+			return;
+		}
+		WardrobeMenus.ArmorSet set = snapshot.sets().get(index);
+		float w = 262f;
+		float h = OutfitBar.CARD_H;
+		float x = slideCard(w, index);
+		float y = bar.y;
+		StageUi.dock(graphics, x, y, w, h);
+		hits.add(new Hit(x, y, w, h, -1, false, false));
+
+		float modelW = 84f;
+		PlayerPreview.View view = new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift);
+		StageUi.floor(graphics, x + 6 + modelW * 0.5f, PlayerPreview.equippedFeet(y - 14, h + 24, 60f), 34);
+		PlayerPreview.drawEquipped(graphics, x + 6, y - 14, modelW, h + 24, yaw, 0f, view, new PlayerPreview.Gear(set.helmet(), set.chest(), set.legs(), set.boots()), 60f);
+		hits.add(new Hit(x + 6, y, modelW, h, -1, true, false));
+
+		float tx = x + modelW + 14;
+		float maxW = x + w - 10 - tx;
+		float ty = y + 14;
+		StageUi.title(graphics, font, Component.literal(OutfitBar.clip(font, setName(set, index + 1), maxW * 0.62f)), tx, ty, maxW);
+		ty += 17;
+		if (set.selected()) {
+			GuiDraw.menu(graphics, font, "Worn, click to take off", tx, ty, SignatureLook.accent());
+		} else {
+			GuiDraw.menu(graphics, font, "Click to wear", tx, ty, SignatureLook.SOFT);
+		}
+		ty += 14;
+		for (ItemStack stack : new ItemStack[] {set.helmet(), set.chest(), set.legs(), set.boots()}) {
 			if (stack == null || stack.isEmpty()) {
 				continue;
 			}
-			float h = 14f;
-			Component name = stack.getHoverName();
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, maxW, h);
-			StageUi.chip(graphics, x, y, maxW, h, hover);
-			drawItem(graphics, stack, x + 4, y + 1.5f, 0.6875f);
-			float ts = 0.8f;
-			String full = name.getString();
-			String plain = full;
-			while (plain.length() > 3 && font.width(plain) * ts > maxW - 28) {
-				plain = plain.substring(0, plain.length() - 2);
-			}
-			Component shown = plain.equals(full) ? name : Component.literal(plain.trim() + "…").withStyle(name.getStyle());
-			GuiDraw.text(graphics, font, shown, x + 20, y + (h - 8f * ts) * 0.5f, ts, StageUi.TEXT, false);
-			hits.add(new Hit(x, y, maxW, h, -1, false, false));
+			float rowH = 20f;
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, tx, ty, maxW, rowH);
 			if (hover) {
+				GuiDraw.roundedFine(graphics, tx - 3, ty, maxW + 6, rowH, SignatureLook.CONTROL_R, SignatureLook.PICKED);
 				tooltip = stack;
 			}
-			y += h + 2;
+			drawItem(graphics, stack, tx, ty + 3, 0.875f);
+			fitted(graphics, font, stack.getHoverName(), tx + 18, ty + 6f, maxW - 18);
+			ty += rowH + 1;
 		}
-
-		float by = Math.min(bottom - 18, y + 5);
-		float bx = x;
-		boolean canEquip = !set.locked() && set.slot() >= 0 && set.hasArmor();
-		if (canEquip) {
-			String key = MenuSlotBinds.keyName(shownIndex);
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, StageUi.pillWidth(font, set.selected() ? "Unequip" : "Equip", key), 16);
-			float w = StageUi.pill(graphics, font, bx, by, set.selected() ? "Unequip" : "Equip", key, true, hover);
-			hits.add(new Hit(bx, by, w, 16, set.slot(), false, false));
-			bx += w + 6;
-		}
-		boolean vHover = GuiDraw.hovered(mouseX, mouseY, bx, by, StageUi.pillWidth(font, "Vanilla", null), 16);
-		float vw = StageUi.pill(graphics, font, bx, by, "Vanilla", null, false, vHover);
-		hits.add(new Hit(bx, by, vw, 16, -1, false, false, true));
 	}
 
-	private static Component setName(WardrobeMenus.ArmorSet set, int number) {
+	/** A name in its own colours, cut off where the card ends. */
+	static void fitted(GuiGraphicsExtractor graphics, Font font, Component name, float x, float y, float maxW) {
+		// Full size if it fits, a little smaller if that makes it fit, else cut off.
+		float scale = Math.max(0.85f, Math.min(1f, maxW / Math.max(1f, font.width(name))));
+		Component shown = name;
+		if (font.width(name) * scale > maxW + 0.5f) {
+			net.minecraft.network.chat.MutableComponent cut = Component.empty();
+			for (net.minecraft.network.chat.FormattedText part : List.of(font.substrByWidth(name, Math.round(maxW / scale) - font.width("…")))) {
+				part.visit((style, text) -> {
+					cut.append(Component.literal(text).withStyle(style));
+					return java.util.Optional.empty();
+				}, net.minecraft.network.chat.Style.EMPTY);
+			}
+			shown = cut.append("…");
+		}
+		GuiDraw.text(graphics, font, shown, x, y, scale, StageUi.TEXT, false);
+	}
+
+	private static String setName(WardrobeMenus.ArmorSet set, int number) {
 		if (set.name() != null && !set.name().isBlank()
 			&& !set.name().matches("(?i)^\\s*(slot|set)\\s*\\d+\\b.*")) {
-			return Component.literal(set.name());
+			return set.name();
 		}
-		if (set.locked()) {
-			return Component.literal("Locked slot");
-		}
-		ItemStack chest = set.chest() != null && !set.chest().isEmpty() ? set.chest() : set.helmet();
-		if (chest != null && !chest.isEmpty()) {
-			String n = chest.getHoverName().getString()
-				.replaceAll("(?i)\\s*(helmet|chestplate|tunic|leggings|pants|boots|shoes|hat|hood|crown|mask)\\b.*$", "")
-				.replaceAll("[✪➊➋➌➍➎]+", "").trim();
-			if (!n.isBlank()) {
-				return Component.literal(n);
-			}
-		}
-		return Component.literal(set.hasArmor() ? "Set " + number : "Empty");
-	}
-
-	private void drawDock(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		List<WardrobeMenus.ArmorSet> sets = snapshot.sets();
-		int n = Math.max(1, Math.min(9, sets.size()));
-		float tile = 26f;
-		float gap = 3f;
-		float arrow = 12f;
-		float pad = 4f;
-		float w = pad * 2 + n * tile + (n - 1) * gap + arrow * 2 + gap * 2;
-		float h = tile + pad * 2;
-		float x = windowX + (windowW - w) * 0.5f;
-		float y = windowY + windowH - 12 - h;
-		dockTop = y;
-		StageUi.dock(graphics, x, y, w, h);
-		hits.add(new Hit(x, y, w, h, -1, false, false));
-		arrow(graphics, font, x + pad, y + pad, arrow, tile, "‹", snapshot.prev(), mouseX, mouseY);
-		arrow(graphics, font, x + w - pad - arrow, y + pad, arrow, tile, "›", snapshot.next(), mouseX, mouseY);
-		float tx = x + pad + arrow + gap;
-		for (int i = 0; i < n; i++) {
-			WardrobeMenus.ArmorSet set = i < sets.size() ? sets.get(i) : null;
-			float sx = tx + i * (tile + gap);
-			float sy = y + pad;
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, sx, sy, tile, tile);
-			boolean locked = set == null || set.locked();
-			if (hover && !locked) {
-				hoverIndex = i;
-			}
-			boolean shown = i == (hoverIndex >= 0 ? hoverIndex : focusIndexOr(sets));
-			StageUi.tile(graphics, sx, sy, tile, shown && !locked, hover);
-			GuiDraw.small(graphics, font, String.valueOf(i + 1), sx + 3, sy + 2, StageUi.FAINT);
-			if (locked) {
-				GuiDraw.small(graphics, font, "—", sx + (tile - GuiDraw.smallWidth(font, "—")) * 0.5f, sy + tile * 0.5f - 3, StageUi.FAINT);
-			} else {
-				ItemStack[] pieces = {set.helmet(), set.chest(), set.legs(), set.boots()};
-				float icon = 9f;
-				float gx = sx + (tile - icon * 2 - 1) * 0.5f;
-				float gy = sy + (tile - icon * 2 - 1) * 0.5f + 1.5f;
-				for (int k = 0; k < 4; k++) {
-					ItemStack p = pieces[k];
-					if (p != null && !p.isEmpty()) {
-						drawItem(graphics, p, gx + (k % 2) * (icon + 1), gy + (k / 2) * (icon + 1), icon / 16f);
-					}
+		// The chestplate names the set best; helmets are often from somewhere else.
+		for (ItemStack stack : new ItemStack[] {set.chest(), set.legs(), set.boots(), set.helmet()}) {
+			if (stack != null && !stack.isEmpty()) {
+				String name = OutfitBar.armorName(stack);
+				if (!name.isBlank()) {
+					return name;
 				}
 			}
-			if (set != null && set.selected() && !set.locked()) {
-				StageUi.dot(graphics, sx + tile * 0.5f, y + h + 3.5f);
-			}
-			hits.add(new Hit(sx, sy, tile, tile, -1, false, false, false, locked ? -1 : i));
 		}
+		return set.hasArmor() ? "Set " + number : "Empty";
 	}
 
-	private int focusIndexOr(List<WardrobeMenus.ArmorSet> sets) {
-		if (focusIndex >= 0 && focusIndex < sets.size()) {
-			return focusIndex;
-		}
-		return shownIndex;
-	}
-
-	private void arrow(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		String glyph,
-		WardrobeMenus.Piece piece,
-		int mouseX,
-		int mouseY
-	) {
+	private void arrow(GuiGraphicsExtractor graphics, Font font, float x, float y, boolean next, WardrobeMenus.Piece piece, int mouseX, int mouseY) {
 		boolean live = piece != null;
-		boolean hover = live && GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-		if (hover) {
-			SignatureLook.control(graphics, x, y, w, h, true, false);
-		}
-		GuiDraw.menu(graphics, font, glyph, x + (w - GuiDraw.menuWidth(font, glyph)) * 0.5f, GuiDraw.middle(y, h), live ? (hover ? StageUi.TEXT : StageUi.MUTED) : StageUi.FAINT);
+		bar.arrow(graphics, font, x, y, next, live, live && GuiDraw.hovered(mouseX, mouseY, x, y, OutfitBar.ARROW, bar.tilesH));
 		if (live) {
-			hits.add(new Hit(x, y, w, h, piece.slot(), false, false));
+			hits.add(new Hit(x, y, OutfitBar.ARROW, bar.tilesH, piece.slot(), false, false));
 		}
 	}
 
@@ -543,16 +458,8 @@ public class WardrobeScreen extends Screen {
 	}
 
 	private void layout() {
-		windowW = Math.min(MENU_W, Math.max(360, (width - 16) / (0.75f * MenuScale.unit())));
-		windowH = Math.min(MENU_H, Math.max(180, (height - 16) / (0.75f * MenuScale.unit())));
-		if (!placed) {
-			windowX = (width - windowW) * 0.5f;
-			windowY = (height - windowH) * 0.5f;
-			placed = true;
-		}
-		float view = MenuScale.view(windowW, windowH, width, height);
-		windowX = MenuScale.keepOnScreen(windowX, windowW, width, view);
-		windowY = MenuScale.keepOnScreen(windowY, windowH, height, view);
+		bar = new OutfitBar(tiles(), 9, 56f, width, height);
+		viewScale = bar.scale;
 	}
 
 	private void tickAnim() {
@@ -704,12 +611,6 @@ public class WardrobeScreen extends Screen {
 				}
 				return true;
 			}
-			if (hit.dock >= 0) {
-				if (MouseButtons.left(event)) {
-					focusIndex = hit.dock;
-				}
-				return true;
-			}
 			if (hit.rotate) {
 				rotating = MouseButtons.left(event);
 				return true;
@@ -828,17 +729,12 @@ public class WardrobeScreen extends Screen {
 		final boolean rotate;
 		final boolean close;
 		final boolean vanillaMenu;
-		final int dock;
 
 		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close) {
-			this(x, y, w, h, slot, rotate, close, false, -1);
+			this(x, y, w, h, slot, rotate, close, false);
 		}
 
 		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close, boolean vanillaMenu) {
-			this(x, y, w, h, slot, rotate, close, vanillaMenu, -1);
-		}
-
-		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close, boolean vanillaMenu, int dock) {
 			this.x = x;
 			this.y = y;
 			this.w = w;
@@ -847,7 +743,6 @@ public class WardrobeScreen extends Screen {
 			this.rotate = rotate;
 			this.close = close;
 			this.vanillaMenu = vanillaMenu;
-			this.dock = dock;
 		}
 
 		boolean contains(double mx, double my) {

@@ -31,8 +31,6 @@ import java.util.List;
  * open; every click is sent through that screen's own {@code slotClicked}.
  */
 public class LoadoutsScreen extends Screen {
-	private static final float MENU_W = 480;
-	private static final float MENU_H = 300;
 	private static LoadoutsMenus.Snapshot cache = LoadoutsMenus.Snapshot.empty();
 	private static final List<QueuedClick> QUEUE = new ArrayList<>();
 	private static final long SUPPRESS_NS = 3_000_000_000L;
@@ -46,15 +44,13 @@ public class LoadoutsScreen extends Screen {
 	private AbstractContainerScreen<?> vanilla;
 	private AbstractContainerMenu menu;
 	private final List<Hit> hits = new ArrayList<>();
-	private float windowX;
-	private float windowY;
-	private float windowW = MENU_W;
-	private float windowH = MENU_H;
+	private OutfitBar bar;
+	/** The card slides from tile to tile; NaN until it is first drawn. */
+	private float cardX = Float.NaN;
 	private float viewScale = 1f;
 	private float viewCx;
 	private float viewCy;
 	private float viewLift;
-	private boolean placed;
 	private boolean closingMenu;
 	private boolean attaching;
 	private boolean handingOff;
@@ -65,7 +61,6 @@ public class LoadoutsScreen extends Screen {
 	private LoadoutsMenus.Snapshot snapshot = LoadoutsMenus.Snapshot.empty();
 	private float yaw = -22f;
 	private boolean rotating;
-	private float dockTop;
 	private int selectedSlot = -1;
 	private int pendingSelectSlot = -1;
 
@@ -328,7 +323,6 @@ public class LoadoutsScreen extends Screen {
 			tryPendingEquip();
 			return;
 		}
-		placed = false;
 		appear = StrayConfig.get().loadoutsOpenAnim ? 0.08f : 1f;
 		tryPendingEquip();
 	}
@@ -351,11 +345,9 @@ public class LoadoutsScreen extends Screen {
 		return true;
 	}
 
+	/** Only the dim behind the bar: the world stays sharp. */
 	@Override
 	public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		if (minecraft.level != null) {
-			extractBlurredBackground(graphics);
-		}
 	}
 
 	@Override
@@ -369,50 +361,30 @@ public class LoadoutsScreen extends Screen {
 
 		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x8C000000, appear));
 
-		float scale = (0.94f + 0.06f * appear) * MenuScale.view(windowW, windowH, width, height);
-		float lift = (1f - appear) * 10f;
-		float cx = windowX + windowW * 0.5f;
-		float cy = windowY + windowH * 0.5f;
-		viewScale = Math.max(0.35f, scale);
-		viewCx = cx;
-		viewCy = cy;
-		viewLift = lift;
+		// Slides up from the edge of the screen when Open animation is on.
+		viewLift = (1f - appear) * 30f;
+		viewCx = bar.x + bar.w * 0.5f;
+		viewCy = bar.y + bar.height * 0.5f;
 		int localMx = Math.round(localX(mouseX));
 		int localMy = Math.round(localY(mouseY));
 
 		graphics.pose().pushMatrix();
-		graphics.pose().translate(cx, cy + lift);
-		graphics.pose().scale(scale, scale);
-		graphics.pose().translate(-cx, -cy);
+		graphics.pose().translate(viewCx, viewCy + viewLift);
+		graphics.pose().scale(viewScale, viewScale);
+		graphics.pose().translate(-viewCx, -viewCy);
 
-		StageUi.window(graphics, windowX, windowY, windowW, windowH, appear);
-		hits.add(new Hit(windowX, windowY, windowW, windowH, -1, false, false));
-		drawDock(graphics, font, localMx, localMy);
-		drawHeader(graphics, font, localMx, localMy);
-		drawStage(graphics, font, localMx, localMy);
+		drawBar(graphics, font, localMx, localMy);
+		drawCard(graphics, font, localMx, localMy);
 
 		graphics.pose().popMatrix();
 
 		if (!tooltip.isEmpty()) {
-			graphics.setTooltipForNextFrame(font, tooltip, mouseX, mouseY);
+			graphics.setTooltipForNextFrame(font, tooltip, mouseX, bar.tooltipY(tooltip, mouseY));
 		}
 	}
 
-	private void drawHeader(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float x = windowX + 16;
-		float y = windowY + 12;
-		StageUi.label(graphics, font, "LOADOUTS", x, y, StageUi.MUTED);
-		String page = WardrobeScreen.pageLabel(snapshot.page(), snapshot.title());
-		if (!page.isBlank()) {
-			StageUi.label(graphics, font, page, x + StageUi.labelWidth(font, "LOADOUTS") + 6, y, StageUi.FAINT);
-		}
-		float bx = windowX + windowW - 26;
-		boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, windowY + 8, 16, 16);
-		if (hover) {
-			GuiDraw.circle(graphics, bx + 8, windowY + 16, 8, StageUi.CHIP_HOVER);
-		}
-		GuiDraw.menu(graphics, font, "×", bx + (16 - GuiDraw.menuWidth(font, "×")) * 0.5f, GuiDraw.middle(windowY + 8, 16), hover ? StageUi.TEXT : StageUi.MUTED);
-		hits.add(new Hit(bx, windowY + 8, 16, 16, snapshot.close() == null ? -2 : snapshot.close().slot(), false, snapshot.close() == null));
+	private int tiles() {
+		return Math.max(1, Math.min(12, snapshot.loadouts().size()));
 	}
 
 	private int shownIndex() {
@@ -425,108 +397,102 @@ public class LoadoutsScreen extends Screen {
 		return -1;
 	}
 
-	private void drawStage(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float top = windowY + 24;
-		float bottom = dockTop - 8;
-		float modelX = windowX + 14;
-		float modelW = 150;
-		PlayerPreview.View view = new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift);
-		StageUi.floor(graphics, modelX + modelW * 0.5f, PlayerPreview.equippedFeet(top - 4, bottom - top + 6, 62f), 54);
-		LoadoutPreview.player(
-			graphics,
-			modelX,
-			top - 4,
-			modelW,
-			bottom - top + 6,
-			yaw,
-			0f,
-			view,
-			snapshot.helmet(),
-			snapshot.chest(),
-			snapshot.legs(),
-			snapshot.boots()
-		);
-		hits.add(new Hit(modelX, top, modelW, bottom - top, -1, true, false));
-		ItemStack pet = snapshot.pet();
-		if (pet != null && !pet.isEmpty()) {
-			float size = 26f;
-			float bob = (float) Math.sin(System.currentTimeMillis() / 420.0) * 2.5f;
-			float px = modelX + modelW - 30;
-			float py = top + 34 + bob;
-			drawItem(graphics, pet, px, py, size / 16f);
-			hits.add(new Hit(px, py, size, size, -1, false, false));
-			if (GuiDraw.hovered(mouseX, mouseY, px, py, size, size)) {
-				tooltip = pet;
+	private void drawBar(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		bar.draw(graphics, font, "Loadouts", WardrobeScreen.pageLabel(snapshot.page(), snapshot.title()));
+		float[][] buttons = bar.buttons();
+		float[] v = buttons[0];
+		float[] c = buttons[1];
+		OutfitBar.button(graphics, font, v, "Vanilla", GuiDraw.hovered(mouseX, mouseY, v[0], v[1], v[2], v[3]));
+		OutfitBar.button(graphics, font, c, "Close", GuiDraw.hovered(mouseX, mouseY, c[0], c[1], c[2], c[3]));
+		hits.add(new Hit(v[0], v[1], v[2], v[3], -1, false, false, true));
+		hits.add(new Hit(c[0], c[1], c[2], c[3], snapshot.close() == null ? -2 : snapshot.close().slot(), false, snapshot.close() == null));
+		arrow(graphics, font, bar.prevX(), bar.tileY(0), false, snapshot.prev(), mouseX, mouseY);
+		arrow(graphics, font, bar.nextX(), bar.tileY(0), true, snapshot.next(), mouseX, mouseY);
+		List<LoadoutsMenus.Piece> loadouts = snapshot.loadouts();
+		for (int i = 0; i < tiles(); i++) {
+			LoadoutsMenus.Piece piece = i < loadouts.size() ? loadouts.get(i) : null;
+			float x = bar.tileX(i);
+			float y = bar.tileY(i);
+			boolean filled = piece != null && !piece.stack().isEmpty();
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, bar.tileW, OutfitBar.TILE_H);
+			bar.tile(graphics, font, x, y, MenuSlotBinds.keyName(i), filled ? loadoutName(piece, i) : "Empty", loadoutSelected(piece), hover, !filled);
+			if (filled) {
+				drawItem(graphics, piece.stack(), x + (bar.tileW - 20) * 0.5f, y + 9, 20f / 16f);
+				if (hover) {
+					tooltip = piece.stack();
+				}
 			}
+			hits.add(new Hit(x, y, bar.tileW, OutfitBar.TILE_H, piece == null ? -1 : piece.slot(), false, false));
 		}
+	}
 
-		float x = modelX + modelW + 18;
-		float maxW = windowX + windowW - 20 - x;
-		float y = top + 4;
+	/** Moves the card towards its place over a tile. */
+	private float slideCard(float cardW, int index) {
+		float want = bar.cardX(cardW, index);
+		cardX = Float.isNaN(cardX) ? want : cardX + (want - cardX) * (1f - (float) Math.exp(-22f * dt));
+		if (Math.abs(want - cardX) < 0.3f) {
+			cardX = want;
+		}
+		return cardX;
+	}
+
+	/** The loadout you have on: Hypixel's menu only shows the gear of that one. */
+	private void drawCard(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		int index = shownIndex();
-		LoadoutsMenus.Piece current = index >= 0 ? snapshot.loadouts().get(index) : null;
-		if (current == null && !snapshot.hasItems()) {
-			StageUi.label(graphics, font, "No loadouts", x, y, StageUi.MUTED);
+		if (index >= tiles() || !snapshot.hasItems()) {
 			return;
 		}
-		String status = index >= 0 ? "EQUIPPED · LOADOUT " + (index + 1) : "LOADOUT";
-		if (index >= 0) {
-			StageUi.dot(graphics, x + 2, y + 3.5f);
-			StageUi.label(graphics, font, status, x + 9, y, StageUi.MUTED);
-		} else {
-			StageUi.label(graphics, font, status, x, y, StageUi.MUTED);
-		}
-		y += 13;
-		StageUi.title(graphics, font, loadoutName(current, index), x, y, maxW);
-		y += 17;
+		float w = 246f;
+		float h = OutfitBar.CARD_H;
+		float x = slideCard(w, Math.max(0, index));
+		float y = bar.y;
+		StageUi.dock(graphics, x, y, w, h);
+		hits.add(new Hit(x, y, w, h, -1, false, false));
+
+		float modelW = 84f;
+		PlayerPreview.View view = new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift);
+		StageUi.floor(graphics, x + 6 + modelW * 0.5f, PlayerPreview.equippedFeet(y - 14, h + 24, 60f), 34);
+		PlayerPreview.drawEquipped(graphics, x + 6, y - 14, modelW, h + 24, yaw, 0f, view,
+			new PlayerPreview.Gear(snapshot.helmet(), snapshot.chest(), snapshot.legs(), snapshot.boots()), 60f);
+		hits.add(new Hit(x + 6, y, modelW, h, -1, true, false));
+
+		float tx = x + modelW + 14;
+		float maxW = x + w - 10 - tx;
+		float ty = y + 14;
+		String name = loadoutName(index >= 0 ? snapshot.loadouts().get(index) : null, index);
+		StageUi.title(graphics, font, Component.literal(OutfitBar.clip(font, name, maxW * 0.62f)), tx, ty, maxW);
+		ty += 17;
 		Component petName = snapshot.petName();
 		if (petName != null && !petName.getString().isBlank()) {
-			GuiDraw.text(graphics, font, petName, x, y, 0.8f, StageUi.TEXT, false);
+			WardrobeScreen.fitted(graphics, font, petName, tx, ty, maxW);
 		} else {
-			StageUi.label(graphics, font, "No pet", x, y, StageUi.FAINT);
+			GuiDraw.menu(graphics, font, "No pet", tx, ty, StageUi.FAINT);
 		}
-		y += 12;
+		ty += 14;
 
-		float well = 18f;
+		float well = 20f;
 		float gap = 4f;
-		float cx = x;
+		float cx = tx;
 		LoadoutsMenus.Kind lastGroup = null;
 		for (LoadoutsMenus.Piece piece : labeledContents()) {
 			LoadoutsMenus.Kind group = groupOf(piece.kind());
-			if (lastGroup != null && group != lastGroup) {
-				cx = x;
-				y += well + gap + 2;
+			if ((lastGroup != null && group != lastGroup) || cx + well > tx + maxW) {
+				cx = tx;
+				ty += well + gap;
 			}
 			lastGroup = group;
-			if (cx + well > x + maxW) {
-				cx = x;
-				y += well + gap;
-			}
-			if (y + well > bottom - 26) {
+			if (ty + well > y + h - 5) {
 				break;
 			}
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, y, well, well);
-			StageUi.well(graphics, cx, y, well, hover);
-			drawItem(graphics, piece.stack(), cx + 1, y + 1, 1f);
-			hits.add(new Hit(cx, y, well, well, piece.slot(), false, false));
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, ty, well, well);
+			StageUi.well(graphics, cx, ty, well, hover);
+			drawItem(graphics, piece.stack(), cx + 2, ty + 2, 1f);
+			hits.add(new Hit(cx, ty, well, well, piece.slot(), false, false));
 			if (hover) {
 				tooltip = piece.stack();
 			}
 			cx += well + gap;
 		}
-
-		float by = Math.min(bottom - 18, y + well + 8);
-		float bx = x;
-		if (current != null) {
-			String key = MenuSlotBinds.keyName(index);
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, bx, by, StageUi.pillWidth(font, "Equip", key), 16);
-			float w = StageUi.pill(graphics, font, bx, by, "Equip", key, true, hover);
-			hits.add(new Hit(bx, by, w, 16, -1, false, false, false, index));
-			bx += w + 6;
-		}
-		boolean vHover = GuiDraw.hovered(mouseX, mouseY, bx, by, StageUi.pillWidth(font, "Vanilla", null), 16);
-		float vw = StageUi.pill(graphics, font, bx, by, "Vanilla", null, false, vHover);
-		hits.add(new Hit(bx, by, vw, 16, -1, false, false, true));
 	}
 
 	private static LoadoutsMenus.Kind groupOf(LoadoutsMenus.Kind kind) {
@@ -537,75 +503,22 @@ public class LoadoutsScreen extends Screen {
 		};
 	}
 
-	private static Component loadoutName(LoadoutsMenus.Piece piece, int index) {
+	private static String loadoutName(LoadoutsMenus.Piece piece, int index) {
 		if (piece != null && piece.name() != null && !piece.name().isBlank()) {
 			String n = piece.name().replaceFirst("(?i)^\\s*loadout\\s*\\d+\\s*[:\\-–]\\s*", "").trim();
-			return Component.literal(n.isBlank() ? piece.name() : n);
+			return n.isBlank() ? piece.name() : n;
 		}
 		if (piece != null && !piece.stack().isEmpty()) {
-			return Component.literal(piece.stack().getHoverName().getString());
+			return piece.stack().getHoverName().getString();
 		}
-		return Component.literal(index >= 0 ? "Loadout " + (index + 1) : "Loadout");
+		return index >= 0 ? "Loadout " + (index + 1) : "Loadout";
 	}
 
-	private void drawDock(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		List<LoadoutsMenus.Piece> loadouts = snapshot.loadouts();
-		int n = Math.max(1, Math.min(9, loadouts.size()));
-		float tile = 26f;
-		float gap = 3f;
-		float arrow = 12f;
-		float pad = 4f;
-		float w = pad * 2 + n * tile + (n - 1) * gap + arrow * 2 + gap * 2;
-		float h = tile + pad * 2;
-		float x = windowX + (windowW - w) * 0.5f;
-		float y = windowY + windowH - 12 - h;
-		dockTop = y;
-		StageUi.dock(graphics, x, y, w, h);
-		hits.add(new Hit(x, y, w, h, -1, false, false));
-		arrow(graphics, font, x + pad, y + pad, arrow, tile, "‹", snapshot.prev(), mouseX, mouseY);
-		arrow(graphics, font, x + w - pad - arrow, y + pad, arrow, tile, "›", snapshot.next(), mouseX, mouseY);
-		float tx = x + pad + arrow + gap;
-		for (int i = 0; i < n; i++) {
-			LoadoutsMenus.Piece piece = i < loadouts.size() ? loadouts.get(i) : null;
-			float sx = tx + i * (tile + gap);
-			float sy = y + pad;
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, sx, sy, tile, tile);
-			boolean selected = loadoutSelected(piece);
-			StageUi.tile(graphics, sx, sy, tile, selected, hover);
-			GuiDraw.small(graphics, font, String.valueOf(i + 1), sx + 3, sy + 2, StageUi.FAINT);
-			if (piece != null && !piece.stack().isEmpty()) {
-				drawItem(graphics, piece.stack(), sx + 5, sy + 6, 1f);
-			}
-			if (selected) {
-				StageUi.dot(graphics, sx + tile * 0.5f, y + h + 3.5f);
-			}
-			hits.add(new Hit(sx, sy, tile, tile, piece == null ? -1 : piece.slot(), false, false));
-			if (hover && piece != null && !piece.stack().isEmpty()) {
-				tooltip = piece.stack();
-			}
-		}
-	}
-
-	private void arrow(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		String glyph,
-		LoadoutsMenus.Piece piece,
-		int mouseX,
-		int mouseY
-	) {
+	private void arrow(GuiGraphicsExtractor graphics, Font font, float x, float y, boolean next, LoadoutsMenus.Piece piece, int mouseX, int mouseY) {
 		boolean live = piece != null;
-		boolean hover = live && GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-		if (hover) {
-			SignatureLook.control(graphics, x, y, w, h, true, false);
-		}
-		GuiDraw.menu(graphics, font, glyph, x + (w - GuiDraw.menuWidth(font, glyph)) * 0.5f, GuiDraw.middle(y, h), live ? (hover ? StageUi.TEXT : StageUi.MUTED) : StageUi.FAINT);
+		bar.arrow(graphics, font, x, y, next, live, live && GuiDraw.hovered(mouseX, mouseY, x, y, OutfitBar.ARROW, bar.tilesH));
 		if (live) {
-			hits.add(new Hit(x, y, w, h, piece.slot(), false, false));
+			hits.add(new Hit(x, y, OutfitBar.ARROW, bar.tilesH, piece.slot(), false, false));
 		}
 	}
 
@@ -665,16 +578,8 @@ public class LoadoutsScreen extends Screen {
 	}
 
 	private void layout() {
-		windowW = Math.min(MENU_W, Math.max(280, (width - 16) / (0.75f * MenuScale.unit())));
-		windowH = Math.min(MENU_H, Math.max(200, (height - 16) / (0.75f * MenuScale.unit())));
-		if (!placed) {
-			windowX = (width - windowW) * 0.5f;
-			windowY = (height - windowH) * 0.5f;
-			placed = true;
-		}
-		float view = MenuScale.view(windowW, windowH, width, height);
-		windowX = MenuScale.keepOnScreen(windowX, windowW, width, view);
-		windowY = MenuScale.keepOnScreen(windowY, windowH, height, view);
+		bar = new OutfitBar(tiles(), 6, 84f, width, height);
+		viewScale = bar.scale;
 	}
 
 	private void tickAnim() {
@@ -892,12 +797,6 @@ public class LoadoutsScreen extends Screen {
 				}
 				return true;
 			}
-			if (hit.equip >= 0) {
-				if (MouseButtons.left(event)) {
-					equipLoadout(hit.equip);
-				}
-				return true;
-			}
 			if (hit.rotate) {
 				rotating = MouseButtons.left(event);
 				return true;
@@ -1084,17 +983,12 @@ public class LoadoutsScreen extends Screen {
 		final boolean rotate;
 		final boolean close;
 		final boolean vanillaMenu;
-		final int equip;
 
 		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close) {
-			this(x, y, w, h, slot, rotate, close, false, -1);
+			this(x, y, w, h, slot, rotate, close, false);
 		}
 
 		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close, boolean vanillaMenu) {
-			this(x, y, w, h, slot, rotate, close, vanillaMenu, -1);
-		}
-
-		Hit(float x, float y, float w, float h, int slot, boolean rotate, boolean close, boolean vanillaMenu, int equip) {
 			this.x = x;
 			this.y = y;
 			this.w = w;
@@ -1103,7 +997,6 @@ public class LoadoutsScreen extends Screen {
 			this.rotate = rotate;
 			this.close = close;
 			this.vanillaMenu = vanillaMenu;
-			this.equip = equip;
 		}
 
 		boolean contains(double mx, double my) {
