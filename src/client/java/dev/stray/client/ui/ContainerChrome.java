@@ -65,12 +65,19 @@ public final class ContainerChrome {
 		ClickLook.solid(graphics, x, y, w, h, ClickLook.PANEL, stroke);
 		int left = box.stray$leftPos();
 		int top = box.stray$topPos();
+		float[] slots = new float[container.getMenu().slots.size() * 4];
+		int count = 0;
 		for (Slot slot : container.getMenu().slots) {
 			if (slot == null || !slot.isActive() || ChestFillers.hide(slot)) {
 				continue;
 			}
-			ClickLook.solid(graphics, left + slot.x, top + slot.y, SLOT, SLOT, ClickLook.FILL, ClickLook.OUTLINE);
+			int at = count++ * 4;
+			slots[at] = left + slot.x;
+			slots[at + 1] = top + slot.y;
+			slots[at + 2] = SLOT;
+			slots[at + 3] = SLOT;
 		}
+		GuiDraw.cards(graphics, slots, count, SignatureLook.CONTROL_R, SignatureLook.RAISED, SignatureLook.LINE);
 		player(graphics, container, box);
 	}
 

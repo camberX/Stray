@@ -854,53 +854,135 @@ public final class GuiDraw {
 			return;
 		}
 		color = menuFade(color);
-		boolean ok = sdfCorner(graphics, x, y, r, 0, color, true)
-			&& sdfCorner(graphics, x + w - r, y, r, 1, color, true)
-			&& sdfCorner(graphics, x + w - r, y + h - r, r, 2, color, true)
-			&& sdfCorner(graphics, x, y + h - r, r, 3, color, true);
-		if (!ok) {
+		if (!hairlines(graphics, new float[] {x, y, w, h}, 1, r, color)) {
 			roundedOutline(graphics, x, y, w, h, radius, color, 1f);
-			return;
 		}
-		// Straight sides through the same shader: a radius-thick strip whose
-		// outer edge is the 1px line, so no side can round away to nothing.
-		sdfEdge(graphics, x + r, y, w - 2f * r, r, 0, color);
-		sdfEdge(graphics, x + w - r, y + r, r, h - 2f * r, 1, color);
-		sdfEdge(graphics, x + r, y + h - r, w - 2f * r, r, 2, color);
-		sdfEdge(graphics, x, y + r, r, h - 2f * r, 3, color);
 	}
 
-	/** One straight side of a hairline. side: 0 top, 1 right, 2 bottom, 3 left. */
-	private static void sdfEdge(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int side, int color) {
-		if (w <= 0f || h <= 0f || !(graphics instanceof dev.stray.client.mixin.GuiGraphicsExtractorInvoker invoker)) {
-			return;
+	/** Four corners and four sides. */
+	private static final int HAIRLINE_QUADS = 8;
+
+	/**
+	 * Hairlines around {@code count} boxes ({x, y, w, h} each, already {@link #snap}ped) as one GUI
+	 * element: each element costs an overlap search against the ones before it, and a chest has up
+	 * to 90 slots. False if the shader isn't there yet.
+	 */
+	static boolean hairlines(GuiGraphicsExtractor graphics, float[] boxes, int count, float r, int color) {
+		if (!StrayShaders.ready()) {
+			return false;
 		}
-		Minecraft client = Minecraft.getInstance();
-		net.minecraft.client.renderer.texture.AbstractTexture texture = client.getTextureManager().getTexture(WHITE);
+		net.minecraft.client.renderer.texture.AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(WHITE);
 		com.mojang.renderpearl.api.textures.GpuTextureView view = texture == null ? null : texture.getTextureView();
 		if (view == null) {
-			return;
+			return false;
+		}
+		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
+		net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
+		net.minecraft.client.gui.navigation.ScreenRectangle bounds = boxBounds(boxes, count, pose, scissor);
+		if (bounds == null) {
+			return true;
 		}
 		ensureSdfPipeline();
-		float u0 = 0f;
-		float u1 = 0f;
-		float v0 = 0f;
-		float v1 = 0f;
-		switch (side) {
-			case 0 -> v0 = -1f;
-			case 1 -> u1 = -1f;
-			case 2 -> v1 = -1f;
-			default -> u0 = -1f;
+		float[] quads = new float[count * HAIRLINE_QUADS * 8];
+		int n = 0;
+		for (int i = 0; i < count * 4; i += 4) {
+			float x0 = boxes[i];
+			float y0 = boxes[i + 1];
+			float x1 = x0 + boxes[i + 2];
+			float y1 = y0 + boxes[i + 3];
+			// Rings are flagged by u >= 3 (see gui_sdf_corner.fsh); the coordinates are -1 on the line.
+			n = quad(quads, n, x0, y0, x0 + r, y0 + r, -1f, 0f, -1f, 0f);
+			n = quad(quads, n, x1 - r, y0, x1, y0 + r, 0f, -1f, -1f, 0f);
+			n = quad(quads, n, x1 - r, y1 - r, x1, y1, 0f, -1f, 0f, -1f);
+			n = quad(quads, n, x0, y1 - r, x0 + r, y1, -1f, 0f, 0f, -1f);
+			// Straight sides through the same shader: a radius-thick strip whose
+			// outer edge is the 1px line, so no side can round away to nothing.
+			if (x1 - x0 > 2f * r) {
+				n = quad(quads, n, x0 + r, y0, x1 - r, y0 + r, 0f, 0f, -1f, 0f);
+				n = quad(quads, n, x0 + r, y1 - r, x1 - r, y1, 0f, 0f, 0f, -1f);
+			}
+			if (y1 - y0 > 2f * r) {
+				n = quad(quads, n, x1 - r, y0 + r, x1, y1 - r, 0f, -1f, 0f, 0f);
+				n = quad(quads, n, x0, y0 + r, x0 + r, y1 - r, -1f, 0f, 0f, 0f);
+			}
 		}
-		u0 += RING_U;
-		u1 += RING_U;
 		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
 			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(w, h);
-		invoker.stray$innerBlit(sdfPipeline, view, sampler, 0, 0, 1, 1, u0, u1, v0, v1, color);
-		graphics.pose().popMatrix();
+		graphics.guiRenderState.addGuiElement(new Hairlines(sdfPipeline,
+			net.minecraft.client.gui.render.TextureSetup.singleTexture(view, sampler), pose, quads, n, color, scissor, bounds));
+		return true;
+	}
+
+	private static int quad(float[] out, int n, float x0, float y0, float x1, float y1, float u0, float u1, float v0, float v1) {
+		out[n] = x0;
+		out[n + 1] = y0;
+		out[n + 2] = x1;
+		out[n + 3] = y1;
+		out[n + 4] = u0 + RING_U;
+		out[n + 5] = u1 + RING_U;
+		out[n + 6] = v0;
+		out[n + 7] = v1;
+		return n + 8;
+	}
+
+	/** The area {@code count} boxes cover on screen, or null if the scissor hides them all. */
+	static net.minecraft.client.gui.navigation.ScreenRectangle boxBounds(float[] boxes, int count, org.joml.Matrix3x2f pose,
+		net.minecraft.client.gui.navigation.ScreenRectangle scissor) {
+		float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+		for (int i = 0; i < count * 4; i += 4) {
+			minX = Math.min(minX, boxes[i]);
+			minY = Math.min(minY, boxes[i + 1]);
+			maxX = Math.max(maxX, boxes[i] + boxes[i + 2]);
+			maxY = Math.max(maxY, boxes[i + 1] + boxes[i + 3]);
+		}
+		int left = (int) Math.floor(minX);
+		int top = (int) Math.floor(minY);
+		net.minecraft.client.gui.navigation.ScreenRectangle bounds = new net.minecraft.client.gui.navigation.ScreenRectangle(left, top,
+			(int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top).transformMaxBounds(pose);
+		return scissor == null ? bounds : scissor.intersection(bounds);
+	}
+
+	private record Hairlines(
+		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+		net.minecraft.client.gui.render.TextureSetup textureSetup,
+		org.joml.Matrix3x2f pose,
+		float[] quads,
+		int length,
+		int color,
+		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
+		net.minecraft.client.gui.navigation.ScreenRectangle bounds
+	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
+		@Override
+		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+			for (int i = 0; i < length; i += 8) {
+				float x0 = quads[i], y0 = quads[i + 1], x1 = quads[i + 2], y1 = quads[i + 3];
+				float u0 = quads[i + 4], u1 = quads[i + 5], v0 = quads[i + 6], v1 = quads[i + 7];
+				out.addVertexWith2DPose(pose, x0, y0).setUv(u0, v0).setColor(color);
+				out.addVertexWith2DPose(pose, x0, y1).setUv(u0, v1).setColor(color);
+				out.addVertexWith2DPose(pose, x1, y1).setUv(u1, v1).setColor(color);
+				out.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(color);
+			}
+		}
+	}
+
+	/** Many equal cards (chest slots) as two GUI elements: every fill, then every hairline. Boxes are {x, y, w, h} each. */
+	public static void cards(GuiGraphicsExtractor graphics, float[] boxes, int count, float radius, int fill, int line) {
+		if (count <= 0) {
+			return;
+		}
+		float r = radius;
+		for (int i = 0; i < count * 4; i += 4) {
+			float[] s = snap(graphics, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+			System.arraycopy(s, 0, boxes, i, 4);
+			r = Math.min(r, Math.min(s[2], s[3]) / 2f);
+		}
+		if (r >= 0.75f && RoundRect.fills(graphics, boxes, count, r, fill) && hairlines(graphics, boxes, count, r, line)) {
+			return;
+		}
+		for (int i = 0; i < count * 4; i += 4) {
+			roundedFine(graphics, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], radius, fill);
+			hairline(graphics, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], radius, line);
+		}
 	}
 
 	public static void roundedSides(

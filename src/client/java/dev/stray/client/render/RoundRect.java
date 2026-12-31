@@ -132,6 +132,53 @@ public final class RoundRect {
 		}
 	}
 
+	/** One fill for each of {@code count} boxes ({x, y, w, h} each), as a single GUI element. False if the shader isn't there yet. */
+	static boolean fills(GuiGraphicsExtractor g, float[] boxes, int count, float radius, int color) {
+		if (!StrayShaders.ready()) {
+			return false;
+		}
+		Matrix3x2f pose = new Matrix3x2f(g.pose());
+		ScreenRectangle scissor = g.scissorStack.peek();
+		ScreenRectangle bounds = GuiDraw.boxBounds(boxes, count, pose, scissor);
+		if (bounds != null) {
+			ensurePipeline();
+			g.guiRenderState.addGuiElement(new Fills(pipeline, pose, boxes, count, radius, color, scissor, bounds));
+		}
+		return true;
+	}
+
+	private record Fills(
+		RenderPipeline pipeline,
+		Matrix3x2f pose,
+		float[] boxes,
+		int count,
+		float radius,
+		int color,
+		ScreenRectangle scissorArea,
+		ScreenRectangle bounds
+	) implements GuiElementRenderState {
+		@Override
+		public void buildVertices(VertexConsumer out) {
+			for (int i = 0; i < count * 4; i += 4) {
+				float x0 = boxes[i], y0 = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
+				if (w <= 0f || h <= 0f) {
+					continue;
+				}
+				float v = 1f + Math.min(1f, Math.min(radius, Math.min(w, h) * 0.5f) / (h * 0.5f));
+				float u = (w / h) * v;
+				out.addVertexWith2DPose(pose, x0, y0).setUv(-u, -v).setColor(color);
+				out.addVertexWith2DPose(pose, x0, y0 + h).setUv(-u, v).setColor(color);
+				out.addVertexWith2DPose(pose, x0 + w, y0 + h).setUv(u, v).setColor(color);
+				out.addVertexWith2DPose(pose, x0 + w, y0).setUv(u, -v).setColor(color);
+			}
+		}
+
+		@Override
+		public TextureSetup textureSetup() {
+			return TextureSetup.noTexture();
+		}
+	}
+
 	private record State(
 		RenderPipeline pipeline,
 		Matrix3x2f pose,
