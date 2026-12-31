@@ -156,6 +156,8 @@ public class StrayScreen extends Screen {
 		THEMED_GUIS("Themed GUIs", 6),
 		TALISMAN_GUIDE("Talisman guide", 1),
 		CHEST("Powder Mining", 6),
+		FX_PROCS("Pristine procs", 32),
+		FX_TRACKER("Proc tracker", 2),
 		RINGS("Command rings", 4),
 		LOADOUTS("Loadouts", 13),
 		WARDROBE("Wardrobe", 10),
@@ -4128,6 +4130,44 @@ public class StrayScreen extends Screen {
 				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.chestEspRgb, PickerTarget.CHEST);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powder per hour HUD", config.powderMiningHud, v -> config.powderMiningHud = v);
 				clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.PowderProgress::resetRates);
+			}
+			case FX_PROCS -> {
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Look", () -> dev.stray.client.mining.fx.PristineFx.LOOKS[config.miningFx.funLook], () -> config.miningFx.funLook = (config.miningFx.funLook + 1) % dev.stray.client.mining.fx.PristineFx.LOOKS.length);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Coins", () -> dev.stray.client.mining.fx.PristineFx.COIN_STYLES[config.miningFx.funCoinStyle], () -> config.miningFx.funCoinStyle = (config.miningFx.funCoinStyle + 1) % dev.stray.client.mining.fx.PristineFx.COIN_STYLES.length);
+				y = slider(graphics, font, ix, y, iw, "Coin size", config.miningFx.funCoinSize + "%", (config.miningFx.funCoinSize - 50) / 150.0f, v -> config.miningFx.funCoinSize = 50 + Math.round(v * 15.0f) * 10);
+				y = slider(graphics, font, ix, y, iw, "Coin hue", config.miningFx.funCoinHue == 0 ? "Gold" : config.miningFx.funCoinHue + "\u00B0", (config.miningFx.funCoinHue - 0) / 350.0f, v -> config.miningFx.funCoinHue = 0 + Math.round(v * 35.0f) * 10);
+				y = slider(graphics, font, ix, y, iw, "Coin opacity", config.miningFx.funCoinOpacity + "%", (config.miningFx.funCoinOpacity - 10) / 90.0f, v -> config.miningFx.funCoinOpacity = 10 + Math.round(v * 90));
+				y = slider(graphics, font, ix, y, iw, "Gem opacity", config.miningFx.funGemOpacity + "%", (config.miningFx.funGemOpacity - 20) / 80.0f, v -> config.miningFx.funGemOpacity = 20 + Math.round(v * 80));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Text", config.miningFx.funText, v -> config.miningFx.funText = v);
+				y = slider(graphics, font, ix, y, iw, "Text size", config.miningFx.funTextSize + "%", (config.miningFx.funTextSize - 50) / 200.0f, v -> config.miningFx.funTextSize = 50 + Math.round(v * 20.0f) * 10);
+				y = slider(graphics, font, ix, y, iw, "Text hue", config.miningFx.funTextHue == 0 ? "Auto" : config.miningFx.funTextHue + "\u00B0", (config.miningFx.funTextHue - 0) / 360.0f, v -> config.miningFx.funTextHue = 0 + Math.round(v * 36.0f) * 10);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Rainbow text", () -> dev.stray.client.mining.fx.PristineFx.RAINBOW_MODES[config.miningFx.funRainbow], () -> config.miningFx.funRainbow = (config.miningFx.funRainbow + 1) % dev.stray.client.mining.fx.PristineFx.RAINBOW_MODES.length);
+				y = slider(graphics, font, ix, y, iw, "Duration", config.miningFx.funTextDuration + "%", (config.miningFx.funTextDuration - 50) / 250.0f, v -> config.miningFx.funTextDuration = 50 + Math.round(v * 25.0f) * 10);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sounds", config.miningFx.funSounds, v -> config.miningFx.funSounds = v);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Sound style", () -> dev.stray.client.mining.fx.PristineFx.SOUND_PROFILES[config.miningFx.funSoundProfile], () -> config.miningFx.funSoundProfile = (config.miningFx.funSoundProfile + 1) % dev.stray.client.mining.fx.PristineFx.SOUND_PROFILES.length);
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Your sounds", () -> config.miningFx.funSoundPack.isEmpty() ? "None" : config.miningFx.funSoundPack, () -> config.miningFx.funSoundPack = dev.stray.client.mining.fx.MiningFx.nextPack(config.miningFx.funSoundPack, dev.stray.client.mining.fx.CustomSounds.names()));
+				y = slider(graphics, font, ix, y, iw, "Volume", config.miningFx.funVolume + "%", (config.miningFx.funVolume - 0) / 100.0f, v -> config.miningFx.funVolume = 0 + Math.round(v * 100));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Own break sound", config.miningFx.funBreakSound, v -> config.miningFx.funBreakSound = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mute glass breaking", config.miningFx.muteGlassBreak, v -> config.miningFx.muteGlassBreak = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Higher in a row", config.miningFx.procPitch, v -> config.miningFx.procPitch = v);
+				y = slider(graphics, font, ix, y, iw, "Higher per proc", config.miningFx.procPitchStep + "%", (config.miningFx.procPitchStep - 1) / 24.0f, v -> config.miningFx.procPitchStep = 1 + Math.round(v * 24));
+				y = slider(graphics, font, ix, y, iw, "Highest", config.miningFx.procPitchMax + "%", (config.miningFx.procPitchMax - 5) / 95.0f, v -> config.miningFx.procPitchMax = 5 + Math.round(v * 95));
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "In a row means", () -> new String[]{"Within a time", "Every gemstone"}[config.miningFx.procPitchMode], () -> config.miningFx.procPitchMode = (config.miningFx.procPitchMode + 1) % 2);
+				y = slider(graphics, font, ix, y, iw, "Within", config.miningFx.procPitchWindow + "s", (config.miningFx.procPitchWindow - 2) / 118.0f, v -> config.miningFx.procPitchWindow = 2 + Math.round(v * 118));
+				y = slider(graphics, font, ix, y, iw, "Misses allowed", String.valueOf(config.miningFx.procPitchMisses), (config.miningFx.procPitchMisses - 0) / 10.0f, v -> config.miningFx.procPitchMisses = 0 + Math.round(v * 10));
+				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Your pictures", () -> config.miningFx.texturePack.isEmpty() ? "None" : config.miningFx.texturePack, () -> config.miningFx.texturePack = dev.stray.client.mining.fx.MiningFx.nextPack(config.miningFx.texturePack, dev.stray.client.mining.fx.CustomTextures.names()));
+				y = slider(graphics, font, ix, y, iw, "Picture detail", config.miningFx.textureDetail + " px", (config.miningFx.textureDetail - 8) / 24.0f, v -> config.miningFx.textureDetail = 8 + Math.round(v * 24));
+				y = clickAction(graphics, font, ix, y, iw, "Open sounds folder", () -> dev.stray.client.mining.fx.MiningFx.openFolder(dev.stray.client.mining.fx.CustomSounds.DIR));
+				y = clickAction(graphics, font, ix, y, iw, "Open pictures folder", () -> dev.stray.client.mining.fx.MiningFx.openFolder(dev.stray.client.mining.fx.CustomTextures.DIR));
+				y = clickAction(graphics, font, ix, y, iw, "Reload your files", () -> dev.stray.client.mining.fx.MiningFx.reloadPacks());
+				y = clickAction(graphics, font, ix, y, iw, "Test 1x", () -> dev.stray.client.mining.fx.MiningFx.preview(() -> dev.stray.client.mining.fx.PristineFx.trigger(1, 6_080)));
+				y = clickAction(graphics, font, ix, y, iw, "Test 3x", () -> dev.stray.client.mining.fx.MiningFx.preview(() -> dev.stray.client.mining.fx.PristineFx.trigger(3, 18_240)));
+				y = clickAction(graphics, font, ix, y, iw, "Test 5x", () -> dev.stray.client.mining.fx.MiningFx.preview(() -> dev.stray.client.mining.fx.PristineFx.trigger(5, 30_400)));
+				y = clickAction(graphics, font, ix, y, iw, "Relearn normal size", () -> dev.stray.client.mining.fx.PristineFx.forgetNormal());
+			}
+			case FX_TRACKER -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show when empty", config.miningFx.trackerAlways, v -> config.miningFx.trackerAlways = v);
+				y = clickAction(graphics, font, ix, y, iw, "Reset counts", () -> dev.stray.client.mining.fx.ProcTracker.reset());
 			}
 			case RINGS -> {
 				if (!dev.stray.Edition.LEGIT) {

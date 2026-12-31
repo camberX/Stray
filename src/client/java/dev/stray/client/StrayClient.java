@@ -209,6 +209,7 @@ public final class StrayClient implements ClientModInitializer {
 		dev.stray.client.visual.ChestFirstPerson.init();
 		if (!dev.stray.Edition.LEGIT) { dev.stray.client.combat.Trajectories.init(); }
 		MiningWorldRenderer.init();
+		dev.stray.client.mining.fx.MiningFx.init();
 		dev.stray.client.mining.CorpseEsp.init();
 		ChestEspRenderer.init();
 		PestEspRenderer.init();

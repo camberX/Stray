@@ -31,6 +31,9 @@ public class ClientPacketListenerMixin {
 	private void stray$fairySoulChat(ClientboundSystemChatPacket packet, CallbackInfo ci) {
 		if (packet != null) {
 			SackLive.onChat(packet.content());
+			if (!packet.overlay()) {
+				dev.stray.client.mining.fx.MiningFx.onChat(packet.content());
+			}
 			if (packet.overlay()) {
 				stray$detector(packet.content());
 				if (!dev.stray.Edition.LEGIT) {

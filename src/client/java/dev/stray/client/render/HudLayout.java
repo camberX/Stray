@@ -73,6 +73,7 @@ public final class HudLayout {
 		CRYSTALS("Crystals"),
 		POWDERS("Powders"),
 		POWDER_MINING("Powder mining"),
+		PROC_TRACKER("Proc tracker"),
 		PICKAXE_ABILITY("Pickaxe ability"),
 		AUTO_HOTBAR("Auto hotbar"),
 		M4_TIMER("M4 timer"),
@@ -463,6 +464,7 @@ public final class HudLayout {
 			case CRYSTALS -> config.crystalsOn();
 			case POWDERS -> config.powdersOn();
 			case POWDER_MINING -> config.powderHudOn();
+			case PROC_TRACKER -> config.miningFx.trackerHud;
 			case PICKAXE_ABILITY -> config.pickaxeAbilityOn();
 			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
@@ -549,6 +551,7 @@ public final class HudLayout {
 			case CRYSTALS -> config.slotCrystals;
 			case POWDERS -> config.slotPowders;
 			case POWDER_MINING -> config.slotPowderMining;
+			case PROC_TRACKER -> config.slotProcTracker;
 			case PICKAXE_ABILITY -> config.slotPickaxeAbility;
 			case AUTO_HOTBAR -> config.slotAutoHotbar;
 			case M4_TIMER -> config.slotM4Timer;
@@ -634,6 +637,7 @@ public final class HudLayout {
 			case CRYSTALS -> guiH * 0.55f;
 			case POWDERS -> guiH * 0.68f;
 			case POWDER_MINING -> guiH * 0.79f;
+			case PROC_TRACKER -> guiH * 0.584f;
 			case PICKAXE_ABILITY -> guiH * 0.40f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultY(id, guiH);
@@ -717,6 +721,7 @@ public final class HudLayout {
 			case CRYSTALS -> CrystalHud.width() * scale;
 			case POWDERS -> PowderHud.width() * scale;
 			case POWDER_MINING -> PowderMiningHud.width() * scale;
+			case PROC_TRACKER -> dev.stray.client.mining.fx.ProcTracker.size(editorOpen())[0] * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.width() * scale;
 			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.width(id, font) * scale;
@@ -754,6 +759,7 @@ public final class HudLayout {
 			case CRYSTALS -> CrystalHud.height() * scale;
 			case POWDERS -> PowderHud.height() * scale;
 			case POWDER_MINING -> PowderMiningHud.height() * scale;
+			case PROC_TRACKER -> dev.stray.client.mining.fx.ProcTracker.size(editorOpen())[1] * scale;
 			case PICKAXE_ABILITY -> PickaxeAbilityHud.height() * scale;
 			case AUTO_HOTBAR -> 9f * scale;
 			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.height(id) * scale;

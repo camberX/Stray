@@ -558,6 +558,8 @@ public final class ClickGui {
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),
+		java.util.Map.entry("Pristine procs", "Coins and gems burst out of the block on a PRISTINE proc, with what it is worth. Sounds get higher with procs in a row. Your own sounds and pictures can be used. From Kamie's GlassAddons."),
+		java.util.Map.entry("Proc tracker", "How often each size of PRISTINE proc and Gemstone Spread happen, gemstones mined and what the procs were worth. From Kamie's GlassAddons."),
 		java.util.Map.entry("Forge recipes", "Shows how many of each forge ingredient you have: in the tooltip of every recipe, and in a panel beside the one you picked. Counts your inventory and sacks only, not the ender chest or backpacks."),
 		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count], where the count can be a sum like 5*2) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
@@ -788,6 +790,8 @@ public final class ClickGui {
 		mods.add(mod("Auto excavator", "Mining", StrayScreen.Feature.AUTO_EXCAVATOR, null, () -> config.autoExcavator, v -> config.autoExcavator = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
+		mods.add(mod("Pristine procs", "Mining", StrayScreen.Feature.FX_PROCS, null, () -> config.miningFx.funPristine, v -> config.miningFx.funPristine = v, true, false));
+		mods.add(mod("Proc tracker", "Mining", StrayScreen.Feature.FX_TRACKER, null, () -> config.miningFx.trackerHud, v -> config.miningFx.trackerHud = v, true, false));
 		mods.add(mod("Metal detector", "Mining", StrayScreen.Feature.METAL, null, () -> config.metalDetectorSolver, v -> config.metalDetectorSolver = v, true, false));
 		mods.add(group("Nucleus alerts", "Mining",
 			part("Robot parts", null, null, () -> config.nucleusAlertParts, v -> config.nucleusAlertParts = v),

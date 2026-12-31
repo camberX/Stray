@@ -774,6 +774,8 @@ public final class StrayConfig {
 	public int autoLoadoutDelay = 150;
 	public int autoLoadoutJitter = 100;
 	/** M4 (Thorn) features from BirdAddon. */
+	/** Pristine procs and the proc tracker (dev.stray.client.mining.fx). */
+	public dev.stray.client.mining.fx.FxConfig miningFx = new dev.stray.client.mining.fx.FxConfig();
 	public dev.stray.client.dungeon.m4.M4Config m4 = new dev.stray.client.dungeon.m4.M4Config();
 	public boolean f7CrystalTitles = true;
 	public boolean f7WitherTitles = true;
@@ -1191,6 +1193,7 @@ public final class StrayConfig {
 	public HudSlot slotCrystals = new HudSlot();
 	public HudSlot slotPowders = new HudSlot();
 	public HudSlot slotPowderMining = new HudSlot();
+	public HudSlot slotProcTracker = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
 	public HudSlot slotM4Bear = new HudSlot();
@@ -2340,6 +2343,7 @@ public final class StrayConfig {
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
 				loaded.slotPowders = hudSlot(loaded.slotPowders);
 				loaded.slotPowderMining = hudSlot(loaded.slotPowderMining);
+				loaded.slotProcTracker = hudSlot(loaded.slotProcTracker);
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
 				if (loaded.hotmPresets == null) {
 					loaded.hotmPresets = new java.util.LinkedHashMap<>();
@@ -2382,6 +2386,10 @@ public final class StrayConfig {
 				loaded.slotM4Rabbits = hudSlot(loaded.slotM4Rabbits);
 				loaded.slotM4Overkill = hudSlot(loaded.slotM4Overkill);
 				loaded.slotM4Mobs = hudSlot(loaded.slotM4Mobs);
+				if (loaded.miningFx == null) {
+					loaded.miningFx = new dev.stray.client.mining.fx.FxConfig();
+				}
+				loaded.miningFx.clamp();
 				if (loaded.m4 == null) {
 					loaded.m4 = new dev.stray.client.dungeon.m4.M4Config();
 				}

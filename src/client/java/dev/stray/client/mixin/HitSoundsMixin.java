@@ -9,12 +9,12 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Arrow hit sounds: which file the game plays for an arrow hit. Sound output only. */
+/** Arrow hit sounds and the mining effects: what the game plays for an arrow hit, a gemstone or a chest. Sound output only. */
 @Mixin(SoundManager.class)
 public class HitSoundsMixin {
 	@Inject(method = "play", at = @At("HEAD"), cancellable = true)
 	private void stray$hitSound(SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
-		if (HitSounds.replace(sound)) {
+		if (HitSounds.replace(sound) || dev.stray.client.mining.fx.MiningFx.replaces(sound)) {
 			cir.setReturnValue(SoundEngine.PlayResult.NOT_STARTED);
 		}
 	}
