@@ -10,6 +10,7 @@ import dev.stray.client.dungeon.F7Titles;
 import dev.stray.client.dungeon.LeapCounter;
 import dev.stray.client.dungeon.LeapMenu;
 import dev.stray.client.dungeon.TerminalHighlight;
+import dev.stray.client.dungeon.WitherEsp;
 import dev.stray.client.dungeon.autoleap.AutoLeap;
 import dev.stray.client.dungeon.autoleap.AutoRag;
 import dev.stray.client.dungeon.autoleap.LeapRunner;
@@ -238,6 +239,17 @@ public final class DebugTools {
 			});
 		add("map", DUNGEON, "Map preview", "Shows a sample dungeon on the map. In a real one it also says how far the scan is.")
 			.toggle(DungeonMap::previewActive, DebugTools::map);
+		add("wither", DUNGEON, "Wither ESP on any wither", "Shows every wither in a singleplayer world, not only the F7 bosses. Turns Wither ESP on.")
+			.toggle(WitherEsp::anywhere, on -> {
+				if (on) {
+					enable(c -> c.witherVisuals.styles() != 0, c -> c.witherVisuals.setOn(true));
+				}
+				WitherEsp.setAnywhere(on);
+				if (on && !Minecraft.getInstance().hasSingleplayerServer()) {
+					return "§eOn, but it only works in a singleplayer world.";
+				}
+				return "Wither ESP on any wither " + state(on) + ".";
+			});
 		add("highlight", DUNGEON, "Terminal highlight", "Puts four terminals in front of you that only you see. The numbers mark one as done.")
 			.toggle(TerminalHighlight::previewActive, on -> {
 				if (on) {

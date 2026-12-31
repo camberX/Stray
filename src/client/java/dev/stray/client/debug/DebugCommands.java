@@ -59,6 +59,7 @@ public final class DebugCommands {
 		LiteralArgumentBuilder<FabricClientCommandSource> node = toggle("dev", "dev");
 		node.then(run("titles", "titles", "Play"));
 		node.then(toggle("map", "map"));
+		node.then(toggle("wither", "wither"));
 		node.then(toggle("highlight", "highlight").then(number("number", 1, 4, DebugTools::markTerminal)));
 		node.then(say("section", () -> "P3 section: §f" + DebugTools.sectionName()).then(number("number", 0, 5, DebugTools::section)));
 		node.then(run("roof", "roof", "Show")

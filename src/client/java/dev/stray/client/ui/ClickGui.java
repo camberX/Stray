@@ -532,6 +532,7 @@ public final class ClickGui {
 		java.util.Map.entry("Fast leap", "F7/M7: while holding a Spirit Leap, left click leaps to the teammate set for where you are in the fight. Ported from quoi by jcnlk, used with permission."),
 		java.util.Map.entry("Etherwarp aim", "Sneak with an etherwarp item: the crosshair is pulled to your points for the room and it right clicks when it is on one. Edit mode: middle click a block to add or remove a point."),
 		java.util.Map.entry("Terminal GUI", "F7 terminals in a clean window in the theme's look: only the slots left to click light up, and a click anywhere on one goes to that slot. Try it with /stray debug dev terminal."),
+		java.util.Map.entry("Wither ESP", "Shows Maxor, Storm, Goldor and Necron in the floor 7 boss fight."),
 		java.util.Map.entry("Wither door ESP", "A box with the world blurred inside it on closed wither and blood doors, in one colour without the key and another with it. Shows the doors your map shows, or all of them."),
 		java.util.Map.entry("Secret waypoints", "NoammAddons' secret waypoints as boxes with the world blurred inside: every secret of the room you are in that you have not taken yet, each kind in its own colour."),
 		java.util.Map.entry("Terminal highlight", "F7 phase 3: a glow on the command block of every terminal in your section that is not done yet, with its number above it. The Stand hitbox style only boxes the terminal's armor stand."),
@@ -840,6 +841,7 @@ public final class ClickGui {
 			part("Nametags", StrayScreen.Feature.NAMETAGS, EntityKind.MOB, () -> config.mobVisuals.nametagsEnabled, v -> config.mobVisuals.nametagsEnabled = v),
 			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.MOB, () -> config.mobVisuals.healthEnabled, v -> config.mobVisuals.healthEnabled = v)));
 		mods.add(mod("Star mobs", "ESP", StrayScreen.Feature.STAR_ESP, null, () -> config.starVisuals.styles() != 0, config.starVisuals::setOn, true, false));
+		mods.add(mod("Wither ESP", "ESP", StrayScreen.Feature.WITHER_ESP, null, () -> config.witherVisuals.styles() != 0, config.witherVisuals::setOn, true, false));
 		mods.add(mod("Wither door ESP", "ESP", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
 		mods.add(mod("Secret waypoints", "ESP", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
 		mods.add(mod("Commission ESP", "ESP", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
