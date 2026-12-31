@@ -278,6 +278,11 @@ public final class ClickGui {
 			StrayConfig.get().strayGlass = Math.round(v * 20f) * 5;
 			UnloadState.markDirty();
 		});
+		y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-layout", "Main menu", StrayTitleScreen.LAYOUTS,
+			Math.max(0, Math.min(StrayTitleScreen.LAYOUTS.length - 1, config.mainMenuLayout)), i -> {
+				StrayTitleScreen.pickLayout(i);
+				UnloadState.markDirty();
+			});
 		y = screen.clickDropdown(graphics, font, x, y, w, "main-menu-bg", "Main menu background", dev.stray.client.render.TitleBackdrop.BACKGROUNDS,
 			Math.max(0, Math.min(dev.stray.client.render.TitleBackdrop.BACKGROUNDS.length - 1, config.mainMenuBackground)), i -> {
 				StrayConfig.get().mainMenuBackground = i;
@@ -620,9 +625,9 @@ public final class ClickGui {
 		java.util.Map.entry("Command rings", "Rings on the ground that run a command when you walk in."),
 		java.util.Map.entry("Movement rings", "Movement guide rings (unfinished)."),
 		java.util.Map.entry("Accent", "The accent colour of every Stray menu, the title screen background and the outlines."),
-		java.util.Map.entry("Main menu", "Stray's title screen, with an animated background in your accent colour (pick it in Look), in place of Minecraft's."),
+		java.util.Map.entry("Main menu", "Stray's title screen in place of Minecraft's. Pick its layout (Window, Molten, Cards) and its background in Look."),
 		java.util.Map.entry("Button textures", "Minecraft's buttons, sliders, text fields and menu backgrounds in the Stray look."),
-		java.util.Map.entry(HUD_LOOK, "Menu size, layout (one window or a panel per category), theme, accent colour, corners, density, motion, glass (menus and HUD panels), the HUD font and the main menu background."),
+		java.util.Map.entry(HUD_LOOK, "Menu size, layout (one window or a panel per category), theme, accent colour, corners, density, motion, glass (menus and HUD panels), the HUD font and the main menu's layout and background."),
 		java.util.Map.entry("Customize item", "Rename and restyle your items, client side."),
 		java.util.Map.entry("Visual words", "Shows your own text in place of any text: chat, items, menus, the scoreboard, nametags, titles. Color codes work (&6). Also /stray words. Client side."),
 		java.util.Map.entry("Nick hider", "Shows a different name for you, and can show every other player under a made-up name too: chat, tab, nametags, scoreboard, titles, the leap menu. Client side."),

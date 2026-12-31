@@ -145,8 +145,10 @@ public final class StrayConfig {
 	/** Vanilla buttons, sliders, fields and menu backgrounds in the Stray look. On by default (asked for). */
 	public boolean strayButtons = true;
 	public boolean classicMenu = false;
-	/** The main menu background: an index into TitleBackdrop.BACKGROUNDS (Light rain, Horizon grid). */
+	/** The main menu background: an index into TitleBackdrop.BACKGROUNDS (Light rain, Horizon grid, Molten haze, Panorama). */
 	public int mainMenuBackground = 0;
+	/** The main menu's layout: an index into StrayTitleScreen.LAYOUTS (Window, Molten, Cards). */
+	public int mainMenuLayout = 0;
 	/** Configs (ConfigStore): the one loaded or saved last, and what loading one changes. */
 	public String loadedConfig = "";
 	public boolean configLoadHud = true;

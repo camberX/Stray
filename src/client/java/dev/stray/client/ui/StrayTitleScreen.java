@@ -4,7 +4,9 @@ import dev.stray.client.account.AccountStore;
 //? if >=26.3 {
 import dev.stray.client.input.MouseButtons;
 //?}
+import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.GuiFrostBlur;
 import dev.stray.client.render.TitleBackdrop;
 import dev.stray.client.util.Utils;
 import net.minecraft.SharedConstants;
@@ -27,22 +29,42 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Stray title screen: dark starfield, tall pane buttons, no dirt background.
+ * Stray's title screen, in one of three layouts: a small window, big text on the left (made for
+ * the molten haze), or tall glass cards.
  */
 public class StrayTitleScreen extends Screen {
+	/** The layouts, in the order of the Look card's dropdown. */
+	public static final String[] LAYOUTS = {"Window", "Molten", "Cards"};
+	public static final int MOLTEN = 1;
+	public static final int CARDS = 2;
+
+	private static final int SOFT = 0xB8FFFFFF;
+	private static final int FOOT = 0xA0FFFFFF;
 	private static final float BUTTON_W = 168;
 	private static final float BUTTON_H = 18;
 	private static final float BUTTON_GAP = 3;
 	private static final float SPLIT_GAP = 3;
 
 	private final List<Hit> hits = new ArrayList<>();
-	private long lastNs = System.nanoTime();
+	private final long openedNs = System.nanoTime();
+	private long lastNs = openedNs;
 	private float dt = 0.016f;
 	private float appear;
 	private String status = "";
 
 	public StrayTitleScreen() {
 		super(Component.translatable("narrator.screen.title"));
+	}
+
+	/** Sets the layout, with the background it was made for. Any other one can be picked after. */
+	public static void pickLayout(int layout) {
+		StrayConfig config = StrayConfig.get();
+		config.mainMenuLayout = layout;
+		if (layout == MOLTEN) {
+			config.mainMenuBackground = TitleBackdrop.MOLTEN;
+		} else if (layout == CARDS) {
+			config.mainMenuBackground = TitleBackdrop.PANORAMA;
+		}
 	}
 
 	@Override
@@ -81,6 +103,20 @@ public class StrayTitleScreen extends Screen {
 		tickAnim();
 		hits.clear();
 		Font font = minecraft.font;
+		int layout = StrayConfig.get().mainMenuLayout;
+		if (layout == MOLTEN || layout == CARDS) {
+			GuiDraw.exactUnits = 1f;
+			try {
+				if (layout == MOLTEN) {
+					molten(graphics, font, mouseX, mouseY);
+				} else {
+					cards(graphics, font, mouseX, mouseY);
+				}
+			} finally {
+				GuiDraw.exactUnits = 0f;
+			}
+			return;
+		}
 		float fade = appear;
 
 		float colW = BUTTON_W;
@@ -119,7 +155,7 @@ public class StrayTitleScreen extends Screen {
 			float userW = GuiDraw.smallWidth(font, user);
 			float userX = width - 12 - userW;
 			boolean userHover = GuiDraw.hovered(mouseX, mouseY, userX - 2, 8, userW + 4, 12);
-			GuiDraw.small(graphics, font, user, userX, 10, Anim.fade(userHover ? Theme.ACCENT : Theme.MUTED, fade));
+			GuiDraw.small(graphics, font, user, userX, 10, Anim.fade(userHover ? Theme.ACCENT : edge(), fade));
 			hits.add(new Hit(userX - 2, 8, userW + 4, 12, this::openAccounts));
 		}
 		if (!status.isBlank()) {
@@ -131,12 +167,167 @@ public class StrayTitleScreen extends Screen {
 		link(graphics, font, mouseX, mouseY, 12 + GuiDraw.smallWidth(font, "Language") + 14, footY, "Accessibility", fade, this::openAccessibility);
 
 		String mc = "Minecraft " + SharedConstants.getCurrentVersion().name();
-		GuiDraw.small(graphics, font, mc, (width - GuiDraw.smallWidth(font, mc)) * 0.5f, footY, Anim.fade(Theme.MUTED, fade));
+		GuiDraw.small(graphics, font, mc, (width - GuiDraw.smallWidth(font, mc)) * 0.5f, footY, Anim.fade(edge(), fade));
 
 		String copy = "Copyright Mojang AB. Do not distribute!";
 		float copyW = GuiDraw.smallWidth(font, copy);
 		float copyX = width - 12 - copyW;
 		link(graphics, font, mouseX, mouseY, copyX, footY, copy, fade, this::openCredits);
+	}
+
+	private record Entry(String key, String label, String hint, String icon, boolean enabled, Runnable action) {
+	}
+
+	private List<Entry> entries() {
+		List<Entry> list = new ArrayList<>();
+		list.add(new Entry("single", "Singleplayer", "Your worlds", "\uE80B", true, this::openSingleplayer));
+		list.add(new Entry("multi", "Multiplayer", "Servers and friends", "\uE7EF", multiplayerOpen(), this::openMultiplayer));
+		if (!dev.stray.Edition.LEGIT) {
+			list.add(new Entry("accounts", "Accounts", "Switch account", "\uE7FD", true, this::openAccounts));
+		}
+		list.add(new Entry("options", "Options", "Video, sound, keys", "\uE8B8", true, this::openOptions));
+		return list;
+	}
+
+	/** Big text on the left and nothing else. */
+	private void molten(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		List<Entry> entries = entries();
+		entries.add(new Entry("quit", "Quit", "", "", true, this::quit));
+		float s = Math.min(1f, Math.min(width / 640f, height / 400f));
+		float x = 58 * s;
+		float step = 24 * s;
+		float logo = 82 * s;
+		float y = Math.max(24f, (height - logo - step * entries.size()) * 0.46f);
+		float in = opening(0);
+		wordmark(graphics, font, x - 3 * s - (1f - in) * 14f, y, 5.2f * s, in);
+		y += logo;
+		float size = 1.65f * s;
+		for (int i = 0; i < entries.size(); i++) {
+			Entry entry = entries.get(i);
+			in = opening(i + 1);
+			float w = width(font, entry.label, size, false);
+			boolean hovered = entry.enabled && GuiDraw.hovered(mouseX, mouseY, x - 6, y - 5 * s, w + 22 * s, step);
+			float on = SignatureLook.spring("title-" + entry.key, hovered);
+			float lit = Mth.clamp(on, 0f, 1f);
+			if (lit > 0.02f) {
+				float h = 14 * s * lit;
+				GuiDraw.roundedFine(graphics, x, y + 8 * s - h * 0.5f, 2, h, 1, Anim.fade(SignatureLook.accent(), in * lit));
+			}
+			int color = entry.enabled ? Anim.fade(SignatureLook.TEXT, 0.68f + 0.32f * lit) : SignatureLook.FAINT;
+			label(graphics, font, entry.label, x + on * 10 * s - (1f - in) * 14f, y, size, Anim.fade(color, in), false);
+			if (entry.enabled) {
+				hits.add(new Hit(x - 6, y - 5 * s, w + 22 * s, step, entry.action));
+			}
+			y += step;
+		}
+		if (!status.isBlank()) {
+			GuiDraw.small(graphics, font, status, x, y + 4, Theme.WARN);
+		}
+		corners(graphics, font, mouseX, mouseY, false);
+	}
+
+	/** Tall glass cards in the middle; the one under the mouse rises. */
+	private void cards(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		List<Entry> entries = entries();
+		int n = entries.size();
+		float s = Math.min(1f, Math.min(width / 640f, height / 400f));
+		float w = 128 * s;
+		float h = 220 * s;
+		float gap = 14 * s;
+		float logo = 2.6f * s;
+		float top = Math.max(26f, (height - h - 66 * s) * 0.42f);
+		wordmark(graphics, font, (width - width(font, "stray.", logo, true)) * 0.5f, top, logo, opening(0));
+		float y = top + 66 * s;
+		float left = (width - w * n - gap * (n - 1)) * 0.5f;
+		for (int i = 0; i < n; i++) {
+			Entry entry = entries.get(i);
+			float x = left + i * (w + gap);
+			float in = opening(i + 1);
+			// The space a risen card leaves still counts as the card, or it would flicker at its foot.
+			boolean hovered = entry.enabled && GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
+			float on = SignatureLook.spring("title-" + entry.key, hovered);
+			card(graphics, font, entry, x, y - on * 12 * s + (1f - in) * 22 * s, w, h, s, Mth.clamp(on, 0f, 1f), in);
+			if (entry.enabled) {
+				hits.add(new Hit(x, y, w, h, entry.action));
+			}
+		}
+		if (!status.isBlank()) {
+			GuiDraw.small(graphics, font, status, (width - GuiDraw.smallWidth(font, status)) * 0.5f, y + h + 10, Theme.WARN);
+		}
+		corners(graphics, font, mouseX, mouseY, true);
+	}
+
+	private static void card(GuiGraphicsExtractor graphics, Font font, Entry entry, float x, float y, float w, float h, float s, float on, float in) {
+		if (in <= 0.01f) {
+			return;
+		}
+		float r = SignatureLook.WINDOW_R;
+		boolean glass = SignatureLook.glass() > 0f && GuiFrostBlur.ready();
+		ShadowLook.shadow(graphics, x, y, w, h, r, 14, Math.round(0x70 * in));
+		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, in);
+		// See-through as far as the Glass slider says, like every other window.
+		int fill = glass ? SignatureLook.glassFill(PanelLook.lerp(SignatureLook.BG, SignatureLook.PICKED, on)) : PanelLook.lerp(SignatureLook.BG, SignatureLook.RAISED, on);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, Anim.fade(fill, in));
+		GuiDraw.hairline(graphics, x, y, w, h, r, Anim.fade(PanelLook.lerp(0x26FFFFFF, SignatureLook.accent(), on), in));
+		int text = entry.enabled ? SignatureLook.TEXT : SignatureLook.FAINT;
+		float icon = 4.6f * s;
+		GuiDraw.icon(graphics, font, entry.icon, x + (w - GuiDraw.iconWidth(font, entry.icon, icon)) * 0.5f, y + 56 * s, icon,
+			Anim.fade(entry.enabled ? PanelLook.lerp(0xD8FFFFFF, SignatureLook.accent(), on) : SignatureLook.FAINT, in));
+		float size = 1.35f * s;
+		label(graphics, font, entry.label, x + (w - width(font, entry.label, size, true)) * 0.5f, y + 146 * s, size, Anim.fade(text, in), true);
+		// Too small to read below this size.
+		if (s > 0.8f) {
+			GuiDraw.small(graphics, font, entry.hint, x + (w - GuiDraw.smallWidth(font, entry.hint)) * 0.5f, y + 170 * s, Anim.fade(SOFT, in));
+		}
+	}
+
+	/** The small text around the edge: account, version, links, and Quit where the layout has no row for it. */
+	private void corners(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, boolean quit) {
+		float right = width - 14;
+		if (quit) {
+			right -= GuiDraw.smallWidth(font, "Quit");
+			link(graphics, font, mouseX, mouseY, right, 12, "Quit", FOOT, 1f, this::quit);
+			right -= 14;
+		}
+		String user = minecraft.getUser() == null ? "" : minecraft.getUser().getName();
+		if (!dev.stray.Edition.LEGIT && !user.isBlank()) {
+			link(graphics, font, mouseX, mouseY, right - GuiDraw.smallWidth(font, user), 12, user, FOOT, 1f, this::openAccounts);
+		}
+		GuiDraw.small(graphics, font, "v" + Utils.modVersion() + "   Minecraft " + SharedConstants.getCurrentVersion().name(), 14, 12, FOOT);
+		float y = height - 20;
+		link(graphics, font, mouseX, mouseY, 14, y, "Language", FOOT, 1f, this::openLanguage);
+		link(graphics, font, mouseX, mouseY, 28 + GuiDraw.smallWidth(font, "Language"), y, "Accessibility", FOOT, 1f, this::openAccessibility);
+		String copy = "Copyright Mojang AB. Do not distribute!";
+		link(graphics, font, mouseX, mouseY, width - 14 - GuiDraw.smallWidth(font, copy), y, copy, FOOT, 1f, this::openCredits);
+	}
+
+	private static void wordmark(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale, float fade) {
+		label(graphics, font, "stray", x, y, scale, Anim.fade(SignatureLook.TEXT, fade), true);
+		label(graphics, font, ".", x + width(font, "stray", scale, true), y, scale, Anim.fade(SignatureLook.accent(), fade), true);
+	}
+
+	private static void label(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, float scale, int color, boolean title) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale, scale);
+		if (title) {
+			GuiDraw.title(graphics, font, text, 0, 0, color);
+		} else {
+			GuiDraw.menu(graphics, font, text, 0, 0, color);
+		}
+		graphics.pose().popMatrix();
+	}
+
+	private static float width(Font font, String text, float scale, boolean title) {
+		return GuiDraw.width(font, title ? MenuFont.shadowTitle(text) : MenuFont.shadow(text)) * scale;
+	}
+
+	/** How far the {@code i}th part has come in since the screen was first opened, 0 to 1. */
+	private float opening(int i) {
+		if (ExMotion.reduced()) {
+			return 1f;
+		}
+		return SignatureLook.ease((System.nanoTime() - openedNs) / 1.0e9f / 0.45f - i * 0.13f);
 	}
 
 	private float button(
@@ -176,11 +367,31 @@ public class StrayTitleScreen extends Screen {
 		float fade,
 		Runnable action
 	) {
+		link(graphics, font, mouseX, mouseY, x, y, label, edge(), fade, action);
+	}
+
+	private void link(
+		GuiGraphicsExtractor graphics,
+		Font font,
+		int mouseX,
+		int mouseY,
+		float x,
+		float y,
+		String label,
+		int rest,
+		float fade,
+		Runnable action
+	) {
 		float w = GuiDraw.smallWidth(font, label);
 		boolean hovered = GuiDraw.hovered(mouseX, mouseY, x - 2, y - 2, w + 4, 12);
-		int color = hovered ? Theme.ACCENT : Theme.MUTED;
+		int color = hovered ? Theme.ACCENT : rest;
 		GuiDraw.small(graphics, font, label, x, y, Anim.fade(color, fade));
 		hits.add(new Hit(x - 2, y - 2, w + 4, 12, action));
+	}
+
+	/** The window layout's small text: lighter over the backgrounds that aren't black. */
+	private static int edge() {
+		return StrayConfig.get().mainMenuBackground >= TitleBackdrop.MOLTEN ? FOOT : Theme.MUTED;
 	}
 
 	private void tickAnim() {

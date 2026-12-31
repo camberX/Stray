@@ -97,6 +97,16 @@ public final class GuiFrostBlur {
 		blitOverflow = false;
 		List<Region> liquid = takeRegions(client, LIQUID, liquidOverflow, LIQUID_PAD_GUI);
 		liquidOverflow = false;
+		if (TitleScene.draw()) {
+			haveGlass = false;
+			if (regions == null || !regions.isEmpty()) {
+				blurScene(StrayConfig.get().controlFrost, regions);
+			} else {
+				haveFrost = false;
+				lastFrost = -1f;
+			}
+			return;
+		}
 		if (client == null || !StrayConfig.get().guiDesignControl()) {
 			haveFrost = false;
 			haveGlass = false;
@@ -136,8 +146,18 @@ public final class GuiFrostBlur {
 	}
 
 	private static void capture(float frost01, List<Region> regions) {
+		if (Minecraft.getInstance().level == null) {
+			haveFrost = false;
+			lastFrost = -1f;
+			return;
+		}
+		blurScene(frost01, regions);
+	}
+
+	/** Blurs what the game's picture holds right now: the world, or the main menu's background. */
+	private static void blurScene(float frost01, List<Region> regions) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || frost01 < 0.01f) {
+		if (frost01 < 0.01f) {
 			haveFrost = false;
 			lastFrost = -1f;
 			return;

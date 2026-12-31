@@ -11,7 +11,20 @@ public final class TitleBackdrop {
 	/** When the grid started, so it moves on clock time at any frame rate. */
 	private static final long START = System.nanoTime();
 	/** The main menu backgrounds, in the order of the Look card's dropdown. */
-	public static final String[] BACKGROUNDS = {"Light rain", "Horizon grid"};
+	public static final String[] BACKGROUNDS = {"Light rain", "Horizon grid", "Molten haze", "Panorama"};
+
+	public static final int MOLTEN = 2;
+	public static final int PANORAMA = 3;
+
+	// How far the panorama is dimmed: 26.3's is a bright forest, 26.2's a dark cave already.
+	//? if >=26.3 {
+	private static final int DIM = 0x38000000;
+	private static final int DIM_TOP = 0x90000000;
+	private static final int DIM_SCREENS = 0xA0000000;
+	//?} else {
+	/*private static final int DIM = 0x00000000;
+	private static final int DIM_TOP = 0x50000000;
+	private static final int DIM_SCREENS = 0x60000000;*///?}
 
 	/** Depth groups: every drop in a group shares one tail and one glow draw. */
 	private static final int GROUPS = 3;
@@ -66,6 +79,42 @@ public final class TitleBackdrop {
 			GuiDraw.quads(graphics, TAIL, pose, tails[g], count[g], (tailAlpha << 24) | accent);
 			GuiDraw.quads(graphics, GLOW, pose, glows[g], count[g], (glowAlpha << 24) | accent);
 		}
+	}
+
+	/** The backgrounds drawn behind the GUI, dimmed as far as the screen on top needs to stay readable. */
+	private static boolean scene(GuiGraphicsExtractor graphics, int width, int height, int background, int layout) {
+		boolean title = net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof dev.stray.client.ui.StrayTitleScreen;
+		if (background == MOLTEN) {
+			if (!TitleScene.show(TitleScene.Scene.MOLTEN, title && layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN ? 1f : 0f)) {
+				return false;
+			}
+			if (!title) {
+				GuiDraw.fill(graphics, 0, 0, width, height, 0x80000000);
+			}
+			return true;
+		}
+		if (!TitleScene.show(TitleScene.Scene.PANORAMA, 0f)) {
+			return false;
+		}
+		if (title) {
+			GuiDraw.fill(graphics, 0, 0, width, height, DIM);
+			GuiDraw.fillGradient(graphics, 0, 0, width, height * 0.6f, DIM_TOP, 0x00000000);
+			if (layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN) {
+				leftShade(graphics, width, height);
+			}
+		} else {
+			GuiDraw.fill(graphics, 0, 0, width, height, DIM_SCREENS);
+		}
+		return true;
+	}
+
+	/** Darker behind the text on the left: a gradient turned on its side. */
+	private static void leftShade(GuiGraphicsExtractor graphics, int width, int height) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0f, height);
+		graphics.pose().rotate((float) (-Math.PI / 2));
+		GuiDraw.fillGradient(graphics, 0, 0, height, width * 0.55f, 0xB0000000, 0x00000000);
+		graphics.pose().popMatrix();
 	}
 
 	private static void put(float[] q, int o, float x0, float y0, float x1, float y1) {
@@ -273,7 +322,12 @@ public final class TitleBackdrop {
 		}
 		Theme.refresh();
 		// Stray: the menu's near-black with the picked animation in the accent colour.
-		boolean grid = dev.stray.client.config.StrayConfig.get() != null && dev.stray.client.config.StrayConfig.get().mainMenuBackground == 1;
+		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		int background = config == null ? 0 : config.mainMenuBackground;
+		if (background >= MOLTEN && scene(graphics, width, height, background, config.mainMenuLayout)) {
+			return;
+		}
+		boolean grid = background == 1;
 		if (!smoothBackdrop(graphics, width, height, !grid)) {
 			GuiDraw.fillGradient(graphics, 0, 0, width, height, 0xFF0F0F0F, 0xFF090909);
 		}
