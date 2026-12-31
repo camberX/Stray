@@ -27,7 +27,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
 
@@ -56,7 +55,9 @@ public final class StrayLive implements WebSocket.Listener {
 	private static volatile long helloAt;
 	private static volatile int lastUsers = -1;
 	private static volatile int shownUsers = Integer.MIN_VALUE;
-	private static final List<CharSequence> PARTS = new ArrayList<>();
+	/** Goes up with every connect and disconnect: a connection from an earlier one is no longer wanted. */
+	private static int generation;
+	private final List<CharSequence> parts = new ArrayList<>();
 
 	/**
 	 * Stray users online right now, when stray.gay sends them ("online" in hello, then
@@ -84,14 +85,18 @@ public final class StrayLive implements WebSocket.Listener {
 			return;
 		}
 		if (!greeted) {
-			if (helloAt != 0L && System.currentTimeMillis() - helloAt > HELLO_MS) {
+			if (helloAt == 0L) {
+				// It opened while no world was loaded.
+				hello(client);
+			} else if (System.currentTimeMillis() - helloAt > HELLO_MS) {
 				disconnect();
 			}
 			return;
 		}
 	}
 
-	public static void disconnect() {
+	public static synchronized void disconnect() {
+		generation++;
 		greeted = false;
 		online = null;
 		helloAt = 0L;
@@ -233,7 +238,7 @@ public final class StrayLive implements WebSocket.Listener {
 		return current != null && !current.isInputClosed() && !current.isOutputClosed();
 	}
 
-	private static void connect() {
+	private static synchronized void connect() {
 		if (connecting || open()) {
 			return;
 		}
@@ -247,29 +252,51 @@ public final class StrayLive implements WebSocket.Listener {
 		}
 		connecting = true;
 		nextConnectAt = now + backoff;
+		int mine = ++generation;
 		try {
 			HTTP.newWebSocketBuilder()
 				.header("User-Agent", userAgent())
 				.buildAsync(URI.create(wsUrl()), new StrayLive())
-				.thenAccept(ws -> {
-					socket = ws;
-					connecting = false;
-					backoff = BACKOFF_START;
-					hello(client);
-				})
-				.exceptionally(error -> {
-					connecting = false;
-					socket = null;
-					backoff = Math.min(BACKOFF_MAX, backoff * 2L);
-					Stray.LOGGER.debug("Stray live websocket failed", error);
-					return null;
-				});
+				.whenComplete((ws, error) -> connected(client, mine, ws, error));
 		} catch (Exception e) {
 			connecting = false;
 			socket = null;
 			backoff = Math.min(BACKOFF_MAX, backoff * 2L);
 			Stray.LOGGER.debug("Stray live websocket failed", e);
 		}
+	}
+
+	private static synchronized void connected(Minecraft client, int mine, WebSocket ws, Throwable error) {
+		if (mine != generation) {
+			// Left the world meanwhile: nothing would ever close this one.
+			if (ws != null) {
+				ws.abort();
+			}
+			return;
+		}
+		connecting = false;
+		if (error != null) {
+			socket = null;
+			backoff = Math.min(BACKOFF_MAX, backoff * 2L);
+			Stray.LOGGER.debug("Stray live websocket failed", error);
+			return;
+		}
+		socket = ws;
+		backoff = BACKOFF_START;
+		hello(client);
+	}
+
+	/** The connection is gone. A late goodbye from an older one must not touch the current one. */
+	private static synchronized void lost(WebSocket gone) {
+		if (gone != socket) {
+			return;
+		}
+		socket = null;
+		greeted = false;
+		online = null;
+		helloAt = 0L;
+		lastUsers = -1;
+		shownUsers = Integer.MIN_VALUE;
 	}
 
 	private static void hello(Minecraft client) {
@@ -301,17 +328,16 @@ public final class StrayLive implements WebSocket.Listener {
 
 	@Override
 	public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-		synchronized (PARTS) {
-			PARTS.add(data);
-			webSocket.request(1);
-			if (!last) {
-				return new CompletableFuture<>();
+		parts.add(data.toString());
+		if (last) {
+			String raw = String.join("", parts);
+			parts.clear();
+			if (webSocket == socket) {
+				handle(raw);
 			}
-			String raw = String.join("", PARTS);
-			PARTS.clear();
-			handle(raw);
 		}
-		return WebSocket.Listener.super.onText(webSocket, data, last);
+		webSocket.request(1);
+		return null;
 	}
 
 	@Override
@@ -321,26 +347,14 @@ public final class StrayLive implements WebSocket.Listener {
 
 	@Override
 	public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-		socket = null;
-		greeted = false;
-		online = null;
-		helloAt = 0L;
-		connecting = false;
-		lastUsers = -1;
-		shownUsers = Integer.MIN_VALUE;
+		lost(webSocket);
 		return WebSocket.Listener.super.onClose(webSocket, statusCode, reason);
 	}
 
 	@Override
 	public void onError(WebSocket webSocket, Throwable error) {
 		Stray.LOGGER.debug("Stray live websocket error", error);
-		socket = null;
-		greeted = false;
-		online = null;
-		helloAt = 0L;
-		connecting = false;
-		lastUsers = -1;
-		shownUsers = Integer.MIN_VALUE;
+		lost(webSocket);
 	}
 
 	private static void handle(String raw) {
