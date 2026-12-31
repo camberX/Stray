@@ -558,6 +558,7 @@ public final class ClickGui {
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),
+		java.util.Map.entry("Forge recipes", "Shows how many of each forge ingredient you have: in the tooltip of every recipe, and in a panel beside the one you picked. Counts your inventory and sacks only, not the ender chest or backpacks."),
 		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count], where the count can be a sum like 5*2) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
@@ -777,6 +778,7 @@ public final class ClickGui {
 
 		// Every mining HUD in one module; each still has its own toggle in its settings.
 		mods.add(mod("Mining HUDs", "Mining", StrayScreen.Feature.MINING, null, () -> config.miningHuds, v -> config.miningHuds = v, true, false));
+		mods.add(mod("Forge recipes", "Mining", null, null, () -> config.forgeOwned, v -> config.forgeOwned = v, true, false));
 		mods.add(mod("HOTM helper", "Mining", null, null, () -> config.hotmHelper, v -> config.hotmHelper = v, true, false));
 		mods.add(mod("Break progress", "Mining", null, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
 		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));

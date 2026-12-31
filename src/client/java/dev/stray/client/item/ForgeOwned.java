@@ -1,0 +1,302 @@
+package dev.stray.client.item;
+
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.mixin.AbstractContainerScreenAccessor;
+import dev.stray.client.render.GuiDraw;
+import dev.stray.client.ui.ClickLook;
+import dev.stray.client.ui.ContainerChrome;
+import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Text;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Forge recipes: how many of each ingredient you have, in the tooltip. Only what the forge can
+ * take counts, so your inventory and sacks, not the ender chest or backpacks.
+ *
+ * <p>The forge's menus list a recipe in the lore ({@code Items Required}, then lines like
+ * {@code Enchanted Obsidian x16}). Where the ingredients are items of their own (Confirm Process
+ * and the recipe menus), a panel beside the menu lists them all, and their tooltips get the count
+ * too. Look only: it never clicks.
+ */
+public final class ForgeOwned {
+	private static final Pattern INGREDIENT = Pattern.compile("(.+?)(?:\\s+x([\\d,]+))?");
+
+	private ForgeOwned() {
+	}
+
+	/** The tooltip with your counts in it, or null to leave it as it is. */
+	public static List<Component> withOwned(ItemStack stack, List<Component> lines) {
+		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || stack == null || stack.isEmpty() || lines == null) {
+			return null;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || !client.isSameThread() || !(client.gui.screen() instanceof ContainerScreen screen)) {
+			return null;
+		}
+		int header = header(lines);
+		if (header >= 0) {
+			return withCounts(lines, header, ItemStorage.usable(client.player));
+		}
+		if (showsRecipe(screen)) {
+			String id = idOf(stack);
+			long need = id == null ? 0L : needed(screen, stack, id);
+			if (need > 0L) {
+				List<Component> out = new ArrayList<>(lines);
+				out.add(Component.empty());
+				out.add(count(Component.literal("You have: ").withStyle(ChatFormatting.GRAY),
+					ItemStorage.usable(client.player).getOrDefault(id, 0L), need));
+				unknownSacks(out, out.size());
+				return out;
+			}
+		}
+		return null;
+	}
+
+	/** The line {@code Items Required} of a forge recipe, or -1. Garden visitors have one too, but no duration. */
+	private static int header(List<Component> lines) {
+		int header = -1;
+		for (int i = 0; i < lines.size(); i++) {
+			String text = plain(lines.get(i));
+			if (header < 0 && (text.equals("Items Required") || text.equals("Items Required:"))) {
+				header = i;
+			} else if (header >= 0 && text.startsWith("Duration")) {
+				return header;
+			}
+		}
+		return -1;
+	}
+
+	private static List<Component> withCounts(List<Component> lines, int header, Map<String, Long> have) {
+		List<Component> out = new ArrayList<>(lines);
+		boolean any = false;
+		int i = header + 1;
+		for (; i < out.size(); i++) {
+			String text = plain(out.get(i));
+			if (text.isEmpty() || text.startsWith("Duration")) {
+				break;
+			}
+			Matcher matcher = INGREDIENT.matcher(text);
+			String id = matcher.matches() ? SackLive.idOf(matcher.group(1)) : null;
+			if (id == null) {
+				// Coins, or something Stray doesn't know.
+				continue;
+			}
+			long need = matcher.group(2) == null ? 1L : Text.count(matcher.group(2));
+			MutableComponent line = Component.empty().append(out.get(i)).append(Component.literal(" - have ").withStyle(ChatFormatting.DARK_GRAY));
+			out.set(i, count(line, have.getOrDefault(SkyblockRecipes.normalize(id), 0L), need));
+			any = true;
+		}
+		if (!any) {
+			return null;
+		}
+		unknownSacks(out, i);
+		return out;
+	}
+
+	private static MutableComponent count(MutableComponent line, long have, long need) {
+		return line.append(Component.literal(String.format(Locale.ROOT, "%,d", have)).withStyle(have >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
+	}
+
+	private static void unknownSacks(List<Component> out, int at) {
+		if (!ItemStorage.sawSacks()) {
+			out.add(at, Component.literal("Sacks not counted yet: open them once.").withStyle(ChatFormatting.DARK_GRAY));
+		}
+	}
+
+	/** How many of id the forge recipe on screen takes; 0 when it isn't one of its ingredients. */
+	private static long needed(ContainerScreen screen, ItemStack hovered, String id) {
+		SkyblockRecipes.load();
+		List<Slot> slots = screen.getMenu().slots;
+		for (int i = 0; i < slots.size() - 36; i++) {
+			ItemStack other = slots.get(i).getItem();
+			if (other.isEmpty() || other == hovered) {
+				continue;
+			}
+			String made = idOf(other);
+			SkyblockRecipes.Recipe recipe = made == null || made.equals(id) ? null : SkyblockRecipes.get(made);
+			if (recipe != null && "forge".equals(recipe.type()) && recipe.ingredients().containsKey(id)) {
+				return recipe.ingredients().get(id);
+			}
+		}
+		return 0L;
+	}
+
+	private static boolean showsRecipe(ContainerScreen screen) {
+		String title = plain(screen.getTitle());
+		return title.equals("Confirm Process") || title.endsWith(" Recipe");
+	}
+
+	// ------------------------------------------------------------------ the panel
+
+	private static final int PAD = 11;
+	private static final int SLOT = 16;
+	private static final int ROW = 20;
+	private static final int LINE = 12;
+	private static final int MIN_WIDTH = 84;
+	private static ContainerScreen shown;
+	private static SkyblockRecipes.Recipe recipe;
+	private static List<Row> rows = List.of();
+	private static long nextCheck;
+
+	/** Every ingredient of the forge recipe on screen, beside the menu. */
+	public static void extract(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics) {
+		Minecraft client = Minecraft.getInstance();
+		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || client.player == null
+			|| !(screen instanceof ContainerScreen menu) || !showsRecipe(menu)) {
+			shown = null;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (menu != shown || now >= nextCheck) {
+			shown = menu;
+			nextCheck = now + 200L;
+			recipe = recipeOn(menu);
+			rows = recipe == null ? List.of() : rowsOf(recipe, menu);
+		}
+		if (recipe == null) {
+			return;
+		}
+		Map<String, Long> owned = ItemStorage.usable(client.player);
+		Theme.refresh();
+		Font font = client.font;
+		String title = "You have";
+		String note = ItemStorage.sawSacks() ? "Sacks + inventory" : "Open your sacks once";
+		int widest = Math.max(font.width(title), font.width(note));
+		for (Row row : rows) {
+			widest = Math.max(widest, SLOT + 4 + Math.max(font.width(row.name), font.width(number(owned.getOrDefault(row.id, 0L)) + need(row))));
+		}
+		// Sized and framed like the menu beside it, themed or not.
+		boolean themed = ContainerChrome.applies(screen);
+		int margin = ContainerChrome.margin(screen);
+		AbstractContainerScreenAccessor access = (AbstractContainerScreenAccessor) screen;
+		int left = access.stray$leftPos() - margin;
+		int right = access.stray$leftPos() + access.stray$imageWidth() + margin;
+		boolean onLeft = left - 8 >= widest + PAD * 2 || left >= screen.width - right;
+		int room = (onLeft ? left : screen.width - right) - 8;
+		if (room < MIN_WIDTH) {
+			return; // no space beside the menu at this GUI scale
+		}
+		int w = Math.min(widest + PAD * 2, room);
+		int h = PAD + LINE + rows.size() * ROW + 2 + LINE - 2 + PAD;
+		int x = onLeft ? left - w - 4 : right + 4;
+		int y = access.stray$topPos() - margin;
+		if (themed) {
+			ClickLook.solid(graphics, x, y, w, h, ClickLook.PANEL, StrayConfig.get().accentOutlines ? Theme.ACCENT : ClickLook.OUTLINE);
+		} else {
+			GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		}
+		int label = themed ? SignatureLook.MUTED : Theme.MUTED;
+		graphics.text(font, title, x + PAD, y + PAD, label, false);
+		int rowY = y + PAD + LINE;
+		int textX = x + PAD + SLOT + 4;
+		for (Row row : rows) {
+			ClickLook.solid(graphics, x + PAD, rowY, SLOT, SLOT, ClickLook.FILL, ClickLook.OUTLINE);
+			graphics.item(row.icon, x + PAD, rowY);
+			long have = owned.getOrDefault(row.id, 0L);
+			String count = number(have);
+			graphics.text(font, fit(font, row.name, x + w - PAD - textX), textX, rowY, Theme.TEXT, false);
+			graphics.text(font, count, textX, rowY + 9, have >= row.need ? ENOUGH : MISSING, false);
+			graphics.text(font, need(row), textX + font.width(count), rowY + 9, label, false);
+			rowY += ROW;
+		}
+		graphics.text(font, fit(font, note, w - PAD * 2), x + PAD, rowY + 2, label, false);
+	}
+
+	private record Row(String id, String name, ItemStack icon, long need) {
+	}
+
+	private static List<Row> rowsOf(SkyblockRecipes.Recipe recipe, ContainerScreen screen) {
+		// The menu and your inventory have the real items; anything else gets Stray's icon for it.
+		Map<String, ItemStack> seen = new java.util.HashMap<>();
+		for (Slot slot : screen.getMenu().slots) {
+			String id = slot.getItem().isEmpty() ? null : idOf(slot.getItem());
+			if (id != null) {
+				seen.putIfAbsent(id, slot.getItem());
+			}
+		}
+		List<Row> out = new ArrayList<>();
+		for (Map.Entry<String, Long> entry : recipe.ingredients().entrySet()) {
+			String id = entry.getKey();
+			if (!"SKYBLOCK_COIN".equals(id)) {
+				out.add(new Row(id, RawmatsTracker.nameOf(id), seen.containsKey(id) ? seen.get(id) : ForgeCraft.iconOf(id), entry.getValue()));
+			}
+		}
+		out.sort(java.util.Comparator.comparing(Row::name));
+		return out;
+	}
+
+	private static String number(long value) {
+		return String.format(Locale.ROOT, "%,d", value);
+	}
+
+	private static String need(Row row) {
+		return " / " + number(row.need);
+	}
+
+	private static final int ENOUGH = 0xFF55FF55;
+	private static final int MISSING = 0xFFFF5555;
+
+	private static String fit(Font font, String text, int width) {
+		if (font.width(text) <= width) {
+			return text;
+		}
+		String cut = text;
+		while (!cut.isEmpty() && font.width(cut + "...") > width) {
+			cut = cut.substring(0, cut.length() - 1);
+		}
+		return cut.stripTrailing() + "...";
+	}
+
+	/** The forge recipe whose result and at least one ingredient are in the menu, or null. */
+	private static SkyblockRecipes.Recipe recipeOn(ContainerScreen screen) {
+		SkyblockRecipes.load();
+		java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+		List<Slot> slots = screen.getMenu().slots;
+		for (int i = 0; i < slots.size() - 36; i++) {
+			ItemStack stack = slots.get(i).getItem();
+			String id = stack.isEmpty() ? null : idOf(stack);
+			if (id != null) {
+				ids.add(id);
+			}
+		}
+		for (String id : ids) {
+			SkyblockRecipes.Recipe made = SkyblockRecipes.get(id);
+			if (made != null && "forge".equals(made.type()) && made.ingredients().keySet().stream().anyMatch(ids::contains)) {
+				return made;
+			}
+		}
+		return null;
+	}
+
+	private static String idOf(ItemStack stack) {
+		String id = ItemIds.skyblockId(stack);
+		if (id == null) {
+			Component name = stack.get(DataComponents.CUSTOM_NAME);
+			id = name == null ? null : SackLive.idOf(plain(name));
+		}
+		return id == null ? null : SkyblockRecipes.normalize(id);
+	}
+
+	private static String plain(Component text) {
+		return Text.strip(text.getString()).trim();
+	}
+}

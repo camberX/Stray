@@ -206,6 +206,7 @@ public class AbstractContainerScreenMixin {
 		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.AuctionTotal.extract(screen, graphics);
+		dev.stray.client.item.ForgeOwned.extract(screen, graphics);
 		dev.stray.client.menu.TalismanGuide.extract(screen, graphics, mouseX, mouseY);
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();

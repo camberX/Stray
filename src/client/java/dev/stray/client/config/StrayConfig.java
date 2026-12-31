@@ -237,6 +237,8 @@ public final class StrayConfig {
 	public String spotifyRefreshToken = "";
 	public String spotifyAccessToken = "";
 	public boolean rawmatsHudEnabled = false;
+	/** Forge recipes: how many of each ingredient you have in your inventory and sacks (ForgeOwned). */
+	public boolean forgeOwned = false;
 	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
 	public boolean forgeCraftHud = false;
 	/** Forge planner: only the goal's own recipe, earlier forge steps are not broken down. */

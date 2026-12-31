@@ -400,6 +400,34 @@ public final class ItemStorage {
 		return out;
 	}
 
+	private static int usableTick = Integer.MIN_VALUE;
+	private static int usablePlayer;
+	private static Map<String, Long> usableCache = Map.of();
+
+	/** What menus like the forge can take: the inventory's 36 slots and the sacks, no storage. */
+	public static Map<String, Long> usable(Player player) {
+		int id = System.identityHashCode(player);
+		if (player.tickCount == usableTick && id == usablePlayer) {
+			return usableCache;
+		}
+		Map<String, Long> out = new HashMap<>();
+		if (apiSacksReady || sacksLive) {
+			mergeAdjusted(out, sacksAfterCrafts(), sackAdjust);
+		} else {
+			addPages(out, "sack");
+		}
+		for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
+			String item = idOf(stack);
+			if (item != null) {
+				out.merge(item, (long) stack.getCount(), Long::sum);
+			}
+		}
+		usableTick = player.tickCount;
+		usablePlayer = id;
+		usableCache = out;
+		return out;
+	}
+
 	public static void addCounts(Tag tag, Map<String, Long> out, boolean nestStorage) {
 		addTag(tag, out, 0, nestStorage);
 	}

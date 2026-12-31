@@ -326,7 +326,7 @@ public final class ForgeCraft {
 		return RawmatsTracker.nameOf(id);
 	}
 
-	private static ItemStack iconOf(String id) {
+	static ItemStack iconOf(String id) {
 		ItemIds.Preview preview = ItemIds.resolve("sb:" + id);
 		if (preview.stack() != null && !preview.stack().isEmpty()) {
 			return preview.stack();

@@ -39,6 +39,10 @@ public class ItemStackMixin {
 		if (dyed != null) {
 			cir.setReturnValue(dyed);
 		}
+		List<Component> owned = dev.stray.client.item.ForgeOwned.withOwned((ItemStack) (Object) this, cir.getReturnValue());
+		if (owned != null) {
+			cir.setReturnValue(owned);
+		}
 		List<Component> priced = dev.stray.client.value.LowestBinLore.withPrice((ItemStack) (Object) this, cir.getReturnValue());
 		if (priced != null) {
 			cir.setReturnValue(priced);
