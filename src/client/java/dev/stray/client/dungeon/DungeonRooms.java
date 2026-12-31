@@ -79,7 +79,7 @@ public final class DungeonRooms {
 		}
 		cellX = cx;
 		cellZ = cz;
-		nextLook = now + 1000L;
+		nextLook = now + 100L;
 		current = find(level, cx, cz);
 	}
 

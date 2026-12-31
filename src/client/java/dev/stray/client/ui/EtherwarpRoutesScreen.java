@@ -1,5 +1,6 @@
 package dev.stray.client.ui;
 
+import dev.stray.client.dungeon.BreakShare;
 import dev.stray.client.dungeon.EtherwarpAim;
 import dev.stray.client.dungeon.EtherwarpRoutes;
 import dev.stray.client.render.GuiDraw;
@@ -112,7 +113,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 				float colW = w * 0.5f;
 				for (int i = 0; i < names.size() && i < perColumn * 2; i++) {
 					String room = names.get(i);
-					int n = detail.rooms().get(room).getAsJsonArray().size();
+					int n = BreakShare.points(detail.rooms().get(room).getAsJsonArray());
 					String line = displayRoom(room) + " · " + n + (n == 1 ? " pt" : " pts");
 					if (i == perColumn * 2 - 1 && names.size() > perColumn * 2) {
 						line = "+" + (names.size() - i) + " more";
@@ -183,7 +184,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 				say(result.error(), true);
 				return;
 			}
-			int rooms = EtherwarpAim.importRooms(result.value().rooms());
+			int rooms = BreakShare.take(result.value().rooms());
 			say(rooms == 0 ? "That route has no points." : "Took " + rooms + (rooms == 1 ? " room" : " rooms") + " from " + route.name() + ". Your other rooms stay.", rooms == 0);
 		});
 	}
@@ -195,7 +196,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 		}
 		busy = true;
 		say("Sharing…", false);
-		EtherwarpRoutes.upload(title, EtherwarpAim.exportRooms(), result -> {
+		BreakShare.upload(title, EtherwarpAim.exportRooms(), result -> {
 			busy = false;
 			if (result.error() != null) {
 				say(result.error(), true);

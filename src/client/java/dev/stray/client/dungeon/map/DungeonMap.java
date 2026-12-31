@@ -84,8 +84,9 @@ public final class DungeonMap {
 		if (config.dungeonMapEnabled) {
 			DungeonScore.tick(client);
 		}
-		// Door ESP and Secret waypoints go by which doors and rooms the map item shows.
-		if (!config.dungeonMapEnabled && !config.doorEsp && !config.secretWaypoints) {
+		// Door ESP, Secret waypoints and routes that wait for a cleared room go by which doors and rooms the map item shows.
+		boolean routes = !dev.stray.Edition.LEGIT && config.etherwarpAim && dev.stray.client.dungeon.RouteTools.waitClear();
+		if (!config.dungeonMapEnabled && !config.doorEsp && !config.secretWaypoints && !routes) {
 			return;
 		}
 		syncPlayers(client);
@@ -297,6 +298,9 @@ public final class DungeonMap {
 
 	/** Action bar "6/10 Secrets": secrets found in the room you stand in. */
 	public static void onActionBar(String plain) {
+		if (!dev.stray.Edition.LEGIT) {
+			dev.stray.client.dungeon.WaitPoints.onActionBar(plain);
+		}
 		if (plain == null || !SkyblockLocation.inDungeon || !StrayConfig.get().dungeonMapEnabled) {
 			return;
 		}
