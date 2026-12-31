@@ -241,6 +241,8 @@ public final class StrayConfig {
 	public String spotifyRefreshToken = "";
 	public String spotifyAccessToken = "";
 	public boolean rawmatsHudEnabled = false;
+	/** Mining HUD: when each forge slot is done, as "epoch-ms item", once the exact time was seen. */
+	public java.util.TreeMap<Integer, String> forgeReadyAt = new java.util.TreeMap<>();
 	/** Forge recipes: how many of each ingredient you have in your inventory and sacks (ForgeOwned). */
 	public boolean forgeOwned = false;
 	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
@@ -2472,6 +2474,9 @@ public final class StrayConfig {
 				loaded.slotM4Rabbits = hudSlot(loaded.slotM4Rabbits);
 				loaded.slotM4Overkill = hudSlot(loaded.slotM4Overkill);
 				loaded.slotM4Mobs = hudSlot(loaded.slotM4Mobs);
+				if (loaded.forgeReadyAt == null) {
+					loaded.forgeReadyAt = new java.util.TreeMap<>();
+				}
 				if (loaded.miningFx == null) {
 					loaded.miningFx = new dev.stray.client.mining.fx.FxConfig();
 				}

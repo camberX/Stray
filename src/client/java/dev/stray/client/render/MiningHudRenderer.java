@@ -231,7 +231,7 @@ public final class MiningHudRenderer {
 				boolean ready = forge.ready() || forge.readyAt() <= now;
 				int color = ready ? config.mineColorReady : config.mineColorWorking;
 				Row row = Row.of(seg(forge.slot() + " " + forge.item(), color),
-					seg(ready ? "Ready" : dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now), color));
+					seg(ready ? "Ready" : forge.exact() ? dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now) : "~" + forge.tab(), color));
 				out.add(divider && first ? row.first() : row);
 				first = false;
 			}
