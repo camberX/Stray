@@ -115,6 +115,12 @@ public final class AttributeShards {
 		ensureLoaded();
 	}
 
+	/** Every attribute shard; empty until the list has loaded. */
+	public static List<Shard> shards() {
+		ensureLoaded();
+		return table;
+	}
+
 	private record Cached(String profileId, Owned owned, List<Shard> table, Map<String, Book> books, List<Row> rows) {
 	}
 

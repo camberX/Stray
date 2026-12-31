@@ -35,6 +35,11 @@ public final class ItemPrices {
 		.connectTimeout(Duration.ofSeconds(8))
 		.build();
 
+	/** What one costs to buy right now, and what one gives when sold right now. */
+	public record Quote(double buy, double sell) {
+	}
+
+	private static volatile Map<String, Quote> bazaar = Map.of();
 	private static volatile ItemValue.Data data;
 	private static volatile Map<String, JsonObject> items = Map.of();
 	private static volatile boolean loading;
@@ -52,15 +57,20 @@ public final class ItemPrices {
 		return data;
 	}
 
+	/** The bazaar by product id, as Hypixel gives it; empty until {@link #get} has loaded it. */
+	public static Map<String, Quote> bazaar() {
+		return bazaar;
+	}
+
 	private static void load() {
 		boolean complete = false;
 		try {
 			CompletableFuture<JsonObject> list = fetch(PRICES);
-			CompletableFuture<JsonObject> bazaar = fetch(BAZAAR);
+			CompletableFuture<JsonObject> bazaarList = fetch(BAZAAR);
 			CompletableFuture<JsonObject> itemList = items.isEmpty() ? fetch(ITEMS) : CompletableFuture.completedFuture(null);
 			JsonObject prices = list.join();
 			readItems(itemList.join());
-			JsonObject live = bazaar.join();
+			JsonObject live = bazaarList.join();
 			if (prices != null) {
 				Map<String, Double> next = new HashMap<>();
 				for (Map.Entry<String, JsonElement> entry : prices.entrySet()) {
@@ -109,6 +119,7 @@ public final class ItemPrices {
 			return;
 		}
 		JsonObject products = root.getAsJsonObject("products");
+		Map<String, Quote> quotes = new HashMap<>(products.size() * 2);
 		for (String id : products.keySet()) {
 			JsonElement status = products.getAsJsonObject(id).get("quick_status");
 			if (status == null || !status.isJsonObject()) {
@@ -117,10 +128,14 @@ public final class ItemPrices {
 			double buy = number(status.getAsJsonObject().get("buyPrice"));
 			double sell = number(status.getAsJsonObject().get("sellPrice"));
 			String key = id.toUpperCase(Locale.ROOT);
+			if (buy > 0 || sell > 0) {
+				quotes.put(key, new Quote(buy, sell));
+			}
 			if (buy > 0 && (buy <= sell * 3 || !prices.containsKey(key))) {
 				prices.put(key, buy);
 			}
 		}
+		bazaar = Map.copyOf(quotes);
 	}
 
 	private static double number(JsonElement value) {

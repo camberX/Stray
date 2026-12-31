@@ -20,7 +20,7 @@ public class GuiScreenMixin {
 		if (screen instanceof TitleScreen && (dev.stray.client.config.StrayConfig.get() == null || dev.stray.client.config.StrayConfig.get().strayMainMenu)) {
 			return new StrayTitleScreen();
 		}
-		return dev.stray.client.EditionGate.wrapScreen(screen);
+		return dev.stray.client.search.MarketSearch.wrap(dev.stray.client.EditionGate.wrapScreen(screen));
 	}
 
 	@Inject(method = "setScreen", at = @At("RETURN"))

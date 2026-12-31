@@ -344,6 +344,8 @@ public final class StrayClient implements ClientModInitializer {
 			root.then(musicCommand());
 			root.then(RawmatsCommands.command());
 			root.then(dev.stray.client.collection.CollectionCommands.command());
+			root.then(dev.stray.client.search.MarketSearch.command("ah", false));
+			root.then(dev.stray.client.search.MarketSearch.command("bz", true));
 			root.then(ClientCommands.literal("calc").then(ClientCommands.argument("sum", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
 				String sum = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "sum");
 				java.util.OptionalDouble value = dev.stray.client.util.MathText.eval(sum);
@@ -604,6 +606,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.MiningInfo.tick(client);
 			dev.stray.client.mining.HotmPlan.tick(client);
 			dev.stray.client.mining.PowderProgress.tick(client);
+			dev.stray.client.search.MarketSearch.tick(client);
 			dev.stray.client.collection.CollectionTracker.tick(client);
 			dev.stray.client.dungeon.PositionAlerts.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);

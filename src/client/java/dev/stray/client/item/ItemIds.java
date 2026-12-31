@@ -320,6 +320,11 @@ public final class ItemIds {
 		return new Preview(catalog, canonical, Kind.SKYBLOCK, entry.name());
 	}
 
+	/** The item as it looks in game, from the built-in item list. */
+	public static ItemStack catalogStack(SkyblockItems.Entry entry) {
+		return fromCatalog(entry);
+	}
+
 	private static ItemStack fromCatalog(SkyblockItems.Entry entry) {
 		Identifier itemId = entry.item();
 		Item item = BuiltInRegistries.ITEM.containsKey(itemId)

@@ -3219,6 +3219,11 @@ public class ProfileViewerScreen extends Screen {
 
 	private static final Map<String, String> PET_HEADS = petHeads();
 
+	/** The skin of a pet's head by its type, or null. */
+	public static String petHead(String type) {
+		return PET_HEADS.get(type);
+	}
+
 	private static Map<String, String> petHeads() {
 		Map<String, String> heads = new HashMap<>();
 		heads.put("ARMADILLO", "c1eb6df4736ae24dd12a3d00f91e6e3aa7ade6bbefb0978afef2f0f92461018f");

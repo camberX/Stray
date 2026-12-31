@@ -936,6 +936,10 @@ public final class StrayConfig {
 	public boolean containerValue = false;
 	/** Beside your own auctions: the coins you'd claim if all of them sold (AuctionTotal). */
 	public boolean auctionTotal = false;
+	/** The search window in place of the auction house and bazaar search signs (MarketSearch). */
+	public boolean marketSearch = false;
+	public java.util.List<String> marketRecentAuction = new java.util.ArrayList<>();
+	public java.util.List<String> marketRecentBazaar = new java.util.ArrayList<>();
 	/** Beside the accessory bag: missing accessories and upgrades with their BIN (TalismanGuide). */
 	public boolean talismanGuide = false;
 	/** Only the last step of every upgrade line, not the ones on the way there. */
@@ -2380,6 +2384,12 @@ public final class StrayConfig {
 				loaded.slotProcTracker = hudSlot(loaded.slotProcTracker);
 				loaded.slotCollection = hudSlot(loaded.slotCollection);
 				loaded.collectionTracked = loaded.collectionTracked == null ? "" : loaded.collectionTracked;
+				if (loaded.marketRecentAuction == null) {
+					loaded.marketRecentAuction = new java.util.ArrayList<>();
+				}
+				if (loaded.marketRecentBazaar == null) {
+					loaded.marketRecentBazaar = new java.util.ArrayList<>();
+				}
 				if (loaded.collectionTotals == null) {
 					loaded.collectionTotals = new java.util.HashMap<>();
 				}
