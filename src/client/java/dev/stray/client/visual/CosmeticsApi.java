@@ -38,6 +38,7 @@ public final class CosmeticsApi {
 		boolean whitelisted, boolean hasCape, int capeRetry,
 		boolean wingsGranted, String wingsStyle, String wingsRgb, boolean wingsHidden,
 		boolean chestGranted, float chestSize, float chestY, boolean chestHidden,
+		boolean earsGranted, String earsStyle, String earsFur, String earsInner, boolean earsHidden,
 		boolean skinHas, boolean skinSlim, int skinRetry, int skinLeft
 	) {
 	}
@@ -247,11 +248,13 @@ public final class CosmeticsApi {
 			JsonObject cape = json.getAsJsonObject("cape");
 			JsonObject wings = json.getAsJsonObject("wings");
 			JsonObject chest = json.getAsJsonObject("chest");
+			JsonObject ears = json.getAsJsonObject("ears");
 			JsonObject skin = json.getAsJsonObject("skin");
 			Mine next = new Mine(
 				bool(cape, "whitelisted"), bool(cape, "has"), integer(cape, "retryIn"),
 				bool(wings, "granted"), text(wings, "style"), text(wings, "rgb"), bool(wings, "hidden"),
 				bool(chest, "granted"), number(chest, "size", 1f), number(chest, "y", 0f), bool(chest, "hidden"),
+				bool(ears, "granted"), text(ears, "style"), text(ears, "fur"), text(ears, "inner"), bool(ears, "hidden"),
 				bool(skin, "has"), bool(skin, "slim"), integer(skin, "retryIn"), integer(skin, "left")
 			);
 			mine = next;
@@ -284,6 +287,13 @@ public final class CosmeticsApi {
 			float size = chest.has("size") ? chest.get("size").getAsFloat() : m.chestSize();
 			float y = chest.has("y") ? chest.get("y").getAsFloat() : m.chestY();
 			ShopChest.set(self, !hidden, size, y);
+		}
+		if (m.earsGranted()) {
+			JsonObject ears = pending.has("ears") ? pending.getAsJsonObject("ears") : new JsonObject();
+			boolean hidden = ears.has("hidden") ? ears.get("hidden").getAsBoolean() : m.earsHidden();
+			ShopEars.set(self, hidden ? "" : ears.has("style") ? ears.get("style").getAsString() : m.earsStyle(),
+				ears.has("fur") ? ears.get("fur").getAsString() : m.earsFur(),
+				ears.has("inner") ? ears.get("inner").getAsString() : m.earsInner());
 		}
 		if (skin.has("slim")) {
 			ShopSkin.setSlim(self, skin.get("slim").getAsBoolean());

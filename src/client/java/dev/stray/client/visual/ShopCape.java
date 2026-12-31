@@ -514,6 +514,7 @@ public final class ShopCape {
 			boolean listed = json.contains("\"allowed\":true") || json.contains("\"allowed\": true");
 			slot.tag = tag;
 			ShopWings.set(uuid, jsonField(json, "wings"), jsonField(json, "wingsRgb"));
+			ShopEars.set(uuid, jsonField(json, "ears"), jsonField(json, "earsFur"), jsonField(json, "earsInner"));
 			ShopChest.set(
 				uuid,
 				json.contains("\"chest\":true") || json.contains("\"chest\": true"),
@@ -532,7 +533,7 @@ public final class ShopCape {
 				com.google.gson.JsonElement title = com.google.gson.JsonParser.parseString(json).getAsJsonObject().get("devTag");
 				Minecraft.getInstance().execute(() -> DevTag.set(title != null && title.isJsonObject() ? title.getAsJsonObject() : null));
 			}
-			boolean empty = !has && !json.contains("\"devTag\"") && tag.isBlank() && jsonField(json, "wings").isBlank() && !json.contains("\"chest\":true")
+			boolean empty = !has && !json.contains("\"devTag\"") && tag.isBlank() && jsonField(json, "wings").isBlank() && jsonField(json, "ears").isBlank() && !json.contains("\"chest\":true")
 				&& jsonField(json, "skin").isBlank() && jsonField(json, "customize").isBlank();
 			if (empty) {
 				CapeMisses.mark(uuid);

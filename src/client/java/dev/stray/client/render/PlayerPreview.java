@@ -193,6 +193,9 @@ public final class PlayerPreview {
 		if (state instanceof WingsHolder holder) {
 			holder.stray$setWings(ShopWings.get(who));
 		}
+		if (state instanceof dev.stray.client.visual.EarsHolder holder) {
+			holder.stray$setEars(dev.stray.client.visual.ShopEars.get(who));
+		}
 		if (state instanceof ChestHolder holder) {
 			holder.stray$setChest(ShopChest.has(who));
 			holder.stray$setChestLook(ShopChest.get(who));

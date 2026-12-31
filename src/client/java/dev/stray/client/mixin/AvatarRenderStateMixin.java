@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(AvatarRenderState.class)
-public abstract class AvatarRenderStateMixin implements WingsHolder, ChestHolder, dev.stray.client.visual.PlayerSizeHolder, dev.stray.client.visual.NoammHolder {
+public abstract class AvatarRenderStateMixin implements WingsHolder, ChestHolder, dev.stray.client.visual.EarsHolder, dev.stray.client.visual.PlayerSizeHolder, dev.stray.client.visual.NoammHolder {
 	@Unique
 	private dev.stray.client.visual.NoammCosmetics.Look stray$noamm;
 
@@ -20,6 +20,19 @@ public abstract class AvatarRenderStateMixin implements WingsHolder, ChestHolder
 	@Override
 	public void stray$setNoamm(dev.stray.client.visual.NoammCosmetics.Look look) {
 		this.stray$noamm = look;
+	}
+
+	@Unique
+	private dev.stray.client.visual.ShopEars.Ears stray$ears;
+
+	@Override
+	public dev.stray.client.visual.ShopEars.Ears stray$ears() {
+		return this.stray$ears;
+	}
+
+	@Override
+	public void stray$setEars(dev.stray.client.visual.ShopEars.Ears ears) {
+		this.stray$ears = ears;
 	}
 
 	@Unique

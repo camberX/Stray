@@ -51,6 +51,9 @@ public class AvatarRendererMixin {
 		if (state instanceof WingsHolder holder) {
 			holder.stray$setWings(ShopWings.get(entity.getUUID()));
 		}
+		if (state instanceof dev.stray.client.visual.EarsHolder ears) {
+			ears.stray$setEars(dev.stray.client.visual.ShopEars.get(entity.getUUID()));
+		}
 		if (state instanceof dev.stray.client.visual.ChestHolder chest) {
 			chest.stray$setChest(dev.stray.client.visual.ShopChest.has(entity.getUUID()));
 			chest.stray$setChestLook(dev.stray.client.visual.ShopChest.get(entity.getUUID()));
@@ -67,6 +70,7 @@ public class AvatarRendererMixin {
 		((LivingEntityRendererInvoker) this).stray$addLayer(new WingsLayer((AvatarRenderer<?>) (Object) this));
 		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.ChestLayer((AvatarRenderer<?>) (Object) this, context.getEquipmentAssets()));
 		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.NoammLayer((AvatarRenderer<?>) (Object) this));
+		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.EarsLayer((AvatarRenderer<?>) (Object) this));
 	}
 
 	@Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z", at = @At("HEAD"), cancellable = true)

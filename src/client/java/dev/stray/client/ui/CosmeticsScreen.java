@@ -28,7 +28,7 @@ import java.nio.file.Files;
 
 /**
  * Cosmetics: a live 3D preview of your player on the left, and on the right the cosmetics you
- * have with their settings (Stray skin, cape, wings, chest). Every change shows in the preview
+ * have with their settings (Stray skin, cape, wings, cat ears, chest). Every change shows in the preview
  * at once and is sent to stray.gay a moment later (see {@link CosmeticsApi}). The preview turns
  * to face whatever you are editing; drag it to look around.
  */
@@ -40,6 +40,8 @@ public final class CosmeticsScreen extends SubScreen {
 		0xF4F6FF, 0x2B1D2E, 0x9AE6FF, 0xFF7A1A, 0x3D98CB, 0xFF4F8B,
 		0xB57BFF, 0x52E08A, 0xFFD34F, 0xE8414B, 0x1C1C1C, 0xC9CED6
 	};
+	private static final String[] EAR_STYLES = {"cat", "fluffy", "floppy"};
+	private static final String[] EAR_NAMES = {"Cat", "Fluffy", "Floppy"};
 	private static final float PREVIEW_W = 150f;
 	private static final float AREA_H = 270f;
 	private static final float CARD_PAD = 10f;
@@ -56,6 +58,8 @@ public final class CosmeticsScreen extends SubScreen {
 	private float previewH;
 	private boolean pickingSkin;
 	private String focus = "skin";
+	/** How tall the cat ears' settings were last frame: the color sliders open and close. */
+	private float earsBody = 66f;
 
 	public CosmeticsScreen(Screen parent) {
 		super("Cosmetics", parent, 480);
@@ -90,6 +94,7 @@ public final class CosmeticsScreen extends SubScreen {
 			cy = skinCard(mine, cx, cy, cw);
 			cy = capeCard(mine, cx, cy, cw);
 			cy = wingsCard(mine, cx, cy, cw);
+			cy = earsCard(mine, cx, cy, cw);
 			cy = chestCard(mine, cx, cy, cw);
 			return headTagCard(cx, cy, cw);
 		});
@@ -344,6 +349,48 @@ public final class CosmeticsScreen extends SubScreen {
 			sx += size + 5f;
 		}
 		return end(top, bodyH);
+	}
+
+	private float earsCard(CosmeticsApi.Mine mine, float x, float y, float w) {
+		float top = y;
+		if (!mine.earsGranted()) {
+			y = card("ears", "Cat ears", "Not unlocked", x, y, w, 0f);
+			return end(top, 0f);
+		}
+		boolean hidden = currentBool("ears", "hidden", mine.earsHidden());
+		String style = currentText("ears", "style", mine.earsStyle());
+		String fur = currentText("ears", "fur", mine.earsFur());
+		String inner = currentText("ears", "inner", mine.earsInner());
+		float bodyH = earsBody;
+		y = card("ears", "Cat ears", hidden ? "Hidden" : "Showing", x, y, w, bodyH);
+		float start = y;
+		float cx = x + CARD_PAD;
+		cx += chip(hidden ? "Show" : "Hide", cx, y, false, () -> CosmeticsApi.change("ears", "hidden", new JsonPrimitive(!hidden))) + 8f;
+		for (int i = 0; i < EAR_STYLES.length; i++) {
+			String id = EAR_STYLES[i];
+			cx += chip(EAR_NAMES[i], cx, y, id.equals(style), () -> CosmeticsApi.change("ears", "style", new JsonPrimitive(id))) + 3f;
+		}
+		y += 18f + 4f;
+		cx = x + CARD_PAD;
+		cx += chip("Match hair", cx, y, fur.isEmpty(), () -> CosmeticsApi.change("ears", "fur", new JsonPrimitive(""))) + 3f;
+		chip("Own color", cx, y, !fur.isEmpty(), () -> {
+			if (fur.isEmpty()) {
+				CosmeticsApi.change("ears", "fur", new JsonPrimitive("F2EDE4"));
+			}
+		});
+		y += 18f + 4f;
+		if (!fur.isEmpty()) {
+			y = earColor("fur", "Fur", fur, x, y, w);
+		}
+		y = earColor("inner", "Inside", inner, x, y, w);
+		earsBody = y - start - 2f;
+		return end(top, bodyH);
+	}
+
+	private float earColor(String key, String label, String hex, float x, float y, float w) {
+		int rgb = hex.isEmpty() ? dev.stray.client.visual.ShopEars.INNER : Integer.parseInt(hex, 16);
+		return colorPicker("ears-" + key, label, rgb, 255, x + CARD_PAD, y, w - CARD_PAD * 2,
+			c -> CosmeticsApi.change("ears", key, new JsonPrimitive(String.format("%06X", c & 0xFFFFFF))), null);
 	}
 
 	private float chestCard(CosmeticsApi.Mine mine, float x, float y, float w) {

@@ -26,11 +26,13 @@ public final class AdminScreen extends SubScreen {
 	private static final String[] TABS = {"Online", "Players", "Chips", "Routes"};
 	private static final String[] WINGS = {"", "angel", "demon", "fairy", "phoenix", "butterfly"};
 	private static final String[] WING_NAMES = {"None", "Angel", "Demon", "Fairy", "Phoenix", "Butterfly"};
+	private static final String[] EARS = {"", "cat", "fluffy", "floppy"};
+	private static final String[] EAR_NAMES = {"None", "Cat", "Fluffy", "Floppy"};
 	private static final long ONLINE_MS = 30_000L;
 	private static final long CONFIRM_MS = 3_000L;
 	private static final float AREA_H = 232f;
 
-	private record Player(String uuid, String name, boolean cape, String tag, String wings, int wingsRgb, boolean chest, boolean bypass, int retryIn, String note) {
+	private record Player(String uuid, String name, boolean cape, String tag, String wings, int wingsRgb, String ears, boolean chest, boolean bypass, int retryIn, String note) {
 	}
 
 	private record Chips(String name, long balance) {
@@ -167,6 +169,7 @@ public final class AdminScreen extends SubScreen {
 			card(rx, ry, rw, rh, hot, false);
 			float right = rx + rw - 8f;
 			String[] marks = {player.bypass ? "Bypass" : null, player.chest ? "Chest" : null, player.wings.isEmpty() ? null : "Wings",
+				player.ears.isEmpty() ? null : "Ears",
 				player.tag.isEmpty() ? null : "Tag", player.cape ? "Cape" : null};
 			for (String mark : marks) {
 				if (mark != null) {
@@ -248,6 +251,13 @@ public final class AdminScreen extends SubScreen {
 				y += BUTTON + GAP;
 			}
 		}
+		y = section("Cat ears", x, y);
+		cx = x;
+		for (int i = 0; i < EARS.length; i++) {
+			String style = EARS[i];
+			cx += chip(EAR_NAMES[i], cx, y, player.ears.equals(style), () -> edit("PUT", "/api/ears", with("style", style), "Cat ears saved.")) + 3f;
+		}
+		y += 18f + 3f;
 		y = toggleRow("Chest cosmetic", player.chest, x + 4f, y, w - 8f, on -> edit("PUT", "/api/chest", with("chest", on), "Saved."));
 		y = toggleRow("Skip the cape cooldown", player.bypass, x + 4f, y, w - 8f, on -> edit("PUT", "/api/bypass", with("bypass", on), "Saved."));
 		y += GAP;
@@ -490,10 +500,11 @@ public final class AdminScreen extends SubScreen {
 		for (JsonElement element : array(json, "players")) {
 			JsonObject p = element.getAsJsonObject();
 			JsonObject wings = p.has("wings") && p.get("wings").isJsonObject() ? p.getAsJsonObject("wings") : new JsonObject();
+			JsonObject ears = p.has("ears") && p.get("ears").isJsonObject() ? p.getAsJsonObject("ears") : new JsonObject();
 			String uuid = string(p, "uuid");
 			String name = string(p, "name");
 			next.add(new Player(uuid, name.isEmpty() ? uuid : name, bool(p, "cape"), string(p, "tag"), string(wings, "style"),
-				Math.max(0, DevTag.rgb(string(wings, "rgb"))), bool(p, "chest"), bool(p, "bypass"), (int) number(p, "retryIn"), string(p, "note")));
+				Math.max(0, DevTag.rgb(string(wings, "rgb"))), string(ears, "style"), bool(p, "chest"), bool(p, "bypass"), (int) number(p, "retryIn"), string(p, "note")));
 		}
 		next.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
 		players = next;
