@@ -32,6 +32,10 @@ public abstract class EditBoxMixin {
 		if (!MenuChrome.enabled() || !self.isBordered()) {
 			return;
 		}
+		if (dev.stray.client.ui.MenuLayouts.active()) {
+			dev.stray.client.ui.MenuLayouts.field(graphics, self);
+			return;
+		}
 		MenuChrome.field(graphics, self);
 	}
 

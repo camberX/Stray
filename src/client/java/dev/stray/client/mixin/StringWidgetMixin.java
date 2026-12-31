@@ -33,7 +33,8 @@ public abstract class StringWidgetMixin {
 		if (inter > vanilla || Math.abs(self.getWidth() - vanilla) > 1 && Math.abs(self.getWidth() - inter) > 1) {
 			return;
 		}
-		int x = self.getX() + (vanilla - inter) / 2;
+		// In a list the text starts at its left edge.
+		int x = self.getX() + (dev.stray.client.ui.MenuLayouts.inRow() ? 0 : (vanilla - inter) / 2);
 		int y = self.getY() + (self.getHeight() - 9) / 2;
 		collector.accept(x, y, message.getVisualOrderText());
 		ci.cancel();

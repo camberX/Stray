@@ -85,11 +85,11 @@ public final class TitleBackdrop {
 	private static boolean scene(GuiGraphicsExtractor graphics, int width, int height, int background, int layout) {
 		boolean title = net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof dev.stray.client.ui.StrayTitleScreen;
 		if (background == MOLTEN) {
-			if (!TitleScene.show(TitleScene.Scene.MOLTEN, title && layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN ? 1f : 0f)) {
+			if (!TitleScene.show(TitleScene.Scene.MOLTEN, title && layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN || dev.stray.client.ui.MenuLayouts.leftShade() ? 1f : 0f)) {
 				return false;
 			}
 			if (!title) {
-				GuiDraw.fill(graphics, 0, 0, width, height, 0x80000000);
+				GuiDraw.fill(graphics, 0, 0, width, height, dev.stray.client.ui.MenuLayouts.leftShade() ? 0x58000000 : 0x80000000);
 			}
 			return true;
 		}
@@ -115,6 +115,16 @@ public final class TitleBackdrop {
 		graphics.pose().rotate((float) (-Math.PI / 2));
 		GuiDraw.fillGradient(graphics, 0, 0, height, width * 0.55f, 0xB0000000, 0x00000000);
 		graphics.pose().popMatrix();
+	}
+
+	/** Behind Minecraft's menus in a world: the world, dimmed. */
+	public static void overWorld(GuiGraphicsExtractor graphics, int width, int height) {
+		if (dev.stray.client.ui.MenuLayouts.leftShade()) {
+			GuiDraw.fill(graphics, 0, 0, width, height, 0x8C000000);
+			leftShade(graphics, width, height);
+		} else {
+			GuiDraw.fill(graphics, 0, 0, width, height, 0x99000000);
+		}
 	}
 
 	private static void put(float[] q, int o, float x0, float y0, float x1, float y1) {

@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.ui.MenuChrome;
+import dev.stray.client.ui.MenuLayouts;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,6 +24,12 @@ public abstract class AbstractSliderButtonMixin {
 			return;
 		}
 		AbstractSliderButton self = (AbstractSliderButton) (Object) this;
+		if (MenuLayouts.active()) {
+			MenuLayouts.widget(graphics, self, Math.max(0d, Math.min(1d, value)));
+			handleCursor(graphics);
+			ci.cancel();
+			return;
+		}
 		MenuChrome.slider(graphics, self, value);
 		((AbstractWidgetInvoker) (Object) this).stray$extractScrollingStringOverContents(
 			graphics.textRendererForWidget(self, GuiGraphicsExtractor.HoveredTextEffects.NONE),

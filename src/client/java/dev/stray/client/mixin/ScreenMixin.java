@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.ContainerChrome;
 import dev.stray.client.ui.MenuChrome;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +21,7 @@ public abstract class ScreenMixin {
 			ci.cancel();
 			return;
 		}
+		dev.stray.client.ui.MenuLayouts.arrange((Screen) (Object) this);
 		// A terminal we draw ourselves: skip the whole vanilla chest (background, themed
 		// chest, slots, title), not just its contents, so nothing shows behind our window.
 		Screen self = (Screen) (Object) this;
@@ -64,6 +64,13 @@ public abstract class ScreenMixin {
 		if (ContainerChrome.applies(self) && !stray$storageOverlay()) {
 			ContainerChrome.cover(graphics, self);
 		}
+		dev.stray.client.ui.MenuLayouts.frame(graphics, self);
+		dev.stray.client.ui.MenuLayouts.drawing(true);
+	}
+
+	@Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("RETURN"))
+	private void stray$menuDrawn(CallbackInfo ci) {
+		dev.stray.client.ui.MenuLayouts.drawing(false);
 	}
 
 	/** The storage overlay draws its own windows, so no chest (vanilla or themed) goes behind it. */
@@ -99,8 +106,7 @@ public abstract class ScreenMixin {
 			return;
 		}
 		if (!MenuChrome.outOfWorld()) {
-			int dim = 0x99000000;
-			GuiDraw.fill(graphics, 0, 0, width, height, dim);
+			dev.stray.client.render.TitleBackdrop.overWorld(graphics, width, height);
 		}
 		ci.cancel();
 	}

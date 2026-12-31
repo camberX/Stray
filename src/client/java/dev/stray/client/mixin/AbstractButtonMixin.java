@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.ui.MenuChrome;
+import dev.stray.client.ui.MenuLayouts;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -17,7 +18,12 @@ public abstract class AbstractButtonMixin {
 		if (!MenuChrome.enabled()) {
 			return;
 		}
-		MenuChrome.button(graphics, (AbstractWidget) (Object) this);
+		AbstractWidget self = (AbstractWidget) (Object) this;
+		if (MenuLayouts.active()) {
+			MenuLayouts.widget(graphics, self, -1);
+		} else {
+			MenuChrome.button(graphics, self);
+		}
 		ci.cancel();
 	}
 
@@ -27,6 +33,11 @@ public abstract class AbstractButtonMixin {
 			return;
 		}
 		AbstractWidget self = (AbstractWidget) (Object) this;
+		if (MenuLayouts.active() && !MenuLayouts.iconOnly(self)) {
+			// Drawn with its box.
+			ci.cancel();
+			return;
+		}
 		((AbstractWidgetInvoker) (Object) this).stray$extractScrollingStringOverContents(
 			collector,
 			MenuChrome.bodyLabel(self.getMessage(), self.active),
