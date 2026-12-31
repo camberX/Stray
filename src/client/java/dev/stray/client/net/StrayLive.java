@@ -372,6 +372,7 @@ public final class StrayLive implements WebSocket.Listener {
 				case "online" -> client.execute(() -> onOnline(json));
 				case "history" -> client.execute(() -> onHistory(json));
 				case "error" -> client.execute(() -> onErrorMessage(json));
+				case "chess" -> client.execute(() -> dev.stray.client.chess.ChessNet.onChallenge(json));
 				case "cosmetic" -> {
 					// Someone changed their cape / wings / ears / chest / skin: re-read just them.
 					if (json.has("uuid")) {

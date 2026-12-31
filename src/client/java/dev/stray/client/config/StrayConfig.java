@@ -979,6 +979,15 @@ public final class StrayConfig {
 	public boolean chatStackConsecutive = false;
 	public int chatStackSeconds = 60;
 	public boolean strayIrcEnabled = false;
+	/** Chess: board colours (0 accent, 1 green, 2 wood, 3 grey) and how it plays. */
+	public int chessBoard = 0;
+	public boolean chessDots = true;
+	public boolean chessPremoves = true;
+	public boolean chessAutoQueen = false;
+	public boolean chessSounds = true;
+	public boolean chessChat = true;
+	/** Tells you in chat when a Stray user challenges you. */
+	public boolean chessInvites = true;
 	/** Clicks per second. 1 to 20, in steps of 0.5. */
 	public boolean autoClickerEnabled = false;
 	public boolean autoClickerWhiteListOnly = false;

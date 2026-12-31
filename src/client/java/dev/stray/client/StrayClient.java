@@ -337,6 +337,11 @@ public final class StrayClient implements ClientModInitializer {
 				client.execute(() -> client.gui.setScreen(new dev.stray.client.casino.CasinoScreen()));
 				return Command.SINGLE_SUCCESS;
 			}));
+			root.then(ClientCommands.literal("chess").executes(context -> {
+				Minecraft client = Minecraft.getInstance();
+				client.execute(() -> client.gui.setScreen(new dev.stray.client.chess.ChessScreen()));
+				return Command.SINGLE_SUCCESS;
+			}));
 			root.then(ClientCommands.literal("garden").then(GreenhousePaste.command()));
 			root.then(GreenhousePaste.command());
 			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("farmkeys").executes(context -> FarmKeys.toggle())); }
@@ -577,6 +582,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.chess.ChessNet::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);

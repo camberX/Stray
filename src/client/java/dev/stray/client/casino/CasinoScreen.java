@@ -60,7 +60,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final int TABLE_H = 190;
 
 	private enum T { SMALL, BODY, TITLE }
-	private static final String[] TABS = {"Slots", "Blackjack", "Roulette", "Send"};
+	private static final String[] TABS = {"Slots", "Blackjack", "Roulette", "Send", "Chess"};
 
 	// ---- slots
 	private static final String SLOT_STRIP = "CLGBCRLGCBLSGCRLBGCDLRCGBLCSGRLB";
@@ -267,7 +267,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private static final net.minecraft.resources.Identifier LOGO = dev.stray.Stray.id("textures/gui/catbet.png");
 	private static final float LOGO_ASPECT = 266f / 64f;
-	private static final String[] TAB_ICONS = {"", "", "", ""};
+	private static final String[] TAB_ICONS = {"", "", "", "", ""};
+	/** Chess has its own screen; its tab only opens it. */
+	private static final int CHESS = 4;
 	private static final float HEAD_Y = 10;
 	private static final float HEAD_H = 26;
 
@@ -324,10 +326,18 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			int c = mixColor(hot ? TEXT : MUTED, TEXT, on);
 			float cw = 9 + 4 + tw(TABS[i], T.BODY);
 			float cx = ix + (tabW - cw) / 2f;
-			icon(g, TAB_ICONS[i], cx, y, h, c);
+			if (i == CHESS) {
+				RoundRect.texture(g, dev.stray.Stray.id("textures/gui/chess/wn.png"), cx - 1, y + h / 2f - 6, 12, 12, c, c, c, c);
+			} else {
+				icon(g, TAB_ICONS[i], cx, y, h, c);
+			}
 			label(g, TABS[i], cx + 13, y, h, c, T.BODY);
 			final int idx = i;
 			hit(ix, y, tabW, h, () -> {
+				if (idx == CHESS) {
+					minecraft.gui.setScreen(new dev.stray.client.chess.ChessScreen());
+					return;
+				}
 				tab = idx;
 				focus = -1;
 				if (idx == 3) {

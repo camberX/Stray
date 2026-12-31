@@ -1,0 +1,6 @@
+The chess piece images (assets/stray/textures/gui/chess) are drawn from the icons of
+Font Awesome Free 7 (https://fontawesome.com), by Fonticons, Inc.
+Changed for Stray: recoloured, shaded and outlined.
+
+Icons: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Fonts: SIL OFL 1.1, https://openfontlicense.org
