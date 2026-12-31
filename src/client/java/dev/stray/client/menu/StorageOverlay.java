@@ -442,7 +442,6 @@ public final class StorageOverlay {
 		}
 
 		waiting.clear();
-		nextTurn();
 		Theme.refresh();
 		SignatureLook.window(graphics, invX, invY, INV_W, INV_H, 1f);
 		if (slotsX >= 0) {
@@ -694,26 +693,6 @@ public final class StorageOverlay {
 			this.slots = slots;
 			this.items = new ItemStack[slots.length / 2];
 		}
-	}
-
-	/** Enchanted items are drawn again about 30 times a second here, in this many turns spread over the frames. */
-	private static final int TURNS = 16;
-	private static final long TURN_NANOS = 1_000_000_000L / 30L / TURNS;
-	private static boolean takingTurns;
-	private static long turn;
-	/** How many turns came up since the last frame. */
-	private static long turnsDue;
-
-	private static void nextTurn() {
-		long now = System.nanoTime() / TURN_NANOS;
-		turnsDue = takingTurns ? now - turn : TURNS;
-		turn = now;
-		takingTurns = true;
-	}
-
-	/** Whether an animated item's cached icon is due to be drawn again; always while the overlay is closed. */
-	public static boolean animateNow(Object item) {
-		return !takingTurns || Math.floorMod(turn - item.hashCode(), (long) TURNS) < turnsDue;
 	}
 
 	private static final List<Stacks> waiting = new ArrayList<>();
@@ -980,7 +959,6 @@ public final class StorageOverlay {
 		}
 		if (lastScreen != null && !(client.gui.screen() instanceof AbstractContainerScreen<?> open && handles(open))) {
 			lastScreen = null;
-			takingTurns = false;
 			bigPage = -1;
 			bigShown = false;
 			finishRename(true);
