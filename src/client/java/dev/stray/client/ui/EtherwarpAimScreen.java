@@ -124,7 +124,7 @@ public class EtherwarpAimScreen extends SubScreen {
 		button("Restart", x + lw - cw - GAP - rw, ly, rw, Style.SECONDARY, here == 0 ? null : EtherwarpAim::resetRoute);
 		ly += BUTTON;
 
-		return ly;
+		return RouteToolsScreen.link(ly, this, x, lw);
 	}
 
 	private static String rangeLabel(float range) {

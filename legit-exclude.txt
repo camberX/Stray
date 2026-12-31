@@ -27,6 +27,18 @@ dev/stray/client/debug/MenuSwapTest*.class
 dev/stray/client/ui/EtherwarpAimScreen*.class
 dev/stray/client/ui/EtherwarpRoutesScreen*.class
 dev/stray/client/dungeon/EtherwarpRoutes*.class
+# Etherwarp route tools: only used from the classes above and behind Edition.LEGIT
+dev/stray/client/dungeon/BreakShare*.class
+dev/stray/client/dungeon/NextRoom*.class
+dev/stray/client/dungeon/RoomCopy*.class
+dev/stray/client/dungeon/Roulette*.class
+dev/stray/client/dungeon/RouteTools*.class
+dev/stray/client/dungeon/Shortcut*.class
+dev/stray/client/dungeon/Splits*.class
+dev/stray/client/dungeon/WaitPoints*.class
+dev/stray/client/dungeon/WayIn*.class
+dev/stray/client/dungeon/WayOut*.class
+dev/stray/client/ui/RouteToolsScreen*.class
 # Secret hitboxes (NoammAddons): bigger lever / button / skull / mushroom hitboxes
 dev/stray/client/dungeon/SecretHitboxes*.class
 dev/stray/client/mixin/SecretHitbox*.class

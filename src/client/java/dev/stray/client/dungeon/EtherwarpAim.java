@@ -60,12 +60,11 @@ public final class EtherwarpAim {
 	private static final double RANGE = 61.0;
 	private static final Path FILE = IslandSaves.DIR.resolve("etherwarp-points.json");
 	/** Room name (or "@" + island for points outside known rooms) to points. */
-	private static final Map<String, Set<BlockPos>> SAVED = new LinkedHashMap<>();
+	static final Map<String, Set<BlockPos>> SAVED = new LinkedHashMap<>();
 	private static boolean loaded;
 
 	/** Points of the room you are in, in world coordinates. */
-	private static List<BlockPos> live = List.of();
-	private static BlockPos clicked;
+	static List<BlockPos> live = List.of();
 	private static BlockPos aimed;
 	private static long aimedSince;
 	private static long waitMs;
@@ -90,7 +89,7 @@ public final class EtherwarpAim {
 	/** Where the points in {@link #live} came from, to start over when that changes. */
 	private static String liveKey;
 	/** Index of the point to warp to next; past the end once the route is done. */
-	private static int next;
+	static int next;
 	/** Where you are in each room's route, kept until you leave the world or reset it. */
 	private static final Map<String, Integer> PROGRESS = new java.util.HashMap<>();
 
@@ -115,7 +114,7 @@ public final class EtherwarpAim {
 			Vec3 camera = context.levelState().cameraRenderState.pos;
 			StrayConfig config = StrayConfig.get();
 			BlockPos target = target();
-			List<BlockPos> points = live;
+			List<BlockPos> points = RouteTools.glowPoints(live);
 			context.submitNodeCollector().submitCustomGeometry(context.poseStack(),
 				net.minecraft.client.renderer.rendertype.RenderTypes.outline(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png")),
 				(pose, consumer) -> {
@@ -136,6 +135,7 @@ public final class EtherwarpAim {
 						float z = (float) (pos.getZ() - camera.z);
 						box(consumer, pose, color, x, y, z, x + 1f, y + 1f, z + 1f);
 					}
+					RouteTools.glowBreaks(camera, pose, consumer);
 				});
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
@@ -146,22 +146,22 @@ public final class EtherwarpAim {
 	}
 
 	public static void onWorldChange() {
+		WaitPoints.clear();
 		DungeonRooms.reset();
 		live = List.of();
 		liveKey = null;
 		next = 0;
 		PROGRESS.clear();
-		clicked = null;
 		aimed = null;
 	}
 
 	/** Starts the route of the room you are in over from its first point. */
 	public static void resetRoute() {
+		WaitPoints.clear();
 		next = 0;
 		if (liveKey != null) {
 			PROGRESS.remove(liveKey);
 		}
-		clicked = null;
 		aimed = null;
 	}
 
@@ -172,6 +172,11 @@ public final class EtherwarpAim {
 
 	/** Once a tick: which room you are in and where its points are. */
 	public static void tick(Minecraft client) {
+		place(client);
+		WaitPoints.update(liveKey, live);
+	}
+
+	private static void place(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
 		if (!config.etherwarpAim || client.player == null || client.level == null) {
 			live = List.of();
@@ -190,8 +195,8 @@ public final class EtherwarpAim {
 			liveKey = key;
 			next = key == null ? 0 : PROGRESS.getOrDefault(key, 0);
 		}
-		Set<BlockPos> stored = key == null ? null : SAVED.get(key);
-		if (stored == null || stored.isEmpty() || config.etherwarpAimHideDone && secretsDone(room)) {
+		Set<BlockPos> stored = RouteTools.whenCleared(key == null ? null : SAVED.get(key), room);
+		if (stored == null || stored.isEmpty() || RouteTools.hideDone(config.etherwarpAimHideDone) && secretsDone(room)) {
 			live = List.of();
 			return;
 		}
@@ -233,7 +238,7 @@ public final class EtherwarpAim {
 		return unique != null && unique.mainRoom != null && unique.mainRoom.state() == dev.stray.client.dungeon.map.RoomState.GREEN;
 	}
 
-	private static String key(DungeonRooms.Room room) {
+	static String key(DungeonRooms.Room room) {
 		if (room != null) {
 			return room.rotated() ? room.name() : null;
 		}
@@ -250,6 +255,7 @@ public final class EtherwarpAim {
 
 	/** At the start of a tick, where the game reads the use key. */
 	public static void beforeKeybinds(Minecraft client) {
+		RouteTools.swap(client);
 		LocalPlayer player = client.player;
 		StrayConfig config = StrayConfig.get();
 		// Edit mode takes the middle click here, before vanilla's pick block and before other
@@ -278,25 +284,22 @@ public final class EtherwarpAim {
 				return;
 			}
 		}
-		if (!ready(client) || target() == null) {
+		if (!ready(client) || WaitPoints.target() == null) {
 			aimed = null;
-			clicked = null;
 			return;
 		}
 		BlockPos target = lookedAtPoint(client, player);
 		if (target == null) {
 			aimed = null;
-			clicked = null;
 			return;
 		}
 		long now = System.currentTimeMillis();
 		if (!target.equals(aimed)) {
 			aimed = target;
 			aimedSince = now;
-			clicked = null;
 			waitMs = delay(config);
 		}
-		if (target.equals(clicked) || target.equals(lastClickTarget) && now - lastClickAt < retryWait(client)) {
+		if (target.equals(lastClickTarget) && now - lastClickAt < retryWait(client)) {
 			return;
 		}
 		if (!holdingEther(player)) {
@@ -322,7 +325,6 @@ public final class EtherwarpAim {
 		if (client.hitResult != null && client.hitResult.getType() == HitResult.Type.ENTITY) {
 			return;
 		}
-		clicked = target;
 		OdinClicks.rightClick();
 		lastClickAt = now;
 		lastClickTarget = target;
@@ -348,7 +350,7 @@ public final class EtherwarpAim {
 	}
 
 	/** The hotbar slot of an item with Ether Transmission, or -1. */
-	private static int etherSlot(LocalPlayer player) {
+	static int etherSlot(LocalPlayer player) {
 		for (int i = 0; i < 9; i++) {
 			if (hasEther(player.getInventory().getItem(i))) {
 				return i;
@@ -391,7 +393,7 @@ public final class EtherwarpAim {
 		return false;
 	}
 
-	private static BlockHitResult ray(Minecraft client, LocalPlayer player, Vec3 look) {
+	static BlockHitResult ray(Minecraft client, LocalPlayer player, Vec3 look) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 end = eye.add(look.scale(RANGE));
 		return client.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
@@ -402,7 +404,7 @@ public final class EtherwarpAim {
 		if (hit.getType() != HitResult.Type.BLOCK) {
 			return null;
 		}
-		BlockPos target = target();
+		BlockPos target = WaitPoints.target();
 		return target != null && hit.getBlockPos().equals(target) ? target : null;
 	}
 
@@ -436,6 +438,7 @@ public final class EtherwarpAim {
 
 	/** Every frame: pull the crosshair toward the nearest open face of a close point. */
 	public static void frame(Minecraft client) {
+		RouteTools.frame(client);
 		long now = System.nanoTime();
 		float dt = lastFrameNs == 0L ? 0f : Math.min(0.1f, (now - lastFrameNs) / 1.0e9f);
 		lastFrameNs = now;
@@ -497,7 +500,7 @@ public final class EtherwarpAim {
 	 * when part of a face is hidden it goes for the free part. Null when none is in range.
 	 */
 	private static Vec3 bestSpot(Minecraft client, LocalPlayer player, Vec3 eye, Vec3 look, double range) {
-		BlockPos target = target();
+		BlockPos target = WaitPoints.target();
 		if (target == null) {
 			return null;
 		}
@@ -626,7 +629,7 @@ public final class EtherwarpAim {
 		BlockPos world = hit.getBlockPos().immutable();
 		BlockPos stored = room == null ? world : room.toRoom(world);
 		Set<BlockPos> points = SAVED.computeIfAbsent(key, k -> new LinkedHashSet<>());
-		boolean added = points.add(stored);
+		boolean added = RouteTools.add(points, stored);
 		if (!added) {
 			points.remove(stored);
 		}
@@ -650,6 +653,7 @@ public final class EtherwarpAim {
 
 	/** Clears the points of the room you are in. */
 	public static void clearHere() {
+		RouteTools.snapshot();
 		String key = key(DungeonRooms.current());
 		if (key != null && SAVED.remove(key) != null) {
 			save();
@@ -657,7 +661,7 @@ public final class EtherwarpAim {
 		}
 	}
 
-	private static void chat(String message) {
+	static void chat(String message) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
 			client.player.sendSystemMessage(Chat.line(message));
@@ -667,6 +671,7 @@ public final class EtherwarpAim {
 	// ------------------------------------------------------------------ draw
 
 	private static void emitBoxes() {
+		RouteTools.drawBreaks();
 		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
 		if (!config.etherwarpAim || client.player == null || live.isEmpty()) {
@@ -710,11 +715,11 @@ public final class EtherwarpAim {
 		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		int style = config.etherwarpAimStyle;
-		return config.etherwarpAim && (style == STYLE_GLOW_FILL || style == STYLE_GLOW) && client.player != null
-			&& !live.isEmpty() && showing(client.player) && !dev.stray.client.render.PovCapture.capturing();
+		return RouteTools.glow(config.etherwarpAim && (style == STYLE_GLOW_FILL || style == STYLE_GLOW) && client.player != null
+			&& !live.isEmpty() && showing(client.player) && !dev.stray.client.render.PovCapture.capturing());
 	}
 
-	private static void box(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose, int color,
+	static void box(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose, int color,
 			float x0, float y0, float z0, float x1, float y1, float z1) {
 		quad(consumer, pose, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
 		quad(consumer, pose, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
@@ -747,6 +752,7 @@ public final class EtherwarpAim {
 
 	/** Edit mode HUD: the room you are in, its turn and how many points it has. */
 	public static void extract(GuiGraphicsExtractor graphics) {
+		Splits.hud(graphics);
 		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
 		if (!config.etherwarpAim || client.player == null || client.gui.hud.isHidden()) {
@@ -944,7 +950,7 @@ public final class EtherwarpAim {
 		}
 	}
 
-	private static void save() {
+	static void save() {
 		JsonObject rooms = new JsonObject();
 		for (Map.Entry<String, Set<BlockPos>> entry : SAVED.entrySet()) {
 			JsonArray list = new JsonArray();
