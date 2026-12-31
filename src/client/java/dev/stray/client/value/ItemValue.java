@@ -146,6 +146,8 @@ public final class ItemValue {
 	private final List<Part> parts = new ArrayList<>();
 	private double total;
 	private boolean missing;
+	/** Every enchant as a part of its own instead of one sum. */
+	private boolean separateEnchants;
 
 	private ItemValue(Data data, int mode, boolean cosmetics) {
 		this.data = data;
@@ -161,11 +163,21 @@ public final class ItemValue {
 	 * @return null if the item isn't a SkyBlock item, or is a cosmetic and those are left out
 	 */
 	public static Result of(Data data, JsonObject extra, String name, String lastLore, int count, int mode, boolean cosmetics) {
+		return of(new ItemValue(data, mode, cosmetics), extra, name, lastLore, count);
+	}
+
+	/** One item's resale value with every enchant listed, for comparing two items part by part. */
+	static Result detailed(Data data, JsonObject extra) {
+		ItemValue value = new ItemValue(data, RESALE, true);
+		value.separateEnchants = true;
+		return of(value, extra, "", "", 1);
+	}
+
+	private static Result of(ItemValue value, JsonObject extra, String name, String lastLore, int count) {
 		String id = string(extra, "id");
 		if (id.isEmpty()) {
 			return null;
 		}
-		ItemValue value = new ItemValue(data, mode, cosmetics);
 		String petInfo = string(extra, "petInfo");
 		if (!petInfo.isEmpty()) {
 			try {
@@ -175,7 +187,7 @@ public final class ItemValue {
 				return null;
 			}
 		}
-		if (!cosmetics && cosmetic(data, extra, id, name, lastLore)) {
+		if (!value.cosmetics && cosmetic(value.data, extra, id, name, lastLore)) {
 			return null;
 		}
 		return value.result(value.item(extra, id, lastLore, Math.max(1, count)));
@@ -412,11 +424,25 @@ public final class ItemValue {
 				}
 			}
 			double worth = mode == FULL_COST ? 1.0 : ENCHANT_WORTH.getOrDefault(name, worth("enchantments"));
-			sum += data.price("ENCHANTMENT_" + name + "_" + level) * worth;
+			double price = data.price("ENCHANTMENT_" + name + "_" + level) * worth;
+			if (separateEnchants && price > 0) {
+				add("Enchant: " + name, price);
+			} else {
+				sum += price;
+			}
 		}
 		if (sum > 0) {
 			add("Enchantments", sum);
 		}
+	}
+
+	/** The reforge stone's reforge at the start of an item's name ("Ancient Necron's Chestplate"), or "". */
+	static String reforgeIn(String itemName, String baseName) {
+		String[] words = itemName.replaceAll("\u00A7.", "").replaceAll("^[^A-Za-z]+", "").toLowerCase(Locale.ROOT).split("[ -]+");
+		String base = baseName.replaceAll("\u00A7.", "").toLowerCase(Locale.ROOT);
+		String two = words.length > 1 ? words[0] + "_" + words[1] : "";
+		String found = REFORGES.containsKey(two) ? two : REFORGES.containsKey(words[0]) ? words[0] : "";
+		return found.isEmpty() || base.startsWith(words[0]) ? "" : found;
 	}
 
 	private static int starLevel(JsonObject extra) {

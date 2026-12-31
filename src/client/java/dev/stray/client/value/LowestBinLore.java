@@ -43,7 +43,8 @@ import java.util.regex.Pattern;
  * what moves its price (enchantments, stars, skins, recombobulator, gemstones, pet level and so
  * on). The matching is Coflnet's (the endpoint their own mod uses): it returns the item's key, the
  * key of the BIN it found and that of its median sale. When the BIN's key isn't the item's, there's
- * no exact one on the auction house, so the average of recent sales is shown instead.
+ * no exact one on the auction house, so the average of recent sales is shown instead: Coflnet's if it
+ * has one for the same item, else what {@link PastSales} finds among the past week's auctions.
  *
  * <p>Look only: it reads the item's own data and asks Coflnet over HTTP, never anything in game.
  * The item's uuid and timestamp are left out of what's sent.
@@ -127,58 +128,70 @@ public final class LowestBinLore {
 				.append(Component.literal(coins(entry.median)).withStyle(ChatFormatting.YELLOW))
 				.append(Component.literal(" (no exact BIN)").withStyle(ChatFormatting.DARK_GRAY)));
 		} else {
-			// Nothing like it on the auction house or in recent sales: Coflnet's "closest match" is a
-			// cheaper build (a 1.3B Hyperion for a 3B one), so its parts are added up instead.
-			double estimate = estimate(key, stack, data);
-			if (estimate > 0) {
-				add.add(Component.literal("Est. value: ").withStyle(ChatFormatting.GOLD)
-					.append(Component.literal(coins(Math.round(estimate))).withStyle(ChatFormatting.YELLOW))
-					.append(Component.literal(" (no exact BIN or sales, from its parts)").withStyle(ChatFormatting.DARK_GRAY)));
-			} else if (estimate < 0) {
-				add.add(grey("Est. value: checking..."));
-			} else {
+			// Coflnet's "closest match" can be a cheaper build (a 1.3B Hyperion for a 3B one), so the
+			// past week's sales are compared here, and without any the item's parts are added up.
+			Estimate estimate = estimate(key, stack, data);
+			if (estimate == null) {
+				add.add(grey("Est. value: checking past sales..."));
+			} else if (estimate.value <= 0) {
 				add.add(grey("Lowest BIN: no exact match or recent sales"));
+			} else {
+				String sales = estimate.sales + (estimate.exact ? " matching" : " similar") + (estimate.sales == 1 ? " sale" : " sales") + " this week";
+				add.add(Component.literal(estimate.exact ? "Avg sold: " : "Est. value: ").withStyle(ChatFormatting.GOLD)
+					.append(Component.literal(coins(Math.round(estimate.value))).withStyle(ChatFormatting.YELLOW))
+					.append(Component.literal(estimate.sales > 0 ? " (" + sales + ")"
+						: estimate.from.failed() ? " (from its parts)" : " (no sales like it, from its parts)").withStyle(ChatFormatting.DARK_GRAY)));
 			}
 		}
 		return withLines(lines, add);
 	}
 
-	private record Estimate(ItemValue.Data prices, double value) {
+	/** {@code sales} is 0 when it's only the sum of the item's parts. */
+	private record Estimate(ItemValue.Data prices, String tag, PastSales.Sales from, double value, int sales, boolean exact) {
 	}
 
 	private static final Map<String, Estimate> ESTIMATES = new ConcurrentHashMap<>();
 
 	/**
-	 * The item's value from its parts (base item, enchants, stars, gems, scrolls, skins...), the way
-	 * Container value works it out: SkyHelper-Networth's rules, resale mode. -1 while prices load,
-	 * 0 when it can't be priced. Kept until the prices refresh.
+	 * What the item sells for going by the past week's auctions, else its value from its parts (base
+	 * item, enchants, stars, gems, scrolls, skins...), the way Container value works it out. Null
+	 * while prices or sales load, value 0 when it can't be priced. Kept until either refreshes.
 	 */
-	private static double estimate(String key, ItemStack stack, CustomData data) {
+	private static Estimate estimate(String key, ItemStack stack, CustomData data) {
 		ItemValue.Data prices = ItemPrices.get();
 		if (prices == null) {
-			return -1;
+			return null;
 		}
 		Estimate cached = ESTIMATES.get(key);
-		if (cached != null && cached.prices == prices) {
-			return cached.value;
+		if (cached != null && cached.prices == prices && (cached.tag == null || PastSales.get(cached.tag, prices) == cached.from)) {
+			return cached;
 		}
 		double value = 0;
+		int count = 0;
+		boolean exact = false;
+		String tag = null;
+		PastSales.Sales sales = PastSales.NONE;
 		try {
 			JsonElement json = new Dynamic<>(NbtOps.INSTANCE, data.copyTag()).convert(JsonOps.INSTANCE).getValue();
 			if (json.isJsonObject()) {
-				String last = "";
-				ItemLore lore = stack.get(DataComponents.LORE);
-				if (lore != null) {
-					for (Component line : lore.lines()) {
-						String text = line.getString().replaceAll("\u00A7.", "").trim();
-						if (!text.isEmpty()) {
-							last = text;
-						}
+				JsonObject extra = json.getAsJsonObject();
+				tag = PastSales.tag(extra);
+				if (tag != null) {
+					sales = PastSales.get(tag, prices);
+					if (sales == null) {
+						return null;
+					}
+					PastSales.Item item = PastSales.item(extra, sales.prices());
+					PastSales.Estimate sold = item == null ? null : PastSales.estimate(item, sales.list());
+					if (sold != null) {
+						value = sold.value() * stack.getCount();
+						count = sold.sales();
+						exact = sold.exact();
 					}
 				}
-				String name = stack.getHoverName().getString().replaceAll("\u00A7.", "").trim();
-				ItemValue.Result result = ItemValue.of(prices, json.getAsJsonObject(), name, last, stack.getCount(), ItemValue.RESALE, true);
-				value = result == null ? 0 : result.total();
+				if (count == 0) {
+					value = fromParts(extra, stack, prices);
+				}
 			}
 		} catch (RuntimeException e) {
 			value = 0;
@@ -186,8 +199,25 @@ public final class LowestBinLore {
 		if (ESTIMATES.size() > CACHE_MAX) {
 			ESTIMATES.clear();
 		}
-		ESTIMATES.put(key, new Estimate(prices, value));
-		return value;
+		Estimate estimate = new Estimate(prices, tag, sales, value, count, exact);
+		ESTIMATES.put(key, estimate);
+		return estimate;
+	}
+
+	private static double fromParts(JsonObject extra, ItemStack stack, ItemValue.Data prices) {
+		String last = "";
+		ItemLore lore = stack.get(DataComponents.LORE);
+		if (lore != null) {
+			for (Component line : lore.lines()) {
+				String text = line.getString().replaceAll("\u00A7.", "").trim();
+				if (!text.isEmpty()) {
+					last = text;
+				}
+			}
+		}
+		String name = stack.getHoverName().getString().replaceAll("\u00A7.", "").trim();
+		ItemValue.Result result = ItemValue.of(prices, extra, name, last, stack.getCount(), ItemValue.RESALE, true);
+		return result == null ? 0 : result.total();
 	}
 
 	private static List<Component> withLines(List<Component> lines, List<Component> add) {
