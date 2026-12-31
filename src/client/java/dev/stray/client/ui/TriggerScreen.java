@@ -1,12 +1,17 @@
 package dev.stray.client.ui;
 
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
 import dev.stray.client.item.ChatPresets;
+import dev.stray.client.item.ChatTrigger;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.util.TextFit;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * What the chat trigger screens (Auto hotbar, Auto pet, Auto loadout) share: the name and message
@@ -18,11 +23,17 @@ abstract class TriggerScreen extends SubScreen {
 	private static final float CHIP = 18f;
 	private static final float CHIP_GAP = 3f;
 
+	private static final DungeonClass[] CLASSES = {DungeonClass.ARCHER, DungeonClass.BERSERK, DungeonClass.HEALER, DungeonClass.MAGE, DungeonClass.TANK};
+	/** Height of {@link #classRow}. */
+	protected static final float CLASS_ROW = 13f + CHIP;
+
 	/** The floor last looked at, for the next time. */
 	private static String floor = ChatPresets.FIRST;
 
 	protected final Input name;
 	protected final Input message;
+	/** The classes picked for the trigger being edited; none for any class. */
+	protected final Set<DungeonClass> classes = EnumSet.noneOf(DungeonClass.class);
 	/** The boss lines are open, in place of the triggers. */
 	private boolean presets;
 
@@ -35,6 +46,48 @@ abstract class TriggerScreen extends SubScreen {
 	/** True when a trigger other than the one being edited must keep this name for itself. */
 	protected boolean nameTaken(String name) {
 		return false;
+	}
+
+	/** The classes were changed: keeps them on the trigger being edited, if there is one. */
+	protected abstract void classesChanged();
+
+	protected void setClasses(Collection<DungeonClass> next) {
+		classes.clear();
+		if (next != null) {
+			classes.addAll(next);
+		}
+	}
+
+	/** The classes to run on, any number of them. Returns the next y. */
+	protected float classRow(float x, float y, float w) {
+		y = section(classes.isEmpty() ? "Runs on any class" : "Only runs on " + ChatTrigger.classLabel(classes), x, y);
+		float spare = w - CHIP_GAP * (CLASSES.length - 1);
+		for (DungeonClass clazz : CLASSES) {
+			spare -= textWidth(clazz.label);
+		}
+		float pad = Math.max(4f, spare / CLASSES.length);
+		float cx = x;
+		for (DungeonClass clazz : CLASSES) {
+			float cw = textWidth(clazz.label) + pad;
+			boolean on = classes.contains(clazz);
+			boolean hot = hovered(cx, y, cw, CHIP);
+			card(cx, y, cw, CHIP, hot, on);
+			text(clazz.label, cx + pad * 0.5f, y, CHIP, on || hot ? TEXT : MUTED);
+			hit(cx, y, cw, CHIP, () -> {
+				if (!classes.remove(clazz)) {
+					classes.add(clazz);
+				}
+				classesChanged();
+			});
+			cx += cw + CHIP_GAP;
+		}
+		return y + CHIP;
+	}
+
+	/** A trigger's second line in the list: its classes, then its message. */
+	protected static String details(Collection<DungeonClass> only, String message) {
+		String label = ChatTrigger.classLabel(only);
+		return label.isEmpty() ? message : label + " · " + message;
 	}
 
 	protected boolean presetsOpen() {

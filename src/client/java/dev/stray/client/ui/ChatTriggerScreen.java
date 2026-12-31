@@ -63,7 +63,7 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 		}
 		List<ChatTrigger> rows = new ArrayList<>(triggers());
 		y = section("Triggers", x, y);
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
+		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + CLASS_ROW + GAP + BUTTON;
 		y = list("triggers", rows.size(), 26f, x, y, w, listHeight(y, after, 26f, Math.min(rows.size(), 5), 2), "No triggers yet: add one below", (i, rx, ry, rw, rh, hot) -> {
 			ChatTrigger trigger = rows.get(i);
 			card(rx, ry, rw, rh, hot, trigger == selected);
@@ -79,13 +79,14 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 			float tx = rx + 28f;
 			boolean none = trigger.pick.isEmpty();
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(trigger.name, right - tx)), tx, ry + 5f, trigger.enabled ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, TextFit.small(font, none ? nothingPicked() : trigger.message, (int) (right - tx)), tx, ry + 11f, none ? DANGER : FAINT);
+			GuiDraw.small(graphics, font, TextFit.small(font, none ? nothingPicked() : details(trigger.classes, trigger.message), (int) (right - tx)), tx, ry + 11f, none ? DANGER : FAINT);
 			hit(rx, ry, right - rx, rh, () -> select(trigger));
 		});
 		y += 4f + GAP;
 		float labelW = labelColumn("Name", "Message");
 		y = field(name, "Name", labelW, x, y, w) + GAP;
-		y = field(message, "Message", labelW, x, y, w) + 12f;
+		y = field(message, "Message", labelW, x, y, w) + GAP + 2f;
+		y = classRow(x, y, w) + 12f;
 		return buttons(x, y, w,
 			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
 			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
@@ -99,12 +100,21 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 		}
 	}
 
+	@Override
+	protected void classesChanged() {
+		if (selected != null) {
+			selected.classes = new ArrayList<>(classes);
+			save();
+		}
+	}
+
 	private void select(ChatTrigger trigger) {
 		selected = trigger;
 		name.set(trigger.name);
 		message.set(trigger.message);
 		message.focus();
 		pick = trigger.pick;
+		setClasses(trigger.classes);
 	}
 
 	private void newTrigger() {
@@ -113,6 +123,7 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 		message.set("");
 		name.focus();
 		pick = "";
+		setClasses(null);
 	}
 
 	@Override
@@ -130,6 +141,7 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 		trigger.name = newName;
 		trigger.message = newMessage;
 		trigger.pick = pick;
+		trigger.classes = new ArrayList<>(classes);
 		save();
 		select(trigger);
 	}

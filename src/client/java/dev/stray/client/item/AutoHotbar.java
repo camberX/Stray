@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudLayout;
@@ -67,6 +68,8 @@ public final class AutoHotbar {
 		/** Trigger name → rules. */
 		public Map<String, List<Rule>> rules = new LinkedHashMap<>();
 		public Set<String> disabled = new LinkedHashSet<>();
+		/** Trigger name → the classes it runs on; no entry for any class. */
+		public Map<String, List<DungeonClass>> classes = new LinkedHashMap<>();
 	}
 
 	public enum State { IDLE, OPEN_INVENTORY, CLOSE_SCREEN, STOP_MOVING, SWAPPING }
@@ -127,6 +130,14 @@ public final class AutoHotbar {
 							}
 						}
 						setup.rules.put(key, kept);
+					});
+				}
+				if (read.classes != null) {
+					read.classes.forEach((key, list) -> {
+						List<DungeonClass> kept = ChatTrigger.validClasses(list);
+						if (!kept.isEmpty()) {
+							setup.classes.put(key, kept);
+						}
 					});
 				}
 				setup.disabled = read.disabled == null ? new LinkedHashSet<>() : new LinkedHashSet<>(read.disabled);
@@ -217,12 +228,12 @@ public final class AutoHotbar {
 		if (player == null || !StrayConfig.get().autoHotbar && !debug) {
 			return;
 		}
-		// Several triggers can share a message (one per class): use the first one that's switched on,
-		// and only fall back to a switched-off one so debug can say why nothing happened.
+		// Several triggers can share a message (one per class): use the first one that's switched on
+		// and for your class, and only fall back to another one so debug can say why nothing happened.
 		String trigger = null;
 		for (Map.Entry<String, String> entry : setup().triggers.entrySet()) {
 			if (ChatTrigger.matches(entry.getValue(), plain)) {
-				if (!setup.disabled.contains(entry.getKey())) {
+				if (!setup.disabled.contains(entry.getKey()) && ChatTrigger.classFits(setup.classes.get(entry.getKey()))) {
 					trigger = entry.getKey();
 					break;
 				}
@@ -243,6 +254,10 @@ public final class AutoHotbar {
 		}
 		if (setup.disabled.contains(trigger)) {
 			note("\"" + trigger + "\" matched, but that trigger is switched off.");
+			return;
+		}
+		if (!ChatTrigger.classFits(setup.classes.get(trigger))) {
+			note("\"" + trigger + "\" matched, but it only runs on " + ChatTrigger.classLabel(setup.classes.get(trigger)) + ".");
 			return;
 		}
 		if (firedThisWorld.contains(trigger)) {

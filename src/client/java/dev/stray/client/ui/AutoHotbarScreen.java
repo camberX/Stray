@@ -75,7 +75,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 		AutoHotbar.Setup setup = AutoHotbar.setup();
 		List<Map.Entry<String, String>> rows = new ArrayList<>(setup.triggers.entrySet());
 		y = section("Triggers", x, y);
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
+		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + CLASS_ROW + GAP + BUTTON;
 		y = list("triggers", rows.size(), 26f, x, y, w, listHeight(y, after, 26f, Math.min(rows.size(), 5), 2), "No triggers yet: add one below", (i, rx, ry, rw, rh, hot) -> {
 			String key = rows.get(i).getKey();
 			boolean on = !setup.disabled.contains(key);
@@ -89,14 +89,14 @@ public class AutoHotbarScreen extends TriggerScreen {
 			}) - 8f;
 			// Name over the message, the pair centred in the row (capitals measured on the fonts).
 			GuiDraw.text(graphics, font, MenuFont.shadow(fit(key, right - rx - 8f)), rx + 8f, ry + 5f, on ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, rows.get(i).getValue(), (int) (right - rx - 14f)), rx + 8f, ry + 11f, ink(FAINT));
+			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, details(setup.classes.get(key), rows.get(i).getValue()), (int) (right - rx - 14f)), rx + 8f, ry + 11f, ink(FAINT));
 			hit(rx, ry, right - rx, rh, () -> select(key));
 		});
 		y += 4f + GAP;
 		float labelW = labelColumn("Name", "Message");
 		y = field(name, "Name", labelW, x, y, w) + GAP;
-		y = field(message, "Message", labelW, x, y, w) + 4f;
-		y += 8f;
+		y = field(message, "Message", labelW, x, y, w) + GAP + 2f;
+		y = classRow(x, y, w) + 12f;
 		return buttons(x, y, w,
 			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
 			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
@@ -180,11 +180,28 @@ public class AutoHotbarScreen extends TriggerScreen {
 
 	// ---------------------------------------------------------------- triggers
 
+	@Override
+	protected void classesChanged() {
+		if (selected != null) {
+			putClasses(selected);
+			AutoHotbar.save();
+		}
+	}
+
+	private void putClasses(String key) {
+		if (classes.isEmpty()) {
+			AutoHotbar.setup().classes.remove(key);
+		} else {
+			AutoHotbar.setup().classes.put(key, new ArrayList<>(classes));
+		}
+	}
+
 	private void select(String key) {
 		selected = key;
 		name.set(key);
 		message.set(AutoHotbar.setup().triggers.getOrDefault(key, ""));
 		message.focus();
+		setClasses(AutoHotbar.setup().classes.get(key));
 		picked = ItemStack.EMPTY;
 	}
 
@@ -193,6 +210,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 		name.set("");
 		message.set("");
 		name.focus();
+		setClasses(null);
 		picked = ItemStack.EMPTY;
 	}
 
@@ -211,6 +229,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 			List<AutoHotbar.Rule> rules = setup.rules.remove(selected);
 			boolean off = setup.disabled.remove(selected);
 			setup.triggers.remove(selected);
+			setup.classes.remove(selected);
 			if (rules != null) {
 				setup.rules.put(newName, rules);
 			}
@@ -219,6 +238,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 			}
 		}
 		setup.triggers.put(newName, newMessage);
+		putClasses(newName);
 		AutoHotbar.save();
 		select(newName);
 	}
@@ -228,6 +248,7 @@ public class AutoHotbarScreen extends TriggerScreen {
 		setup.triggers.remove(key);
 		setup.rules.remove(key);
 		setup.disabled.remove(key);
+		setup.classes.remove(key);
 		AutoHotbar.save();
 		if (key.equals(selected)) {
 			newTrigger();
