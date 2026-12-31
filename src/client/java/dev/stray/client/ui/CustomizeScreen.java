@@ -43,7 +43,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static final int SIDE = 128;
 	private static final int ITEM_H = 14;
 	private static final String[] COLOR_MODES = {"None", "Hex", "Gradient", "Dye", "Animated", "Armor"};
-	private static final String[] SKIN_MODES = {"None", "Animated", "SkyBlock", "Texture"};
+	private static final String[] SKIN_MODES = {"None", "Skins", "SkyBlock", "Texture"};
 
 	private enum ListKind { NONE, DYE, ANIMATED_DYE, ARMOR_COLOR, SKULL, MODEL }
 
