@@ -169,7 +169,8 @@ public final class MiningInfo {
 		}
 	}
 
-	private static long durationMs(String text) {
+	/** "13h 51m 40s" in millis, 0 when it isn't a time. */
+	public static long durationMs(String text) {
 		Matcher m = DURATION.matcher(text.trim());
 		if (!m.find() || m.group().isBlank()) {
 			return 0L;
@@ -291,6 +292,11 @@ public final class MiningInfo {
 		} catch (NumberFormatException e) {
 			return 0L;
 		}
+	}
+
+	/** When the slot is done as its menu said, or 0 when that isn't known. */
+	public static long forgeReadyAt(int slot, String item) {
+		return known(slot, item);
 	}
 
 	private static void remember(int slot, String item, long readyAt) {
