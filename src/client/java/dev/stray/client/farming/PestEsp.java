@@ -1,21 +1,16 @@
 package dev.stray.client.farming;
 
-import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.location.SkyblockLocation;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -24,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Garden pest ESP using Skyblocker's armor-stand pest-head textures.
@@ -44,13 +38,7 @@ public final class PestEsp {
 	}
 
 	public static void tick(Minecraft client) {
-		if (!active()) {
-			if (!view.isEmpty()) {
-				view = List.of();
-			}
-			return;
-		}
-		if (client.player == null || client.level == null) {
+		if (!active() || client.player == null || client.level == null) {
 			view = List.of();
 			return;
 		}
@@ -58,10 +46,7 @@ public final class PestEsp {
 		List<Mark> next = new ArrayList<>();
 		List<AABB> worms = new ArrayList<>();
 		for (Entity entity : client.level.entitiesForRendering()) {
-			if (!(entity instanceof ArmorStand stand)) {
-				continue;
-			}
-			if (entity.distanceToSqr(camera) > RANGE_SQ) {
+			if (!(entity instanceof ArmorStand stand) || entity.distanceToSqr(camera) > RANGE_SQ) {
 				continue;
 			}
 			String name = pestName(stand);
@@ -96,18 +81,12 @@ public final class PestEsp {
 
 	/** Pest armor stand within range. Does not require the Pest ESP toggle. */
 	public static boolean nearby(Minecraft client) {
-		if (client == null || client.player == null || client.level == null) {
+		if (client.player == null || client.level == null) {
 			return false;
 		}
 		Vec3 at = client.player.position();
 		for (Entity entity : client.level.entitiesForRendering()) {
-			if (!(entity instanceof ArmorStand stand)) {
-				continue;
-			}
-			if (stand.distanceToSqr(at) > RANGE_SQ) {
-				continue;
-			}
-			if (!pestName(stand).isEmpty()) {
+			if (entity instanceof ArmorStand stand && stand.distanceToSqr(at) <= RANGE_SQ && !pestName(stand).isEmpty()) {
 				return true;
 			}
 		}
@@ -116,30 +95,14 @@ public final class PestEsp {
 
 	/** One box and one name per worm. Head and tail are separate armor stands. */
 	private static List<Mark> mergeEarthworms(List<AABB> parts) {
-		if (parts.isEmpty()) {
-			return List.of();
-		}
-		boolean[] used = new boolean[parts.size()];
 		List<Mark> marks = new ArrayList<>();
-		for (int i = 0; i < parts.size(); i++) {
-			if (used[i]) {
-				continue;
-			}
-			used[i] = true;
-			AABB box = parts.get(i);
-			boolean grew = true;
-			while (grew) {
-				grew = false;
-				for (int j = 0; j < parts.size(); j++) {
-					if (used[j]) {
-						continue;
-					}
-					if (!box.inflate(EARTHWORM_LINK).intersects(parts.get(j))) {
-						continue;
-					}
-					used[j] = true;
-					box = box.minmax(parts.get(j));
-					grew = true;
+		while (!parts.isEmpty()) {
+			AABB box = parts.removeFirst();
+			for (int i = 0; i < parts.size(); i++) {
+				if (box.inflate(EARTHWORM_LINK).intersects(parts.get(i))) {
+					// The bigger box may now reach parts it missed before
+					box = box.minmax(parts.remove(i));
+					i = -1;
 				}
 			}
 			marks.add(new Mark(box, box.getCenter(), EARTHWORM));
@@ -148,56 +111,16 @@ public final class PestEsp {
 	}
 
 	public static boolean holdingVacuum(LocalPlayer player) {
-		if (player == null) {
-			return false;
-		}
-		return isVacuum(player.getMainHandItem()) || isVacuum(player.getOffhandItem());
+		return player != null && (isVacuum(player.getMainHandItem()) || isVacuum(player.getOffhandItem()));
 	}
 
-	static String pestName(ArmorStand stand) {
+	private static String pestName(ArmorStand stand) {
 		String texture = headTexture(stand.getItemBySlot(EquipmentSlot.HEAD));
-		if (!isPestTexture(texture)) {
-			return "";
-		}
-		String named = PestHeads.name(textureHash(texture));
-		return named.isEmpty() ? "Pest" : named;
+		return texture.isEmpty() ? "" : PestHeads.NAMES.getOrDefault(textureHash(texture), "");
 	}
 
-	static boolean isPestTexture(String texture) {
-		if (texture == null || texture.isEmpty()) {
-			return false;
-		}
-		if (PestHeads.TEXTURES.contains(texture)) {
-			return true;
-		}
-		String hash = textureHash(texture);
-		return !hash.isEmpty() && PestHeads.HASHES.contains(hash);
-	}
-
-	static boolean isVacuum(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return false;
-		}
-		boolean prior = ItemAppearance.suppress();
-		try {
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore == null) {
-				return false;
-			}
-			for (Component line : lore.lines()) {
-				if (plain(line).contains("VACUUM")) {
-					return true;
-				}
-			}
-			for (Component line : lore.styledLines()) {
-				if (plain(line).contains("VACUUM")) {
-					return true;
-				}
-			}
-			return false;
-		} finally {
-			ItemAppearance.resume(prior);
-		}
+	private static boolean isVacuum(ItemStack stack) {
+		return FarmingHud.loreContains(stack, "vacuum");
 	}
 
 	public static String headTexture(ItemStack stack) {
@@ -208,14 +131,7 @@ public final class PestEsp {
 		if (profile == null) {
 			return "";
 		}
-		GameProfile partial = profile.partialProfile();
-		if (partial == null) {
-			return "";
-		}
-		for (Property property : partial.properties().get("textures")) {
-			if (property == null) {
-				continue;
-			}
+		for (Property property : profile.partialProfile().properties().get("textures")) {
 			String value = property.value();
 			if (value != null && !value.isEmpty()) {
 				return value;
@@ -226,31 +142,20 @@ public final class PestEsp {
 
 	public static String textureHash(String texture) {
 		try {
-			byte[] decoded = Base64.getDecoder().decode(texture);
-			String json = new String(decoded, StandardCharsets.UTF_8);
+			String json = new String(Base64.getDecoder().decode(texture), StandardCharsets.UTF_8);
 			int at = json.indexOf("/texture/");
 			if (at < 0) {
 				return "";
 			}
 			int start = at + "/texture/".length();
 			int end = start;
-			while (end < json.length()) {
-				char c = json.charAt(end);
-				if (c == '"' || c == '\\' || Character.isWhitespace(c)) {
-					break;
-				}
+			while (end < json.length() && json.charAt(end) != '"' && json.charAt(end) != '\\'
+				&& !Character.isWhitespace(json.charAt(end))) {
 				end++;
 			}
 			return json.substring(start, end);
 		} catch (IllegalArgumentException ignored) {
 			return "";
 		}
-	}
-
-	private static String plain(Component line) {
-		if (line == null) {
-			return "";
-		}
-		return ChatFormatting.stripFormatting(line.getString()).toUpperCase(Locale.ROOT);
 	}
 }

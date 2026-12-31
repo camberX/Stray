@@ -1,5 +1,7 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.dungeon.autoleap.AutoLeap;
+import dev.stray.client.input.MouseButtons;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.input.MouseButtonInfo;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class FastLeapClickMixin {
 	@Inject(method = "onButton", at = @At("HEAD"), cancellable = true, require = 0)
 	private void stray$fastLeapClick(long handle, MouseButtonInfo info, int action, CallbackInfo ci) {
-		if (action == 1 && dev.stray.client.dungeon.autoleap.AutoLeap.takeLeftClick(dev.stray.client.input.MouseButtons.glfw(info.button()))) {
+		if (action == 1 && AutoLeap.takeLeftClick(MouseButtons.glfw(info.button()))) {
 			ci.cancel();
 		}
 	}

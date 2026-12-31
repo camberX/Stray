@@ -29,26 +29,52 @@ public final class Composer {
 	public static Result compose(Assets assets, KnifeMaterial knife, PaintKit kit, int seed, float wear, int size) {
 		Result out = new Result(size);
 		int texSize = Math.max(256, size);
-		Tex color = assets.texture(knife.base.get("g_tColor"), texSize, false);
-		Tex metal = assets.texture(knife.base.get("g_tMetalness"), texSize, false);
-		Tex masks = assets.texture(knife.inputs.get("g_tMasks"), texSize, false);
-		Tex ao = assets.texture(knife.inputs.get("g_tAmbientOcclusion"), texSize, false);
-		Tex pos = assets.texture(knife.inputs.get("g_tPosition"), texSize, true);
-		Tex surface = assets.texture(knife.inputs.get("g_tSurface"), texSize, false);
+		Tex color = assets.texture(knife.base.get("g_tColor"), texSize);
+		Tex metal = assets.texture(knife.base.get("g_tMetalness"), texSize);
+		Tex masks = assets.texture(knife.inputs.get("g_tMasks"), texSize);
+		Tex ao = assets.texture(knife.inputs.get("g_tAmbientOcclusion"), texSize);
+		Tex pos = assets.texture(knife.inputs.get("g_tPosition"), texSize);
 
 		Tex pattern = null;
 		Tex patternRough = null;
 		Tex wearTex = null;
 		Tex grunge = null;
 		PaintKit.Roll roll = null;
+		int style = -1;
+		float patternScale = 1f;
+		// Spray projections run along the weapon: positions in the map are 0..1 of its bounds.
+		float projectScale = 1f;
+		float paintRough = 0.5f;
+		float brightness = 1f;
+		float[] c0 = null;
+		float[] c1 = null;
+		float[] c2 = null;
+		float[] c3 = null;
 		if (kit != null) {
-			pattern = assets.texture(kit.textures.get("g_tPattern"), 2048, false);
-			patternRough = assets.texture(kit.textures.get("g_tPatternRoughness"), 1024, false);
-			wearTex = assets.texture(kit.textures.getOrDefault("g_tWear", "materials/models/weapons/customization/shared/paint_wear.vtex"), 1024, false);
-			grunge = assets.texture(kit.textures.get("g_tGrunge"), 1024, false);
+			pattern = assets.texture(kit.textures.get("g_tPattern"), 2048);
+			patternRough = assets.texture(kit.textures.get("g_tPatternRoughness"), 1024);
+			wearTex = assets.texture(kit.textures.getOrDefault("g_tWear", "materials/models/weapons/customization/shared/paint_wear.vtex"), 1024);
+			grunge = assets.texture(kit.textures.get("g_tGrunge"), 1024);
 			roll = kit.roll(seed);
-			wear = kit.wearMin + Math.max(0f, Math.min(1f, wear)) * (kit.wearMax - kit.wearMin);
+			wear = clamp(wear);
+			style = kit.style;
+			patternScale = kit.fl("g_flPatternTexCoordScale", 1f);
+			if (kit.in("g_bIgnoreWeaponSizeScale") == 0) {
+				patternScale *= knife.uvScale;
+			}
+			if (kit.in("g_bIgnoreWeaponSizeScale") != 1) {
+				projectScale = knife.weaponLength / Math.max(1f, kit.fl("g_flWeaponLength1", 32f));
+			}
+			paintRough = kit.fl("g_flPaintRoughness", 0.5f);
+			brightness = kit.fl("g_flColorBrightness", 1f);
+			c0 = kit.vec("g_vColor0");
+			c1 = kit.vec("g_vColor1");
+			c2 = kit.vec("g_vColor2");
+			c3 = kit.vec("g_vColor3");
 		}
+		boolean projected = style == 2 || style == 5;
+		boolean anodized = style == 3 || style == 4 || style == 5;
+		int patternVariant = projected ? 0 : variant;
 
 		float[] s = new float[4];
 		float[] c = new float[4];
@@ -59,25 +85,7 @@ public final class Composer {
 		float[] wv = new float[4];
 		float[] gv = new float[4];
 		float[] ps = new float[4];
-		float[] sf = new float[4];
 		float[] col = new float[3];
-
-		float patternScale = kit == null ? 1f : kit.fl("g_flPatternTexCoordScale", 1f);
-		if (kit != null && kit.ints.getOrDefault("g_bIgnoreWeaponSizeScale", 0) == 0) {
-			patternScale *= knife.uvScale;
-		}
-		int style = kit == null ? -1 : kit.style;
-		float paintRough = kit == null ? 0.5f : kit.fl("g_flPaintRoughness", 0.5f);
-		float brightness = kit == null ? 1f : kit.fl("g_flColorBrightness", 1f);
-		float[] c0 = kit == null ? null : kit.vec("g_vColor0");
-		float[] c1 = kit == null ? null : kit.vec("g_vColor1");
-		float[] c2 = kit == null ? null : kit.vec("g_vColor2");
-		float[] c3 = kit == null ? null : kit.vec("g_vColor3");
-		boolean projected = style == 2 || style == 5;
-		// Spray projections run along the weapon: positions in the map are 0..1 of its bounds.
-		float projectScale = kit == null || kit.ints.getOrDefault("g_bIgnoreWeaponSizeScale", 0) == 1
-			? 1f
-			: knife.weaponLength / Math.max(1f, kit.fl("g_flWeaponLength1", 32f));
 
 		for (int y = 0; y < size; y++) {
 			float v = (y + 0.5f) / size;
@@ -87,41 +95,32 @@ public final class Composer {
 				sample(metal, u, v, mt, 0f);
 				sample(masks, u, v, m, 0f);
 				sample(ao, u, v, s, 1f);
-				float occlusion = s[0];
-				float baseRough = mt[0];
-				float baseMetal = mt[1];
-				float r = c[0];
-				float g = c[1];
-				float b = c[2];
-				float rough = baseRough;
-				float metalness = baseMetal;
+				float rough = mt[0];
+				float metalness = mt[1];
 				float coverage = 0f;
 
 				if (kit != null) {
 					// Pattern coordinates: rotate about the centre, scale, then offset (all rolled from the seed).
-					float pu;
-					float pv;
+					float pu = u;
+					float pv = v;
 					if (projected && pos != null) {
 						// Position map = model position / weapon length + 0.5: z runs along the knife, y across it.
 						sample(pos, u, v, ps, 0f);
 						pu = ps[2] * projectScale;
 						pv = ps[1] * projectScale;
-					} else {
-						pu = u;
-						pv = v;
 					}
-					float[] t = transform(pu, pv, roll.patternRotation, patternScale, roll.patternOffsetX, roll.patternOffsetY, projected ? 0 : variant);
+					float[] t = transform(pu, pv, roll.pattern(), patternScale, patternVariant);
 					if (pattern != null) {
-						boolean clampU = kit.ints.getOrDefault("g_nPatternTextureHorizontalSampling", 0) != 0;
-						boolean clampV = kit.ints.getOrDefault("g_nPatternTextureVerticalSampling", 0) != 0;
-						pattern.sample(clampU ? Math.max(0f, Math.min(1f, t[0])) : t[0], clampV ? Math.max(0f, Math.min(1f, t[1])) : t[1], true, p);
+						boolean clampU = kit.in("g_nPatternTextureHorizontalSampling") != 0;
+						boolean clampV = kit.in("g_nPatternTextureVerticalSampling") != 0;
+						pattern.sample(clampU ? clamp(t[0]) : t[0], clampV ? clamp(t[1]) : t[1], true, p);
 					} else {
 						p[0] = p[1] = p[2] = 0f;
 						p[3] = 1f;
 					}
 
 					// Wear: the wear map is scratched off first where the knife's wear mask (base alpha) is bright.
-					float[] wt = transform(u, v, roll.wearRotation, roll.wearScale, roll.wearOffsetX, roll.wearOffsetY);
+					float[] wt = transform(u, v, roll.wear(), roll.wear().scale(), variant);
 					if (wearTex != null) {
 						wearTex.sample(wt[0], wt[1], true, wv);
 					} else {
@@ -130,88 +129,52 @@ public final class Composer {
 					float durability = 1f - c[3];
 					float threshold = wear * (0.55f + 1.1f * (1f - durability));
 					float paint = smooth(threshold - 0.03f, threshold + 0.03f, wv[0]);
-					float[] gt = transform(u, v, roll.grungeRotation, roll.grungeScale, roll.grungeOffsetX, roll.grungeOffsetY);
+					float[] gt = transform(u, v, roll.grunge(), roll.grunge().scale(), variant);
 					if (grunge != null) {
 						grunge.sample(gt[0], gt[1], true, gv);
 					} else {
 						gv[0] = gv[1] = gv[2] = 1f;
 					}
 
-					boolean metallicStyle = style == 3 || style == 4 || style == 5 || style == 7;
-					float region; // where the finish applies
+					// where the finish applies
+					float region = anodized || style == 7 ? m[0] : style < 0 || style > 8 ? 0f : 1f;
 					switch (style) {
-						case 0 -> {
-							col[0] = c0[0];
-							col[1] = c0[1];
-							col[2] = c0[2];
-							mix(col, c1, m[0]);
-							mix(col, c2, m[1]);
-							mix(col, c3, m[2]);
-							region = 1f;
-						}
+						case 0 -> colors(col, c0, c1, c2, c3, m);
 						case 1, 2 -> {
 							colors(col, c0, c1, c2, c3, p);
 							mix(col, c2, m[1]);
 							mix(col, c3, m[2]);
-							region = 1f;
 						}
-						case 3 -> {
-							col[0] = c0[0];
-							col[1] = c0[1];
-							col[2] = c0[2];
-							region = m[0];
+						case 3 -> System.arraycopy(c0, 0, col, 0, 3);
+						case 4, 5 -> colors(col, c0, c1, c2, c3, p);
+						// The pattern is a colour image; for a patina (7) over the bare metal.
+						case 6, 7, 8 -> System.arraycopy(p, 0, col, 0, 3);
+						default -> {
 						}
-						case 4, 5 -> {
-							colors(col, c0, c1, c2, c3, p);
-							region = m[0];
-						}
-						case 6, 8 -> {
-							col[0] = p[0];
-							col[1] = p[1];
-							col[2] = p[2];
-							region = 1f;
-						}
-						case 7 -> {
-							// Patina: the pattern is a colour image over the bare metal.
-							col[0] = p[0];
-							col[1] = p[1];
-							col[2] = p[2];
-							region = m[0];
-						}
-						default -> region = 0f;
 					}
-					if (kit.ints.getOrDefault("g_nColorAdjustmentMode", 0) == 1) {
+					if (kit.in("g_nColorAdjustmentMode") == 1) {
 						// Adjustment mode 1 pushes saturation and contrast: a power curve.
-						col[0] = (float) Math.pow(clamp(col[0]), brightness);
-						col[1] = (float) Math.pow(clamp(col[1]), brightness);
-						col[2] = (float) Math.pow(clamp(col[2]), brightness);
+						for (int k = 0; k < 3; k++) {
+							col[k] = (float) Math.pow(clamp(col[k]), brightness);
+						}
 					} else {
-						col[0] *= brightness;
-						col[1] *= brightness;
-						col[2] *= brightness;
+						scale(col, brightness);
 					}
-					if (style == 4 || style == 5 || style == 3) {
+					if (anodized) {
 						// Anodized paint is a tinted clear coat over polished metal: keep the metal's detail.
-						float detail = 0.65f + 0.7f * luminance(r, g, b);
-						col[0] *= detail;
-						col[1] *= detail;
-						col[2] *= detail;
+						scale(col, 0.65f + 0.7f * luminance(c));
 					}
 					// Grunge darkens the paint a little more as it wears.
-					float dirt = 1f - wear * 0.5f * (1f - luminance(gv[0], gv[1], gv[2]));
-					col[0] *= dirt;
-					col[1] *= dirt;
-					col[2] *= dirt;
+					scale(col, 1f - wear * 0.5f * (1f - luminance(gv)));
 
-					coverage = Math.max(0f, Math.min(1f, region * paint));
-					r = r + (clamp(col[0]) - r) * coverage;
-					g = g + (clamp(col[1]) - g) * coverage;
-					b = b + (clamp(col[2]) - b) * coverage;
-					float paintMetal = metallicStyle ? 1f : style == 8 ? (p[3] > 0.5f ? 1f : 0f) : 0f;
+					coverage = clamp(region * paint);
+					for (int k = 0; k < 3; k++) {
+						c[k] = c[k] + (clamp(col[k]) - c[k]) * coverage;
+					}
+					float paintMetal = anodized || style == 7 || style == 8 && p[3] > 0.5f ? 1f : 0f;
 					float pRough = paintRough;
 					if (patternRough != null) {
-						float[] rt = transform(pu, pv, roll.patternRotation, patternScale, roll.patternOffsetX, roll.patternOffsetY, projected ? 0 : variant);
-						patternRough.sample(rt[0], rt[1], true, pr);
+						patternRough.sample(t[0], t[1], true, pr);
 						pRough = pr[0];
 					}
 					rough = rough + (pRough - rough) * coverage;
@@ -219,10 +182,10 @@ public final class Composer {
 				}
 
 				int i = y * size + x;
-				out.albedo[i] = 0xFF000000 | (to8(r) << 16) | (to8(g) << 8) | to8(b);
+				out.albedo[i] = 0xFF000000 | (to8(c[0]) << 16) | (to8(c[1]) << 8) | to8(c[2]);
 				out.material[i * 4] = (byte) to8(rough);
 				out.material[i * 4 + 1] = (byte) to8(metalness);
-				out.material[i * 4 + 2] = (byte) to8(occlusion);
+				out.material[i * 4 + 2] = (byte) to8(s[0]);
 				out.material[i * 4 + 3] = (byte) to8(coverage);
 			}
 		}
@@ -244,19 +207,13 @@ public final class Composer {
 	 * blue gems (417, 150, 406, ...) rank in the top 2% of all 1001 seeds for blue, and 387 shows
 	 * a blue playside. Spray projections keep their own calibration (variant 0).
 	 */
-	public static int variant = Integer.getInteger("stray.cs2.variant", 12);
+	private static final int variant = Integer.getInteger("stray.cs2.variant", 12);
 
-	/** Rotate by -degrees, scale, then subtract the offset (matches the game's spray projection). */
-	static float[] transform(float u, float v, float degrees, float scale, float ox, float oy) {
-		return transform(u, v, degrees, scale, ox, oy, variant);
-	}
-
-	static float[] transform(float u, float v, float degrees, float scale, float ox, float oy, int variant) {
-		if ((variant & 4) != 0) {
-			ox = -ox;
-			oy = -oy;
-		}
-		float a = (float) Math.toRadians((variant & 8) != 0 ? degrees : -degrees);
+	/** Rotate by -degrees, scale, then subtract the offset (variant 0 matches the game's spray projection). */
+	private static float[] transform(float u, float v, PaintKit.Placement at, float scale, int variant) {
+		float ox = (variant & 4) != 0 ? -at.offsetX() : at.offsetX();
+		float oy = (variant & 4) != 0 ? -at.offsetY() : at.offsetY();
+		float a = (float) Math.toRadians((variant & 8) != 0 ? at.rotation() : -at.rotation());
 		float cs = (float) Math.cos(a);
 		float sn = (float) Math.sin(a);
 		if ((variant & 16) != 0) {
@@ -265,8 +222,7 @@ public final class Composer {
 			float qv = v - oy;
 			return new float[]{(qu * cs - qv * sn) * scale, (qu * sn + qv * cs) * scale};
 		}
-		boolean centered = (variant & 1) != 0;
-		float c = centered ? 0.5f : 0f;
+		float c = (variant & 1) != 0 ? 0.5f : 0f;
 		float du = u - c;
 		float dv = v - c;
 		float ru = du * cs - dv * sn;
@@ -278,9 +234,7 @@ public final class Composer {
 	}
 
 	private static void colors(float[] col, float[] c0, float[] c1, float[] c2, float[] c3, float[] p) {
-		col[0] = c0[0];
-		col[1] = c0[1];
-		col[2] = c0[2];
+		System.arraycopy(c0, 0, col, 0, 3);
 		mix(col, c1, p[0]);
 		mix(col, c2, p[1]);
 		mix(col, c3, p[2]);
@@ -288,13 +242,19 @@ public final class Composer {
 
 	private static void mix(float[] col, float[] c, float t) {
 		t = clamp(t);
-		col[0] += (c[0] - col[0]) * t;
-		col[1] += (c[1] - col[1]) * t;
-		col[2] += (c[2] - col[2]) * t;
+		for (int k = 0; k < 3; k++) {
+			col[k] += (c[k] - col[k]) * t;
+		}
 	}
 
-	private static float luminance(float r, float g, float b) {
-		return 0.2126f * r + 0.7152f * g + 0.0722f * b;
+	private static void scale(float[] col, float by) {
+		for (int k = 0; k < 3; k++) {
+			col[k] *= by;
+		}
+	}
+
+	private static float luminance(float[] c) {
+		return 0.2126f * c[0] + 0.7152f * c[1] + 0.0722f * c[2];
 	}
 
 	private static float smooth(float a, float b, float x) {

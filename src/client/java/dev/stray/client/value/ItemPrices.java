@@ -4,7 +4,9 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.stray.Stray;
+import dev.stray.client.util.Json;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -92,10 +94,10 @@ public final class ItemPrices {
 	}
 
 	private static void readItems(JsonObject root) {
-		if (root == null || !root.has("items") || !root.get("items").isJsonArray()) {
+		JsonArray array = Json.array(root, "items");
+		if (array == null) {
 			return;
 		}
-		JsonArray array = root.getAsJsonArray("items");
 		Map<String, JsonObject> next = new HashMap<>(array.size() * 2);
 		for (JsonElement element : array) {
 			JsonObject item = element.getAsJsonObject();
@@ -115,18 +117,17 @@ public final class ItemPrices {
 
 	/** Live buy prices; one far above the sell price is an empty or manipulated market and is skipped. */
 	private static void addBazaar(Map<String, Double> prices, JsonObject root) {
-		if (root == null || !root.has("products") || !root.get("products").isJsonObject()) {
+		JsonObject products = Json.object(root, "products");
+		if (products == null) {
 			return;
 		}
-		JsonObject products = root.getAsJsonObject("products");
 		Map<String, Quote> quotes = new HashMap<>(products.size() * 2);
 		for (String id : products.keySet()) {
-			JsonElement status = products.getAsJsonObject(id).get("quick_status");
-			if (status == null || !status.isJsonObject()) {
+			if (!(products.getAsJsonObject(id).get("quick_status") instanceof JsonObject status)) {
 				continue;
 			}
-			double buy = number(status.getAsJsonObject().get("buyPrice"));
-			double sell = number(status.getAsJsonObject().get("sellPrice"));
+			double buy = number(status.get("buyPrice"));
+			double sell = number(status.get("sellPrice"));
 			String key = id.toUpperCase(Locale.ROOT);
 			if (buy > 0 || sell > 0) {
 				quotes.put(key, new Quote(buy, sell));
@@ -139,22 +140,20 @@ public final class ItemPrices {
 	}
 
 	private static double number(JsonElement value) {
-		return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber() ? value.getAsDouble() : 0;
+		return value instanceof JsonPrimitive number && number.isNumber() ? number.getAsDouble() : 0;
 	}
 
 	private static CompletableFuture<JsonObject> fetch(String url) {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 			.timeout(Duration.ofSeconds(30))
 			.header("User-Agent", "Stray/" + Stray.MOD_ID)
-			.GET()
 			.build();
 		return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).handle((response, error) -> {
 			if (error != null || response.statusCode() != 200) {
 				Stray.LOGGER.warn("Container value: no answer from {}", url);
 				return null;
 			}
-			JsonElement body = JsonParser.parseString(response.body());
-			return body.isJsonObject() ? body.getAsJsonObject() : null;
+			return JsonParser.parseString(response.body()) instanceof JsonObject body ? body : null;
 		});
 	}
 }

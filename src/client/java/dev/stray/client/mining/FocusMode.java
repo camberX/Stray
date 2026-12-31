@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.render.StrayUniforms;
+import dev.stray.client.visual.Monochrome;
 
 /**
  * Terrain shader setup shared with Monochrome: adds the Stray uniform block and Monochrome's
@@ -34,11 +35,18 @@ public final class FocusMode {
 		}
 		""";
 
+	private static final String SAMPLE = "(UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize))";
+	private static final String VERTEX_COLOR = "vec4 color = " + SAMPLE + " * vertexColor;";
+
 	private FocusMode() {
 	}
 
 	public static void bind() {
 		StrayUniforms.focus(0f);
+	}
+
+	private static String withFunctions(String source) {
+		return StrayUniforms.insertBlock(source).replace("void main() {", FOCUS_FN + Monochrome.FN + "void main() {");
 	}
 
 	public static String patchVanilla(String source) {
@@ -56,7 +64,7 @@ public final class FocusMode {
 					"strayLight = sample_lightmap(Sampler2, UV2);\n    strayTint = Color;\n    vertexColor = Color * strayLight;"
 				);
 		}
-		if (!source.contains("vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * vertexColor;")) {
+		if (!source.contains(VERTEX_COLOR)) {
 			return source;
 		}
 		String withIns = source.replace(
@@ -66,10 +74,9 @@ public final class FocusMode {
 			//?} else {
 			/*"in vec4 vertexColor;\nflat in vec4 strayTint;\nin vec4 strayLight;"*///?}
 		);
-		String withFn = StrayUniforms.insertBlock(withIns).replace("void main() {", FOCUS_FN + dev.stray.client.visual.Monochrome.FN + "void main() {");
-		return withFn.replace(
-			"vec4 color = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize)) * vertexColor;",
-			"vec4 strayTex = (UseRgss == 1 ? sampleRGSS(Sampler0, texCoord0, 1.0f / TextureSize) : sampleNearest(Sampler0, texCoord0, 1.0f / TextureSize));\n    vec4 color = u_StrayMisc.x > 0.5 ? strayFocus(strayTex, strayTint, strayLight) : strayTex * vertexColor;\n    if (u_StrayMono.a > 0.5 && u_StrayMisc.x < 0.5) {\n        color = strayMono(strayTex, strayTint, strayLight, color);\n    }"
+		return withFunctions(withIns).replace(
+			VERTEX_COLOR,
+			"vec4 strayTex = " + SAMPLE + ";\n    vec4 color = u_StrayMisc.x > 0.5 ? strayFocus(strayTex, strayTint, strayLight) : strayTex * vertexColor;\n    if (u_StrayMono.a > 0.5 && u_StrayMisc.x < 0.5) {\n        color = strayMono(strayTex, strayTint, strayLight, color);\n    }"
 		);
 	}
 
@@ -112,8 +119,7 @@ public final class FocusMode {
 			: source.replace("in vec4 v_Color;", "in vec4 v_Color;\nlayout(location = 12) flat in vec4 strayTint;\nlayout(location = 13) in vec4 strayLight;");
 			//?} else {
 			/*: source.replace("in vec4 v_Color;", "in vec4 v_Color;\nflat in vec4 strayTint;\nin vec4 strayLight;");*///?}
-		String withFn = StrayUniforms.insertBlock(withIns).replace("void main() {", FOCUS_FN + dev.stray.client.visual.Monochrome.FN + "void main() {");
-		return withFn.replace(
+		return withFunctions(withIns).replace(
 			"color *= v_Color;",
 			"vec4 strayTex = color;\n    if (u_StrayMisc.x > 0.5) {\n        color = strayFocus(strayTex, strayTint, strayLight);\n    } else {\n        color *= v_Color;\n    }\n    if (u_StrayMono.a > 0.5 && u_StrayMisc.x < 0.5) {\n        color = strayMono(strayTex, strayTint, strayLight, color);\n    }"
 		);

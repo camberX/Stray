@@ -2,9 +2,15 @@ package dev.stray.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.stray.client.item.custom.CustomItems;
+import dev.stray.client.item.custom.SharedCustomize;
 import dev.stray.client.visual.LegacyBackwardsWalk;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,22 +24,19 @@ public class LivingEntityMixin {
 
 	/** Customized armor keeps its custom look when Hypixel re-sends it for animated dyes. */
 	@Inject(method = "setItemSlot", at = @At("HEAD"), require = 0)
-	private void stray$keepCustomized(net.minecraft.world.entity.EquipmentSlot slot, net.minecraft.world.item.ItemStack stack, CallbackInfo ci) {
+	private void stray$keepCustomized(EquipmentSlot slot, ItemStack stack, CallbackInfo ci) {
 		LivingEntity self = (LivingEntity) (Object) this;
-		if (self == net.minecraft.client.Minecraft.getInstance().player) {
-			dev.stray.client.item.custom.CustomItems.inherit(self.getItemBySlot(slot), stack);
-		} else if (self instanceof net.minecraft.world.entity.player.Player player && self.level().isClientSide()) {
+		if (self == Minecraft.getInstance().player) {
+			CustomItems.inherit(self.getItemBySlot(slot), stack);
+		} else if (self instanceof Player player && self.level().isClientSide()) {
 			// Another Stray user's shared /st customize look on what they wear.
-			dev.stray.client.item.custom.SharedCustomize.changed(player, slot, stack);
+			SharedCustomize.changed(player, slot, stack);
 		}
 	}
 
 	@WrapOperation(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/util/Mth;abs(F)F"))
 	private float stray$rotateBackwardsWalking(float value, Operation<Float> original) {
-		if (LegacyBackwardsWalk.enabled()) {
-			return 0.0F;
-		}
-		return original.call(value);
+		return LegacyBackwardsWalk.enabled() ? 0.0F : original.call(value);
 	}
 
 	@WrapOperation(method = "tickHeadTurn", at = @At(value = "INVOKE", target = "Ljava/lang/Math;abs(F)F"))

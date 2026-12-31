@@ -1,6 +1,5 @@
 package dev.stray.client.dungeon;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -21,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Shared etherwarp routes on stray.gay: the list, one route's rooms, sharing yours and taking
@@ -65,25 +65,14 @@ public final class EtherwarpRoutes {
 	}
 
 	public static void list(Consumer<Result<List<Summary>>> done) {
-		POOL.execute(() -> {
-			HttpResponse<String> response = send("GET", "/api/routes", null, false);
-			if (response == null || response.statusCode() != 200) {
-				deliver(done, new Result<>(null, error(response, "Couldn't load routes.")));
-				return;
-			}
+		request("GET", "/api/routes", null, "Couldn't load routes.", new Result<>(null, "Couldn't read the route list."), done, body -> {
 			List<Summary> routes = new ArrayList<>();
-			try {
-				JsonArray array = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("routes");
-				for (JsonElement element : array) {
-					JsonObject o = element.getAsJsonObject();
-					routes.add(new Summary(text(o, "id"), text(o, "name"), text(o, "description"), text(o, "author"), text(o, "uuid"),
-						number(o, "rooms"), number(o, "points"), o.has("at") ? o.get("at").getAsLong() : 0L));
-				}
-			} catch (Exception e) {
-				deliver(done, new Result<>(null, "Couldn't read the route list."));
-				return;
+			for (JsonElement element : JsonParser.parseString(body).getAsJsonObject().getAsJsonArray("routes")) {
+				JsonObject o = element.getAsJsonObject();
+				routes.add(new Summary(text(o, "id"), text(o, "name"), text(o, "description"), text(o, "author"), text(o, "uuid"),
+					number(o, "rooms"), number(o, "points"), o.has("at") ? o.get("at").getAsLong() : 0L));
 			}
-			deliver(done, new Result<>(routes, null));
+			return routes;
 		});
 	}
 
@@ -93,20 +82,11 @@ public final class EtherwarpRoutes {
 			done.accept(new Result<>(known, null));
 			return;
 		}
-		POOL.execute(() -> {
-			HttpResponse<String> response = send("GET", "/api/routes/" + id, null, false);
-			if (response == null || response.statusCode() != 200) {
-				deliver(done, new Result<>(null, error(response, "Couldn't load that route.")));
-				return;
-			}
-			try {
-				JsonObject data = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("data");
-				Detail detail = new Detail(id, data == null ? new JsonObject() : data);
-				DETAILS.put(id, detail);
-				deliver(done, new Result<>(detail, null));
-			} catch (Exception e) {
-				deliver(done, new Result<>(null, "Couldn't read that route."));
-			}
+		request("GET", "/api/routes/" + id, null, "Couldn't load that route.", new Result<>(null, "Couldn't read that route."), done, body -> {
+			JsonObject data = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("data");
+			Detail detail = new Detail(id, data == null ? new JsonObject() : data);
+			DETAILS.put(id, detail);
+			return detail;
 		});
 	}
 
@@ -116,34 +96,34 @@ public final class EtherwarpRoutes {
 		body.addProperty("name", name);
 		body.add("rooms", rooms);
 		byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-		POOL.execute(() -> {
-			HttpResponse<String> response = send("POST", "/api/routes", bytes, true);
-			if (response == null || response.statusCode() != 200) {
-				deliver(done, new Result<>(null, error(response, "Couldn't share it.")));
-				return;
-			}
-			try {
-				deliver(done, new Result<>(JsonParser.parseString(response.body()).getAsJsonObject().get("id").getAsString(), null));
-			} catch (Exception e) {
-				deliver(done, new Result<>("", null));
-			}
-		});
+		request("POST", "/api/routes", bytes, "Couldn't share it.", new Result<>("", null), done,
+			answer -> JsonParser.parseString(answer).getAsJsonObject().get("id").getAsString());
 	}
 
 	public static void delete(String id, Consumer<Result<Boolean>> done) {
-		POOL.execute(() -> {
-			HttpResponse<String> response = send("DELETE", "/api/routes/" + id, null, true);
-			if (response == null || response.statusCode() != 200) {
-				deliver(done, new Result<>(null, error(response, "Couldn't delete it.")));
-				return;
-			}
+		request("DELETE", "/api/routes/" + id, null, "Couldn't delete it.", null, done, answer -> {
 			DETAILS.remove(id);
-			deliver(done, new Result<>(true, null));
+			return true;
 		});
 	}
 
-	private static <T> void deliver(Consumer<Result<T>> done, Result<T> result) {
-		Minecraft.getInstance().execute(() -> done.accept(result));
+	/** Sends a request and answers with what {@code read} makes of the body, or with {@code unreadable} when it can't. */
+	private static <T> void request(String method, String path, byte[] body, String failed, Result<T> unreadable, Consumer<Result<T>> done, Function<String, T> read) {
+		POOL.execute(() -> {
+			HttpResponse<String> response = send(method, path, body, !method.equals("GET"));
+			Result<T> result;
+			if (response == null || response.statusCode() != 200) {
+				result = new Result<>(null, error(response, failed));
+			} else {
+				try {
+					result = new Result<>(read.apply(response.body()), null);
+				} catch (Exception e) {
+					result = unreadable;
+				}
+			}
+			Result<T> answer = result;
+			Minecraft.getInstance().execute(() -> done.accept(answer));
+		});
 	}
 
 	private static String error(HttpResponse<String> response, String fallback) {
@@ -172,15 +152,15 @@ public final class EtherwarpRoutes {
 			try {
 				HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(BASE + path))
 					.timeout(Duration.ofSeconds(15))
-					.header("User-Agent", "Stray");
+					.header("User-Agent", "Stray")
+					.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body));
 				if (token != null) {
 					builder.header("Authorization", "Bearer " + token);
 				}
 				if (body != null) {
 					builder.header("Content-Type", "application/json");
 				}
-				HttpRequest.BodyPublisher publisher = body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(body);
-				HttpResponse<String> response = HTTP.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofString());
+				HttpResponse<String> response = HTTP.send(builder.build(), HttpResponse.BodyHandlers.ofString());
 				if (auth && response.statusCode() == 401) {
 					CasinoApi.dropToken();
 					continue;

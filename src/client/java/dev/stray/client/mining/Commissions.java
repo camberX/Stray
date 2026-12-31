@@ -2,6 +2,7 @@ package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
+import dev.stray.client.net.SlotGuard;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -56,25 +57,24 @@ public final class Commissions {
 		return !dev.stray.Edition.LEGIT && on() && StrayConfig.get().commissionsAutoClaim;
 	}
 
-	public static boolean isMenu(AbstractContainerScreen<?> screen) {
-		return screen != null && Text.strip(screen.getTitle().getString()).trim().equals("Commissions");
+	private static boolean isMenu(AbstractContainerScreen<?> screen) {
+		return Text.strip(screen.getTitle().getString()).trim().equals("Commissions");
+	}
+
+	/** The open Commissions menu, null when something else or nothing is open. */
+	static AbstractContainerScreen<?> openMenu(Minecraft client) {
+		return client.gui.screen() instanceof AbstractContainerScreen<?> screen && isMenu(screen) ? screen : null;
 	}
 
 	static List<String> lore(ItemStack stack) {
 		List<String> out = new ArrayList<>();
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore != null) {
-			for (Component line : lore.lines()) {
-				out.add(Text.strip(line.getString()).trim());
-			}
+		for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
+			out.add(Text.strip(line.getString()).trim());
 		}
 		return out;
 	}
 
 	static boolean completed(ItemStack stack) {
-		if (stack.isEmpty()) {
-			return false;
-		}
 		for (String line : lore(stack)) {
 			if (line.contains("COMPLETED")) {
 				return true;
@@ -98,11 +98,9 @@ public final class Commissions {
 	// ------------------------------------------------------------------ highlight
 
 	public static void drawSlot(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, Slot slot) {
-		StrayConfig config = StrayConfig.get();
-		if (!on() || !config.commissionsHighlight || slot.container == Minecraft.getInstance().player.getInventory() || !isMenu(screen)) {
-			return;
-		}
-		if (completed(slot.getItem())) {
+		if (on() && StrayConfig.get().commissionsHighlight
+			&& slot.container != Minecraft.getInstance().player.getInventory()
+			&& isMenu(screen) && completed(slot.getItem())) {
 			graphics.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0x7000E040);
 		}
 	}
@@ -111,14 +109,10 @@ public final class Commissions {
 
 	/** Each commission in the menu: its name (the first lore line the tab list also names, else the first line) and progress. */
 	private static void syncHud(AbstractContainerMenu menu) {
-		List<MiningTracker.Commission> known = MiningTracker.snapshot().commissions();
 		List<MiningTracker.Commission> read = new ArrayList<>();
 		int size = menu.slots.size() - 36;
 		for (int i = 0; i < size; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
-			if (stack.isEmpty()) {
-				continue;
-			}
 			List<String> lines = lore(stack);
 			boolean done = completed(stack);
 			Float percent = null;
@@ -129,53 +123,49 @@ public final class Commissions {
 					break;
 				}
 			}
-			if (!done && percent == null) {
-				continue;
+			if (done || percent != null) {
+				float fraction = done ? 1f : Math.max(0f, Math.min(1f, percent / 100f));
+				read.add(new MiningTracker.Commission(name(lines), done ? "Done" : Math.round(percent) + "%", fraction, done));
 			}
-			String name = null;
-			for (String line : lines) {
-				for (MiningTracker.Commission commission : known) {
-					if (line.equalsIgnoreCase(commission.name())) {
-						name = commission.name();
-					}
-				}
-				if (name != null) {
-					break;
-				}
-			}
-			if (name == null) {
-				for (String line : lines) {
-					if (!line.isBlank()) {
-						name = line;
-						break;
-					}
-				}
-			}
-			if (name == null) {
-				continue;
-			}
-			float fraction = done ? 1f : Math.max(0f, Math.min(1f, percent / 100f));
-			read.add(new MiningTracker.Commission(name, done ? "Done" : Math.round(percent) + "%", fraction, done));
 		}
 		if (!read.isEmpty()) {
 			MiningTracker.fromMenu(read);
 		}
 	}
 
+	private static String name(List<String> lines) {
+		for (String line : lines) {
+			for (MiningTracker.Commission commission : MiningTracker.snapshot().commissions()) {
+				if (line.equalsIgnoreCase(commission.name())) {
+					return commission.name();
+				}
+			}
+		}
+		return Text.firstNonBlank(lines.toArray(String[]::new));
+	}
+
 	// ------------------------------------------------------------------ claiming
 
 	/** "<NAME> Commission Complete!": with the pigeon, open the menu and claim. */
 	public static void onChat(String plain) {
-		if (plain != null && COMPLETE_CHAT.matcher(plain).matches() && MiningTracker.inMiningIsland()) {
+		if (!COMPLETE_CHAT.matcher(plain).matches()) {
+			return;
+		}
+		if (MiningTracker.inMiningIsland()) {
 			CommissionRates.onCompleted();
 		}
-		if (autoClaim() && StrayConfig.get().commissionsPigeon && plain != null && COMPLETE_CHAT.matcher(plain).matches()) {
+		if (autoClaim() && StrayConfig.get().commissionsPigeon) {
 			pending = true;
 		}
 	}
 
 	private static int pause() {
 		return 2 + ThreadLocalRandom.current().nextInt(2);
+	}
+
+	/** The step after a run: back to the slot you held before, if it was another one. */
+	private static Step back() {
+		return previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
 	}
 
 	private static int pigeonSlot(LocalPlayer player) {
@@ -193,7 +183,7 @@ public final class Commissions {
 			step = Step.IDLE;
 			return;
 		}
-		AbstractContainerScreen<?> screen = client.gui.screen() instanceof AbstractContainerScreen<?> s && isMenu(s) ? s : null;
+		AbstractContainerScreen<?> screen = openMenu(client);
 		if (screen != null && StrayConfig.get().commissionsHud && player.tickCount != lastMenuSync && player.tickCount % 5 == 0) {
 			lastMenuSync = player.tickCount;
 			syncHud(screen.getMenu());
@@ -232,17 +222,17 @@ public final class Commissions {
 					step = Step.IDLE;
 					return;
 				}
-				if (!dev.stray.client.net.SlotGuard.canSwap()) {
+				if (!SlotGuard.canSwap()) {
 					return;
 				}
 				player.getInventory().setSelectedSlot(slot);
-				dev.stray.client.net.SlotGuard.markSwapped();
+				SlotGuard.markSwapped();
 				step = Step.USE;
 				wait = pause();
 			}
 			case USE -> {
 				if (client.gui.screen() != null || !"ROYAL_PIGEON".equals(ItemIds.skyblockId(player.getMainHandItem()))) {
-					step = previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
+					step = back();
 					return;
 				}
 				client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
@@ -254,17 +244,17 @@ public final class Commissions {
 					step = Step.CLAIM;
 					wait = pause();
 				} else if (++waitedForMenu > 60) {
-					step = previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
+					step = back();
 				}
 			}
 			case CLAIM -> {
 				if (screen == null) {
-					step = previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
+					step = back();
 					return;
 				}
 				List<Integer> done = completedSlots(screen.getMenu());
 				if (done.isEmpty()) {
-					step = ownMenu && StrayConfig.get().commissionsClose ? Step.CLOSE : previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
+					step = ownMenu && StrayConfig.get().commissionsClose ? Step.CLOSE : back();
 					wait = pause();
 					return;
 				}
@@ -277,20 +267,15 @@ public final class Commissions {
 				if (screen != null) {
 					player.closeContainer();
 				}
-				step = previousSlot >= 0 ? Step.SWAP_BACK : Step.IDLE;
+				step = back();
 				wait = pause();
 			}
 			case SWAP_BACK -> {
-				if (client.gui.screen() != null) {
+				if (client.gui.screen() != null || !SlotGuard.canSwap()) {
 					return;
 				}
-				if (!dev.stray.client.net.SlotGuard.canSwap()) {
-					return;
-				}
-				if (previousSlot >= 0 && previousSlot < 9) {
-					player.getInventory().setSelectedSlot(previousSlot);
-					dev.stray.client.net.SlotGuard.markSwapped();
-				}
+				player.getInventory().setSelectedSlot(previousSlot);
+				SlotGuard.markSwapped();
 				previousSlot = -1;
 				step = Step.IDLE;
 			}

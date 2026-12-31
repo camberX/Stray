@@ -4,6 +4,7 @@ import dev.stray.client.util.Text;
 import net.minecraft.util.Mth;
 
 import java.util.Locale;
+import java.util.Set;
 
 public record NowPlaying(
 	String title,
@@ -34,28 +35,16 @@ public record NowPlaying(
 
 	public NowPlaying cleaned() {
 		String cleanedAlbum = placeholder(album) ? "" : nullToEmpty(album);
-		if (companionSource(source) && !placeholder(title)) {
-			String cleanedArtist = placeholder(artist) ? Split.of(title).artist : artist.trim();
-			String cleanedTitle = placeholder(artist) ? Split.of(title).title : title.trim();
-			return new NowPlaying(
-				cleanedTitle,
-				cleanedArtist,
-				cleanedAlbum,
-				nullToEmpty(app),
-				nullToEmpty(source),
-				nullToEmpty(cover),
-				playing,
-				positionMs,
-				durationMs,
-				sampledAtNanos,
-				sourcePositionMs
-			);
-		}
-		Split split = Split.of(title);
+		Split split = Split.of(title, SEPARATORS);
 		String cleanedTitle = split.title;
-		String cleanedArtist = preferArtist(cleanedAlbum, artist, split.artist);
-		if (sameName(cleanedArtist, cleanedAlbum)) {
-			cleanedArtist = "";
+		String cleanedArtist;
+		if (!companionSource(source) || placeholder(title)) {
+			cleanedArtist = preferArtist(cleanedAlbum, artist, split.artist);
+		} else if (placeholder(artist)) {
+			cleanedArtist = split.artist;
+		} else {
+			cleanedTitle = title.trim();
+			cleanedArtist = artist.trim();
 		}
 		return new NowPlaying(
 			cleanedTitle,
@@ -72,39 +61,42 @@ public record NowPlaying(
 		);
 	}
 
-	public NowPlaying withCatalog(String catalogTitle, String catalogArtist, String catalogAlbum, String catalogCover, long catalogDurationMs) {
+	/** Fills what is missing from an online lookup. */
+	NowPlaying withCatalog(TrackLookup.Hit hit) {
 		NowPlaying base = cleaned();
-		boolean missingArtist = placeholder(base.artist) || (!placeholder(base.album) && sameName(base.artist, base.album));
-		String newArtist = missingArtist
-			? firstPerson(catalogArtist, base.artist)
-			: base.artist;
+		boolean missingArtist = placeholder(base.artist) || sameName(base.artist, base.album);
 		return new NowPlaying(
 			base.title,
-			newArtist,
-			Text.firstNonBlank(base.album, catalogAlbum),
+			missingArtist ? preferArtist("", hit.artist(), base.artist) : base.artist,
+			Text.firstNonBlank(base.album, hit.album()),
 			base.app,
 			base.source,
-			Text.firstNonBlank(base.cover, catalogCover),
+			Text.firstNonBlank(base.cover, hit.cover()),
 			base.playing,
 			base.positionMs,
-			base.durationMs > 0L ? base.durationMs : Math.max(0L, catalogDurationMs),
+			base.durationMs > 0L ? base.durationMs : Math.max(0L, hit.durationMs()),
 			base.sampledAtNanos,
 			base.sourcePositionMs
 		);
 	}
 
+	private static final String[] SEPARATORS = {" • ", " · ", " – ", " — ", " | ", " by "};
+	private static final Set<String> COMPANIONS = Set.of("ytm", "ytmd", "cider", "companion", "playerctl");
+	/** Names of players that show up where a title or artist should be. */
+	private static final Set<String> PLACEHOLDERS = Set.of(
+		"youtube music", "youtubemusic", "youtube",
+		"spotify", "spotify premium", "spotify free",
+		"chrome", "microsoft edge", "edge", "brave",
+		"media", "unknown", "various artists"
+	);
+	private static final String[] YOUTUBE_MUSIC = {"cider", "youtubemusic", "youtube music", "youtube.music", "ytm", "electron"};
+	private static final String[] BROWSERS = {"chrome", "edge", "brave", "firefox", "opera", "vivaldi", "youtube", "ytm", "cider", "electron"};
 	private static final long SEEK_MS = 800L;
+	/** As a sample time: when the track is built. */
+	private static final long NOW = 0L;
 
 	static boolean companionSource(String source) {
-		if (source == null || source.isBlank()) {
-			return false;
-		}
-		String lower = source.toLowerCase(Locale.ROOT);
-		return lower.equals("ytm")
-			|| lower.equals("ytmd")
-			|| lower.equals("cider")
-			|| lower.equals("companion")
-			|| lower.equals("playerctl");
+		return source != null && COMPANIONS.contains(source.toLowerCase(Locale.ROOT));
 	}
 
 	/**
@@ -113,20 +105,11 @@ public record NowPlaying(
 	 * from YouTube Music SMTC is not a seek.
 	 */
 	private static boolean isRealSeek(long source, long previousSource, long expected, String kind, String previousKind) {
-		if (source < 0L) {
-			return false;
-		}
-		if (Math.abs(source - expected) <= SEEK_MS) {
-			return false;
-		}
-		if (source == 0L && previousSource <= 0L) {
+		if (source < 0L || Math.abs(source - expected) <= SEEK_MS || source == 0L && previousSource <= 0L) {
 			return false;
 		}
 		if (source == 0L && previousSource > SEEK_MS) {
-			if (companionSource(previousKind) && !companionSource(kind)) {
-				return false;
-			}
-			return true;
+			return !companionSource(previousKind) || companionSource(kind);
 		}
 		return Math.abs(source - previousSource) > SEEK_MS;
 	}
@@ -134,34 +117,28 @@ public record NowPlaying(
 	public NowPlaying carryTime(NowPlaying previous) {
 		if (companionSource(source) && (previous == null || !companionSource(previous.source))) {
 			long start = sourcePositionMs >= 0L ? sourcePositionMs : Math.max(0L, positionMs);
-			return withTimeline(start, durationMs, System.nanoTime(), sourcePositionMs);
+			return withTimeline(start, durationMs, NOW, sourcePositionMs);
 		}
 		if (sourcePositionMs < 0L && !companionSource(source)) {
-			return withTimeline(0L, 0L, System.nanoTime(), -1L);
+			return withTimeline(0L, 0L, NOW, -1L);
 		}
 		if (previous == null || !previous.present() || !titlesClose(title, previous.title)) {
 			long start = sourcePositionMs > 0L ? sourcePositionMs : Math.max(0L, positionMs);
-			return withTimeline(start, durationMs, System.nanoTime(), sourcePositionMs);
+			return withTimeline(start, durationMs, NOW, sourcePositionMs);
 		}
 		long dur = durationMs > 0L ? durationMs : previous.durationMs;
 		long expected = previous.displayPositionMs();
 		long source = sourcePositionMs;
 		if (isRealSeek(source, previous.sourcePositionMs, expected, this.source, previous.source)) {
-			return withTimeline(source, dur, System.nanoTime(), source);
+			return withTimeline(source, dur, NOW, source);
 		}
-		if (!playing) {
-			return withTimeline(expected, dur, System.nanoTime(), source);
+		if (playing && previous.playing && previous.sampledAtNanos > 0L) {
+			return withTimeline(previous.positionMs, dur, previous.sampledAtNanos, source);
 		}
-		long origin = previous.sampledAtNanos > 0L ? previous.positionMs : expected;
-		long sampled = previous.sampledAtNanos > 0L ? previous.sampledAtNanos : System.nanoTime();
-		if (!previous.playing) {
-			origin = expected;
-			sampled = System.nanoTime();
-		}
-		return withTimeline(origin, dur, sampled, source);
+		return withTimeline(expected, dur, NOW, source);
 	}
 
-	public NowPlaying withTimeline(long positionMs, long durationMs, long sampledAtNanos, long sourcePositionMs) {
+	private NowPlaying withTimeline(long positionMs, long durationMs, long sampledAtNanos, long sourcePositionMs) {
 		return new NowPlaying(
 			title,
 			artist,
@@ -188,8 +165,6 @@ public record NowPlaying(
 		long positionMs,
 		long durationMs
 	) {
-		long raw = positionMs;
-		long pos = positionMs < 0L ? 0L : positionMs;
 		return new NowPlaying(
 			title,
 			artist,
@@ -198,34 +173,23 @@ public record NowPlaying(
 			source,
 			cover,
 			playing,
-			pos,
+			Math.max(0L, positionMs),
 			Math.max(0L, durationMs),
 			System.nanoTime(),
-			raw
+			positionMs
 		);
 	}
 
 	public String artistLine() {
-		if (placeholder(artist)) {
-			return "";
-		}
-		return artist.trim();
+		return placeholder(artist) ? "" : artist.trim();
 	}
 
 	public String sourceLabel() {
-		String raw = ((app == null ? "" : app) + " " + (source == null ? "" : source)).toLowerCase(Locale.ROOT);
+		String raw = (nullToEmpty(app) + " " + nullToEmpty(source)).toLowerCase(Locale.ROOT);
 		if (raw.contains("spotify")) {
 			return "SPOTIFY";
 		}
-		if (raw.contains("cider")
-			|| raw.contains("youtubemusic")
-			|| raw.contains("youtube music")
-			|| raw.contains("youtube.music")
-			|| raw.contains("ytm")
-			|| raw.contains("ytmd")
-			|| "browser".equals(source)
-			|| "ytm".equals(source)
-			|| raw.contains("electron")) {
+		if ("browser".equals(source) || containsAny(raw, YOUTUBE_MUSIC)) {
 			return "YOUTUBE MUSIC";
 		}
 		if (raw.contains("youtube")) {
@@ -237,22 +201,17 @@ public record NowPlaying(
 		return "MEDIA";
 	}
 
-	private static boolean browserApp(String app) {
-		String raw = app == null ? "" : app.toLowerCase(Locale.ROOT);
-		return raw.contains("chrome")
-			|| raw.contains("edge")
-			|| raw.contains("brave")
-			|| raw.contains("firefox")
-			|| raw.contains("opera")
-			|| raw.contains("vivaldi")
-			|| raw.contains("youtube")
-			|| raw.contains("ytm")
-			|| raw.contains("cider")
-			|| raw.contains("electron");
+	private static boolean containsAny(String text, String[] parts) {
+		for (String part : parts) {
+			if (text.contains(part)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public boolean youtubeMusic() {
-		return "YOUTUBE MUSIC".equals(sourceLabel()) || browserApp(app);
+		return "YOUTUBE MUSIC".equals(sourceLabel()) || containsAny(nullToEmpty(app).toLowerCase(Locale.ROOT), BROWSERS);
 	}
 
 	public long displayPositionMs() {
@@ -270,33 +229,25 @@ public record NowPlaying(
 		if (playing && sampledAtNanos > 0L) {
 			extra = Math.max(0L, (System.nanoTime() - sampledAtNanos) / 1_000_000L);
 		}
-		long pos = (positionMs < 0L ? 0L : positionMs) + extra;
-		if (durationMs > 0L) {
-			pos = Math.min(pos, durationMs);
-		}
-		return Math.max(0L, pos);
+		long pos = Math.max(0L, positionMs) + extra;
+		return durationMs > 0L ? Math.min(pos, durationMs) : pos;
 	}
 
 	public String clockLine() {
-		String elapsed = clock(displayPositionMs());
-		if (durationMs > 0L) {
-			return elapsed + "/" + clock(durationMs);
-		}
-		return elapsed + "/--:--";
+		return clock(displayPositionMs()) + "/" + (durationMs > 0L ? clock(durationMs) : "--:--");
 	}
 
 	public float progress() {
 		if (durationMs <= 0L) {
-			return "spotify".equals(source) ? 0f : (playing ? 0.08f : 0f);
+			return playing && !"spotify".equals(source) ? 0.08f : 0f;
 		}
 		return Mth.clamp(displayPositionMs() / (float) durationMs, 0f, 1f);
 	}
 
 	public static String clock(long millis) {
 		long total = Math.max(0L, millis) / 1000L;
-		long m = total / 60L;
 		long s = total % 60L;
-		return m + ":" + (s < 10 ? "0" : "") + s;
+		return total / 60L + ":" + (s < 10 ? "0" : "") + s;
 	}
 
 	static boolean sameName(String left, String right) {
@@ -312,52 +263,24 @@ public record NowPlaying(
 			// Titles without a single Latin letter or digit.
 			return left != null && right != null && !left.isBlank() && left.trim().equalsIgnoreCase(right.trim());
 		}
-		return a.equals(b) || a.contains(b) || b.contains(a);
+		return a.contains(b) || b.contains(a);
 	}
 
 	static boolean placeholder(String value) {
-		if (value == null || value.isBlank()) {
-			return true;
-		}
-		String lower = value.trim().toLowerCase(Locale.ROOT);
-		return lower.equals("youtube music")
-			|| lower.equals("youtubemusic")
-			|| lower.equals("youtube")
-			|| lower.equals("spotify")
-			|| lower.equals("spotify premium")
-			|| lower.equals("spotify free")
-			|| lower.equals("chrome")
-			|| lower.equals("microsoft edge")
-			|| lower.equals("edge")
-			|| lower.equals("brave")
-			|| lower.equals("media")
-			|| lower.equals("unknown")
-			|| lower.equals("various artists");
+		return value == null || value.isBlank() || PLACEHOLDERS.contains(value.trim().toLowerCase(Locale.ROOT));
 	}
 
-	static String preferArtist(String album, String... people) {
+	/** The first real name that isn't just the album's. */
+	private static String preferArtist(String album, String... people) {
 		for (String value : people) {
-			if (placeholder(value)) {
-				continue;
-			}
-			if (!placeholder(album) && sameName(value, album)) {
-				continue;
-			}
-			return value.trim();
-		}
-		return "";
-	}
-
-	private static String firstPerson(String... values) {
-		for (String value : values) {
-			if (!placeholder(value)) {
+			if (!placeholder(value) && !sameName(value, album)) {
 				return value.trim();
 			}
 		}
 		return "";
 	}
 
-	private static String nullToEmpty(String value) {
+	static String nullToEmpty(String value) {
 		return value == null ? "" : value;
 	}
 
@@ -373,19 +296,16 @@ public record NowPlaying(
 			.trim();
 	}
 
-	private record Split(String title, String artist) {
-		private static Split of(String raw) {
-			String title = raw == null ? "" : raw.trim();
-			if (title.isEmpty()) {
-				return new Split("", "");
-			}
-			String[] seps = {" • ", " · ", " – ", " — ", " | ", " by "};
-			for (String sep : seps) {
-				int at = title.indexOf(sep);
-				if (at > 0 && at + sep.length() < title.length()) {
+	/** "Title • Artist" taken apart; no artist when none of the separators is in it. */
+	record Split(String title, String artist) {
+		static Split of(String raw, String[] separators) {
+			String title = nullToEmpty(raw).trim();
+			for (String separator : separators) {
+				int at = title.indexOf(separator);
+				if (at > 0 && at + separator.length() < title.length()) {
 					String left = title.substring(0, at).trim();
-					String right = title.substring(at + sep.length()).trim();
-					if (!placeholder(right) && !left.isEmpty()) {
+					String right = title.substring(at + separator.length()).trim();
+					if (!placeholder(right) && !left.isBlank()) {
 						return new Split(left, right);
 					}
 				}

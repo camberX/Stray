@@ -9,7 +9,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Reads compiled CS2 files by game path ("materials/x.vtex" or with _c) from a VPK or a folder. */
 public abstract class Assets {
-	private final Map<String, Object> cache = new ConcurrentHashMap<>();
+	private final Map<String, Resource> resources = new ConcurrentHashMap<>();
+	private final Map<String, Tex> textures = new ConcurrentHashMap<>();
 
 	/** Raw bytes of a compiled file (path already ends in _c), or null if absent. */
 	protected abstract byte[] readRaw(String path) throws IOException;
@@ -30,41 +31,25 @@ public abstract class Assets {
 	}
 
 	public Resource resource(String path) {
-		String key = "res:" + compiled(path);
-		Object hit = cache.get(key);
-		if (hit != null) {
-			return (Resource) hit;
-		}
-		byte[] b = read(path);
-		Resource r = b == null ? null : new Resource(b);
-		if (r != null) {
-			cache.put(key, r);
-		}
-		return r;
+		return resources.computeIfAbsent(compiled(path), key -> {
+			byte[] b = read(path);
+			return b == null ? null : new Resource(b);
+		});
 	}
 
 	/** Decoded texture sampler at a mip whose width is at most maxSize. */
-	public Tex texture(String path, int maxSize, boolean floats) {
+	public Tex texture(String path, int maxSize) {
 		if (path == null || path.isEmpty()) {
 			return null;
 		}
-		String key = "tex:" + compiled(path) + ":" + maxSize;
-		Object hit = cache.get(key);
-		if (hit != null) {
-			return (Tex) hit;
-		}
-		Resource r = resource(path);
-		if (r == null) {
-			return null;
-		}
-		Vtex v = new Vtex(r);
-		int mip = 0;
-		while (mip < v.mips - 1 && v.mipWidth(mip) > maxSize) {
-			mip++;
-		}
-		Tex t = new Tex(v.mipWidth(mip), v.mipHeight(mip), v.rgbaFloat(mip));
-		cache.put(key, t);
-		return t;
+		return textures.computeIfAbsent(compiled(path) + ":" + maxSize, key -> {
+			Resource r = resource(path);
+			if (r == null) {
+				return null;
+			}
+			Vtex v = new Vtex(r);
+			int mip = v.mip(maxSize);
+			return new Tex(v.mipWidth(mip), v.mipHeight(mip), v.rgbaFloat(mip));
+		});
 	}
-
 }

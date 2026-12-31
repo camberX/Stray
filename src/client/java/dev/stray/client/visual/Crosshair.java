@@ -3,15 +3,16 @@ package dev.stray.client.visual;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.zip.DataFormatException;
 import java.util.zip.Deflater;
@@ -60,7 +61,7 @@ public final class Crosshair {
 		}
 
 		public boolean same(Design other) {
-			return size == other.size && java.util.Arrays.equals(pixels, other.pixels);
+			return size == other.size && Arrays.equals(pixels, other.pixels);
 		}
 
 		/** The code it is saved and shared as. */
@@ -76,7 +77,7 @@ public final class Crosshair {
 			byte[] packed = new byte[raw.capacity() + 64];
 			int length = deflater.deflate(packed);
 			deflater.end();
-			return CODE + Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Arrays.copyOf(packed, length));
+			return CODE + Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(packed, length));
 		}
 	}
 
@@ -154,11 +155,7 @@ public final class Crosshair {
 		Design out = blank(15);
 		int c = 7;
 		switch (index) {
-			case 1 -> {
-				for (int i = 3; i <= 6; i++) {
-					cross(out, c, i, argb);
-				}
-			}
+			case 1 -> arms(out, c, 3, 6, argb);
 			case 2 -> {
 				for (int y = -1; y <= 1; y++) {
 					for (int x = -1; x <= 1; x++) {
@@ -201,20 +198,18 @@ public final class Crosshair {
 				}
 				out.set(c, c, argb);
 			}
-			default -> {
-				for (int i = 0; i <= 4; i++) {
-					cross(out, c, i, argb);
-				}
-			}
+			default -> arms(out, c, 0, 4, argb);
 		}
 		return out;
 	}
 
-	private static void cross(Design out, int c, int i, int argb) {
-		out.set(c - i, c, argb);
-		out.set(c + i, c, argb);
-		out.set(c, c - i, argb);
-		out.set(c, c + i, argb);
+	private static void arms(Design out, int c, int from, int to, int argb) {
+		for (int i = from; i <= to; i++) {
+			out.set(c - i, c, argb);
+			out.set(c + i, c, argb);
+			out.set(c, c - i, argb);
+			out.set(c, c + i, argb);
+		}
 	}
 
 	// ------------------------------------------------------------------ drawing it
@@ -233,7 +228,7 @@ public final class Crosshair {
 		StrayConfig config = StrayConfig.get();
 		Baked baked = mob ? ON_MOB : NORMAL;
 		bake(baked, mob);
-		float pixel = dev.stray.client.render.GuiDraw.pixel();
+		float pixel = GuiDraw.pixel();
 		int left = x - baked.side / 2;
 		int top = y - baked.side / 2;
 		graphics.pose().pushMatrix();
@@ -268,8 +263,7 @@ public final class Crosshair {
 				image.setPixel(x, y, finish(argb, config.crosshairOpacity, config.crosshairInvert));
 			}
 		}
-		// Registering an id again frees the texture it had.
-		Minecraft.getInstance().getTextureManager().register(baked.id, new DynamicTexture(() -> "stray-crosshair", image));
+		Images.register(baked.id, "stray-crosshair", image);
 		baked.side = side;
 		baked.key = key;
 	}

@@ -3,22 +3,26 @@ package dev.stray.client.mining;
 import dev.stray.client.util.TabList;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.farming.PestCooldown;
+import dev.stray.client.hud.StrayTitle;
 import dev.stray.client.net.ServerTicks;
 import dev.stray.client.item.ItemText;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.ui.StrayScreen;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.scores.PlayerTeam;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,14 +37,16 @@ public final class MiningTracker {
 		"^(players?\\b|info|area\\b|server\\b|gems\\b|profile\\b|sb level|bank\\b|skills\\b|stats\\b|event\\b|pet\\b|powders?\\b|crystals?\\b|pickaxe ability|unclaimed|forges?\\b|timers\\b|party\\b|slayer\\b|active effects|bestiary|essence|collection|fire sales|election|north stars|guests\\b|coop\\b|island\\b|minions?\\b|account info|dungeon stats|player stats|puzzles\\b|opened rooms).*",
 		Pattern.CASE_INSENSITIVE
 	);
-	private static final Comparator<PlayerInfo> TAB_ORDER = Comparator
-		.comparingInt((PlayerInfo info) -> -info.getTabListOrder())
-		.thenComparingInt(info -> info.getGameMode() == GameType.SPECTATOR ? 1 : 0)
-		.thenComparing(info -> {
-			PlayerTeam team = info.getTeam();
-			return team == null ? "" : team.getName();
-		})
-		.thenComparing(info -> info.getProfile().name(), String.CASE_INSENSITIVE_ORDER);
+	/** The pickaxe abilities as Hypixel names them. */
+	private static final String[] ABILITIES = {
+		"Pickobulus", "Mining Speed Boost", "Maniac Miner", "Gemstone Infusion", "Sheer Force", "Tunnel Vision", "Anomalous Desire"
+	};
+	/** Parts of the area names on the mining islands. */
+	private static final String[] MINING_AREAS = {
+		"dwarven", "crystal hollow", "glacite", "divan", "magma field", "precursor", "goblin holdout", "mithril deposit",
+		"khazad", "forge", "base camp", "mineshaft", "quarry", "rampart", "upper mines", "royal mines", "cliffside veins",
+		"lava springs", "deep cavern"
+	};
 	private static final long ALERT_MS = 3500L;
 	/**
 	 * Cooldown starts on cast and is shared by every pickaxe ability.
@@ -64,12 +70,12 @@ public final class MiningTracker {
 	private static final Object LOCK = new Object();
 	private static List<Commission> commissions = List.of();
 	/** Each commission's progress as the tab list last showed it. */
-	private static final java.util.Map<String, String> lastTab = new java.util.HashMap<>();
+	private static final Map<String, String> lastTab = new HashMap<>();
 	/**
 	 * Progress Stray worked out before the tab list caught up (a titanium ore broken, the
 	 * "Commission Complete!" line). Dropped as soon as the tab list shows something new.
 	 */
-	private static final java.util.Map<String, Commission> ahead = new java.util.HashMap<>();
+	private static final Map<String, Commission> ahead = new HashMap<>();
 	private static final Pattern COMPLETE = Pattern.compile("^(.+?) Commission Complete!.*$");
 	private static String ability = "Pickaxe";
 	private static boolean abilityReady = true;
@@ -113,18 +119,20 @@ public final class MiningTracker {
 			return;
 		}
 		int t = client.player.tickCount;
-		boolean hot;
+		boolean hot = inMiningIsland();
 		synchronized (LOCK) {
-			hot = !commissions.isEmpty() || !abilityReady;
+			hot |= !commissions.isEmpty() || !abilityReady;
 		}
-		hot = hot || inMiningIsland();
 		int interval = hot ? 10 : 20;
 		if (parseTick != Integer.MIN_VALUE && t - parseTick < interval && t >= parseTick) {
 			return;
 		}
 		parseTick = t;
-		List<Commission> parsed = readCommissions(client);
-		syncAbility(client);
+		List<String> lines = PestCooldown.tabEntries(client).stream()
+			.map(info -> cleanName(plain(TabList.displayName(info))))
+			.toList();
+		List<Commission> parsed = readCommissions(lines.subList(0, Math.min(80, lines.size())));
+		syncAbility(lines);
 		synchronized (LOCK) {
 			commissions = merge(parsed);
 			if (!abilityReady && System.currentTimeMillis() >= cooldownUntil) {
@@ -136,25 +144,21 @@ public final class MiningTracker {
 
 	public static void onChat(Component message) {
 		String text = plain(message);
-		if (text.isEmpty()) {
-			return;
-		}
 		Matcher complete = COMPLETE.matcher(text);
 		if (complete.matches()) {
 			markComplete(complete.group(1).trim());
 			return;
 		}
 		String key = text.toLowerCase(Locale.ROOT);
+		String name = abilityIn(text);
 		if (key.contains("has expired")) {
-			String expired = abilityIn(text);
 			synchronized (LOCK) {
 				// Only its own line: "Your Kill Combo has expired!" and potions say the same.
-				if (expired != null && expired.equals(activeName)) {
+				if (name != null && name.equals(activeName)) {
 					// Learn how long this ability lasts, for the countdown next time.
 					long ticks = ServerTicks.seen() - activeStarted;
 					if (ticks >= 40L && ticks <= MAX_ACTIVE_TICKS) {
 						StrayConfig.get().pickaxeAbilityTicks.put(activeName, (int) ticks);
-						dev.stray.client.config.UnloadState.markDirty();
 					}
 					activeName = "";
 				}
@@ -163,19 +167,17 @@ public final class MiningTracker {
 		}
 		int mentioned = key.contains("cooldown") ? clockSeconds(text) : -1;
 		if (mentioned >= 0) {
-			String named = abilityIn(text);
-			applyRemaining(named == null ? ability : named, mentioned);
+			applyRemaining(name == null ? ability : name, mentioned);
 			return;
 		}
-		String name = abilityIn(text);
 		if (name == null) {
 			return;
 		}
 		if (key.contains("is now available")) {
-			if (justCast()) {
-				return; // about the last cooldown, not the one that just started
+			// Just after a cast it is about the last cooldown, not the one that just started.
+			if (!justCast()) {
+				markReady(name, true);
 			}
-			markReady(name, true);
 			return;
 		}
 		if (key.contains("you used") && key.contains("pickaxe ability")) {
@@ -280,62 +282,41 @@ public final class MiningTracker {
 
 	public static boolean inMiningIsland() {
 		String area = SkyblockLocation.area.toLowerCase(Locale.ROOT);
-		if (area.isEmpty()) {
-			return false;
+		for (String name : MINING_AREAS) {
+			if (area.contains(name)) {
+				return true;
+			}
 		}
-		return area.contains("dwarven")
-			|| area.contains("crystal hollow")
-			|| area.contains("glacite")
-			|| area.contains("mines of divan")
-			|| area.contains("magma field")
-			|| area.contains("precursor")
-			|| area.contains("goblin holdout")
-			|| area.contains("mithril deposit")
-			|| area.contains("khazad")
-			|| area.contains("the forge")
-			|| area.contains("forge")
-			|| area.contains("base camp")
-			|| area.contains("mineshaft")
-			|| area.contains("quarry")
-			|| area.contains("rampart")
-			|| area.contains("upper mines")
-			|| area.contains("royal mines")
-			|| area.contains("cliffside veins")
-			|| area.contains("lava springs")
-			|| area.contains("divan")
-			|| area.contains("deep cavern");
+		return false;
 	}
 
-	private static void syncAbility(Minecraft client) {
+	private static void syncAbility(List<String> lines) {
 		watchArea();
-		AbilityLine live = readAbility(client);
+		AbilityLine live = abilityLine(lines);
 		if (live == null) {
 			return;
 		}
-		long now = System.currentTimeMillis();
+		String name = live.name == null ? ability : live.name;
 		if (live.ready) {
-			boolean freshCast;
 			synchronized (LOCK) {
 				// the tab widget can still say "Available" for a moment after a cast
-				freshCast = cooldownStarted > 0L && now - cooldownStarted < 2000L;
+				if (cooldownStarted > 0L && System.currentTimeMillis() - cooldownStarted < 2000L) {
+					return;
+				}
 			}
-			if (!freshCast) {
-				markReady(live.name == null ? ability : live.name, true);
-			}
-			return;
-		}
-		if (live.seconds >= 0) {
+			markReady(name, true);
+		} else if (live.seconds >= 0) {
 			// the tab list's countdown is the source of truth
-			applyRemaining(live.name == null ? ability : live.name, live.seconds);
-		} else if (live.name != null) {
+			applyRemaining(name, live.seconds);
+		} else {
 			synchronized (LOCK) {
-				ability = live.name;
+				ability = name;
 			}
 		}
 	}
 
 	private static void watchArea() {
-		String area = SkyblockLocation.area == null ? "" : SkyblockLocation.area;
+		String area = SkyblockLocation.area;
 		if (area.isEmpty()) {
 			return;
 		}
@@ -350,19 +331,6 @@ public final class MiningTracker {
 		}
 		trackedArea = area;
 		sawArea = true;
-	}
-
-	private static AbilityLine readAbility(Minecraft client) {
-		if (client.player == null || client.player.connection == null) {
-			return null;
-		}
-		List<PlayerInfo> infos = new ArrayList<>(client.player.connection.getListedOnlinePlayers());
-		infos.sort(TAB_ORDER);
-		List<String> lines = new ArrayList<>(infos.size());
-		for (PlayerInfo info : infos) {
-			lines.add(cleanName(plain(TabList.displayName(info))));
-		}
-		return abilityLine(lines);
 	}
 
 	/**
@@ -414,9 +382,7 @@ public final class MiningTracker {
 		}
 		long now = System.currentTimeMillis();
 		synchronized (LOCK) {
-			if (name != null && !name.isBlank() && !"Pickaxe".equals(name)) {
-				ability = name;
-			}
+			ability = name;
 			long end = now + seconds * 1000L;
 			// tab shows whole seconds: only correct when we're more than a second off
 			boolean replace = abilityReady || cooldownUntil <= now || Math.abs(end - cooldownUntil) > 1000L;
@@ -425,11 +391,9 @@ public final class MiningTracker {
 				return;
 			}
 			cooldownUntil = end;
-			if (cooldownStarted > 0L && end > cooldownStarted) {
-				cooldownTotal = end - cooldownStarted;
-			} else {
-				cooldownTotal = Math.max(seconds, baseSeconds(ability)) * 1000L;
-			}
+			cooldownTotal = cooldownStarted > 0L && end > cooldownStarted
+				? end - cooldownStarted
+				: Math.max(seconds, baseSeconds(ability)) * 1000L;
 		}
 		snapTick = Integer.MIN_VALUE;
 	}
@@ -439,7 +403,7 @@ public final class MiningTracker {
 			castAt = System.currentTimeMillis();
 			alertName = "";
 			alertUntil = 0L;
-			dev.stray.client.hud.StrayTitle.clear(readyTitle);
+			StrayTitle.clear(readyTitle);
 			readyTitle = null;
 		}
 	}
@@ -459,116 +423,72 @@ public final class MiningTracker {
 		boolean wasReady;
 		synchronized (LOCK) {
 			wasReady = abilityReady && cooldownUntil <= System.currentTimeMillis();
-			if (name != null && !name.isBlank() && !"Pickaxe".equals(name)) {
-				ability = name;
-			}
+			ability = name;
 			abilityReady = true;
 			cooldownUntil = 0L;
 			cooldownStarted = 0L;
 			if (alert && !wasReady && StrayConfig.get().miningAbilityAlert && !justCast() && !running()) {
 				alertName = ability;
 				alertUntil = System.currentTimeMillis() + ALERT_MS;
-				dev.stray.client.hud.StrayTitle.show("§b§lREADY", "§f" + ability, (int) ALERT_MS);
-				readyTitle = dev.stray.client.hud.StrayTitle.current();
+				StrayTitle.show("§b§lREADY", "§f" + ability, (int) ALERT_MS);
+				readyTitle = StrayTitle.current();
 			}
 		}
 		snapTick = Integer.MIN_VALUE;
 	}
 
 	private static String abilityIn(String text) {
-		String key = text.toLowerCase(Locale.ROOT);
-		if (key.contains("pickobulus") || key.contains("pickobolus")) {
-			return "Pickobulus";
-		}
-		if (key.contains("mining speed boost")) {
-			return "Mining Speed Boost";
-		}
-		if (key.contains("maniac miner")) {
-			return "Maniac Miner";
-		}
-		if (key.contains("gemstone infusion")) {
-			return "Gemstone Infusion";
-		}
-		if (key.contains("sheer force")) {
-			return "Sheer Force";
-		}
-		if (key.contains("tunnel vision")) {
-			return "Tunnel Vision";
-		}
-		if (key.contains("anomalous desire")) {
-			return "Anomalous Desire";
+		String key = text.toLowerCase(Locale.ROOT).replace("pickobolus", "pickobulus");
+		for (String name : ABILITIES) {
+			if (key.contains(name.toLowerCase(Locale.ROOT))) {
+				return name;
+			}
 		}
 		return null;
 	}
 
 	private static int baseSeconds(String name) {
-		String key = name == null ? "" : name.toLowerCase(Locale.ROOT);
-		if (key.contains("pickobulus") || key.contains("pickobolus")) {
-			return PICKOBULUS_SECONDS;
-		}
-		return BASE_SECONDS;
+		return name.equals("Pickobulus") ? PICKOBULUS_SECONDS : BASE_SECONDS;
 	}
 
 	private static int loreSeconds() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return 0;
-		}
-		ItemStack held = client.player.getMainHandItem();
-		if (held == null || held.isEmpty()) {
-			return 0;
-		}
-		ItemText text = ItemText.capture(held);
-		if (text.lore() == null) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player == null) {
 			return 0;
 		}
 		int found = 0;
 		boolean ability = false;
-		for (Component line : text.lore().lines()) {
-			String plain = plain(line);
-			if (abilityIn(plain) != null || plain.toLowerCase(Locale.ROOT).contains("pickaxe ability")) {
-				ability = true;
-			}
-			if (!plain.toLowerCase(Locale.ROOT).contains("cooldown")) {
-				continue;
-			}
-			int seconds = clockSeconds(plain);
-			if (seconds >= 10 && seconds <= 180 && (ability || found == 0)) {
-				found = seconds;
+		for (String line : loreLines(player.getMainHandItem())) {
+			String key = line.toLowerCase(Locale.ROOT);
+			ability |= abilityIn(line) != null || key.contains("pickaxe ability");
+			int seconds = key.contains("cooldown") ? clockSeconds(line) : -1;
+			if (seconds >= 10 && seconds <= 180) {
 				if (ability) {
 					return seconds;
+				}
+				if (found == 0) {
+					found = seconds;
 				}
 			}
 		}
 		return found;
 	}
 
-	/** How long this ability runs, from the tooltip of the held pickaxe or another one in the hotbar; 0 if none says. */
-	private static int tooltipSeconds(String name) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return 0;
-		}
-		int seconds = tooltipSeconds(client.player.getMainHandItem(), name);
-		for (int slot = 0; slot < 9 && seconds == 0; slot++) {
-			seconds = tooltipSeconds(client.player.getInventory().getItem(slot), name);
-		}
-		return seconds;
+	private static List<String> loreLines(ItemStack stack) {
+		return ItemText.capture(stack).lore().lines().stream().map(MiningTracker::plain).toList();
 	}
 
-	private static int tooltipSeconds(ItemStack stack, String name) {
-		if (stack == null || stack.isEmpty()) {
+	/** How long this ability runs, from the tooltip of the held pickaxe or another one in the hotbar; 0 if none says. */
+	private static int tooltipSeconds(String name) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player == null) {
 			return 0;
 		}
-		ItemText text = ItemText.capture(stack);
-		if (text.lore() == null) {
-			return 0;
+		int seconds = runsFor(loreLines(player.getMainHandItem()), name);
+		for (int slot = 0; slot < 9 && seconds == 0; slot++) {
+			seconds = runsFor(loreLines(player.getInventory().getItem(slot)), name);
 		}
-		List<String> lines = new ArrayList<>();
-		for (Component line : text.lore().lines()) {
-			lines.add(plain(line));
-		}
-		return runsFor(lines, name);
+		return seconds;
 	}
 
 	/** Reads from the "Ability: name" line to its cooldown; joined, as the sentence wraps anywhere. */
@@ -598,30 +518,18 @@ public final class MiningTracker {
 	}
 
 	private static int clockSeconds(String text) {
-		if (text == null || text.isEmpty()) {
-			return -1;
-		}
 		Matcher matcher = CLOCK.matcher(text);
 		if (!matcher.find()) {
 			return -1;
 		}
-		if (matcher.group(1) != null) {
-			int minutes = Integer.parseInt(matcher.group(1));
-			int seconds = matcher.group(2) == null ? 0 : Integer.parseInt(matcher.group(2));
-			int total = minutes * 60 + seconds;
-			return total <= 180 ? total : -1;
-		}
-		if (matcher.group(3) != null) {
-			int seconds = Integer.parseInt(matcher.group(3));
-			return seconds <= 180 ? seconds : -1;
-		}
-		int minutes = Integer.parseInt(matcher.group(4));
-		int seconds = Integer.parseInt(matcher.group(5));
-		if (seconds >= 60) {
-			return -1;
-		}
-		int total = minutes * 60 + seconds;
-		return total <= 180 ? total : -1;
+		int clock = number(matcher.group(5));
+		int total = (number(matcher.group(1)) + number(matcher.group(4))) * 60
+			+ number(matcher.group(2)) + number(matcher.group(3)) + clock;
+		return clock < 60 && total <= 180 ? total : -1;
+	}
+
+	private static int number(String group) {
+		return group == null ? 0 : Integer.parseInt(group);
 	}
 
 	private record AbilityLine(String name, int seconds, boolean ready) {
@@ -638,41 +546,24 @@ public final class MiningTracker {
 	}
 
 	public static MiningAreas.TitaniumFilter titaniumFilter() {
-		List<Commission> copy;
-		synchronized (LOCK) {
-			copy = commissions;
-		}
-		return MiningAreas.filter(copy);
+		return MiningAreas.filter(commissions());
 	}
 
 	private static boolean needed(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (config.miningHudOn() || config.pickaxeAbilityOn() || config.titaniumEsp || config.gemstoneEsp) {
-			return true;
-		}
-		return client.gui.screen() instanceof StrayScreen;
+		return config.miningHudOn() || config.pickaxeAbilityOn() || config.titaniumEsp || config.gemstoneEsp
+			|| client.gui.screen() instanceof StrayScreen;
 	}
 
-	private static List<Commission> readCommissions(Minecraft client) {
-		if (client.player == null) {
-			return List.of();
-		}
-		ClientPacketListener connection = client.player.connection;
-		if (connection == null) {
-			return List.of();
-		}
-		List<PlayerInfo> infos = new ArrayList<>(connection.getListedOnlinePlayers());
-		infos.sort(TAB_ORDER);
+	private static List<Commission> readCommissions(List<String> lines) {
 		List<Commission> out = new ArrayList<>(4);
 		boolean section = false;
 		String pending = null;
-		int limit = Math.min(80, infos.size());
-		for (int i = 0; i < limit; i++) {
-			String line = cleanName(plain(TabList.displayName(infos.get(i))));
+		for (String line : lines) {
 			if (line.isEmpty()) {
 				continue;
 			}
-			if (isCommissionsHeader(line)) {
+			if (line.equalsIgnoreCase("commissions") || line.equalsIgnoreCase("commission")) {
 				section = true;
 				pending = null;
 				continue;
@@ -683,26 +574,16 @@ public final class MiningTracker {
 			if (isNewWidget(line)) {
 				break;
 			}
-			Progress only = progressOnly(line);
-			if (only != null && pending != null) {
-				out.add(new Commission(pending, only.label, only.fraction, only.done));
-				pending = null;
-				continue;
+			Commission read = pending == null ? null : commission(pending, line);
+			if (read == null) {
+				read = inline(line);
 			}
-			Commission inline = inline(line);
-			if (inline != null) {
-				out.add(inline);
-				pending = null;
-				continue;
+			if (read != null) {
+				out.add(read);
 			}
-			pending = line;
+			pending = read == null ? line : null;
 		}
 		return List.copyOf(out);
-	}
-
-	private static boolean isCommissionsHeader(String line) {
-		String key = line.toLowerCase(Locale.ROOT);
-		return key.equals("commissions") || key.equals("commission");
 	}
 
 	private static boolean isNewWidget(String line) {
@@ -714,60 +595,46 @@ public final class MiningTracker {
 		if (!matcher.matches()) {
 			return null;
 		}
-		Progress progress = progressOnly(matcher.group(2).trim());
-		if (progress == null) {
-			return null;
-		}
 		String name = cleanName(matcher.group(1));
-		if (name.isEmpty()) {
-			return null;
-		}
-		return new Commission(name, progress.label, progress.fraction, progress.done);
+		return name.isEmpty() ? null : commission(name, matcher.group(2));
 	}
 
-	private static Progress progressOnly(String line) {
-		String text = line.trim();
+	/** The commission when the text is nothing but its progress, else null. */
+	private static Commission commission(String name, String progress) {
+		String text = progress.trim();
 		if (text.equalsIgnoreCase("done") || text.equalsIgnoreCase("complete") || text.equals("✔")) {
-			return new Progress("Done", 1f, true);
+			return new Commission(name, "Done", 1f, true);
 		}
 		Matcher percent = PERCENT.matcher(text);
 		if (percent.matches()) {
 			float value = Float.parseFloat(percent.group(1));
 			float fraction = Math.max(0f, Math.min(1f, value / 100f));
-			return new Progress(Math.round(value) + "%", fraction, fraction >= 0.999f);
+			return new Commission(name, Math.round(value) + "%", fraction, fraction >= 0.999f);
 		}
 		Matcher ratio = RATIO.matcher(text);
 		if (ratio.matches()) {
 			int have = Integer.parseInt(ratio.group(1));
 			int need = Math.max(1, Integer.parseInt(ratio.group(2)));
 			float fraction = Math.max(0f, Math.min(1f, have / (float) need));
-			return new Progress(have + "/" + need, fraction, have >= need);
+			return new Commission(name, have + "/" + need, fraction, have >= need);
 		}
 		return null;
 	}
 
-	private static String cleanName(String value) {
-		if (value == null) {
-			return "";
-		}
-		String text = Text.strip(value.replace('\u00A0', ' ')).trim();
-		text = text.replaceAll("^[\\s•·▪▸►\\-–—★☆✔✅⏣]+", "");
-		text = text.replaceAll("[:\\-–—]+$", "");
-		return Text.collapse(text).trim();
+	private static String cleanName(String plain) {
+		return Text.collapse(plain.trim()
+			.replaceAll("^[\\s•·▪▸►\\-–—★☆✔✅⏣]+", "")
+			.replaceAll("[:\\-–—]+$", ""))
+			.trim();
 	}
 
 	private static String plain(Component component) {
-		return component == null ? "" : Text.strip(component.getString()).replace('\u00A0', ' ').trim();
+		return Text.strip(component.getString()).replace('\u00A0', ' ').trim();
 	}
 
 	private static String formatTime(float seconds) {
 		int total = Math.max(0, Math.round(seconds));
-		int min = total / 60;
-		int sec = total % 60;
-		if (min > 0) {
-			return min + ":" + String.format(Locale.ROOT, "%02d", sec);
-		}
-		return sec + "s";
+		return total < 60 ? total + "s" : String.format(Locale.ROOT, "%d:%02d", total / 60, total % 60);
 	}
 
 	public record Commission(String name, String progress, float fraction, boolean done) {
@@ -780,7 +647,7 @@ public final class MiningTracker {
 	 * changed since. Any change on the tab list wins.
 	 */
 	private static List<Commission> merge(List<Commission> parsed) {
-		java.util.Set<String> names = new java.util.HashSet<>();
+		Set<String> names = new HashSet<>();
 		List<Commission> out = new ArrayList<>(parsed.size());
 		for (Commission tab : parsed) {
 			names.add(tab.name());
@@ -798,25 +665,13 @@ public final class MiningTracker {
 	/** How many a commission asks for, or 0 when Stray doesn't know (shown as the tab shows it). */
 	public static int needed(String name) {
 		String key = name.toLowerCase(Locale.ROOT);
-		if (key.equals("titanium miner")) {
-			return 15;
-		}
-		if (key.endsWith(" titanium")) {
-			return 10;
-		}
-		if (key.equals("mithril miner")) {
-			return 350;
-		}
-		if (key.endsWith(" mithril")) {
-			return 250;
-		}
-		if (key.equals("goblin slayer")) {
-			return 100;
-		}
-		if (key.equals("ice walker slayer") || key.equals("glacite walker slayer")) {
-			return 50;
-		}
-		return 0;
+		return switch (key) {
+			case "titanium miner" -> 15;
+			case "mithril miner" -> 350;
+			case "goblin slayer" -> 100;
+			case "ice walker slayer", "glacite walker slayer" -> 50;
+			default -> key.endsWith(" titanium") ? 10 : key.endsWith(" mithril") ? 250 : 0;
+		};
 	}
 
 	/** The progress to draw: "6/15" with numbers on (when the amount is known), else the tab's. */
@@ -830,32 +685,33 @@ public final class MiningTracker {
 	}
 
 	/** The titanium ore you were mining broke: one more for the titanium commissions it counts for. */
-	public static void onTitaniumBroken(net.minecraft.core.BlockPos pos) {
+	public static void onTitaniumBroken(BlockPos pos) {
+		advance(commission -> {
+			int need = needed(commission.name());
+			if (need <= 0 || commission.done() || !MiningAreas.filter(List.of(commission)).allows(pos)) {
+				return commission;
+			}
+			int have = Math.min(need, Math.round(commission.fraction() * need) + 1);
+			float fraction = have / (float) need;
+			boolean done = have >= need;
+			String label = done ? "Done" : commission.progress().contains("/") ? have + "/" + need : Math.round(fraction * 100f) + "%";
+			return new Commission(commission.name(), label, fraction, done);
+		});
+	}
+
+	/** Puts Stray's own progress ahead of the tab list's; {@code next} gives back the commission it leaves alone. */
+	private static void advance(UnaryOperator<Commission> next) {
 		synchronized (LOCK) {
 			List<Commission> out = new ArrayList<>(commissions.size());
-			boolean changed = false;
 			for (Commission commission : commissions) {
-				int need = needed(commission.name());
-				String key = commission.name().toLowerCase(Locale.ROOT);
-				boolean counts = need > 0 && !commission.done() && key.contains("titanium")
-					&& (key.equals("titanium miner") || MiningAreas.filter(List.of(commission)).allows(pos));
-				if (!counts) {
-					out.add(commission);
-					continue;
+				Commission moved = next.apply(commission);
+				out.add(moved);
+				if (moved != commission) {
+					ahead.put(commission.name(), moved);
+					snapTick = Integer.MIN_VALUE;
 				}
-				int have = Math.min(need, Math.round(commission.fraction() * need) + 1);
-				float fraction = have / (float) need;
-				boolean done = have >= need;
-				String label = done ? "Done" : commission.progress().contains("/") ? have + "/" + need : Math.round(fraction * 100f) + "%";
-				Commission next = new Commission(commission.name(), label, fraction, done);
-				ahead.put(commission.name(), next);
-				out.add(next);
-				changed = true;
 			}
-			if (changed) {
-				commissions = List.copyOf(out);
-				snapTick = Integer.MIN_VALUE;
-			}
+			commissions = List.copyOf(out);
 		}
 	}
 
@@ -865,56 +721,34 @@ public final class MiningTracker {
 	 */
 	public static void fromMenu(List<Commission> read) {
 		synchronized (LOCK) {
-			List<Commission> out = new ArrayList<>(commissions.size());
-			boolean changed = false;
-			for (Commission commission : commissions) {
-				Commission match = null;
+			if (commissions.isEmpty()) {
+				commissions = List.copyOf(read);
+				snapTick = Integer.MIN_VALUE;
+				return;
+			}
+			advance(commission -> {
+				Commission match = commission;
 				for (Commission r : read) {
 					if (r.name().equalsIgnoreCase(commission.name())) {
 						match = r;
 					}
 				}
-				if (match != null && (match.done() != commission.done() || Math.abs(match.fraction() - commission.fraction()) > 0.001f)) {
-					Commission next = new Commission(commission.name(), commission.progress().contains("/") && !match.done()
-						? Math.round(match.fraction() * needed(commission.name())) + "/" + needed(commission.name()) : match.progress(), match.fraction(), match.done());
-					ahead.put(commission.name(), next);
-					out.add(next);
-					changed = true;
-				} else {
-					out.add(commission);
+				if (match.done() == commission.done() && Math.abs(match.fraction() - commission.fraction()) <= 0.001f) {
+					return commission;
 				}
-			}
-			if (commissions.isEmpty()) {
-				out.addAll(read);
-				changed = !read.isEmpty();
-			}
-			if (changed) {
-				commissions = List.copyOf(out);
-				snapTick = Integer.MIN_VALUE;
-			}
+				int need = needed(commission.name());
+				String label = commission.progress().contains("/") && !match.done()
+					? Math.round(match.fraction() * need) + "/" + need : match.progress();
+				return new Commission(commission.name(), label, match.fraction(), match.done());
+			});
 		}
 	}
 
 	/** "TITANIUM MINER Commission Complete!": that one is done, before the tab list says so. */
 	private static void markComplete(String name) {
-		synchronized (LOCK) {
-			List<Commission> out = new ArrayList<>(commissions.size());
-			boolean changed = false;
-			for (Commission commission : commissions) {
-				if (commission.name().equalsIgnoreCase(name) && !commission.done()) {
-					Commission next = new Commission(commission.name(), "Done", 1f, true);
-					ahead.put(commission.name(), next);
-					out.add(next);
-					changed = true;
-				} else {
-					out.add(commission);
-				}
-			}
-			if (changed) {
-				commissions = List.copyOf(out);
-				snapTick = Integer.MIN_VALUE;
-			}
-		}
+		advance(commission -> commission.name().equalsIgnoreCase(name) && !commission.done()
+			? new Commission(commission.name(), "Done", 1f, true)
+			: commission);
 	}
 
 	public record Snapshot(
@@ -928,8 +762,5 @@ public final class MiningTracker {
 		String alertName,
 		float alertT
 	) {
-	}
-
-	private record Progress(String label, float fraction, boolean done) {
 	}
 }

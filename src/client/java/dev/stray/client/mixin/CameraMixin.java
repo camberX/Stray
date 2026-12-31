@@ -1,8 +1,13 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.movement.Freecam;
 import dev.stray.client.render.AspectFov;
+import dev.stray.client.render.PovCapture;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -30,23 +35,17 @@ public abstract class CameraMixin {
 		)
 	)
 	private void stray$replayLook(DeltaTracker delta, CallbackInfo ci) {
-		{
-			if (dev.stray.client.movement.Freecam.active()) {
-				float partial = delta.getGameTimeDeltaPartialTick(true);
-				this.setPosition(
-					dev.stray.client.movement.Freecam.x(partial),
-					dev.stray.client.movement.Freecam.y(partial),
-					dev.stray.client.movement.Freecam.z(partial)
-				);
-				this.setRotation(dev.stray.client.movement.Freecam.yaw(), dev.stray.client.movement.Freecam.pitch());
-				// Detached: the player model is drawn where it stands, except while the camera is
-				// still inside its head (looking out through the face isn't useful).
-				net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
-				this.detached = player == null
-					|| dev.stray.client.movement.Freecam.position(partial).distanceToSqr(player.getEyePosition(partial)) > 0.6 * 0.6;
-				return;
-			}
+		if (!Freecam.active()) {
+			return;
 		}
+		float partial = delta.getGameTimeDeltaPartialTick(true);
+		Vec3 position = Freecam.position(partial);
+		this.setPosition(position.x, position.y, position.z);
+		this.setRotation(Freecam.yaw(), Freecam.pitch());
+		// Detached: the player model is drawn where it stands, except while the camera is
+		// still inside its head (looking out through the face isn't useful).
+		LocalPlayer player = Minecraft.getInstance().player;
+		this.detached = player == null || position.distanceToSqr(player.getEyePosition(partial)) > 0.6 * 0.6;
 	}
 
 	@ModifyArg(
@@ -58,9 +57,6 @@ public abstract class CameraMixin {
 		index = 1
 	)
 	private float stray$aspectCull(float aspect) {
-		if (dev.stray.client.render.PovCapture.capturing()) {
-			return aspect;
-		}
-		return AspectFov.apply(aspect);
+		return PovCapture.capturing() ? aspect : AspectFov.apply(aspect);
 	}
 }

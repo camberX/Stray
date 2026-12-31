@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stray.client.visual.FakeSwordBlock;
 import dev.stray.client.visual.LegacySkullHold;
 //? if >=26.3 {
 import net.minecraft.client.renderer.FirstPersonHandsAndItemsRenderer;
@@ -13,6 +14,7 @@ import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderS
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
 //?}
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -67,7 +69,7 @@ public class ItemInHandRendererMixin {
 
 	/** Fake sword block: the 1.7 blocking pose, right after vanilla's arm transform. */
 	@Inject(method = "applyItemArmTransform", at = @At("TAIL"))
-	private void stray$fakeSwordBlock(PoseStack poseStack, net.minecraft.world.entity.HumanoidArm arm, float equipProgress, CallbackInfo ci) {
-		dev.stray.client.visual.FakeSwordBlock.applyFirstPerson(poseStack, arm);
+	private void stray$fakeSwordBlock(PoseStack poseStack, HumanoidArm arm, float equipProgress, CallbackInfo ci) {
+		FakeSwordBlock.applyFirstPerson(poseStack, arm);
 	}
 }

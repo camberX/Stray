@@ -19,14 +19,9 @@ public final class ChestFillers {
 
 	/** Only with Themed GUIs on (off by default): with them off, chests look like vanilla. */
 	public static boolean hide(Slot slot) {
-		if (!ContainerChrome.enabled() || slot == null || slot.container instanceof Inventory) {
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-			return false;
-		}
-		if (!(screen.getMenu() instanceof ChestMenu)) {
+		if (!ContainerChrome.enabled() || slot == null || slot.container instanceof Inventory
+			|| !(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen)
+			|| !(screen.getMenu() instanceof ChestMenu)) {
 			return false;
 		}
 		ItemStack stack = slot.getItem();

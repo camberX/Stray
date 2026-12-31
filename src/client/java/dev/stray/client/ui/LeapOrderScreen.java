@@ -65,9 +65,7 @@ public class LeapOrderScreen extends SubScreen {
 			}
 			y += 18f;
 		}
-		return buttons(x, y + 10f, w,
-			new Object[][] {{"Clear", Style.SECONDARY, (Runnable) () -> fill(List.of())}},
-			new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
+		return buttons(x, y + 10f, w, List.of(secondary("Clear", () -> fill(List.of()))), primary("Done", this::onClose));
 	}
 
 	private boolean isListed(String player) {

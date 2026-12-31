@@ -5,6 +5,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.ui.Theme;
@@ -21,7 +22,6 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -219,7 +219,7 @@ public final class AutoExcavator {
 
 	private static void opened(Minecraft client, long now) {
 		menuOpen = true;
-		menuSince = now + LOAD_MS + ThreadLocalRandom.current().nextInt(4) * 50L; // Start is pressed after 2-5 ticks
+		menuSince = now + loadDelay();
 		userClosed = false;
 		idle = false;
 		unfilledSince = 0;
@@ -242,7 +242,7 @@ public final class AutoExcavator {
 			return;
 		}
 		List<Slot> slots = screen.getMenu().slots;
-		if (!lines(slots.get(startSlot).getItem()).contains("Slots not filled")) {
+		if (!String.join(" ", lines(slots.get(startSlot).getItem())).contains("Slots not filled")) {
 			unfilledSince = 0;
 			if (startTries >= MAX_RETRIES) {
 				stop("§cStart Excavator does nothing, stopped.");
@@ -324,7 +324,7 @@ public final class AutoExcavator {
 				stopAfter = 0;
 				digs = 0;
 			}
-			openAt = done && !userClosed && !stopped ? now + LOAD_MS + ThreadLocalRandom.current().nextInt(4) * 50L : 0; // 2-5 ticks
+			openAt = done && !userClosed && !stopped ? now + loadDelay() : 0;
 			openTries = 0;
 			aimSince = 0;
 		}
@@ -366,6 +366,11 @@ public final class AutoExcavator {
 		say(why);
 	}
 
+	/** How long to wait before Start Excavator and before reopening: 2 to 5 ticks. */
+	private static long loadDelay() {
+		return LOAD_MS + ThreadLocalRandom.current().nextInt(4) * 50L;
+	}
+
 	/** The wait, up to a fifth longer; the same for one board so it doesn't change every tick. */
 	private static long gap(int delay) {
 		return delay + Math.floorMod(Long.hashCode(dirt * 31 + found) + digs * 37, delay / 5 + 1);
@@ -378,13 +383,13 @@ public final class AutoExcavator {
 	private static void say(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(dev.stray.client.util.Chat.line(text));
+			client.player.sendSystemMessage(Chat.line(text));
 		}
 	}
 
-	private static String lines(ItemStack stack) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		return lore == null ? "" : lore.lines().stream().map(line -> Text.strip(line.getString())).collect(Collectors.joining(" "));
+	private static List<String> lines(ItemStack stack) {
+		return stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().stream()
+			.map(line -> Text.strip(line.getString())).toList();
 	}
 
 	// ---------------------------------------------------------------- the board
@@ -405,13 +410,14 @@ public final class AutoExcavator {
 				if (stack.isEmpty()) {
 					continue;
 				}
-				if (MARKED.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath()) && lore(stack, CHARGES) >= 0
-					&& !Text.strip(stack.getHoverName().getString()).trim().equals("Fossil")) {
+				String name = Text.strip(stack.getHoverName().getString()).trim();
+				if (MARKED.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath())
+					&& lore(stack, CHARGES) >= 0 && !name.equals("Fossil")) {
 					dirtNow |= 1L << slot;
 					markedNow |= 1L << slot;
 					continue;
 				}
-				switch (Text.strip(stack.getHoverName().getString()).trim()) {
+				switch (name) {
 					case "Start Excavator" -> {
 						resetBoard();
 						startSlot = slot;
@@ -470,16 +476,13 @@ public final class AutoExcavator {
 
 	/** The number a lore line holds, -1 when no line matches. */
 	private static double lore(ItemStack stack, Pattern pattern) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore != null) {
-			for (Component line : lore.lines()) {
-				Matcher matcher = pattern.matcher(Text.strip(line.getString()));
-				if (matcher.find()) {
-					try {
-						return Double.parseDouble(matcher.group(1));
-					} catch (NumberFormatException ignored) {
-						return -1;
-					}
+		for (String line : lines(stack)) {
+			Matcher matcher = pattern.matcher(line);
+			if (matcher.find()) {
+				try {
+					return Double.parseDouble(matcher.group(1));
+				} catch (NumberFormatException ignored) {
+					return -1;
 				}
 			}
 		}
@@ -604,7 +607,7 @@ public final class AutoExcavator {
 	}
 
 	private static void drawButton(GuiGraphicsExtractor graphics, int x, int y, String label, boolean over) {
-		GuiDraw.panel(graphics, x, y, BUTTON_W, BUTTON_H, 3, over ? Theme.CARD_HOVER : Theme.PANEL, Theme.LINE);
+		GuiDraw.roundedFine(graphics, x, y, BUTTON_W, BUTTON_H, 3, over ? Theme.CARD_HOVER : Theme.PANEL);
 		Font font = Minecraft.getInstance().font;
 		graphics.text(font, label, x + (BUTTON_W - font.width(label)) / 2, y + 4, 0xFFFFFFFF, false);
 	}
@@ -623,8 +626,9 @@ public final class AutoExcavator {
 			return;
 		}
 		AbstractContainerScreen<?> container = (AbstractContainerScreen<?>) screen;
-		int left = ((AbstractContainerScreenAccessor) container).stray$leftPos();
-		int top = ((AbstractContainerScreenAccessor) container).stray$topPos();
+		AbstractContainerScreenAccessor access = (AbstractContainerScreenAccessor) screen;
+		int left = access.stray$leftPos();
+		int top = access.stray$topPos();
 		graphics.text(Minecraft.getInstance().font, status, left, top - 11, 0xFFFFFFFF, true);
 		if (target >= 0 && target < container.getMenu().slots.size()) {
 			Slot slot = container.getMenu().getSlot(target);

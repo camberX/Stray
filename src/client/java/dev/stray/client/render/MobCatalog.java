@@ -46,7 +46,7 @@ public final class MobCatalog {
 	public static List<Entry> filtered(String query) {
 		List<Entry> all = all();
 		String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-		if (q.equals(filteredQuery) && filteredCache != null) {
+		if (q.equals(filteredQuery)) {
 			return filteredCache;
 		}
 		filteredQuery = q;
@@ -74,11 +74,7 @@ public final class MobCatalog {
 	}
 
 	public static String canonical(String id) {
-		Identifier key = parseId(id);
-		if (key == null || type(id) == null) {
-			return null;
-		}
-		return key.toString();
+		return type(id) == null ? null : parseId(id).toString();
 	}
 
 	public static List<String> normalizeIds(List<String> ids) {
@@ -95,45 +91,29 @@ public final class MobCatalog {
 	}
 
 	public static Identifier parseId(String id) {
-		if (id == null || id.isBlank()) {
-			return null;
-		}
-		return Identifier.tryParse(id.trim().toLowerCase(Locale.ROOT));
+		return id == null || id.isBlank() ? null : Identifier.tryParse(id.trim().toLowerCase(Locale.ROOT));
 	}
 
 	private static List<Entry> build() {
 		List<Entry> out = new ArrayList<>();
 		for (Identifier id : BuiltInRegistries.ENTITY_TYPE.keySet()) {
 			EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(id);
-			if (!isListable(id, type)) {
-				continue;
+			if (isListable(id, type)) {
+				out.add(new Entry(id, label(type), type));
 			}
-			out.add(new Entry(id, label(type), type));
 		}
 		out.sort(Comparator.comparing(entry -> entry.name.toLowerCase(Locale.ROOT)));
 		return List.copyOf(out);
 	}
 
 	private static boolean isListable(Identifier id, EntityType<?> type) {
-		if (id == null || type == null) {
-			return false;
-		}
-		String path = id.getPath();
-		if (SKIP.contains(path)) {
-			return false;
-		}
-		if (type.getCategory() != MobCategory.MISC) {
-			return true;
-		}
-		return MISC_MOBS.contains(path);
+		return id != null && type != null && !SKIP.contains(id.getPath())
+			&& (type.getCategory() != MobCategory.MISC || MISC_MOBS.contains(id.getPath()));
 	}
 
 	private static String label(EntityType<?> type) {
 		String name = type.getDescription().getString();
-		if (name == null || name.isBlank() || name.startsWith("entity.")) {
-			return type.toShortString();
-		}
-		return name;
+		return name == null || name.isBlank() || name.startsWith("entity.") ? type.toShortString() : name;
 	}
 
 	public record Entry(Identifier id, String name, EntityType<?> type) {

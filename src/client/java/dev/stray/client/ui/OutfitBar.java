@@ -1,8 +1,10 @@
 package dev.stray.client.ui;
 
 import dev.stray.client.render.GuiDraw;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -103,7 +105,7 @@ final class OutfitBar {
 
 	/** Where to put a tile's tooltip so it ends above the bar instead of over the tiles next to it. */
 	int tooltipY(ItemStack stack, int mouseY) {
-		int lines = net.minecraft.client.gui.screens.Screen.getTooltipFromItem(net.minecraft.client.Minecraft.getInstance(), stack).size();
+		int lines = Screen.getTooltipFromItem(Minecraft.getInstance(), stack).size();
 		// The game draws it 12 above the point it's given, with 10 a line.
 		return Math.min(mouseY, Math.max(16, screenTop - lines * 10 + 2));
 	}
@@ -125,22 +127,13 @@ final class OutfitBar {
 	void tile(GuiGraphicsExtractor graphics, Font font, float x, float y, String key, String name, boolean worn, boolean hover, boolean empty) {
 		SignatureLook.control(graphics, x, y, tileW, TILE_H, hover, worn);
 		if (key != null) {
-			ink(graphics, font, key, x + 4, y + 3, 1f, worn ? SignatureLook.accent() : SignatureLook.SOFT);
+			MenuLayouts.scaled(graphics, font, key, x + 4, y + 3, 1f, worn ? SignatureLook.accent() : SignatureLook.SOFT, false);
 		}
 		float room = tileW - 5;
 		// The name as big as fits, then cut off.
 		float size = Math.max(1f, Math.min(1.25f, room / Math.max(1f, GuiDraw.menuWidth(font, name))));
 		String shown = clip(font, name, room / size);
-		ink(graphics, font, shown, x + (tileW - GuiDraw.menuWidth(font, shown) * size) * 0.5f, y + TILE_H - 4 - 9 * size, size, empty ? StageUi.MUTED : StageUi.TEXT);
-	}
-
-	/** Menu text at a size. */
-	static void ink(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, float size, int color) {
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(size, size);
-		GuiDraw.menu(graphics, font, text, 0, 0, color);
-		graphics.pose().popMatrix();
+		MenuLayouts.scaled(graphics, font, shown, x + (tileW - GuiDraw.menuWidth(font, shown) * size) * 0.5f, y + TILE_H - 4 - 9 * size, size, empty ? StageUi.MUTED : StageUi.TEXT, false);
 	}
 
 	static String clip(Font font, String text, float maxW) {

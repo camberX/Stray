@@ -10,7 +10,6 @@ import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.metadata.IIOMetadataNode;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -48,10 +47,7 @@ final class CapeGif {
 
 	/** Opens a GIF somebody picked. */
 	static GifDecoder.GifImage open(byte[] gif) throws IOException {
-		return checked(GifDecoder.read(gif, SOURCE_PIXELS));
-	}
-
-	private static GifDecoder.GifImage checked(GifDecoder.GifImage image) throws IOException {
+		GifDecoder.GifImage image = GifDecoder.read(gif, SOURCE_PIXELS);
 		if (image.getFrameCount() < 1) {
 			throw new IOException("GIF without frames");
 		}
@@ -65,7 +61,11 @@ final class CapeGif {
 	}
 
 	static BufferedImage firstFrame(GifDecoder.GifImage image) {
-		return picture(image.getFrame(0), image.getWidth(), image.getHeight());
+		int width = image.getWidth();
+		int height = image.getHeight();
+		BufferedImage picture = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		picture.setRGB(0, 0, width, height, image.getFrame(0), 0, width);
+		return picture;
 	}
 
 	/** What a baked cape needs: the still PNG with the animation in it, and that first frame's atlas. */
@@ -84,14 +84,16 @@ final class CapeGif {
 		GifDecoder.GifImage source = open(gif);
 		int sw = source.getWidth();
 		int sh = source.getHeight();
-		float x = crop == null ? 0f : crop.x * sw;
-		float y = crop == null ? 0f : crop.y * sh;
-		float w = crop == null ? sw : crop.w * sw;
-		float h = crop == null ? sh : crop.h * sh;
-		int unitW = crop == null ? CapeAtlas.LAYOUT_W : CapeAtlas.FACE_W;
-		int unitH = crop == null ? CapeAtlas.LAYOUT_H : CapeAtlas.FACE_H;
+		boolean whole = crop == null;
+		CapeCrop cut = whole ? new CapeCrop(0f, 0f, 1f, 1f) : crop;
+		float x = cut.x * sw;
+		float y = cut.y * sh;
+		float w = cut.w * sw;
+		float h = cut.h * sh;
+		int unitW = whole ? CapeAtlas.LAYOUT_W : CapeAtlas.FACE_W;
+		int unitH = whole ? CapeAtlas.LAYOUT_H : CapeAtlas.FACE_H;
 		int wanted = (int) Math.ceil(Math.max(w / unitW, h / unitH));
-		int scale = Math.max(crop == null ? 1 : MIN_SCALE, Math.min(MAX_SCALE, wanted));
+		int scale = Math.clamp(wanted, whole ? 1 : MIN_SCALE, MAX_SCALE);
 
 		List<int[]> frames = new ArrayList<>();
 		List<Integer> delays = new ArrayList<>();
@@ -109,9 +111,9 @@ final class CapeGif {
 			delays.set(delays.size() - 1, Math.min(0xFFFF, delays.getLast() + delay));
 		}
 
-		int width = unitW * scale;
-		int height = unitH * scale;
 		while (true) {
+			int width = unitW * scale;
+			int height = unitH * scale;
 			NativeImage atlas = new NativeImage(CapeAtlas.LAYOUT_W * scale, CapeAtlas.LAYOUT_H * scale, false);
 			try {
 				atlas.fillRect(0, 0, atlas.getWidth(), atlas.getHeight(), 0xFF000000);
@@ -123,16 +125,13 @@ final class CapeGif {
 				if (png.length <= maxBytes) {
 					return new Baked(atlas, png);
 				}
-				double over = Math.sqrt(maxBytes / (double) png.length);
-				int smaller = Math.min(scale - 1, (int) (scale * over));
 				if (scale > MIN_SCALE) {
-					smaller = Math.max(MIN_SCALE, smaller);
+					double over = Math.sqrt(maxBytes / (double) png.length);
+					int smaller = Math.clamp((int) (scale * over), MIN_SCALE, scale - 1);
 					for (int i = 0; i < frames.size(); i++) {
 						frames.set(i, resample(frames.get(i), width, height, 0, 0, width, height, unitW * smaller, unitH * smaller));
 					}
 					scale = smaller;
-					width = unitW * scale;
-					height = unitH * scale;
 				} else if (frames.size() > 2) {
 					halve(frames, delays);
 				} else {
@@ -148,16 +147,10 @@ final class CapeGif {
 
 	/** Drops every second frame; the one before stays up for its time. */
 	private static void halve(List<int[]> frames, List<Integer> delays) {
-		List<int[]> kept = new ArrayList<>();
-		List<Integer> times = new ArrayList<>();
-		for (int i = 0; i < frames.size(); i += 2) {
-			kept.add(frames.get(i));
-			times.add(Math.min(0xFFFF, delays.get(i) + (i + 1 < delays.size() ? delays.get(i + 1) : 0)));
+		for (int i = 1; i < frames.size(); i++) {
+			frames.remove(i);
+			delays.set(i - 1, Math.min(0xFFFF, delays.get(i - 1) + delays.remove(i)));
 		}
-		frames.clear();
-		frames.addAll(kept);
-		delays.clear();
-		delays.addAll(times);
 	}
 
 	// ------------------------------------------------------------------ pixels
@@ -179,32 +172,28 @@ final class CapeGif {
 
 	/** Draws a frame into an atlas (or just its {@link #area}). */
 	static void paint(int[] frame, int width, int height, NativeImage atlas, int scale) {
-		if (CapeAtlas.isVanillaLayout(width, height)) {
-			for (int y = 0; y < height; y++) {
-				for (int x = 0; x < width; x++) {
-					atlas.setPixel(x, y, frame[y * width + x] | 0xFF000000);
-				}
-			}
-			return;
-		}
+		boolean whole = CapeAtlas.isVanillaLayout(width, height);
+		int at = whole ? 0 : scale;
 		for (int y = 0; y < height; y++) {
 			for (int x = 0; x < width; x++) {
-				atlas.setPixel(scale + x, scale + y, frame[y * width + x] | 0xFF000000);
+				atlas.setPixel(at + x, at + y, frame[y * width + x] | 0xFF000000);
 			}
 		}
-		atlas.copyRect(scale, scale, (CapeAtlas.FACE_U - 1) * scale, 0, width, height, false, false);
-		CapeAtlas.paintEdges(atlas, scale);
+		if (!whole) {
+			atlas.copyRect(scale, scale, (CapeAtlas.FACE_U - 1) * scale, 0, width, height, false, false);
+			CapeAtlas.paintEdges(atlas, scale);
+		}
 	}
 
 	/** Cuts a part out and scales it: averaged when it gets smaller, sharp when it gets bigger. See-through turns black. */
 	private static int[] resample(int[] src, int sw, int sh, float x, float y, float w, float h, int dw, int dh) {
 		int[] out = new int[dw * dh];
 		for (int dy = 0; dy < dh; dy++) {
-			int y0 = clamp((int) (y + dy * h / dh), sh - 1);
-			int y1 = Math.max(y0 + 1, clamp((int) (y + (dy + 1) * h / dh), sh));
+			int y0 = Math.clamp((int) (y + dy * h / dh), 0, sh - 1);
+			int y1 = Math.max(y0 + 1, Math.clamp((int) (y + (dy + 1) * h / dh), 0, sh));
 			for (int dx = 0; dx < dw; dx++) {
-				int x0 = clamp((int) (x + dx * w / dw), sw - 1);
-				int x1 = Math.max(x0 + 1, clamp((int) (x + (dx + 1) * w / dw), sw));
+				int x0 = Math.clamp((int) (x + dx * w / dw), 0, sw - 1);
+				int x1 = Math.max(x0 + 1, Math.clamp((int) (x + (dx + 1) * w / dw), 0, sw));
 				int r = 0;
 				int g = 0;
 				int b = 0;
@@ -223,16 +212,6 @@ final class CapeGif {
 			}
 		}
 		return out;
-	}
-
-	private static int clamp(int value, int max) {
-		return Math.max(0, Math.min(max, value));
-	}
-
-	private static BufferedImage picture(int[] pixels, int width, int height) {
-		BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-		System.arraycopy(pixels, 0, ((DataBufferInt) image.getRaster().getDataBuffer()).getData(), 0, width * height);
-		return image;
 	}
 
 	// ------------------------------------------------------------------ writing

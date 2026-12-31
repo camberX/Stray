@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 import org.joml.Vector2f;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.PointerBuffer;
@@ -27,13 +28,12 @@ import java.util.Map;
  * sampled 1:1, instead of the game's font path (unhinted fractional advances, smoothed atlas).
  */
 public final class UidText {
-	private static final float EM = 9f;
 	private static final int ATLAS = 1024;
 	/** Light text on dark looks thin without a little gamma, as browsers also apply. */
 	private static final float GAMMA = 1.3f;
 	private static final int[] LUT = new int[256];
 	private static long library;
-	private static final Face[] FACES = new Face[4];
+	private static final Face[] FACES = new Face[2];
 	private static boolean failed;
 
 	static {
@@ -54,7 +54,6 @@ public final class UidText {
 	private static final class Atlas {
 		int px;
 		int face;
-		int ascender;
 		Identifier id;
 		NativeImage image;
 		DynamicTexture texture;
@@ -70,20 +69,20 @@ public final class UidText {
 
 	/** Usable at all (FreeType and the fonts loaded). */
 	public static boolean ready() {
-		if (failed) {
-			return false;
+		if (!failed && library == 0L) {
+			failed = !load();
 		}
-		if (library != 0L) {
-			return true;
-		}
+		return !failed;
+	}
+
+	private static boolean load() {
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			PointerBuffer lib = stack.mallocPointer(1);
 			if (FreeType.FT_Init_FreeType(lib) != 0) {
-				failed = true;
 				return false;
 			}
 			library = lib.get(0);
-			String[] files = {"uid_sans.ttf", "uid_sans_bold.ttf", "googlesansflex_medium.ttf", "googlesansflex_bold.ttf"};
+			String[] files = {"googlesansflex_medium.ttf", "googlesansflex_bold.ttf"};
 			for (int i = 0; i < files.length; i++) {
 				Face f = new Face();
 				try (InputStream in = UidText.class.getResourceAsStream("/assets/stray/font/" + files[i])) {
@@ -93,7 +92,6 @@ public final class UidText {
 				}
 				PointerBuffer facePtr = stack.mallocPointer(1);
 				if (FreeType.FT_New_Memory_Face(library, f.data, 0L, facePtr) != 0) {
-					failed = true;
 					return false;
 				}
 				f.face = FT_Face.create(facePtr.get(0));
@@ -101,50 +99,37 @@ public final class UidText {
 			}
 			return true;
 		} catch (Throwable t) {
-			failed = true;
 			return false;
 		}
 	}
 
-	/**
-	 * Which face a family uses: 7 / 8 are Skeet's regular and bold (9 px); 30 to 33 are Modern's
-	 * Google Sans Flex: 30 body, 31 small, 32 title, 33 bold.
-	 */
+	/** Which face a family uses. The families are Google Sans Flex: 30 body, 31 small, 32 title, 33 bold. */
 	private static int face(int family) {
-		return switch (family) {
-			case 8 -> 1;
-			case 30, 31, 32 -> 2;
-			case 33 -> 3;
-			default -> 0;
-		};
+		return family == 33 ? 1 : 0;
 	}
 
-	/** The family's size in units. */
-	public static float em(int family) {
-		if (family >= 30) {
-			// Panels: Google Sans Flex a touch larger than Shadow's fonts in the game (sizes are line
-			// heights, ascender to descender, not em sizes).
-			float height = family == 31 ? 6.25f : family == 32 ? 9f : 7.5f;
-			FT_Face f = FACES[face(family)].face;
-			return height * f.units_per_EM() / Math.max(1f, f.ascender() - f.descender());
-		}
-		return EM;
+	/**
+	 * The family's size in units, a touch larger than Shadow's fonts in the game (sizes are line
+	 * heights, ascender to descender, not em sizes).
+	 */
+	private static float em(int family) {
+		float height = family == 31 ? 6.25f : family == 32 ? 9f : 7.5f;
+		FT_Face f = FACES[face(family)].face;
+		return height * f.units_per_EM() / Math.max(1f, f.ascender() - f.descender());
 	}
 
 	private static Atlas atlas(int family, double scale) {
-		int key = family;
-		family = face(family);
-		Face f = FACES[family];
-		int px = Math.max(6, (int) Math.round(em(key) * scale));
+		int face = face(family);
+		Face f = FACES[face];
+		int px = Math.max(6, (int) Math.round(em(family) * scale));
 		Atlas a = f.sizes.get(px);
 		if (a == null) {
 			a = new Atlas();
 			a.px = px;
 			FreeType.FT_Set_Pixel_Sizes(f.face, 0, px);
-			a.ascender = (int) (f.face.size().metrics().ascender() >> 6);
 			a.image = new NativeImage(ATLAS, ATLAS, true);
-			a.id = Stray.id("dynamic/uid_text_" + family + "_" + px);
-			a.face = family;
+			a.id = Stray.id("dynamic/uid_text_" + face + "_" + px);
+			a.face = face;
 			a.texture = new DynamicTexture(() -> "Stray uid text", a.image);
 			Minecraft.getInstance().getTextureManager().register(a.id, a.texture);
 			f.sizes.put(px, a);
@@ -154,17 +139,20 @@ public final class UidText {
 
 	private static Glyph glyph(int family, Atlas a, int codepoint) {
 		Glyph g = a.glyphs.get(codepoint);
-		if (g != null) {
-			return g;
+		if (g == null) {
+			g = rasterize(family, a, codepoint);
+			a.glyphs.put(codepoint, g);
 		}
+		return g;
+	}
+
+	private static Glyph rasterize(int family, Atlas a, int codepoint) {
 		FT_Face face = FACES[a.face].face;
 		FreeType.FT_Set_Pixel_Sizes(face, 0, a.px);
 		int index = FreeType.FT_Get_Char_Index(face, codepoint);
 		// FT_LOAD_RENDER with the default (full) hinting: DejaVu's own bytecode hints.
 		if (index == 0 || FreeType.FT_Load_Glyph(face, index, FreeType.FT_LOAD_RENDER) != 0) {
-			g = new Glyph(0, 0, 0, 0, 0, 0, (int) Math.round(a.px * 0.32));
-			a.glyphs.put(codepoint, g);
-			return g;
+			return new Glyph(0, 0, 0, 0, 0, 0, (int) Math.round(a.px * 0.32));
 		}
 		FT_GlyphSlot slot = face.glyph();
 		FT_Bitmap bitmap = slot.bitmap();
@@ -176,9 +164,7 @@ public final class UidText {
 			advance = Math.max(advance, Math.round(a.px * 0.3f));
 		}
 		if (w == 0 || h == 0) {
-			g = new Glyph(0, 0, 0, 0, 0, 0, advance);
-			a.glyphs.put(codepoint, g);
-			return g;
+			return new Glyph(0, 0, 0, 0, 0, 0, advance);
 		}
 		if (a.penX + w + 1 > ATLAS) {
 			a.penX = 1;
@@ -192,18 +178,16 @@ public final class UidText {
 			a.penY = 1;
 			a.rowH = 0;
 		}
-		ByteBuffer buf = bitmap.buffer(Math.abs(bitmap.pitch()) * h);
 		int pitch = bitmap.pitch();
+		ByteBuffer buf = bitmap.buffer(Math.abs(pitch) * h);
 		for (int y = 0; y < h; y++) {
 			for (int x = 0; x < w; x++) {
-				int cov = buf.get(y * pitch + x) & 0xFF;
-				int alpha = LUT[cov];
+				int alpha = LUT[buf.get(y * pitch + x) & 0xFF];
 				// ABGR: white with the coverage as alpha (tinted by the draw colour).
 				a.image.setPixelABGR(a.penX + x, a.penY + y, (alpha << 24) | 0xFFFFFF);
 			}
 		}
-		g = new Glyph(a.penX, a.penY, w, h, slot.bitmap_left(), slot.bitmap_top(), advance);
-		a.glyphs.put(codepoint, g);
+		Glyph g = new Glyph(a.penX, a.penY, w, h, slot.bitmap_left(), slot.bitmap_top(), advance);
 		a.penX += w + 1;
 		a.rowH = Math.max(a.rowH, h);
 		a.dirty = true;
@@ -231,13 +215,12 @@ public final class UidText {
 		if (text == null || text.isEmpty() || !ready()) {
 			return 0f;
 		}
-		int fam = family;
-		Atlas a = atlas(fam, scale);
+		Atlas a = atlas(family, scale);
 		int px = 0;
 		for (int i = 0; i < text.length(); ) {
 			int cp = text.codePointAt(i);
 			i += Character.charCount(cp);
-			px += glyph(fam, a, cp).advance;
+			px += glyph(family, a, cp).advance;
 		}
 		return (float) (px / scale);
 	}
@@ -257,15 +240,14 @@ public final class UidText {
 		emit(graphics, family, a, text, (int) Math.round(origin.x * gui), (int) Math.round(origin.y * gui + cap / 2.0), color, gui);
 	}
 
-	private static void emit(GuiGraphicsExtractor graphics, int fam, Atlas a, String text, int penX, int baseline, int color, double gui) {
+	private static void emit(GuiGraphicsExtractor graphics, int family, Atlas a, String text, int penX, int baseline, int color, double gui) {
 		// Collect first so newly rasterized glyphs are uploaded before they're drawn.
-		int n = text.codePointCount(0, text.length());
-		Glyph[] glyphs = new Glyph[n];
+		Glyph[] glyphs = new Glyph[text.codePointCount(0, text.length())];
 		int k = 0;
 		for (int i = 0; i < text.length(); ) {
 			int cp = text.codePointAt(i);
 			i += Character.charCount(cp);
-			glyphs[k++] = glyph(fam, a, cp);
+			glyphs[k++] = glyph(family, a, cp);
 		}
 		if (a.dirty) {
 			a.texture.upload();
@@ -275,7 +257,7 @@ public final class UidText {
 		// and each new element is checked for overlap against the ones already placed, so a menu
 		// full of text cost hundreds of FPS.
 		float inv = (float) (1.0 / gui);
-		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f().scale(inv, inv);
+		Matrix3x2f pose = new Matrix3x2f().scale(inv, inv);
 		int count = 0;
 		for (Glyph g : glyphs) {
 			if (g.w > 0) {

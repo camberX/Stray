@@ -37,10 +37,7 @@ public final class PlayerSize {
 
 	/** Scales the model, at the start of the renderer's own scale. */
 	public static void scale(AvatarRenderState state, PoseStack pose) {
-		if (!(state instanceof PlayerSizeHolder holder)) {
-			return;
-		}
-		float[] size = holder.stray$size();
+		float[] size = state instanceof PlayerSizeHolder holder ? holder.stray$size() : null;
 		if (size == null) {
 			return;
 		}
@@ -52,7 +49,7 @@ public final class PlayerSize {
 
 	private static float[] sizeFor(Avatar entity) {
 		StrayConfig config = StrayConfig.get();
-		if (config == null || !config.playerSize || entity == null) {
+		if (!config.playerSize || entity == null) {
 			return null;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -64,13 +61,10 @@ public final class PlayerSize {
 		float x = clamp(config.playerSizeX);
 		float y = clamp(config.playerSizeY) * (config.playerSizeUpsideDown ? -1f : 1f);
 		float z = clamp(config.playerSizeZ);
-		if (x == 1f && y == 1f && z == 1f) {
-			return null;
-		}
-		return new float[] {x, y, z};
+		return x == 1f && y == 1f && z == 1f ? null : new float[] {x, y, z};
 	}
 
 	private static float clamp(float v) {
-		return Float.isFinite(v) ? Math.max(MIN, Math.min(MAX, v)) : 1f;
+		return Float.isFinite(v) ? Math.clamp(v, MIN, MAX) : 1f;
 	}
 }

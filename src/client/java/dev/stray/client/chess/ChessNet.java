@@ -1,6 +1,5 @@
 package dev.stray.client.chess;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -17,12 +16,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 /**
  * The connection to the chess server, open while the chess screen is, while you wait for an
@@ -121,23 +123,13 @@ public final class ChessNet implements WebSocket.Listener {
 	public static void tick(Minecraft client) {
 		boolean needed = wanted || live() || socket != null && mySeek() != null;
 		long now = System.currentTimeMillis();
-		if (!needed) {
-			if (socket != null) {
-				drop();
-			}
-			return;
-		}
 		if (socket == null) {
-			if (!connecting && now >= retryAt) {
+			if (needed && !connecting && now >= retryAt) {
 				connect();
 			}
-			return;
-		}
-		if (now - heardAt > PING_MS * 2 + 10_000) {
+		} else if (!needed || now - heardAt > PING_MS * 2 + 10_000) {
 			drop();
-			return;
-		}
-		if (now - pingAt > PING_MS) {
+		} else if (now - pingAt > PING_MS) {
 			pingAt = now;
 			raw("ping");
 		}
@@ -147,9 +139,7 @@ public final class ChessNet implements WebSocket.Listener {
 		WebSocket old = socket;
 		socket = null;
 		seeks = List.of();
-		if (old != null) {
-			old.sendClose(WebSocket.NORMAL_CLOSURE, "bye").exceptionally(e -> null);
-		}
+		old.sendClose(WebSocket.NORMAL_CLOSURE, "bye").exceptionally(e -> null);
 	}
 
 	private static void connect() {
@@ -180,10 +170,10 @@ public final class ChessNet implements WebSocket.Listener {
 
 	private static void failed(Throwable error) {
 		Throwable cause = error;
-		while (cause.getCause() != null && !(cause instanceof java.net.http.WebSocketHandshakeException)) {
+		while (cause.getCause() != null && !(cause instanceof WebSocketHandshakeException)) {
 			cause = cause.getCause();
 		}
-		if (cause instanceof java.net.http.WebSocketHandshakeException handshake) {
+		if (cause instanceof WebSocketHandshakeException handshake) {
 			int status = handshake.getResponse().statusCode();
 			if (status == 401) {
 				CasinoApi.dropToken();
@@ -205,78 +195,68 @@ public final class ChessNet implements WebSocket.Listener {
 		}
 	}
 
-	private static JsonObject message(String type) {
+	/** Sends a message with these fields: name, value, name, value... */
+	private static void send(String type, Object... fields) {
 		JsonObject json = new JsonObject();
 		json.addProperty("type", type);
-		return json;
-	}
-
-	/** Looks for a game, or challenges {@code to}. */
-	public static void seek(String time, long stake, Player to) {
-		JsonObject json = message("seek");
-		json.addProperty("tc", time);
-		json.addProperty("stake", stake);
-		if (to != null) {
-			json.addProperty("to", to.uuid.toString());
-			json.addProperty("toName", to.name);
+		for (int i = 0; i < fields.length; i += 2) {
+			String name = (String) fields[i];
+			if (fields[i + 1] instanceof Number number) {
+				json.addProperty(name, number);
+			} else {
+				json.addProperty(name, fields[i + 1].toString());
+			}
 		}
 		raw(json.toString());
 	}
 
+	/** Looks for a game, or challenges {@code to}. */
+	public static void seek(String time, long stake, Player to) {
+		if (to == null) {
+			send("seek", "tc", time, "stake", stake);
+		} else {
+			send("seek", "tc", time, "stake", stake, "to", to.uuid, "toName", to.name);
+		}
+	}
+
 	public static void unseek() {
-		raw(message("unseek").toString());
+		send("unseek");
 	}
 
 	public static void accept(Seek seek) {
-		JsonObject json = message("accept");
-		json.addProperty("uuid", seek.uuid.toString());
-		json.addProperty("tc", seek.time);
-		json.addProperty("stake", seek.stake);
-		raw(json.toString());
+		send("accept", "uuid", seek.uuid, "tc", seek.time, "stake", seek.stake);
 	}
 
 	public static void decline(Seek seek) {
-		JsonObject json = message("decline");
-		json.addProperty("uuid", seek.uuid.toString());
-		raw(json.toString());
+		send("decline", "uuid", seek.uuid);
 	}
 
 	/** "resign", "draw", "nodraw" or "rematch" in the current game. */
 	public static void act(String type) {
 		if (game != null) {
-			JsonObject json = message(type);
-			json.addProperty("id", game.id);
-			raw(json.toString());
+			send(type, "id", game.id);
 		}
 	}
 
 	public static void move(int move) {
-		JsonObject json = message("move");
-		json.addProperty("id", game.id);
-		json.addProperty("move", Position.text(move));
-		json.addProperty("ply", game.plies());
-		raw(json.toString());
+		String text = Position.text(move);
+		send("move", "id", game.id, "move", text, "ply", game.plies());
 		// Shown at once; the server's answer replaces it.
-		game.play(Position.text(move));
+		game.play(text);
 		game.moved();
 	}
 
 	public static void chat(String text) {
-		JsonObject json = message("chat");
-		json.addProperty("id", game.id);
-		json.addProperty("text", text);
-		raw(json.toString());
+		send("chat", "id", game.id, "text", text);
 	}
 
 	public static void loadHistory() {
-		raw(message("history").toString());
+		send("history");
 	}
 
 	public static void loadTop(String kind) {
 		topKind = kind;
-		JsonObject json = message("top");
-		json.addProperty("kind", kind);
-		raw(json.toString());
+		send("top", "kind", kind);
 	}
 
 	public static void loadPlayers() {
@@ -292,12 +272,7 @@ public final class ChessNet implements WebSocket.Listener {
 				if (token == null || response.statusCode() != 200) {
 					return null;
 				}
-				List<Player> out = new ArrayList<>();
-				for (JsonElement element : JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("players")) {
-					JsonObject json = element.getAsJsonObject();
-					out.add(new Player(UUID.fromString(json.get("uuid").getAsString()), json.get("name").getAsString()));
-				}
-				return out;
+				return list(JsonParser.parseString(response.body()).getAsJsonObject(), "players", json -> new Player(id(json, "uuid"), string(json, "name")));
 			} catch (Exception e) {
 				Stray.LOGGER.debug("Chess players failed", e);
 				return null;
@@ -346,6 +321,26 @@ public final class ChessNet implements WebSocket.Listener {
 		onClose(ws, 1006, "");
 	}
 
+	private static String string(JsonObject json, String key) {
+		return json.get(key).getAsString();
+	}
+
+	private static int number(JsonObject json, String key) {
+		return json.get(key).getAsInt();
+	}
+
+	private static UUID id(JsonObject json, String key) {
+		return UUID.fromString(string(json, key));
+	}
+
+	private static <T> List<T> list(JsonObject json, String key, Function<JsonObject, T> read) {
+		List<T> out = new ArrayList<>();
+		for (JsonElement element : json.getAsJsonArray(key)) {
+			out.add(read.apply(element.getAsJsonObject()));
+		}
+		return out;
+	}
+
 	/** Package-private so tests can feed it. */
 	static void handle(String text) {
 		if (text.equals("pong")) {
@@ -353,12 +348,12 @@ public final class ChessNet implements WebSocket.Listener {
 		}
 		try {
 			JsonObject json = JsonParser.parseString(text).getAsJsonObject();
-			switch (json.get("type").getAsString()) {
+			switch (string(json, "type")) {
 				case "me" -> {
-					uuid = UUID.fromString(json.get("uuid").getAsString());
+					uuid = id(json, "uuid");
 					chips = json.get("chips").getAsLong();
 					ratings(json.getAsJsonObject("ratings"));
-					if (game != null && !game.id.equals(json.get("game").getAsString())) {
+					if (game != null && !game.id.equals(string(json, "game"))) {
 						// It ended while you were away, too long ago for the server to still have it.
 						game = null;
 					}
@@ -371,35 +366,19 @@ public final class ChessNet implements WebSocket.Listener {
 					}
 				}
 				case "lobby" -> {
-					playing = json.get("playing").getAsInt();
-					List<Seek> out = new ArrayList<>();
-					for (JsonElement element : json.getAsJsonArray("seeks")) {
-						JsonObject seek = element.getAsJsonObject();
-						String to = seek.get("to").getAsString();
-						out.add(new Seek(UUID.fromString(seek.get("uuid").getAsString()), seek.get("name").getAsString(), seek.get("tc").getAsString(), seek.get("stake").getAsLong(), seek.get("rating").getAsInt(), to.isEmpty() ? null : UUID.fromString(to), seek.get("toName").getAsString()));
-					}
-					seeks = out;
+					playing = number(json, "playing");
+					seeks = list(json, "seeks", seek -> new Seek(id(seek, "uuid"), string(seek, "name"), string(seek, "tc"), seek.get("stake").getAsLong(),
+						number(seek, "rating"), string(seek, "to").isEmpty() ? null : id(seek, "to"), string(seek, "toName")));
 				}
 				case "game" -> onGame(ChessGame.read(json.getAsJsonObject("game"), uuid, System.currentTimeMillis() - json.get("now").getAsLong()));
-				case "history" -> {
-					List<Past> out = new ArrayList<>();
-					for (JsonElement element : json.getAsJsonArray("games")) {
-						out.add(past(element.getAsJsonObject()));
-					}
-					history = out;
-				}
+				case "history" -> history = list(json, "games", ChessNet::past);
 				case "top" -> {
-					List<Rank> out = new ArrayList<>();
-					JsonArray list = json.getAsJsonArray("players");
-					for (JsonElement element : list) {
-						JsonObject rank = element.getAsJsonObject();
-						out.add(new Rank(UUID.fromString(rank.get("uuid").getAsString()), rank.get("name").getAsString(), rank.get("rating").getAsInt(), rank.get("games").getAsInt()));
-					}
-					if (topKind.equals(json.get("kind").getAsString())) {
+					List<Rank> out = list(json, "players", rank -> new Rank(id(rank, "uuid"), string(rank, "name"), number(rank, "rating"), number(rank, "games")));
+					if (topKind.equals(string(json, "kind"))) {
 						top = out;
 					}
 				}
-				case "error" -> notice = json.get("message").getAsString();
+				case "error" -> notice = string(json, "message");
 				default -> {
 				}
 			}
@@ -416,7 +395,7 @@ public final class ChessNet implements WebSocket.Listener {
 	}
 
 	private static Rating rating(JsonObject json) {
-		return new Rating(json.get("rating").getAsInt(), json.get("best").getAsInt(), json.get("w").getAsInt(), json.get("d").getAsInt(), json.get("l").getAsInt());
+		return new Rating(number(json, "rating"), number(json, "best"), number(json, "w"), number(json, "d"), number(json, "l"));
 	}
 
 	public static Rating rating(String kind) {
@@ -425,18 +404,17 @@ public final class ChessNet implements WebSocket.Listener {
 
 	private static Past past(JsonObject json) {
 		ChessGame old = new ChessGame();
-		Minecraft client = Minecraft.getInstance();
-		old.id = json.get("id").getAsString();
-		old.mine = json.get("side").getAsString().equals("w");
-		ChessGame.Seat me = new ChessGame.Seat(uuid, client.getUser().getName(), json.get("rating").getAsInt(), null);
-		ChessGame.Seat foe = new ChessGame.Seat(UUID.fromString(json.get("foeUuid").getAsString()), json.get("foe").getAsString(), json.get("foeRating").getAsInt(), null);
+		old.id = string(json, "id");
+		old.mine = string(json, "side").equals("w");
+		ChessGame.Seat me = new ChessGame.Seat(uuid, Minecraft.getInstance().getUser().getName(), number(json, "rating"), null);
+		ChessGame.Seat foe = new ChessGame.Seat(id(json, "foeUuid"), string(json, "foe"), number(json, "foeRating"), null);
 		old.white = old.mine ? me : foe;
 		old.black = old.mine ? foe : me;
-		old.time = json.get("tc").getAsString();
+		old.time = string(json, "tc");
 		old.stake = json.get("stake").getAsLong();
-		int change = json.get("change").getAsInt();
-		old.over = new ChessGame.Over(json.get("result").getAsString(), json.get("reason").getAsString(), old.mine ? change : 0, old.mine ? 0 : change);
-		String moves = json.get("moves").getAsString();
+		int change = number(json, "change");
+		old.over = new ChessGame.Over(string(json, "result"), string(json, "reason"), old.mine ? change : 0, old.mine ? 0 : change);
+		String moves = string(json, "moves");
 		if (!moves.isEmpty()) {
 			for (String move : moves.split(" ")) {
 				old.play(move);
@@ -454,13 +432,16 @@ public final class ChessNet implements WebSocket.Listener {
 		}
 		// Not looking at the board: say what happened in chat.
 		boolean fresh = before == null || !before.id.equals(next.id);
-		if (fresh && next.over == null) {
-			say("Your game against §f" + next.seat(!next.mine).name() + "§7 started.");
-		} else if (!fresh && next.over == null && next.myTurn() && next.plies() > before.plies()) {
-			say("§f" + next.seat(!next.mine).name() + "§7 played §f" + next.sans.get(next.plies() - 1) + "§7. Your move.");
-		} else if (!fresh && next.over != null && before.over == null) {
-			String result = next.over.result();
-			say(result.equals("d") || result.equals("x") ? "Your game ended without a winner." : result.equals(next.mine ? "w" : "b") ? "You won your game." : "You lost your game.");
+		String foe = next.seat(!next.mine).name();
+		if (next.over != null) {
+			if (!fresh && before.over == null) {
+				String result = next.over.result();
+				say(result.equals("d") || result.equals("x") ? "Your game ended without a winner." : next.won() ? "You won your game." : "You lost your game.");
+			}
+		} else if (fresh) {
+			say("Your game against §f" + foe + "§7 started.");
+		} else if (next.myTurn() && next.plies() > before.plies()) {
+			say("§f" + foe + "§7 played §f" + next.sans.getLast() + "§7. Your move.");
 		}
 	}
 
@@ -469,11 +450,11 @@ public final class ChessNet implements WebSocket.Listener {
 		if (!StrayConfig.get().chessInvites || Minecraft.getInstance().gui.screen() instanceof ChessScreen) {
 			return;
 		}
-		String name = json.get("name").getAsString();
-		String time = json.get("tc").getAsString();
+		String name = string(json, "name");
+		String time = string(json, "tc");
 		long stake = json.get("stake").getAsLong();
 		if (name.matches("[A-Za-z0-9_]{1,16}") && time.matches("[0-9]{1,2}\\+[0-9]{1,2}")) {
-			say("§f" + name + "§7 challenges you to §f" + time + "§7" + (stake > 0 ? " for §6" + String.format(java.util.Locale.ROOT, "%,d", stake) + " chips" : "") + "§7.");
+			say("§f" + name + "§7 challenges you to §f" + time + "§7" + (stake > 0 ? " for §6" + String.format(Locale.ROOT, "%,d", stake) + " chips" : "") + "§7.");
 		}
 	}
 

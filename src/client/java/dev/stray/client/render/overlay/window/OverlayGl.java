@@ -9,20 +9,22 @@ import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL33C;
 import org.lwjgl.stb.STBImage;
 import org.lwjgl.stb.STBTTAlignedQuad;
 import org.lwjgl.stb.STBTTPackContext;
 import org.lwjgl.stb.STBTTPackedchar;
-import org.lwjgl.stb.STBTruetype;
 import org.lwjgl.system.MemoryStack;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.HashMap;
 import java.util.Map;
+
+import static org.lwjgl.opengl.GL33C.*;
+import static org.lwjgl.stb.STBTruetype.*;
 
 /**
  * The overlay window's own little 2D renderer (GL 3.3 core in its own context, so it works
@@ -32,6 +34,8 @@ import java.util.Map;
 final class OverlayGl implements Canvas {
 	private static final int FLOATS = 8;
 	private static final int MAX_VERTS = 6 * 4096;
+	/** The font texture's side, and the pixels an em takes in it. */
+	private static final int ATLAS = 1024;
 	private static final float ATLAS_EM = 48f;
 	/** GUI units per em: close to the game font's size. */
 	private static final float TEXT_EM = 9.5f;
@@ -61,7 +65,7 @@ final class OverlayGl implements Canvas {
 	private final Map<Identifier, Long> retryAt = new HashMap<>();
 	private int fontTexture;
 	private STBTTPackedchar.Buffer chars;
-	private float ascent;
+
 	private final Vector2f tmp = new Vector2f();
 
 	void init() {
@@ -107,143 +111,89 @@ final class OverlayGl implements Canvas {
 				outColor = vec4(c.rgb * c.a, c.a);
 			}
 			""";
-		program = GL33C.glCreateProgram();
-		int v = shader(GL33C.GL_VERTEX_SHADER, vs);
-		int f = shader(GL33C.GL_FRAGMENT_SHADER, fs);
-		GL33C.glAttachShader(program, v);
-		GL33C.glAttachShader(program, f);
-		GL33C.glLinkProgram(program);
-		if (GL33C.glGetProgrami(program, GL33C.GL_LINK_STATUS) == 0) {
-			throw new IllegalStateException("overlay shader link: " + GL33C.glGetProgramInfoLog(program));
+		program = glCreateProgram();
+		int v = shader(GL_VERTEX_SHADER, vs);
+		int f = shader(GL_FRAGMENT_SHADER, fs);
+		glAttachShader(program, v);
+		glAttachShader(program, f);
+		glLinkProgram(program);
+		if (glGetProgrami(program, GL_LINK_STATUS) == 0) {
+			throw new IllegalStateException("overlay shader link: " + glGetProgramInfoLog(program));
 		}
-		GL33C.glDeleteShader(v);
-		GL33C.glDeleteShader(f);
-		uScreen = GL33C.glGetUniformLocation(program, "screen");
-		uMode = GL33C.glGetUniformLocation(program, "mode");
-		uScreenSize = GL33C.glGetUniformLocation(program, "screenSize");
-		uRr = GL33C.glGetUniformLocation(program, "rr");
-		uRp = GL33C.glGetUniformLocation(program, "rp");
-		vao = GL33C.glGenVertexArrays();
-		vbo = GL33C.glGenBuffers();
-		GL33C.glBindVertexArray(vao);
-		GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, vbo);
-		GL33C.glBufferData(GL33C.GL_ARRAY_BUFFER, (long) MAX_VERTS * FLOATS * 4, GL33C.GL_STREAM_DRAW);
-		GL33C.glVertexAttribPointer(0, 2, GL33C.GL_FLOAT, false, FLOATS * 4, 0);
-		GL33C.glVertexAttribPointer(1, 2, GL33C.GL_FLOAT, false, FLOATS * 4, 8);
-		GL33C.glVertexAttribPointer(2, 4, GL33C.GL_FLOAT, false, FLOATS * 4, 16);
-		GL33C.glEnableVertexAttribArray(0);
-		GL33C.glEnableVertexAttribArray(1);
-		GL33C.glEnableVertexAttribArray(2);
-		samplerNearest = sampler(GL33C.GL_NEAREST, GL33C.GL_NEAREST);
-		samplerLinear = sampler(GL33C.GL_LINEAR_MIPMAP_LINEAR, GL33C.GL_LINEAR);
-		GL33C.glUseProgram(program);
-		GL33C.glUniform1i(GL33C.glGetUniformLocation(program, "tex"), 0);
+		glDeleteShader(v);
+		glDeleteShader(f);
+		uScreen = glGetUniformLocation(program, "screen");
+		uMode = glGetUniformLocation(program, "mode");
+		uScreenSize = glGetUniformLocation(program, "screenSize");
+		uRr = glGetUniformLocation(program, "rr");
+		uRp = glGetUniformLocation(program, "rp");
+		vao = glGenVertexArrays();
+		vbo = glGenBuffers();
+		glBindVertexArray(vao);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glBufferData(GL_ARRAY_BUFFER, (long) MAX_VERTS * FLOATS * 4, GL_STREAM_DRAW);
+		glVertexAttribPointer(0, 2, GL_FLOAT, false, FLOATS * 4, 0);
+		glVertexAttribPointer(1, 2, GL_FLOAT, false, FLOATS * 4, 8);
+		glVertexAttribPointer(2, 4, GL_FLOAT, false, FLOATS * 4, 16);
+		glEnableVertexAttribArray(0);
+		glEnableVertexAttribArray(1);
+		glEnableVertexAttribArray(2);
+		samplerNearest = sampler(GL_NEAREST, GL_NEAREST);
+		samplerLinear = sampler(GL_LINEAR_MIPMAP_LINEAR, GL_LINEAR);
+		glUseProgram(program);
+		glUniform1i(glGetUniformLocation(program, "tex"), 0);
 		bakeFont();
 	}
 
 	private static int sampler(int min, int mag) {
-		int s = GL33C.glGenSamplers();
-		GL33C.glSamplerParameteri(s, GL33C.GL_TEXTURE_MIN_FILTER, min);
-		GL33C.glSamplerParameteri(s, GL33C.GL_TEXTURE_MAG_FILTER, mag);
-		GL33C.glSamplerParameteri(s, GL33C.GL_TEXTURE_WRAP_S, GL33C.GL_CLAMP_TO_EDGE);
-		GL33C.glSamplerParameteri(s, GL33C.GL_TEXTURE_WRAP_T, GL33C.GL_CLAMP_TO_EDGE);
+		int s = glGenSamplers();
+		glSamplerParameteri(s, GL_TEXTURE_MIN_FILTER, min);
+		glSamplerParameteri(s, GL_TEXTURE_MAG_FILTER, mag);
+		glSamplerParameteri(s, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glSamplerParameteri(s, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 		return s;
 	}
 
 	private static int shader(int type, String source) {
-		int id = GL33C.glCreateShader(type);
-		GL33C.glShaderSource(id, source);
-		GL33C.glCompileShader(id);
-		if (GL33C.glGetShaderi(id, GL33C.GL_COMPILE_STATUS) == 0) {
-			throw new IllegalStateException("overlay shader: " + GL33C.glGetShaderInfoLog(id));
+		int id = glCreateShader(type);
+		glShaderSource(id, source);
+		glCompileShader(id);
+		if (glGetShaderi(id, GL_COMPILE_STATUS) == 0) {
+			throw new IllegalStateException("overlay shader: " + glGetShaderInfoLog(id));
 		}
 		return id;
 	}
 
-	private static ByteBuffer resource(String path) throws Exception {
+	private static ByteBuffer resource(String path) throws IOException {
 		try (InputStream in = OverlayGl.class.getResourceAsStream(path)) {
 			if (in == null) {
 				throw new IllegalStateException("missing " + path);
 			}
-			byte[] bytes = in.readAllBytes();
-			ByteBuffer buf = BufferUtils.createByteBuffer(bytes.length);
-			buf.put(bytes).flip();
-			return buf;
+			return buffer(in);
 		}
 	}
 
-	/** Baked faces: 0 Google Sans Flex (Shadow, Expressive), 1 DejaVu Sans, the uid? menu's. */
-	private final STBTTPackedchar.Buffer[] faceChars = new STBTTPackedchar.Buffer[2];
-	private final int[] faceTexture = new int[2];
-	private final float[] faceAscent = new float[2];
-	private final boolean[] faceTried = new boolean[2];
-	private int face = 0;
-
-	/** Makes the look's face the one text draws and measures with (baked the first time). */
-	private void useFace() {
-		int want = 0;
-		if (want == 1 && !faceTried[1]) {
-			faceTried[1] = true;
-			STBTTPackedchar.Buffer keepChars = chars;
-			int keepTex = fontTexture;
-			float keepAscent = ascent;
-			bakeFont("/assets/stray/font/uid_sans.ttf");
-			faceChars[1] = chars;
-			faceTexture[1] = fontTexture;
-			faceAscent[1] = ascent;
-			chars = keepChars;
-			fontTexture = keepTex;
-			ascent = keepAscent;
-		}
-		if (faceChars[0] == null && chars != null && face == 0) {
-			faceChars[0] = chars;
-			faceTexture[0] = fontTexture;
-			faceAscent[0] = ascent;
-		}
-		if (want == 1 && faceChars[1] == null) {
-			want = 0;
-		}
-		if (want != face && faceChars[want] != null) {
-			face = want;
-			chars = faceChars[want];
-			fontTexture = faceTexture[want];
-			ascent = faceAscent[want];
-		}
+	private static ByteBuffer buffer(InputStream in) throws IOException {
+		byte[] bytes = in.readAllBytes();
+		return BufferUtils.createByteBuffer(bytes.length).put(bytes).flip();
 	}
 
 	private void bakeFont() {
-		bakeFont("/assets/stray/font/googlesansflex_medium.ttf");
-	}
-
-	private void bakeFont(String file) {
 		try {
-			ByteBuffer ttf = resource(file);
-			int size = 1024;
-			ByteBuffer bitmap = BufferUtils.createByteBuffer(size * size);
+			ByteBuffer ttf = resource("/assets/stray/font/googlesansflex_medium.ttf");
+			ByteBuffer bitmap = BufferUtils.createByteBuffer(ATLAS * ATLAS);
 			chars = STBTTPackedchar.malloc(COUNT);
 			try (STBTTPackContext pack = STBTTPackContext.malloc()) {
-				STBTruetype.stbtt_PackBegin(pack, bitmap, size, size, 0, 2, 0L);
-				STBTruetype.stbtt_PackSetOversampling(pack, 2, 2);
-				chars.position(0);
-				STBTruetype.stbtt_PackFontRange(pack, ttf, 0, ATLAS_EM, FIRST, chars);
-				STBTruetype.stbtt_PackEnd(pack);
+				stbtt_PackBegin(pack, bitmap, ATLAS, ATLAS, 0, 2, 0L);
+				stbtt_PackSetOversampling(pack, 2, 2);
+				stbtt_PackFontRange(pack, ttf, 0, ATLAS_EM, FIRST, chars);
+				stbtt_PackEnd(pack);
 			}
-			chars.clear();
-			org.lwjgl.stb.STBTTFontinfo info = org.lwjgl.stb.STBTTFontinfo.malloc();
-			STBTruetype.stbtt_InitFont(info, ttf);
-			try (MemoryStack stack = MemoryStack.stackPush()) {
-				IntBuffer a = stack.mallocInt(1);
-				IntBuffer d = stack.mallocInt(1);
-				IntBuffer g = stack.mallocInt(1);
-				STBTruetype.stbtt_GetFontVMetrics(info, a, d, g);
-				ascent = a.get(0) * STBTruetype.stbtt_ScaleForMappingEmToPixels(info, ATLAS_EM);
-			}
-			info.free();
-			fontTexture = GL33C.glGenTextures();
-			GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, fontTexture);
-			GL33C.glPixelStorei(GL33C.GL_UNPACK_ALIGNMENT, 1);
-			GL33C.glTexImage2D(GL33C.GL_TEXTURE_2D, 0, GL33C.GL_R8, size, size, 0, GL33C.GL_RED, GL33C.GL_UNSIGNED_BYTE, bitmap);
-			GL33C.glGenerateMipmap(GL33C.GL_TEXTURE_2D);
+			fontTexture = glGenTextures();
+			glBindTexture(GL_TEXTURE_2D, fontTexture);
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, ATLAS, ATLAS, 0, GL_RED, GL_UNSIGNED_BYTE, bitmap);
+			glGenerateMipmap(GL_TEXTURE_2D);
 		} catch (Exception e) {
 			chars = null;
 		}
@@ -251,9 +201,9 @@ final class OverlayGl implements Canvas {
 
 	/** A texture of ours (checkmarks) or a copy of one of the game's (skins). */
 	private int textureFor(Identifier id) {
-		Integer known = own.get(id);
+		int known = own.getOrDefault(id, -1);
 		if ("stray".equals(id.getNamespace())) {
-			if (known != null) {
+			if (known >= 0) {
 				return known;
 			}
 			int tex = 0;
@@ -270,12 +220,10 @@ final class OverlayGl implements Canvas {
 		} catch (RuntimeException e) {
 			texture = null;
 		}
-		if (known != null && known != 0 && sources.get(id) == texture) {
-			return known;
-		}
+		// 0 is one that couldn't be read, tried again after a while.
 		long now = System.currentTimeMillis();
-		if (known != null && known == 0 && now < retryAt.getOrDefault(id, 0L) && sources.get(id) == texture) {
-			return 0;
+		if (known >= 0 && sources.get(id) == texture && (known > 0 || now < retryAt.getOrDefault(id, 0L))) {
+			return known;
 		}
 		int tex = 0;
 		try {
@@ -283,16 +231,13 @@ final class OverlayGl implements Canvas {
 				tex = upload(dynamic.getPixels());
 			} else {
 				try (InputStream in = Minecraft.getInstance().getResourceManager().open(id)) {
-					byte[] bytes = in.readAllBytes();
-					ByteBuffer buf = BufferUtils.createByteBuffer(bytes.length);
-					buf.put(bytes).flip();
-					tex = upload(buf);
+					tex = upload(buffer(in));
 				}
 			}
 		} catch (Exception ignored) {
 		}
-		if (known != null && known != 0) {
-			GL33C.glDeleteTextures(known);
+		if (known > 0) {
+			glDeleteTextures(known);
 		}
 		own.put(id, tex);
 		sources.put(id, texture);
@@ -319,44 +264,40 @@ final class OverlayGl implements Canvas {
 		int w = image.getWidth();
 		int h = image.getHeight();
 		// ABGR ints are R, G, B, A bytes in little-endian memory: plain RGBA.
-		int[] abgr = image.getPixelsABGR();
 		ByteBuffer buf = BufferUtils.createByteBuffer(w * h * 4);
-		buf.asIntBuffer().put(abgr);
+		buf.asIntBuffer().put(image.getPixelsABGR());
 		return upload(buf, w, h);
 	}
 
 	private static int upload(ByteBuffer rgba, int w, int h) {
-		int tex = GL33C.glGenTextures();
-		GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, tex);
-		GL33C.glPixelStorei(GL33C.GL_UNPACK_ALIGNMENT, 4);
-		GL33C.glTexImage2D(GL33C.GL_TEXTURE_2D, 0, GL33C.GL_RGBA8, w, h, 0, GL33C.GL_RGBA, GL33C.GL_UNSIGNED_BYTE, rgba);
-		GL33C.glGenerateMipmap(GL33C.GL_TEXTURE_2D);
+		int tex = glGenTextures();
+		glBindTexture(GL_TEXTURE_2D, tex);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+		glGenerateMipmap(GL_TEXTURE_2D);
 		return tex;
 	}
 
 	void begin(int width, int height, float scale) {
-		GL33C.glViewport(0, 0, width, height);
-		GL33C.glDisable(GL33C.GL_DEPTH_TEST);
-		GL33C.glDisable(GL33C.GL_CULL_FACE);
-		GL33C.glDisable(GL33C.GL_SCISSOR_TEST);
-		GL33C.glEnable(GL33C.GL_BLEND);
-		GL33C.glBlendFunc(GL33C.GL_ONE, GL33C.GL_ONE_MINUS_SRC_ALPHA);
-		GL33C.glClearColor(0f, 0f, 0f, 0f);
-		GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT);
-		GL33C.glUseProgram(program);
-		GL33C.glUniform2f(uScreen, width, height);
-		GL33C.glUniform2f(uScreenSize, width, height);
-		GL33C.glBindVertexArray(vao);
-		GL33C.glBindBuffer(GL33C.GL_ARRAY_BUFFER, vbo);
-		GL33C.glActiveTexture(GL33C.GL_TEXTURE0);
+
+		glViewport(0, 0, width, height);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glDisable(GL_SCISSOR_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glClearColor(0f, 0f, 0f, 0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+		glUseProgram(program);
+		glUniform2f(uScreen, width, height);
+		glUniform2f(uScreenSize, width, height);
+		glBindVertexArray(vao);
+		glBindBuffer(GL_ARRAY_BUFFER, vbo);
+		glActiveTexture(GL_TEXTURE0);
 		pose.clear();
 		pose.scale(scale);
 		mode = -1;
 		count = 0;
-	}
-
-	void end() {
-		flush();
 	}
 
 	private void state(int newMode, int tex, boolean lin) {
@@ -368,18 +309,19 @@ final class OverlayGl implements Canvas {
 		}
 	}
 
-	private void flush() {
+	/** Draws what is still waiting: at the end of a frame, or when the state changes. */
+	void flush() {
 		if (count == 0) {
 			return;
 		}
 		verts.flip();
-		GL33C.glBufferSubData(GL33C.GL_ARRAY_BUFFER, 0, verts);
-		GL33C.glUniform1i(uMode, mode);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, verts);
+		glUniform1i(uMode, mode);
 		if (mode != 0) {
-			GL33C.glBindTexture(GL33C.GL_TEXTURE_2D, texture);
-			GL33C.glBindSampler(0, linear ? samplerLinear : samplerNearest);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glBindSampler(0, linear ? samplerLinear : samplerNearest);
 		}
-		GL33C.glDrawArrays(GL33C.GL_TRIANGLES, 0, count);
+		glDrawArrays(GL_TRIANGLES, 0, count);
 		verts.clear();
 		count = 0;
 	}
@@ -449,8 +391,8 @@ final class OverlayGl implements Canvas {
 		float cy = (a.y + b.y) * 0.5f;
 		float r = Math.min(radius * scale, Math.min(hw, hh));
 		float f = Math.max(1f, feather * scale);
-		GL33C.glUniform4f(uRr, cx, cy, hw, hh);
-		GL33C.glUniform3f(uRp, r, f, ring);
+		glUniform4f(uRr, cx, cy, hw, hh);
+		glUniform3f(uRp, r, f, ring);
 		mode = 3;
 		float pad = f + 2f;
 		pose.pushMatrix();
@@ -511,7 +453,6 @@ final class OverlayGl implements Canvas {
 	}
 
 	private void glyphs(String text, float x, float y, int argb, boolean shadow) {
-		useFace();
 		if (chars == null || text == null) {
 			return;
 		}
@@ -529,20 +470,16 @@ final class OverlayGl implements Canvas {
 			for (int i = 0; i < text.length(); i++) {
 				char ch = text.charAt(i);
 				if (ch == '§' && i + 1 < text.length()) {
-					int code = "0123456789abcdef".indexOf(Character.toLowerCase(text.charAt(++i)));
+					char format = Character.toLowerCase(text.charAt(++i));
+					int code = "0123456789abcdef".indexOf(format);
 					if (code >= 0) {
-						int rgb = FORMAT[code];
-						color = shadow ? (argb & 0xFF000000) | ((rgb & 0xFCFCFC) >> 2) : (argb & 0xFF000000) | rgb;
-					} else if (Character.toLowerCase(text.charAt(i)) == 'r') {
+						color = (argb & 0xFF000000) | (shadow ? (CODES[code] & 0xFCFCFC) >> 2 : CODES[code]);
+					} else if (format == 'r') {
 						color = argb;
 					}
 					continue;
 				}
-				int index = ch - FIRST;
-				if (index < 0 || index >= COUNT) {
-					index = '?' - FIRST;
-				}
-				STBTruetype.stbtt_GetPackedQuad(chars, 1024, 1024, index, px, py, q, false);
+				stbtt_GetPackedQuad(chars, ATLAS, ATLAS, glyph(ch), px, py, q, false);
 				if (count + 6 > MAX_VERTS) {
 					flush();
 				}
@@ -552,22 +489,15 @@ final class OverlayGl implements Canvas {
 		pose.popMatrix();
 	}
 
-	private static final int[] FORMAT = {
-		0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
-		0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF
-	};
-
-	@Override
-	public float width(String text) {
-		useFace();
-		return measure(text);
+	/** The character's place in the baked font: a question mark for one it doesn't have. */
+	private static int glyph(char ch) {
+		int index = ch - FIRST;
+		return index >= 0 && index < COUNT ? index : '?' - FIRST;
 	}
 
-	/**
-	 * Text width with the font as it is now, without baking a face: needs no GL context, so the
-	 * game thread can ask while it records a frame.
-	 */
-	float measure(String text) {
+	/** Needs no GL context, so the game thread can ask while it records a frame. */
+	@Override
+	public float width(String text) {
 		if (chars == null || text == null) {
 			return 0f;
 		}
@@ -576,15 +506,10 @@ final class OverlayGl implements Canvas {
 			char ch = text.charAt(i);
 			if (ch == '§') {
 				i++;
-				continue;
+			} else {
+				w += chars.get(glyph(ch)).xadvance();
 			}
-			int index = ch - FIRST;
-			if (index < 0 || index >= COUNT) {
-				index = '?' - FIRST;
-			}
-			w += chars.get(index).xadvance();
 		}
 		return w * TEXT_EM / ATLAS_EM;
 	}
-
 }

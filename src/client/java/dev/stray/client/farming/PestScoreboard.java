@@ -1,7 +1,6 @@
 package dev.stray.client.farming;
 
 import dev.stray.client.util.TabList;
-import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.scores.Objective;
@@ -9,6 +8,7 @@ import net.minecraft.world.scores.Scoreboard;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,29 +28,20 @@ public final class PestScoreboard {
 
 	/** Pests on the sidebar row, 0 when it reads clear, -1 when there is no such row. */
 	public static int count(Minecraft client) {
-		return scoreboardPests(client);
-	}
-
-	private static int scoreboardPests(Minecraft client) {
 		int count = -1;
-		for (String line : sidebar(client)) {
+		for (String line : sidebar(client, false, line -> PestCooldown.clean(line.getString()))) {
 			Matcher counted = BOARD_COUNT.matcher(line);
 			if (counted.find()) {
-				try {
-					count = Math.max(count, Integer.parseInt(counted.group(1)));
-				} catch (NumberFormatException ignored) {
-					count = Math.max(count, 1);
-				}
-				continue;
-			}
-			if (count <= 0 && BOARD_CLEAR.matcher(line).matches()) {
+				count = Math.max(count, PestCooldown.digits(counted.group(1), 1));
+			} else if (count <= 0 && BOARD_CLEAR.matcher(line).matches()) {
 				count = 0;
 			}
 		}
 		return count;
 	}
 
-	private static List<String> sidebar(Minecraft client) {
+	/** The sidebar's cleaned, non-empty lines from top to bottom, with its title first when asked for. */
+	static List<String> sidebar(Minecraft client, boolean title, Function<Component, String> clean) {
 		if (client.level == null || client.player == null) {
 			return List.of();
 		}
@@ -59,24 +50,10 @@ public final class PestScoreboard {
 		if (objective == null) {
 			return List.of();
 		}
-		List<String> lines = new ArrayList<>();
-		for (Component line : TabList.sidebarLines(scoreboard, objective)) {
-			String text = clean(line);
-			if (!text.isEmpty()) {
-				lines.add(text);
-			}
+		List<Component> raw = new ArrayList<>(TabList.sidebarLines(scoreboard, objective));
+		if (title) {
+			raw.addFirst(objective.getDisplayName());
 		}
-		return lines;
-	}
-
-	private static String clean(Component component) {
-		if (component == null) {
-			return "";
-		}
-		String text = component.getString();
-		if (text == null) {
-			return "";
-		}
-		return Text.collapse(Text.strip(text).replace('\u00A0', ' ')).trim();
+		return raw.stream().map(clean).filter(line -> !line.isEmpty()).toList();
 	}
 }

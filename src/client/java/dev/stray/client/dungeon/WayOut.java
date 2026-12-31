@@ -1,6 +1,7 @@
 package dev.stray.client.dungeon;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.RouteTools.Option;
 import dev.stray.client.dungeon.map.*;
 import dev.stray.client.dungeon.map.Scanner;
 import java.util.*;
@@ -101,10 +102,10 @@ final class WayOut {
 			room = key;
 			inRoom = 0;
 			forget();
-			if (VISITED.add(key) && !(RouteTools.planner() && secrets(key) == 0)) returning = false; // a new room without secrets is only on the way
+			if (VISITED.add(key) && !(Option.PLANNER.on() && secrets(key) == 0)) returning = false; // a new room without secrets is only on the way
 		}
 		inRoom++;
-		if (!RouteTools.wayOut() || !returning || StrayConfig.get().etherwarpAimEdit || RouteTools.recording() || DISMISSED.contains(key) || !done(key)) {
+		if (!Option.WAY_OUT.on() || !returning || StrayConfig.get().etherwarpAimEdit || RouteTools.recording() || DISMISSED.contains(key) || !done(key)) {
 			if (active()) forget();
 			return null;
 		}
@@ -141,17 +142,16 @@ final class WayOut {
 		}
 		Vec3 at = mc.player.position();
 		if (from != null) { // off the way: a fall, or nothing found from there
-			double x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
-			if (sinceSearch < AGAIN || x * x + y * y + z * z < MOVED * MOVED) return;
+			if (sinceSearch < AGAIN || at.distanceToSqr(from) < MOVED * MOVED) return;
 			if (active() && (EtherwarpAim.next >= warps.size() - (looked ? 1 : 0) || RouteTools.standing(warps) >= 0 || RouteTools.inView(warps.get(EtherwarpAim.next)))) return;
 		}
 		if (copy == null) copy = new RoomCopy();
 		if (!copy.fill(mc.level, at) || !copy.inside(at)) return;
 		plan = null;
 		next = null;
-		DoorTile door = RouteTools.planner() ? planned() : null;
+		DoorTile door = Option.PLANNER.on() ? planned() : null;
 		if (door == null) door = door();
-		if (door != null) next = room.equals(side(door, -1)) ? side(door, 1) : side(door, -1);
+		if (door != null) next = side(door, room.equals(side(door, -1)) ? 1 : -1);
 		int[] target = door == null ? null : beside(door);
 		Shortcut map = copy.map();
 		copy = null; // mined blocks grow back: a later search needs a new one
@@ -165,7 +165,7 @@ final class WayOut {
 	/** Puts the first warp of the room behind an open door after the landing in it, so it is in view on the way there. */
 	private static void lookAhead(DungeonRooms.Room now) {
 		Minecraft mc = Minecraft.getInstance();
-		if (looked || through == null || next == null || !RouteTools.preAim() || !RouteTools.smart() || done(next) || RouteTools.waitsForClear(next)) return;
+		if (looked || through == null || next == null || !Option.PRE_AIM.on() || !Option.SMART.on() || done(next) || RouteTools.waitsForClear(next)) return;
 		if (there == null || !there.name().equals(next)) {
 			if (inRoom % 5 != 0) return;
 			DungeonRooms.Room r = DungeonRooms.at(mc.level, through.getX(), through.getZ());

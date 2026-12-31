@@ -37,11 +37,9 @@ public enum Bot {
 		if (moves.length == 0) {
 			return 0;
 		}
-		if (this.ordinal() >= SKELETON.ordinal()) {
-			int book = Openings.reply(p, random);
-			if (book != 0) {
-				return book;
-			}
+		int book = ordinal() >= SKELETON.ordinal() ? Openings.reply(p, random) : 0;
+		if (book != 0) {
+			return book;
 		}
 		if (millis > 0) {
 			int move = engine.search(p, 30, millis).move();

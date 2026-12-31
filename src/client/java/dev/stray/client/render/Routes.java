@@ -3,26 +3,41 @@ package dev.stray.client.render;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import dev.stray.Edition;
+import dev.stray.client.StrayClient;
 import dev.stray.client.config.IslandSaves;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Json;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import java.util.zip.GZIPInputStream;
 
 /**
  * Routes: ordered waypoints per SkyBlock island, in the spirit of Waypointer's routes (written
@@ -37,21 +52,18 @@ public final class Routes {
 	public static final String[] COLOR_NAMES = {"Cyan", "Green", "Yellow", "Orange", "Red", "Pink", "Purple", "White"};
 	public static final int[] COLORS = {0x40E0FF, 0x55FF55, 0xFFFF55, 0xFFAA00, 0xFF5555, 0xFF77CC, 0xAA66FF, 0xFFFFFF};
 
-	private static final class Point {
-		final int x;
-		final int y;
-		final int z;
-		final String label;
-
-		Point(int x, int y, int z, String label) {
-			this.x = x;
-			this.y = y;
-			this.z = z;
-			this.label = label == null ? "" : label;
+	private record Point(int x, int y, int z, String label) {
+		Point {
+			label = label == null ? "" : label;
 		}
 
 		Vec3 centre() {
 			return new Vec3(x + 0.5, y + 0.5, z + 0.5);
+		}
+
+		/** "3", or "3 name" when it has one. */
+		String numbered(int number) {
+			return number + (label.isEmpty() ? "" : " " + label);
 		}
 	}
 
@@ -66,11 +78,11 @@ public final class Routes {
 	}
 
 	/** Built-in routes for /stray waypoints load: name, then x y z triples, and where they belong. */
-	private record Preset(String name, String where, java.util.function.BooleanSupplier here, int[] coords) {
+	private record Preset(String name, String where, BooleanSupplier here, int[] coords) {
 	}
 
 	private static final List<Preset> PRESETS = List.of(
-		new Preset("CH Ruby MF", "the Crystal Hollows", dev.stray.client.location.SkyblockLocation::inCrystalHollows, new int[]{
+		new Preset("CH Ruby MF", "the Crystal Hollows", SkyblockLocation::inCrystalHollows, new int[]{
 			238, 51, 398, 223, 51, 377, 220, 60, 380, 218, 64, 388, 215, 62, 400,
 			217, 66, 400, 217, 57, 393, 220, 59, 396, 224, 61, 394, 228, 60, 391,
 			246, 62, 391, 251, 62, 382, 252, 54, 406, 246, 53, 400, 235, 54, 406,
@@ -86,9 +98,6 @@ public final class Routes {
 	);
 
 	private static final Map<String, Island> SAVED = new LinkedHashMap<>();
-	/** Bumped on every change, so Route miner knows when to rescan. */
-	private static int version;
-	private static boolean loaded;
 	private static boolean editing;
 	private static boolean dirty;
 
@@ -123,12 +132,7 @@ public final class Routes {
 
 	/** Loads a built-in route onto this island as a fresh route and makes it active. */
 	public static String loadPreset(String name) {
-		Preset preset = null;
-		for (Preset p : PRESETS) {
-			if (p.name().equalsIgnoreCase(clean(name))) {
-				preset = p;
-			}
-		}
+		Preset preset = PRESETS.stream().filter(p -> p.name().equalsIgnoreCase(clean(name))).findFirst().orElse(null);
 		if (preset == null) {
 			return "No built-in route called " + name + ". Built-in: §e" + String.join("§f, §e", presetNames()) + "§f.";
 		}
@@ -342,7 +346,7 @@ public final class Routes {
 			}
 			if (trimmed.startsWith("[Skyblocker-Waypoint-Data-V1]")) {
 				source = "Skyblocker";
-				groups = skyblocker(com.google.gson.JsonParser.parseString(gunzip(trimmed.substring("[Skyblocker-Waypoint-Data-V1]".length()))));
+				groups = skyblocker(JsonParser.parseString(gunzip(trimmed.substring("[Skyblocker-Waypoint-Data-V1]".length()))));
 			} else if (trimmed.startsWith("<Skytils-Waypoint-Data>(V")) {
 				int end = trimmed.indexOf("):");
 				String version = end < 0 ? "" : trimmed.substring("<Skytils-Waypoint-Data>(V".length(), end);
@@ -350,14 +354,13 @@ public final class Routes {
 					return "Skytils V" + version + " codes aren't supported; export as Skytils V1 or SkyHanni.";
 				}
 				source = "Skytils";
-				groups = skytils(com.google.gson.JsonParser.parseString(gunzip(trimmed.substring(end + 2))));
+				groups = skytils(JsonParser.parseString(gunzip(trimmed.substring(end + 2))));
 			} else if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-				JsonElement json = com.google.gson.JsonParser.parseString(trimmed);
-				if (json.isJsonObject() && json.getAsJsonObject().has("categories")) {
+				JsonElement json = JsonParser.parseString(trimmed);
+				if (json instanceof JsonObject o && o.has("categories")) {
 					source = "Skytils";
 					groups = skytils(json);
-				} else if (json.isJsonArray() && !json.getAsJsonArray().isEmpty() && json.getAsJsonArray().get(0).isJsonObject()
-					&& json.getAsJsonArray().get(0).getAsJsonObject().has("waypoints")) {
+				} else if (json instanceof JsonArray list && !list.isEmpty() && list.get(0) instanceof JsonObject first && first.has("waypoints")) {
 					source = "Skyblocker";
 					groups = skyblocker(json);
 				} else {
@@ -407,17 +410,11 @@ public final class Routes {
 		List<Integer> order = new ArrayList<>();
 		boolean numbered = true;
 		for (JsonElement element : json.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
+			if (!(element instanceof JsonObject o) || !located(o)) {
 				continue;
 			}
-			JsonObject o = element.getAsJsonObject();
-			if (!o.has("x") || !o.has("y") || !o.has("z")) {
-				continue;
-			}
-			String name = "";
-			if (o.has("options") && o.get("options").isJsonObject() && o.getAsJsonObject("options").has("name")) {
-				name = o.getAsJsonObject("options").get("name").getAsString();
-			}
+			JsonObject options = Json.object(o, "options");
+			String name = options != null && options.has("name") ? options.get("name").getAsString() : "";
 			Integer number = null;
 			try {
 				number = Integer.parseInt(name.trim());
@@ -425,22 +422,25 @@ public final class Routes {
 				numbered = false;
 			}
 			order.add(number);
-			points.add(new Point((int) Math.floor(o.get("x").getAsDouble()), (int) Math.floor(o.get("y").getAsDouble()),
-				(int) Math.floor(o.get("z").getAsDouble()), number == null ? name : ""));
+			points.add(new Point(floor(o.get("x")), floor(o.get("y")), floor(o.get("z")), number == null ? name : ""));
 		}
-		if (numbered && points.size() > 1) {
-			List<Integer> indices = new ArrayList<>();
-			for (int i = 0; i < points.size(); i++) {
-				indices.add(i);
-			}
-			indices.sort(java.util.Comparator.comparingInt(order::get));
-			List<Point> sorted = new ArrayList<>();
-			for (int i : indices) {
-				sorted.add(points.get(i));
-			}
-			return sorted;
+		if (!numbered) {
+			return points;
 		}
-		return points;
+		return IntStream.range(0, points.size()).boxed().sorted(Comparator.comparingInt(order::get)).map(points::get).toList();
+	}
+
+	private static boolean located(JsonObject o) {
+		return o.has("x") && o.has("y") && o.has("z");
+	}
+
+	private static int floor(JsonElement number) {
+		return (int) Math.floor(number.getAsDouble());
+	}
+
+	/** A point from its whole x, y and z and its name. */
+	private static Point point(JsonObject o) {
+		return new Point(o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt(), textOf(o.get("name")));
 	}
 
 	/** Skyblocker: a list of groups {name, island, waypoints: [{pos: [x, y, z], name}]}. */
@@ -451,28 +451,21 @@ public final class Routes {
 			groups.add(json);
 		}
 		for (JsonElement element : groups) {
-			if (!element.isJsonObject()) {
+			if (!(element instanceof JsonObject group)) {
 				continue;
 			}
-			JsonObject group = element.getAsJsonObject();
 			List<Point> points = new ArrayList<>();
 			JsonArray waypoints = group.has("waypoints") && group.get("waypoints").isJsonArray() ? group.getAsJsonArray("waypoints") : new JsonArray();
 			for (JsonElement w : waypoints) {
-				if (!w.isJsonObject()) {
+				if (!(w instanceof JsonObject o)) {
 					continue;
 				}
-				JsonObject o = w.getAsJsonObject();
-				int[] pos = new int[3];
-				if (o.has("pos") && o.get("pos").isJsonArray() && o.getAsJsonArray("pos").size() >= 3) {
-					for (int i = 0; i < 3; i++) {
-						pos[i] = (int) Math.floor(o.getAsJsonArray("pos").get(i).getAsDouble());
-					}
-				} else if (o.has("x") && o.has("y") && o.has("z")) {
-					pos = new int[] {o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt()};
-				} else {
-					continue;
+				JsonArray pos = Json.array(o, "pos");
+				if (pos != null && pos.size() >= 3) {
+					points.add(new Point(floor(pos.get(0)), floor(pos.get(1)), floor(pos.get(2)), textOf(o.get("name"))));
+				} else if (located(o)) {
+					points.add(point(o));
 				}
-				points.add(new Point(pos[0], pos[1], pos[2], textOf(o.get("name"))));
 			}
 			out.add(new Imported(textOf(group.get("name")), points));
 		}
@@ -481,21 +474,20 @@ public final class Routes {
 
 	/** Skytils V1: {categories: [{name, island, waypoints: [{name, x, y, z}]}]}. */
 	private static List<Imported> skytils(JsonElement json) {
-		if (!json.isJsonObject() || !json.getAsJsonObject().has("categories")) {
+		if (!(json instanceof JsonObject root) || !root.has("categories")) {
 			throw new IllegalArgumentException("no Skytils categories");
 		}
 		List<Imported> out = new ArrayList<>();
-		for (JsonElement element : json.getAsJsonObject().getAsJsonArray("categories")) {
-			if (!element.isJsonObject()) {
+		for (JsonElement element : root.getAsJsonArray("categories")) {
+			if (!(element instanceof JsonObject category)) {
 				continue;
 			}
-			JsonObject category = element.getAsJsonObject();
 			List<Point> points = new ArrayList<>();
 			JsonArray waypoints = category.has("waypoints") ? category.getAsJsonArray("waypoints") : new JsonArray();
 			for (JsonElement w : waypoints) {
 				JsonObject o = w.getAsJsonObject();
-				if (o.has("x") && o.has("y") && o.has("z")) {
-					points.add(new Point(o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt(), textOf(o.get("name"))));
+				if (located(o)) {
+					points.add(point(o));
 				}
 			}
 			out.add(new Imported(textOf(category.get("name")), points));
@@ -506,9 +498,9 @@ public final class Routes {
 	/** Plain text: one "x y z" (or "x, y, z") per line; anything after the numbers is the label. */
 	private static List<Point> lines(String text) {
 		List<Point> points = new ArrayList<>();
-		java.util.regex.Pattern line = java.util.regex.Pattern.compile("(-?\\d+(?:\\.\\d+)?)[ ,]+(-?\\d+(?:\\.\\d+)?)[ ,]+(-?\\d+(?:\\.\\d+)?)\\s*(.*)");
+		Pattern line = Pattern.compile("(-?\\d+(?:\\.\\d+)?)[ ,]+(-?\\d+(?:\\.\\d+)?)[ ,]+(-?\\d+(?:\\.\\d+)?)\\s*(.*)");
 		for (String raw : text.split("\\R")) {
-			java.util.regex.Matcher m = line.matcher(raw.trim());
+			Matcher m = line.matcher(raw.trim());
 			if (m.find()) {
 				points.add(new Point((int) Math.floor(Double.parseDouble(m.group(1))), (int) Math.floor(Double.parseDouble(m.group(2))),
 					(int) Math.floor(Double.parseDouble(m.group(3))), m.group(4).trim()));
@@ -535,11 +527,11 @@ public final class Routes {
 
 	private static String gunzip(String base64) {
 		try {
-			byte[] bytes = java.util.Base64.getDecoder().decode(base64.trim());
-			try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(bytes))) {
-				return new String(in.readNBytes(4 * 1024 * 1024), java.nio.charset.StandardCharsets.UTF_8);
+			byte[] bytes = Base64.getDecoder().decode(base64.trim());
+			try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(bytes))) {
+				return new String(in.readNBytes(4 * 1024 * 1024), StandardCharsets.UTF_8);
 			}
-		} catch (java.io.IOException | IllegalArgumentException exception) {
+		} catch (IOException | IllegalArgumentException exception) {
 			throw new IllegalArgumentException("the code is damaged or incomplete");
 		}
 	}
@@ -557,9 +549,9 @@ public final class Routes {
 		}
 		StrayConfig config = StrayConfig.get();
 		if (config.routes && client.player != null) {
-			boolean next = dev.stray.client.StrayClient.menuKeyHeld(config.routeNextKey);
-			boolean prev = dev.stray.client.StrayClient.menuKeyHeld(config.routePrevKey);
-			boolean add = dev.stray.client.StrayClient.menuKeyHeld(config.routeAddKey);
+			boolean next = StrayClient.menuKeyHeld(config.routeNextKey);
+			boolean prev = StrayClient.menuKeyHeld(config.routePrevKey);
+			boolean add = StrayClient.menuKeyHeld(config.routeAddKey);
 			if (next && !nextHeld) {
 				tell(step(1));
 			}
@@ -594,7 +586,7 @@ public final class Routes {
 		if (!config.routes || route == null || route.points.isEmpty() || client.player == null) {
 			return;
 		}
-		boolean onTop = config.routesThroughWalls && !dev.stray.Edition.LEGIT;
+		boolean onTop = config.routesThroughWalls && !Edition.LEGIT;
 		int rgb = COLORS[Math.floorMod(config.routesColor, COLORS.length)];
 		int current = Math.min(route.index, route.points.size() - 1);
 		Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
@@ -602,47 +594,39 @@ public final class Routes {
 			for (int i = 0; i < route.points.size(); i++) {
 				Point point = route.points.get(i);
 				Point next = route.points.get((i + 1) % route.points.size());
-				boolean here = i == current;
-				box(point, here ? 0xFF000000 | rgb : 0xB0000000 | rgb, here ? 0x50000000 | rgb : 0x20000000 | rgb, onTop);
+				box(point, rgb, onTop);
 				if (route.points.size() > 1) {
-					top(Gizmos.line(point.centre(), next.centre(), 0xA0000000 | rgb, 1.5f), onTop);
+					RenderCompat.top(Gizmos.line(point.centre(), next.centre(), 0xA0000000 | rgb, 1.5f), onTop);
 				}
-				label(point, (i + 1) + (point.label.isEmpty() ? "" : " " + point.label), here ? 0xFFFFFFFF : 0xFFCCCCCC, eye, onTop);
+				label(point, point.numbered(i + 1), i == current ? 0xFFFFFFFF : 0xFFCCCCCC, eye, onTop);
 			}
 			return;
 		}
 		Point point = route.points.get(current);
-		box(point, 0xFF000000 | rgb, 0x50000000 | rgb, onTop);
-		double dist = eye.distanceTo(point.centre());
-		label(point, (current + 1) + (point.label.isEmpty() ? "" : " " + point.label) + "  " + String.format(Locale.ROOT, "%.0fm", dist), 0xFFFFFFFF, eye, onTop);
+		box(point, rgb, onTop);
+		label(point, point.numbered(current + 1) + "  " + String.format(Locale.ROOT, "%.0fm", eye.distanceTo(point.centre())), 0xFFFFFFFF, eye, onTop);
 		if (config.routesTracer) {
 			Vec3 look = client.player.getViewVector(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
-			top(Gizmos.line(eye.add(look.scale(0.6)), point.centre(), 0xFF000000 | rgb, 2f), onTop);
+			RenderCompat.top(Gizmos.line(eye.add(look.scale(0.6)), point.centre(), 0xFF000000 | rgb, 2f), onTop);
 		}
 		if (config.routesShowNext && route.points.size() > 1) {
 			int nextIndex = (current + 1) % route.points.size();
 			Point next = route.points.get(nextIndex);
-			box(next, 0x80000000 | rgb, 0x18000000 | rgb, onTop);
-			top(Gizmos.line(point.centre(), next.centre(), 0x80000000 | rgb, 1.5f), onTop);
+			box(next, rgb, onTop);
+			RenderCompat.top(Gizmos.line(point.centre(), next.centre(), 0x80000000 | rgb, 1.5f), onTop);
 			label(next, String.valueOf(nextIndex + 1), 0xFFAAAAAA, eye, onTop);
 		}
 	}
 
-	private static void box(Point point, int outline, int fill, boolean onTop) {
-		BoxWaypoints.styled(point.x + 0.5, point.y, point.z + 0.5, outline, onTop);
+	private static void box(Point point, int rgb, boolean onTop) {
+		BoxWaypoints.styled(point.x + 0.5, point.y, point.z + 0.5, rgb, onTop);
 	}
 
 	private static void label(Point point, String text, int color, Vec3 eye, boolean onTop) {
 		Vec3 at = point.centre().add(0, 1.1, 0);
 		// Grows with distance so it stays readable far away.
 		float scale = TextGizmo.Style.DEFAULT_SCALE * (float) Math.max(1.0, eye.distanceTo(at) / 10.0);
-		top(Gizmos.billboardText(text, at, TextGizmo.Style.forColorAndCentered(color).withScale(scale)), onTop);
-	}
-
-	private static void top(GizmoProperties gizmo, boolean onTop) {
-		if (onTop) {
-			gizmo.setAlwaysOnTop();
-		}
+		RenderCompat.top(Gizmos.billboardText(text, at, TextGizmo.Style.forColorAndCentered(color).withScale(scale)), onTop);
 	}
 
 	// ------------------------------------------------------------------ helpers
@@ -650,32 +634,27 @@ public final class Routes {
 	private static void tell(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null && client.gui != null) {
-			client.gui.hud.setOverlayMessage(net.minecraft.network.chat.Component.literal("§bRoute §7» §f" + text), false);
+			client.gui.hud.setOverlayMessage(Component.literal("§bRoute §7» §f" + text), false);
 		}
 	}
 
 	private static BlockPos target(boolean looking) {
 		Minecraft client = Minecraft.getInstance();
-		Player player = client.player;
-		if (player == null) {
+		if (client.player == null) {
 			return null;
 		}
 		if (looking) {
-			HitResult hit = client.hitResult;
-			return hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK ? block.getBlockPos() : null;
+			return client.hitResult instanceof BlockHitResult block && block.getType() == HitResult.Type.BLOCK ? block.getBlockPos() : null;
 		}
 		// The block you stand on.
-		return BlockPos.containing(player.position().add(0, -0.2, 0));
+		return BlockPos.containing(client.player.position().add(0, -0.2, 0));
 	}
 
 	private static int nearest(Route route) {
 		Player player = Minecraft.getInstance().player;
-		if (player == null) {
-			return -1;
-		}
 		int best = -1;
 		double bestDist = Double.MAX_VALUE;
-		for (int i = 0; i < route.points.size(); i++) {
+		for (int i = 0; player != null && i < route.points.size(); i++) {
 			double dist = player.position().distanceToSqr(route.points.get(i).centre());
 			if (dist < bestDist) {
 				bestDist = dist;
@@ -686,13 +665,7 @@ public final class Routes {
 	}
 
 	private static String find(Island island, String name) {
-		String key = clean(name);
-		for (String route : island.routes.keySet()) {
-			if (route.equalsIgnoreCase(key)) {
-				return route;
-			}
-		}
-		return null;
+		return island.routes.keySet().stream().filter(clean(name)::equalsIgnoreCase).findFirst().orElse(null);
 	}
 
 	private static String clean(String text) {
@@ -701,22 +674,15 @@ public final class Routes {
 
 	private static void changed() {
 		dirty = true;
-		version++;
 		save();
 	}
 
 	private static void load() {
-		if (loaded) {
-			return;
-		}
-		loaded = true;
 		JsonObject islands = IslandSaves.readIslands(FILE);
 		for (String key : islands.keySet()) {
-			JsonElement element = islands.get(key);
-			if (!element.isJsonObject()) {
+			if (!(islands.get(key) instanceof JsonObject o)) {
 				continue;
 			}
-			JsonObject o = element.getAsJsonObject();
 			Island island = new Island();
 			island.active = o.has("active") ? o.get("active").getAsString() : "";
 			JsonObject routes = o.has("routes") && o.get("routes").isJsonObject() ? o.getAsJsonObject("routes") : new JsonObject();

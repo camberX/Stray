@@ -57,14 +57,10 @@ public final class ContainerChrome {
 		}
 		Theme.refresh();
 		AbstractContainerScreenAccessor box = (AbstractContainerScreenAccessor) container;
-		float x = box.stray$leftPos() - PAD;
-		float y = box.stray$topPos() - PAD;
-		float w = box.stray$imageWidth() + PAD * 2;
-		float h = box.stray$imageHeight() + PAD * 2;
-		int stroke = StrayConfig.get().accentOutlines ? Theme.ACCENT : ClickLook.OUTLINE;
-		ClickLook.solid(graphics, x, y, w, h, ClickLook.PANEL, stroke);
 		int left = box.stray$leftPos();
 		int top = box.stray$topPos();
+		int stroke = StrayConfig.get().accentOutlines ? Theme.ACCENT : ClickLook.OUTLINE;
+		ClickLook.solid(graphics, left - PAD, top - PAD, box.stray$imageWidth() + PAD * 2, box.stray$imageHeight() + PAD * 2, ClickLook.PANEL, stroke);
 		float[] slots = new float[container.getMenu().slots.size() * 4];
 		int count = 0;
 		for (Slot slot : container.getMenu().slots) {
@@ -86,18 +82,12 @@ public final class ContainerChrome {
 			return;
 		}
 		Theme.refresh();
-		float x = hovered.x;
-		float y = hovered.y;
-		GuiDraw.roundedFine(graphics, x, y, SLOT, SLOT, SignatureLook.CONTROL_R, 0x1EFFFFFF);
-		GuiDraw.hairline(graphics, x, y, SLOT, SLOT, SignatureLook.CONTROL_R, SignatureLook.accent());
+		GuiDraw.roundedFine(graphics, hovered.x, hovered.y, SLOT, SLOT, SignatureLook.CONTROL_R, 0x1EFFFFFF);
+		GuiDraw.hairline(graphics, hovered.x, hovered.y, SLOT, SLOT, SignatureLook.CONTROL_R, SignatureLook.accent());
 	}
 
 	public static int labelColor(int color) {
-		if (!appliesCurrent()) {
-			return color;
-		}
-		int rgb = color | 0xFF000000;
-		if (rgb != VANILLA_LABEL) {
+		if (!appliesCurrent() || (color | 0xFF000000) != VANILLA_LABEL) {
 			return color;
 		}
 		Theme.refresh();

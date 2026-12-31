@@ -105,8 +105,8 @@ final class PipWin32 {
 		if (!User32.INSTANCE.GetClientRect(hwnd, client)) {
 			return null;
 		}
-		int srcW = Math.max(0, client.right - client.left);
-		int srcH = Math.max(0, client.bottom - client.top);
+		int srcW = client.right - client.left;
+		int srcH = client.bottom - client.top;
 		if (srcW < 8 || srcH < 8) {
 			return null;
 		}
@@ -158,15 +158,11 @@ final class PipWin32 {
 		if (root != null && nativeHwnd(root) != value) {
 			return null;
 		}
-		int ex = User32.INSTANCE.GetWindowLong(hwnd, GWL_EXSTYLE);
-		boolean tool = (ex & WS_EX_TOOLWINDOW) != 0;
-		boolean app = (ex & WS_EX_APPWINDOW) != 0;
-		if (tool && !app) {
+		if ((User32.INSTANCE.GetWindowLong(hwnd, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW)) == WS_EX_TOOLWINDOW) {
 			return null;
 		}
 		char[] buf = new char[512];
-		int len = User32.INSTANCE.GetWindowText(hwnd, buf, buf.length);
-		if (len <= 0) {
+		if (User32.INSTANCE.GetWindowText(hwnd, buf, buf.length) <= 0) {
 			return null;
 		}
 		String title = Native.toString(buf).trim();
@@ -199,19 +195,14 @@ final class PipWin32 {
 			return null;
 		}
 		try {
-			long value = Long.parseUnsignedLong(id);
-			return new HWND(Pointer.createConstant(value));
+			return new HWND(Pointer.createConstant(Long.parseUnsignedLong(id)));
 		} catch (NumberFormatException ignored) {
 			return null;
 		}
 	}
 
 	private static long nativeHwnd(HWND hwnd) {
-		if (hwnd == null) {
-			return 0L;
-		}
-		Pointer pointer = hwnd.getPointer();
-		return pointer == null ? 0L : Pointer.nativeValue(pointer);
+		return Pointer.nativeValue(hwnd.getPointer());
 	}
 
 	private static long selfHwnd() {
@@ -231,51 +222,8 @@ final class PipWin32 {
 		}
 	}
 
-	private static final class Session {
-		private final HWND hwnd;
-		private final int srcW;
-		private final int srcH;
-		private final int dstW;
-		private final int dstH;
-		private final HDC windowDc;
-		private final HDC srcDc;
-		private final HDC dstDc;
-		private final HBITMAP srcBmp;
-		private final HBITMAP dstBmp;
-		private final HANDLE oldSrc;
-		private final HANDLE oldDst;
-		private final Pointer bits;
-
-		private Session(
-			HWND hwnd,
-			int srcW,
-			int srcH,
-			int dstW,
-			int dstH,
-			HDC windowDc,
-			HDC srcDc,
-			HDC dstDc,
-			HBITMAP srcBmp,
-			HBITMAP dstBmp,
-			HANDLE oldSrc,
-			HANDLE oldDst,
-			Pointer bits
-		) {
-			this.hwnd = hwnd;
-			this.srcW = srcW;
-			this.srcH = srcH;
-			this.dstW = dstW;
-			this.dstH = dstH;
-			this.windowDc = windowDc;
-			this.srcDc = srcDc;
-			this.dstDc = dstDc;
-			this.srcBmp = srcBmp;
-			this.dstBmp = dstBmp;
-			this.oldSrc = oldSrc;
-			this.oldDst = oldDst;
-			this.bits = bits;
-		}
-
+	private record Session(HWND hwnd, int srcW, int srcH, int dstW, int dstH, HDC windowDc, HDC srcDc, HDC dstDc,
+		HBITMAP srcBmp, HBITMAP dstBmp, HANDLE oldSrc, HANDLE oldDst, Pointer bits) {
 		private boolean matches(HWND other, int width, int height, int outW, int outH) {
 			return nativeHwnd(hwnd) == nativeHwnd(other)
 				&& srcW == width
@@ -302,19 +250,7 @@ final class PipWin32 {
 			PointerByReference bitsRef = new PointerByReference();
 			HBITMAP dstBmp = ExtraGdi.INSTANCE.CreateDIBSection(dstDc, info, DIB_RGB_COLORS, bitsRef, null, 0);
 			if (srcDc == null || dstDc == null || srcBmp == null || dstBmp == null || bitsRef.getValue() == null) {
-				if (srcBmp != null) {
-					GDI32.INSTANCE.DeleteObject(srcBmp);
-				}
-				if (dstBmp != null) {
-					GDI32.INSTANCE.DeleteObject(dstBmp);
-				}
-				if (srcDc != null) {
-					GDI32.INSTANCE.DeleteDC(srcDc);
-				}
-				if (dstDc != null) {
-					GDI32.INSTANCE.DeleteDC(dstDc);
-				}
-				User32.INSTANCE.ReleaseDC(hwnd, windowDc);
+				new Session(hwnd, srcW, srcH, dstW, dstH, windowDc, srcDc, dstDc, srcBmp, dstBmp, null, null, null).free();
 				return null;
 			}
 			HANDLE oldSrc = GDI32.INSTANCE.SelectObject(srcDc, srcBmp);
@@ -342,9 +278,7 @@ final class PipWin32 {
 			if (dstDc != null) {
 				GDI32.INSTANCE.DeleteDC(dstDc);
 			}
-			if (windowDc != null) {
-				User32.INSTANCE.ReleaseDC(hwnd, windowDc);
-			}
+			User32.INSTANCE.ReleaseDC(hwnd, windowDc);
 		}
 	}
 }

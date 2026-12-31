@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.BoxWaypoints;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.ui.Anim;
@@ -16,7 +17,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 
-
 public final class CrystalHollowsRenderer {
 	private static final float TAG_H = 14f;
 	private static final float PAD_X = 8f;
@@ -30,12 +30,8 @@ public final class CrystalHollowsRenderer {
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
-		boolean hollows = CrystalHollows.active();
-		if (!hollows) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
+		if (!CrystalHollows.active() || client.player == null || client.gui.hud.isHidden()) {
 			return;
 		}
 		for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
@@ -78,7 +74,7 @@ public final class CrystalHollowsRenderer {
 		}
 		float left = -w * 0.5f;
 		float top = -2f - TAG_H;
-		GuiDraw.panel(graphics, left, top, w, TAG_H, 5, Theme.WINDOW, Theme.LINE);
+		GuiDraw.roundedFine(graphics, left, top, w, TAG_H, 5, Theme.WINDOW);
 		GuiDraw.text(graphics, font, name, left + PAD_X, GuiDraw.middle(top, TAG_H), 0xFF000000 | rgb, false);
 		GuiDraw.text(graphics, font, meters, left + PAD_X + nameW + 5f, GuiDraw.middle(top, TAG_H), Anim.fade(Theme.MUTED, 1f), false);
 		graphics.pose().popMatrix();
@@ -87,17 +83,10 @@ public final class CrystalHollowsRenderer {
 	private static void emitBoxes() {
 		MetalDetector.emitBoxes();
 		boolean through = StrayConfig.get().crystalHollowsThroughWalls;
-		if (CrystalHollows.active()) {
-			for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
-				if (mark.nucleus()) {
-					continue;
-				}
-				emitBox(mark, through);
+		for (CrystalHollows.Mark mark : CrystalHollows.marks()) {
+			if (!mark.nucleus()) {
+				BoxWaypoints.styled(mark.pos(), mark.rgb(), through);
 			}
 		}
-	}
-
-	private static void emitBox(CrystalHollows.Mark mark, boolean through) {
-		dev.stray.client.render.BoxWaypoints.styled(mark.pos(), mark.rgb(), through);
 	}
 }

@@ -1,5 +1,6 @@
 package dev.stray.client.combat;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.DyeColor;
 import dev.stray.client.config.StrayConfig;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -15,8 +16,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -43,10 +51,7 @@ public final class AutoExperiments {
 	}
 
 	public static void onOpen(Screen screen) {
-		if (!StrayConfig.get().autoExperimentsEnabled) {
-			return;
-		}
-		if (screen == null) {
+		if (screen == null || !StrayConfig.get().autoExperimentsEnabled) {
 			return;
 		}
 		String title = screen.getTitle().getString();
@@ -62,41 +67,20 @@ public final class AutoExperiments {
 	}
 
 	public static boolean blockMouse(Screen screen) {
-		if (handler == null) {
-			return false;
-		}
-		if (!(screen instanceof AbstractContainerScreen<?>)) {
-			return false;
-		}
-		return StrayConfig.get().autoExperimentsEnabled;
+		return handler != null && screen instanceof AbstractContainerScreen<?> && StrayConfig.get().autoExperimentsEnabled;
 	}
 
 	public static void onPacket(Packet<?> packet) {
-		if (!StrayConfig.get().autoExperimentsEnabled) {
-			return;
-		}
-		if (handler == null) {
-			return;
-		}
-		if (packet instanceof ClientboundContainerSetSlotPacket) {
+		if (StrayConfig.get().autoExperimentsEnabled && handler != null && packet instanceof ClientboundContainerSetSlotPacket) {
 			handler.onSlotUpdate();
 		}
 	}
 
 	public static void tick(Minecraft client) {
-		if (!StrayConfig.get().autoExperimentsEnabled) {
-			return;
-		}
 		ExperimentHandler current = handler;
-		if (current == null) {
-			return;
-		}
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-			return;
-		}
-
 		long now = System.currentTimeMillis();
-		if (now - lastClick < delay()) {
+		if (!StrayConfig.get().autoExperimentsEnabled || current == null
+			|| !(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || now - lastClick < delay()) {
 			return;
 		}
 
@@ -106,10 +90,9 @@ public final class AutoExperiments {
 			lastClick = now;
 		}
 
-		if (!current.shouldClose(StrayConfig.get().autoExperimentsAutoClose)) {
+		if (!StrayConfig.get().autoExperimentsAutoClose || !current.shouldClose()) {
 			return;
 		}
-
 		if (client.player != null) {
 			client.player.closeContainer();
 		}
@@ -118,10 +101,13 @@ public final class AutoExperiments {
 
 	private static long delay() {
 		StrayConfig config = StrayConfig.get();
-		int clickDelay = config.autoExperimentsClickDelay;
-		int delayVariety = config.autoExperimentsDelayVariety;
-		int extra = delayVariety <= 0 ? 0 : (int) (Math.random() * (delayVariety + 1));
-		return (long) (clickDelay + extra);
+		int variety = config.autoExperimentsDelayVariety;
+		return config.autoExperimentsClickDelay + (variety <= 0 ? 0 : (int) (Math.random() * (variety + 1)));
+	}
+
+	/** The slots of the open menu, none when there isn't one. */
+	private static List<Slot> slots() {
+		return Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen ? screen.getMenu().slots : List.of();
 	}
 
 	private static abstract class ExperimentHandler {
@@ -132,7 +118,10 @@ public final class AutoExperiments {
 
 		abstract Integer nextClick();
 
-		abstract boolean shouldClose(boolean autoClose);
+		/** Whether the experiment is far enough to close it. */
+		boolean shouldClose() {
+			return false;
+		}
 	}
 
 	private static final class ChronomatronHandler extends ExperimentHandler {
@@ -142,11 +131,7 @@ public final class AutoExperiments {
 
 		@Override
 		void onSlotUpdate() {
-			Minecraft client = Minecraft.getInstance();
-			if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-				return;
-			}
-			List<Slot> slots = screen.getMenu().slots;
+			List<Slot> slots = slots();
 			if (slots.size() <= 49) {
 				return;
 			}
@@ -167,21 +152,15 @@ public final class AutoExperiments {
 				return;
 			}
 
-			Slot slot = null;
-			for (Slot candidate : slots) {
-				if (candidate.index >= 10 && candidate.index <= 43 && OdinClicks.hasGlint(candidate.getItem())) {
-					slot = candidate;
-					break;
+			for (Slot slot : slots) {
+				if (slot.index >= 10 && slot.index <= 43 && OdinClicks.hasGlint(slot.getItem())) {
+					order.add(slot.index);
+					lastAddedSlot = slot.index;
+					hasData = true;
+					clicks = 0;
+					return;
 				}
 			}
-			if (slot == null) {
-				return;
-			}
-
-			order.add(slot.index);
-			lastAddedSlot = slot.index;
-			hasData = true;
-			clicks = 0;
 		}
 
 		@Override
@@ -190,15 +169,8 @@ public final class AutoExperiments {
 		}
 
 		@Override
-		boolean shouldClose(boolean autoClose) {
-			if (!autoClose || !close) {
-				return false;
-			}
-			if (clicks < order.size()) {
-				return false;
-			}
-			close = false;
-			return true;
+		boolean shouldClose() {
+			return close && clicks >= order.size();
 		}
 	}
 
@@ -207,11 +179,7 @@ public final class AutoExperiments {
 
 		@Override
 		void onSlotUpdate() {
-			Minecraft client = Minecraft.getInstance();
-			if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-				return;
-			}
-			List<Slot> slots = screen.getMenu().slots;
+			List<Slot> slots = slots();
 			if (slots.size() <= 49) {
 				return;
 			}
@@ -245,9 +213,9 @@ public final class AutoExperiments {
 		}
 
 		@Override
-		boolean shouldClose(boolean autoClose) {
+		boolean shouldClose() {
 			int serum = StrayConfig.get().autoExperimentsSerumCount;
-			return autoClose && order.size() > (StrayConfig.get().autoExperimentsGetMaxXp ? 20 : 9 - serum);
+			return order.size() > (StrayConfig.get().autoExperimentsGetMaxXp ? 20 : 9 - serum);
 		}
 	}
 
@@ -263,12 +231,13 @@ public final class AutoExperiments {
 		private static final long PERMANENT_MS = 1400;
 		private static final Pattern XP = Pattern.compile("([\\d,.]+)\\s*([kKmMbB])?\\s+Enchanting Exp", Pattern.CASE_INSENSITIVE);
 		private static final Pattern ROMAN = Pattern.compile("\\b(X|IX|VIII|VII|VI|V|IV|III|II|I)$");
+		private static final List<String> NUMERALS = List.of("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X");
 		private static final Pattern PET = Pattern.compile("\\[lvl \\d+]\\s*guardian|\\bguardian\\b");
 
-		private final java.util.Map<Integer, String> memory = new java.util.HashMap<>();
-		private final java.util.Map<Integer, Long> revealedSince = new java.util.HashMap<>();
-		private final java.util.Set<Integer> settled = new java.util.HashSet<>();
-		private final java.util.Random random = new java.util.Random();
+		private final Map<Integer, String> memory = new HashMap<>();
+		private final Map<Integer, Long> revealedSince = new HashMap<>();
+		private final Set<Integer> settled = new HashSet<>();
+		private final Random random = new Random();
 		private long lastUpdate = System.currentTimeMillis();
 		private long lastOwnClick;
 
@@ -279,21 +248,14 @@ public final class AutoExperiments {
 
 		@Override
 		Integer nextClick() {
-			Minecraft client = Minecraft.getInstance();
-			if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-				return null;
-			}
 			long now = System.currentTimeMillis();
-			if (now - lastUpdate < SETTLE_MS || now - lastOwnClick < SETTLE_MS) {
-				return null;
-			}
-			List<Slot> slots = screen.getMenu().slots;
-			if (slots.size() < 45) {
+			List<Slot> slots = slots();
+			if (now - lastUpdate < SETTLE_MS || now - lastOwnClick < SETTLE_MS || slots.size() < 45) {
 				return null;
 			}
 
 			List<Integer> hidden = new ArrayList<>();
-			java.util.Map<Integer, String> revealed = new java.util.HashMap<>();
+			Map<Integer, String> revealed = new HashMap<>();
 			boolean secondPending = false;
 			for (int index = 9; index <= 44; index++) {
 				ItemStack stack = slots.get(index).getItem();
@@ -303,16 +265,14 @@ public final class AutoExperiments {
 				String name = OdinClicks.noControlCodes(stack.getHoverName().getString()).trim();
 				if (stack.is(Items.STAINED_GLASS.pick(DyeColor.CYAN))) {
 					hidden.add(index);
-					if (name.toLowerCase(java.util.Locale.ROOT).contains("second")) {
-						secondPending = true;
-					}
+					secondPending |= name.toLowerCase(Locale.ROOT).contains("second");
 					revealedSince.remove(index);
 					continue;
 				}
-				String key = identity(stack, name);
-				if (key == null) {
+				if (name.isEmpty()) {
 					continue;
 				}
+				String key = BuiltInRegistries.ITEM.getKey(stack.getItem()) + "|" + name;
 				revealed.put(index, key);
 				memory.put(index, key);
 				revealedSince.putIfAbsent(index, now);
@@ -323,7 +283,7 @@ public final class AutoExperiments {
 
 			// Cards that stayed face-up long enough are claimed pairs or spent power-ups.
 			boolean transientReveal = false;
-			for (java.util.Map.Entry<Integer, Long> entry : revealedSince.entrySet()) {
+			for (Map.Entry<Integer, Long> entry : revealedSince.entrySet()) {
 				if (settled.contains(entry.getKey())) {
 					continue;
 				}
@@ -344,9 +304,9 @@ public final class AutoExperiments {
 			return choice;
 		}
 
-		private Integer secondPick(java.util.Map<Integer, String> revealed, List<Integer> hidden) {
+		private Integer secondPick(Map<Integer, String> revealed, List<Integer> hidden) {
 			String want = null;
-			for (java.util.Map.Entry<Integer, String> entry : revealed.entrySet()) {
+			for (Map.Entry<Integer, String> entry : revealed.entrySet()) {
 				if (!settled.contains(entry.getKey())) {
 					want = entry.getValue();
 					break;
@@ -363,29 +323,23 @@ public final class AutoExperiments {
 		}
 
 		private Integer firstPick(List<Integer> hidden) {
-			java.util.Map<String, List<Integer>> known = new java.util.HashMap<>();
+			Map<String, List<Integer>> known = new HashMap<>();
 			for (int slot : hidden) {
 				String key = memory.get(slot);
-				if (key != null && !isPowerup(key) && !skipped(key)) {
+				if (key != null && category(key) != Category.POWERUP && !skipped(key)) {
 					known.computeIfAbsent(key, ignored -> new ArrayList<>()).add(slot);
 				}
 			}
-			String best = null;
+			List<Integer> best = null;
 			long bestScore = Long.MIN_VALUE;
-			for (java.util.Map.Entry<String, List<Integer>> entry : known.entrySet()) {
-				if (entry.getValue().size() < 2) {
-					continue;
-				}
+			for (Map.Entry<String, List<Integer>> entry : known.entrySet()) {
 				long score = score(entry.getKey());
-				if (score > bestScore) {
+				if (entry.getValue().size() >= 2 && score > bestScore) {
 					bestScore = score;
-					best = entry.getKey();
+					best = entry.getValue();
 				}
 			}
-			if (best != null) {
-				return known.get(best).getFirst();
-			}
-			return explore(hidden);
+			return best != null ? best.getFirst() : explore(hidden);
 		}
 
 		/** Prefer cards never seen, then known cards we still care about, then anything. */
@@ -423,8 +377,8 @@ public final class AutoExperiments {
 		private static Category category(String key) {
 			int split = key.indexOf('|');
 			String id = key.substring(0, split);
-			String lower = key.substring(split + 1).toLowerCase(java.util.Locale.ROOT);
-			if (isPowerup(key)) {
+			String lower = key.substring(split + 1).toLowerCase(Locale.ROOT);
+			if (lower.contains("instant find") || lower.contains("click") || lower.contains("powerup") || lower.contains("power-up")) {
 				return Category.POWERUP;
 			}
 			if (id.endsWith("enchanted_book")) {
@@ -445,90 +399,43 @@ public final class AutoExperiments {
 			return Category.OTHER;
 		}
 
-		private static String identity(ItemStack stack, String name) {
-			if (name.isEmpty()) {
-				return null;
-			}
-			String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-			return id + "|" + name;
-		}
-
-		private static boolean isPowerup(String key) {
-			String name = key.substring(key.indexOf('|') + 1).toLowerCase(java.util.Locale.ROOT);
-			return name.contains("instant find") || name.contains("click") || name.contains("powerup") || name.contains("power-up");
-		}
-
 		private static long score(String key) {
-			int split = key.indexOf('|');
-			String id = key.substring(0, split);
-			String name = key.substring(split + 1);
-			String lower = name.toLowerCase(java.util.Locale.ROOT);
-			if (id.endsWith("enchanted_book")) {
-				return 4_000_000_000L + roman(name) * 1_000_000L;
-			}
-			if (lower.contains("titanic")) {
-				return 3_000_000_000L;
-			}
-			if (PET.matcher(lower).find()) {
-				return 2_500_000_000L;
-			}
-			java.util.regex.Matcher xp = XP.matcher(name);
-			if (xp.find()) {
-				return 1_000_000_000L + parseAmount(xp.group(1), xp.group(2));
-			}
-			if (lower.contains("colossal")) {
-				return 900_000_000L;
-			}
-			if (lower.contains("grand experience")) {
-				return 500_000_000L;
-			}
-			if (lower.contains("experience bottle") || lower.contains("bottle o' enchanting")) {
-				return 200_000_000L;
-			}
-			return 100_000_000L;
+			String name = key.substring(key.indexOf('|') + 1);
+			String lower = name.toLowerCase(Locale.ROOT);
+			Category category = category(key);
+			return switch (category) {
+				case BOOK -> 4_000_000_000L + roman(name) * 1_000_000L;
+				case TITANIC -> 3_000_000_000L;
+				case PET -> 2_500_000_000L;
+				case XP -> 1_000_000_000L + experience(name);
+				default -> lower.contains("colossal") ? 900_000_000L
+					: lower.contains("grand experience") ? 500_000_000L
+					: category == Category.BOTTLE ? 200_000_000L : 100_000_000L;
+			};
 		}
 
-		private static long parseAmount(String number, String suffix) {
+		/** The amount in "120k Enchanting Exp", 0 when it can't be read. */
+		private static long experience(String name) {
+			Matcher xp = XP.matcher(name);
+			if (!xp.find()) {
+				return 0;
+			}
+			double unit = switch (xp.group(2) == null ? "" : xp.group(2).toLowerCase(Locale.ROOT)) {
+				case "k" -> 1_000;
+				case "m" -> 1_000_000;
+				case "b" -> 1_000_000_000;
+				default -> 1;
+			};
 			try {
-				double value = Double.parseDouble(number.replace(",", ""));
-				if (suffix != null) {
-					switch (Character.toLowerCase(suffix.charAt(0))) {
-						case 'k' -> value *= 1_000;
-						case 'm' -> value *= 1_000_000;
-						case 'b' -> value *= 1_000_000_000;
-						default -> {
-						}
-					}
-				}
-				return (long) value;
+				return (long) (Double.parseDouble(xp.group(1).replace(",", "")) * unit);
 			} catch (NumberFormatException ignored) {
 				return 0;
 			}
 		}
 
 		private static int roman(String name) {
-			java.util.regex.Matcher matcher = ROMAN.matcher(name.trim());
-			if (!matcher.find()) {
-				return 0;
-			}
-			return switch (matcher.group(1)) {
-				case "I" -> 1;
-				case "II" -> 2;
-				case "III" -> 3;
-				case "IV" -> 4;
-				case "V" -> 5;
-				case "VI" -> 6;
-				case "VII" -> 7;
-				case "VIII" -> 8;
-				case "IX" -> 9;
-				case "X" -> 10;
-				default -> 0;
-			};
-		}
-
-		@Override
-		boolean shouldClose(boolean autoClose) {
-			return false;
+			Matcher matcher = ROMAN.matcher(name.trim());
+			return matcher.find() ? NUMERALS.indexOf(matcher.group(1)) + 1 : 0;
 		}
 	}
 }

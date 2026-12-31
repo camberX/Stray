@@ -1,16 +1,19 @@
 package dev.stray.client.dungeon.terminal;
 
+import com.mojang.blaze3d.platform.Window;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
-import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.dungeon.terminal.Term.Click;
+import dev.stray.client.input.MouseButtons;
 import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -18,8 +21,8 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,14 +52,17 @@ public final class TerminalSession {
 	private static long lastDropMs;
 	private static final Map<Integer, ItemStack> ITEMS = new HashMap<>();
 	private static final ItemStack[] SEEN = new ItemStack[54];
-	private static final List<Term.Click> CLICKED = new ArrayList<>();
+	private static final List<Click> CLICKED = new ArrayList<>();
 	/** True while our own click is going out, so {@link #onClickSent} skips it. */
 	private static boolean sending;
 
 	// Simulator (offline) state.
 	private static TerminalSim sim;
 	private static boolean simRandom;
-	private static final List<Object[]> PENDING = new ArrayList<>();
+	private record Pending(long at, Click click) {
+	}
+
+	private static final List<Pending> PENDING = new ArrayList<>();
 	private static long simStartMs;
 	private static long solvedAtMs;
 	private static String doneText;
@@ -65,25 +71,17 @@ public final class TerminalSession {
 	}
 
 	public static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config.terminalGuiEnabled
-			&& (DevMode.on() || SkyblockLocation.inDungeon && SkyblockLocation.inBoss && SkyblockLocation.dungeonFloor == 7);
+		return StrayConfig.get().terminalGuiEnabled && DevMode.inBoss(7);
 	}
 
 	/** Whether this container screen is a terminal we draw ourselves (starts the session on first sight). */
 	public static boolean handles(Screen screen) {
 		if (sim != null || !(screen instanceof AbstractContainerScreen<?> container)
-			|| screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen
-			|| screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen) {
+			|| screen instanceof InventoryScreen
+			|| screen instanceof CreativeModeInventoryScreen) {
 			return false;
 		}
-		if (!enabled()) {
-			if (term != null) {
-				reset();
-			}
-			return false;
-		}
-		Term match = Term.fromTitle(screen.getTitle().getString());
+		Term match = enabled() ? Term.fromTitle(screen.getTitle().getString()) : null;
 		if (match == null) {
 			if (term != null) {
 				reset();
@@ -117,7 +115,7 @@ public final class TerminalSession {
 		loaded = false;
 		lastClickMs = 0L;
 		ITEMS.clear();
-		java.util.Arrays.fill(SEEN, null);
+		Arrays.fill(SEEN, null);
 		CLICKED.clear();
 		PENDING.clear();
 		doneText = null;
@@ -129,8 +127,7 @@ public final class TerminalSession {
 
 	private static ItemStack current(int slot) {
 		if (sim != null) {
-			ItemStack stack = sim.items.get(slot);
-			return stack == null ? ItemStack.EMPTY : stack;
+			return sim.items.getOrDefault(slot, ItemStack.EMPTY);
 		}
 		if (menu == null || slot >= menu.slots.size() - 36 || slot < 0) {
 			return ItemStack.EMPTY;
@@ -143,10 +140,6 @@ public final class TerminalSession {
 			return term.slotCount;
 		}
 		return menu == null ? 0 : Math.min(term.slotCount, Math.max(0, menu.slots.size() - 36));
-	}
-
-	private static boolean black(ItemStack stack) {
-		return Term.pane(stack, DyeColor.BLACK);
 	}
 
 	/** Reads what changed since last time and solves again; first call once items have arrived. */
@@ -189,17 +182,15 @@ public final class TerminalSession {
 			// marked column moves by turning the old one black).
 			ITEMS.put(i, stack.copy());
 			boolean untouched = CLICKED.isEmpty() && lastClickMs == 0L;
-			if (term == Term.RUBIX && !untouched) {
-				// Rubix follows our own clicks after the first one (like Noamm) and re-reads on a stall.
-				continue;
-			}
-			if (black(stack) && term != Term.MELODY && !untouched) {
+			// Rubix follows our own clicks after the first one (like Noamm) and re-reads on a stall.
+			if (!untouched && (term == Term.RUBIX || term != Term.MELODY && Term.pane(stack, DyeColor.BLACK))) {
 				continue;
 			}
 			// Nothing clicked yet: the window may still be filling in, so solve it whole.
-			term.solve(ITEMS, title, untouched && term != Term.MELODY ? 0 : i, untouched && term != Term.MELODY ? ItemStack.EMPTY : stack);
+			boolean whole = untouched && term != Term.MELODY;
+			term.solve(ITEMS, title, whole ? 0 : i, whole ? ItemStack.EMPTY : stack);
 			if (term != Term.MELODY) {
-				for (Term.Click click : CLICKED) {
+				for (Click click : CLICKED) {
 					term.predict(click);
 				}
 			}
@@ -258,11 +249,8 @@ public final class TerminalSession {
 			return;
 		}
 		int slot = TerminalGui.slotAt(mouseX, mouseY);
-		if (slot == dragSlot) {
-			return;
-		}
-		dragSlot = slot;
-		if (slot >= 0) {
+		if (slot != dragSlot) {
+			dragSlot = slot;
 			click(slot);
 		}
 	}
@@ -276,29 +264,26 @@ public final class TerminalSession {
 	 * which don't always arrive), a slot the cursor moves onto is clicked once.
 	 */
 	private static void holdClick(double mouseX, double mouseY) {
-		if (!dev.stray.client.input.MouseButtons.down(0)) {
+		if (MouseButtons.down(0)) {
+			mouseDragged(mouseX, mouseY);
+		} else {
 			dragSlot = -1;
-			return;
 		}
-		mouseDragged(mouseX, mouseY);
 	}
 
 	/** Returns true when the key is used up: everything but closing keys; drop clicks the hovered slot. */
 	public static boolean keyPressed(KeyEvent event) {
 		Minecraft client = Minecraft.getInstance();
-		if (term == null) {
-			return false;
-		}
-		if (event.isEscape() || client.options.keyInventory.matches(event)) {
+		if (term == null || event.isEscape() || client.options.keyInventory.matches(event)) {
 			return false;
 		}
 		if (client.options.keyDrop.matches(event)) {
 			long now = System.currentTimeMillis();
 			if (now - lastDropMs >= 1000L / MAX_CPS) {
 				lastDropMs = now;
-				Minecraft mc = Minecraft.getInstance();
-				double mx = mc.mouseHandler.xpos() * mc.getWindow().getGuiScaledWidth() / Math.max(1, mc.getWindow().getScreenWidth());
-				double my = mc.mouseHandler.ypos() * mc.getWindow().getGuiScaledHeight() / Math.max(1, mc.getWindow().getScreenHeight());
+				Window window = client.getWindow();
+				double mx = client.mouseHandler.xpos() * window.getGuiScaledWidth() / Math.max(1, window.getScreenWidth());
+				double my = client.mouseHandler.ypos() * window.getGuiScaledHeight() / Math.max(1, window.getScreenHeight());
 				click(TerminalGui.slotAt(mx, my));
 			}
 		}
@@ -309,14 +294,14 @@ public final class TerminalSession {
 		if (!loaded || doneText != null || firstClickBlocked()) {
 			return;
 		}
-		Term.Click click = term.clickFor(at);
+		Click click = term.clickFor(at);
 		if (click == null) {
 			return;
 		}
 		term.predict(click);
 		Minecraft client = Minecraft.getInstance();
 		if (sim != null) {
-			PENDING.add(new Object[] {System.currentTimeMillis() + 50L, click});
+			PENDING.add(new Pending(System.currentTimeMillis() + 50L, click));
 		} else {
 			if (client.gameMode == null || client.player == null || menu == null) {
 				return;
@@ -342,12 +327,16 @@ public final class TerminalSession {
 				lastClickMs = System.currentTimeMillis();
 			}
 		}
-		CLICKED.add(click);
-		term.onSlotClick(click.slot());
-		TerminalGui.pulse(click.slot());
+		clicked(click);
 		if (StrayConfig.get().terminalClickSound) {
 			client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.35f));
 		}
+	}
+
+	private static void clicked(Click click) {
+		CLICKED.add(click);
+		term.onSlotClick(click.slot());
+		TerminalGui.pulse(click.slot());
 	}
 
 	static void simTick() {
@@ -363,11 +352,9 @@ public final class TerminalSession {
 	 * Network thread: hand it to the main thread.
 	 */
 	public static void onClickSent(int containerId, int slot, int button, ContainerInput input) {
-		if (sending) {
-			return;
+		if (!sending) {
+			Minecraft.getInstance().execute(() -> foreignClick(containerId, slot, button, input));
 		}
-		Minecraft client = Minecraft.getInstance();
-		client.execute(() -> foreignClick(containerId, slot, button, input));
 	}
 
 	private static void foreignClick(int containerId, int slot, int button, ContainerInput input) {
@@ -375,11 +362,9 @@ public final class TerminalSession {
 			return;
 		}
 		// Same mapping as ours: middle click (CLONE) = 0, right click = 1.
-		Term.Click click = new Term.Click(slot, input == ContainerInput.PICKUP && button == 1 ? 1 : 0);
+		Click click = new Click(slot, input == ContainerInput.PICKUP && button == 1 ? 1 : 0);
 		term.predict(click);
-		CLICKED.add(click);
-		term.onSlotClick(slot);
-		TerminalGui.pulse(slot);
+		clicked(click);
 		if (term != Term.MELODY) {
 			lastClickMs = System.currentTimeMillis();
 		}
@@ -387,9 +372,6 @@ public final class TerminalSession {
 
 	public static void tick(Minecraft client) {
 		if (sim != null || term == null) {
-			return;
-		}
-		if (term == null) {
 			return;
 		}
 		if (!(client.gui.screen() instanceof AbstractContainerScreen<?>)) {
@@ -441,13 +423,13 @@ public final class TerminalSession {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		for (Iterator<Object[]> it = PENDING.iterator(); it.hasNext(); ) {
-			Object[] entry = it.next();
-			if ((Long) entry[0] <= now) {
-				sim.click((Term.Click) entry[1]);
-				it.remove();
+		PENDING.removeIf(pending -> {
+			if (pending.at > now) {
+				return false;
 			}
-		}
+			sim.click(pending.click);
+			return true;
+		});
 	}
 
 	private static void checkSimSolved() {
@@ -456,29 +438,15 @@ public final class TerminalSession {
 		}
 		long now = System.currentTimeMillis();
 		if (doneText == null) {
-			boolean solved = sim.solved() || term != Term.MELODY && term.solution.isEmpty();
-			if (solved) {
+			if (sim.solved() || term != Term.MELODY && term.solution.isEmpty()) {
 				solvedAtMs = now;
-				doneText = String.format(Locale.ROOT, "Solved in %.2fs", (now - simStartMs) / 1000.0);
-				Minecraft client = Minecraft.getInstance();
-				if (client.gui != null) {
-					client.gui.hud.getChat().addClientSystemMessage(simLine("§f" + term.name + " §7solved in §f" + doneText.substring(10)));
-				}
+				String time = String.format(Locale.ROOT, "%.2fs", (now - simStartMs) / 1000.0);
+				doneText = "Solved in " + time;
+				Chat.tell(Chat.line("§f" + term.name + " §7solved in §f" + time));
 			}
-			return;
-		}
-		if (now - solvedAtMs > 1100L) {
-			TerminalSim next = simRandom ? TerminalSim.random() : TerminalSim.of(nameOf(sim));
+		} else if (now - solvedAtMs > 1100L) {
+			TerminalSim next = simRandom ? TerminalSim.random() : TerminalSim.of(sim.term.name);
 			startSim(next == null ? sim : next);
 		}
-	}
-
-	private static String nameOf(TerminalSim current) {
-		return current.term.name.replace(" ", "");
-	}
-
-	/** Chat line for the debug command. */
-	static Component simLine(String text) {
-		return Chat.line(text);
 	}
 }

@@ -6,6 +6,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Hypixel {@code [Area] Titanium} commissions only count ore inside that
@@ -42,10 +45,9 @@ public final class MiningAreas {
 			this.label = label;
 			this.token = token;
 		}
-
 	}
 
-	public static Region of(int x, int y, int z) {
+	private static Region of(int x, int y, int z) {
 		Marker best = null;
 		long bestDist = Long.MAX_VALUE;
 		for (Marker marker : MARKERS) {
@@ -55,97 +57,56 @@ public final class MiningAreas {
 				best = marker;
 			}
 		}
-		if (best == null || bestDist > MAX_DIST_SQ) {
-			return null;
-		}
-		return best.region;
+		return bestDist > MAX_DIST_SQ ? null : best.region;
 	}
 
 	public static TitaniumFilter filter(List<MiningTracker.Commission> commissions) {
-		if (commissions == null || commissions.isEmpty()) {
-			return TitaniumFilter.NONE;
-		}
 		EnumSet<Region> areas = EnumSet.noneOf(Region.class);
-		boolean unrestricted = false;
-		boolean any = false;
 		for (MiningTracker.Commission commission : commissions) {
-			if (commission == null || commission.done()) {
-				continue;
-			}
 			String key = normalize(commission.name());
-			if (key.isEmpty() || !key.contains("titanium")) {
+			if (commission.done() || !key.contains("titanium")) {
 				continue;
 			}
-			any = true;
-			if (genericMiner(key)) {
-				unrestricted = true;
-				continue;
+			if (key.equals("titanium") || key.contains("titanium miner")) {
+				return TitaniumFilter.ALL;
 			}
 			Region region = match(key);
 			if (region != null) {
 				areas.add(region);
 			}
 		}
-		if (!any) {
-			return TitaniumFilter.NONE;
-		}
-		if (unrestricted) {
-			return TitaniumFilter.ALL;
-		}
-		if (areas.isEmpty()) {
-			return TitaniumFilter.NONE;
-		}
-		return TitaniumFilter.areas(areas);
-	}
-
-	private static boolean genericMiner(String key) {
-		return key.equals("titanium") || key.contains("titanium miner");
+		return areas.isEmpty() ? TitaniumFilter.NONE : new TitaniumFilter(true, false, Set.copyOf(areas));
 	}
 
 	private static Region match(String key) {
 		Region best = null;
-		int bestLen = 0;
 		for (Region region : Region.values()) {
-			if (key.contains(region.token) && region.token.length() > bestLen) {
+			if (key.contains(region.token) && (best == null || region.token.length() > best.token.length())) {
 				best = region;
-				bestLen = region.token.length();
 			}
 		}
 		return best;
 	}
 
 	private static String normalize(String name) {
-		if (name == null) {
-			return "";
-		}
-		String text = name.toLowerCase(Locale.ROOT);
-		text = text.replace('’', '\'').replace('`', '\'');
-		return text.replaceAll("[^a-z0-9]+", " ").trim();
+		return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 	}
 
 	public record TitaniumFilter(boolean active, boolean unrestricted, Set<Region> regions) {
 		public static final TitaniumFilter NONE = new TitaniumFilter(false, false, Set.of());
 		public static final TitaniumFilter ALL = new TitaniumFilter(true, true, Set.of());
 
-		private static TitaniumFilter areas(Set<Region> regions) {
-			return new TitaniumFilter(true, false, Set.copyOf(regions));
-		}
-
 		public boolean allows(int x, int y, int z) {
-			if (!active) {
-				return false;
-			}
-			if (unrestricted) {
-				return true;
+			if (!active || unrestricted) {
+				return active;
 			}
 			Region region = of(x, y, z);
 			return region != null && regions.contains(region);
 		}
 
 		public boolean allows(BlockPos pos) {
-			return pos != null && allows(pos.getX(), pos.getY(), pos.getZ());
+			return allows(pos.getX(), pos.getY(), pos.getZ());
 		}
-
 	}
 
 	private record Marker(Region region, int x, int y, int z) {
@@ -157,330 +118,83 @@ public final class MiningAreas {
 		}
 	}
 
-	private static Marker m(Region region, int x, int y, int z) {
-		return new Marker(region, x, y, z);
+	private static Stream<Marker> markers(Region region, int... xyz) {
+		return IntStream.range(0, xyz.length / 3)
+			.mapToObj(i -> new Marker(region, xyz[i * 3], xyz[i * 3 + 1], xyz[i * 3 + 2]));
 	}
 
-	private static final Marker[] MARKERS = {
-		m(Region.LAVA_SPRINGS, 8, 191, 2),
-		m(Region.LAVA_SPRINGS, 28, 192, 6),
-		m(Region.LAVA_SPRINGS, 30, 195, -9),
-		m(Region.LAVA_SPRINGS, 82, 195, -20),
-		m(Region.CLIFFSIDE_VEINS, -33, 132, 36),
-		m(Region.CLIFFSIDE_VEINS, -30, 132, 33),
-		m(Region.CLIFFSIDE_VEINS, -18, 129, 58),
-		m(Region.CLIFFSIDE_VEINS, -4, 129, 60),
-		m(Region.CLIFFSIDE_VEINS, 0, 129, 47),
-		m(Region.CLIFFSIDE_VEINS, 4, 129, 60),
-		m(Region.CLIFFSIDE_VEINS, 32, 140, 7),
-		m(Region.CLIFFSIDE_VEINS, 33, 135, 22),
-		m(Region.CLIFFSIDE_VEINS, 37, 129, 48),
-		m(Region.CLIFFSIDE_VEINS, 85, 139, 50),
-		m(Region.CLIFFSIDE_VEINS, 97, 150, 40),
-		m(Region.RAMPARTS_QUARRY, -124, 178, -54),
-		m(Region.RAMPARTS_QUARRY, -124, 201, -35),
-		m(Region.RAMPARTS_QUARRY, -123, 203, -44),
-		m(Region.RAMPARTS_QUARRY, -122, 201, -27),
-		m(Region.RAMPARTS_QUARRY, -122, 206, -55),
-		m(Region.RAMPARTS_QUARRY, -122, 217, -29),
-		m(Region.RAMPARTS_QUARRY, -121, 205, -49),
-		m(Region.RAMPARTS_QUARRY, -121, 207, -61),
-		m(Region.RAMPARTS_QUARRY, -121, 217, -24),
-		m(Region.RAMPARTS_QUARRY, -120, 149, 16),
-		m(Region.RAMPARTS_QUARRY, -120, 204, -20),
-		m(Region.RAMPARTS_QUARRY, -113, 150, 19),
-		m(Region.RAMPARTS_QUARRY, -110, 168, -68),
-		m(Region.RAMPARTS_QUARRY, -109, 187, -62),
-		m(Region.RAMPARTS_QUARRY, -108, 222, -60),
-		m(Region.RAMPARTS_QUARRY, -104, 187, -61),
-		m(Region.RAMPARTS_QUARRY, -100, 207, -68),
-		m(Region.RAMPARTS_QUARRY, -98, 217, -41),
-		m(Region.RAMPARTS_QUARRY, -97, 177, 30),
-		m(Region.RAMPARTS_QUARRY, -97, 192, -39),
-		m(Region.RAMPARTS_QUARRY, -97, 222, -60),
-		m(Region.RAMPARTS_QUARRY, -95, 160, 23),
-		m(Region.RAMPARTS_QUARRY, -94, 188, -61),
-		m(Region.RAMPARTS_QUARRY, -94, 222, -41),
-		m(Region.RAMPARTS_QUARRY, -93, 222, -60),
-		m(Region.RAMPARTS_QUARRY, -91, 197, 24),
-		m(Region.RAMPARTS_QUARRY, -82, 188, -63),
-		m(Region.RAMPARTS_QUARRY, -80, 195, 25),
-		m(Region.RAMPARTS_QUARRY, -74, 207, -62),
-		m(Region.RAMPARTS_QUARRY, -69, 208, -41),
-		m(Region.RAMPARTS_QUARRY, -65, 207, -62),
-		m(Region.RAMPARTS_QUARRY, -63, 208, -70),
-		m(Region.RAMPARTS_QUARRY, -63, 208, -41),
-		m(Region.RAMPARTS_QUARRY, -61, 163, -35),
-		m(Region.RAMPARTS_QUARRY, -55, 139, 16),
-		m(Region.RAMPARTS_QUARRY, -53, 213, -55),
-		m(Region.RAMPARTS_QUARRY, -52, 139, -5),
-		m(Region.RAMPARTS_QUARRY, -50, 166, -34),
-		m(Region.RAMPARTS_QUARRY, -35, 133, 29),
-		m(Region.RAMPARTS_QUARRY, -32, 168, -28),
-		m(Region.RAMPARTS_QUARRY, -31, 143, -21),
-		m(Region.RAMPARTS_QUARRY, -30, 146, 0),
-		m(Region.RAMPARTS_QUARRY, -30, 176, -32),
-		m(Region.RAMPARTS_QUARRY, -28, 175, -55),
-		m(Region.RAMPARTS_QUARRY, -27, 143, -15),
-		m(Region.UPPER_MINES, -155, 165, -13),
-		m(Region.UPPER_MINES, -149, 166, -8),
-		m(Region.UPPER_MINES, -135, 174, -61),
-		m(Region.UPPER_MINES, -129, 175, -56),
-		m(Region.UPPER_MINES, -129, 175, -52),
-		m(Region.UPPER_MINES, -129, 202, -34),
-		m(Region.UPPER_MINES, -128, 203, -43),
-		m(Region.UPPER_MINES, -127, 176, -48),
-		m(Region.UPPER_MINES, -127, 202, -37),
-		m(Region.UPPER_MINES, -127, 203, -26),
-		m(Region.UPPER_MINES, -127, 206, -54),
-		m(Region.UPPER_MINES, -126, 217, -20),
-		m(Region.UPPER_MINES, -114, 170, -71),
-		m(Region.UPPER_MINES, -110, 168, -71),
-		m(Region.UPPER_MINES, -104, 222, -67),
-		m(Region.UPPER_MINES, -101, 187, -67),
-		m(Region.UPPER_MINES, -97, 222, -67),
-		m(Region.UPPER_MINES, -96, 188, -67),
-		m(Region.UPPER_MINES, -94, 222, -69),
-		m(Region.UPPER_MINES, -92, 203, -72),
-		m(Region.UPPER_MINES, -88, 188, -68),
-		m(Region.UPPER_MINES, -83, 188, -69),
-		m(Region.UPPER_MINES, -69, 207, -67),
-		m(Region.UPPER_MINES, -68, 211, -84),
-		m(Region.UPPER_MINES, -63, 208, -73),
-		m(Region.ROYAL_MINES, 92, 110, 116),
-		m(Region.ROYAL_MINES, 94, 117, 132),
-		m(Region.ROYAL_MINES, 100, 152, 40),
-		m(Region.ROYAL_MINES, 101, 132, 135),
-		m(Region.ROYAL_MINES, 107, 103, 154),
-		m(Region.ROYAL_MINES, 108, 103, 97),
-		m(Region.ROYAL_MINES, 114, 168, 29),
-		m(Region.ROYAL_MINES, 118, 146, 61),
-		m(Region.ROYAL_MINES, 118, 150, 97),
-		m(Region.ROYAL_MINES, 120, 168, 29),
-		m(Region.ROYAL_MINES, 125, 134, 51),
-		m(Region.ROYAL_MINES, 129, 150, 98),
-		m(Region.ROYAL_MINES, 136, 128, 78),
-		m(Region.ROYAL_MINES, 146, 162, 97),
-		m(Region.ROYAL_MINES, 148, 110, 116),
-		m(Region.ROYAL_MINES, 156, 151, 39),
-		m(Region.FAR_RESERVE, -157, 150, 5),
-		m(Region.FAR_RESERVE, -156, 161, 100),
-		m(Region.FAR_RESERVE, -150, 150, 5),
-		m(Region.FAR_RESERVE, -141, 152, 89),
-		m(Region.FAR_RESERVE, -132, 150, 17),
-		m(Region.FAR_RESERVE, -127, 165, 131),
-		m(Region.FAR_RESERVE, -126, 143, 114),
-		m(Region.FAR_RESERVE, -123, 177, 61),
-		m(Region.FAR_RESERVE, -112, 172, 60),
-		m(Region.FAR_RESERVE, -105, 143, 126),
-		m(Region.FAR_RESERVE, -103, 151, 77),
-		m(Region.FAR_RESERVE, -98, 143, 108),
-		m(Region.FAR_RESERVE, -98, 143, 114),
-		m(Region.FAR_RESERVE, -95, 160, 114),
-		m(Region.GOBLIN_BURROWS, -159, 160, 101),
-		m(Region.GOBLIN_BURROWS, -144, 152, 91),
-		m(Region.GOBLIN_BURROWS, -131, 143, 116),
-		m(Region.GOBLIN_BURROWS, -124, 166, 136),
-		m(Region.GOBLIN_BURROWS, -106, 145, 134),
-		m(Region.GOBLIN_BURROWS, -88, 162, 120),
-		m(Region.GOBLIN_BURROWS, -57, 136, 155),
-		m(Region.GREAT_ICE_WALL, -29, 129, 159),
-		m(Region.GREAT_ICE_WALL, -4, 129, 145),
-		m(Region.GREAT_ICE_WALL, 4, 129, 145),
-		m(Region.GREAT_ICE_WALL, 38, 131, 167),
-		m(Region.GREAT_ICE_WALL, 67, 165, 135),
-		m(Region.GREAT_ICE_WALL, 71, 141, 148),
-		m(Region.GREAT_ICE_WALL, 71, 165, 132),
-		m(Region.GREAT_ICE_WALL, 74, 165, 130),
-		m(Region.GREAT_ICE_WALL, 75, 148, 151),
-		m(Region.GREAT_ICE_WALL, 84, 152, 138),
-		m(Region.DWARVEN_VILLAGE, -45, 201, -122),
-		m(Region.DWARVEN_VILLAGE, -39, 224, -106),
-		m(Region.DWARVEN_VILLAGE, -3, 203, -68),
-		m(Region.DWARVEN_VILLAGE, 25, 203, -134),
-		m(Region.DWARVEN_VILLAGE, 39, 202, -92),
-		m(Region.DWARVEN_VILLAGE, 64, 201, -103),
-		m(Region.THE_MIST, -19, 87, 62),
-		m(Region.THE_MIST, 18, 85, 129),
-		m(Region.THE_MIST, 39, 84, 54),
-		m(Region.THE_MIST, 51, 93, 119),
-		m(Region.THE_MIST, 54, 92, 54),
-		m(Region.THE_MIST, 124, 83, 73),
-		m(Region.THE_MIST, 128, 83, 59),
-		m(Region.FORGE_BASIN, -23, 145, -25),
-		m(Region.FORGE_BASIN, -21, 145, -17),
-		m(Region.FORGE_BASIN, -16, 146, 5),
-		m(Region.FORGE_BASIN, -6, 146, -22),
-		m(Region.FORGE_BASIN, -4, 148, -32),
-		m(Region.FORGE_BASIN, 0, 146, 24),
-		m(Region.FORGE_BASIN, 4, 148, -32),
-		m(Region.FORGE_BASIN, 17, 145, -4),
-		m(Region.FORGE_BASIN, 18, 164, -26),
-		m(Region.FORGE_BASIN, 25, 172, -13),
-		m(Region.FORGE_BASIN, 26, 144, -1),
-		m(null, -184, 162, 1),
-		m(null, -183, 163, 4),
-		m(null, -182, 162, -37),
-		m(null, -179, 160, -39),
-		m(null, -162, 179, 39),
-		m(null, -161, 177, 60),
-		m(null, -160, 208, 87),
-		m(null, -157, 152, 3),
-		m(null, -157, 164, -9),
-		m(null, -150, 165, -4),
-		m(null, -146, 150, -30),
-		m(null, -146, 150, -28),
-		m(null, -137, 174, -61),
-		m(null, -137, 179, 39),
-		m(null, -135, 179, 44),
-		m(null, -128, 150, 17),
-		m(null, -125, 178, 64),
-		m(null, -124, 150, 17),
-		m(null, -124, 215, -30),
-		m(null, -123, 207, -62),
-		m(null, -121, 178, 64),
-		m(null, -109, 176, 27),
-		m(null, -108, 177, 60),
-		m(null, -106, 144, 130),
-		m(null, -104, 176, 70),
-		m(null, -100, 178, 30),
-		m(null, -100, 208, 88),
-		m(null, -97, 177, 20),
-		m(null, -94, 202, -34),
-		m(null, -93, 143, 108),
-		m(null, -93, 143, 115),
-		m(null, -92, 195, 20),
-		m(null, -80, 195, 22),
-		m(null, -73, 201, -122),
-		m(null, -70, 201, -122),
-		m(null, -69, 208, -27),
-		m(null, -68, 216, -95),
-		m(null, -68, 222, -106),
-		m(null, -63, 208, -27),
-		m(null, -61, 207, -15),
-		m(null, -61, 207, 17),
-		m(null, -60, 206, -41),
-		m(null, -60, 206, -27),
-		m(null, -59, 163, -33),
-		m(null, -52, 135, 156),
-		m(null, -50, 164, -32),
-		m(null, -49, 211, -55),
-		m(null, -47, 201, -122),
-		m(null, -43, 222, -119),
-		m(null, -43, 222, -109),
-		m(null, -33, 131, 159),
-		m(null, -30, 161, -25),
-		m(null, -30, 161, 9),
-		m(null, -28, 163, -30),
-		m(null, -27, 182, -31),
-		m(null, -27, 208, -56),
-		m(null, -27, 208, -50),
-		m(null, -26, 163, -27),
-		m(null, -25, 182, -27),
-		m(null, -25, 199, 41),
-		m(null, -24, 161, 7),
-		m(null, -24, 183, -31),
-		m(null, -23, 176, -55),
-		m(null, -19, 98, 63),
-		m(null, -18, 126, 61),
-		m(null, -18, 178, -55),
-		m(null, -15, 208, -59),
-		m(null, -13, 179, -55),
-		m(null, -5, 181, -27),
-		m(null, -5, 183, -30),
-		m(null, -4, 129, 63),
-		m(null, -4, 129, 136),
-		m(null, -4, 148, -36),
-		m(null, -3, 173, 43),
-		m(null, -2, 147, 28),
-		m(null, 0, 149, -34),
-		m(null, 2, 147, 28),
-		m(null, 4, 129, 63),
-		m(null, 4, 129, 136),
-		m(null, 4, 148, -36),
-		m(null, 4, 182, 18),
-		m(null, 5, 186, 2),
-		m(null, 16, 128, 132),
-		m(null, 17, 123, 129),
-		m(null, 18, 98, 129),
-		m(null, 18, 182, -28),
-		m(null, 18, 183, -30),
-		m(null, 21, 173, 8),
-		m(null, 22, 174, 13),
-		m(null, 25, 182, -12),
-		m(null, 26, 203, -139),
-		m(null, 28, 193, -10),
-		m(null, 29, 142, 3),
-		m(null, 32, 159, 17),
-		m(null, 38, 119, 53),
-		m(null, 38, 126, 51),
-		m(null, 39, 93, 54),
-		m(null, 39, 202, -89),
-		m(null, 40, 190, -55),
-		m(null, 42, 132, 171),
-		m(null, 42, 191, -55),
-		m(null, 56, 94, 53),
-		m(null, 56, 158, 122),
-		m(null, 64, 172, 132),
-		m(null, 67, 158, 19),
-		m(null, 68, 199, -97),
-		m(null, 70, 176, 127),
-		m(null, 70, 188, 122),
-		m(null, 71, 188, 116),
-		m(null, 71, 200, -102),
-		m(null, 74, 187, 153),
-		m(null, 74, 200, -105),
-		m(null, 75, 141, 148),
-		m(null, 75, 188, 113),
-		m(null, 76, 187, 129),
-		m(null, 78, 189, 129),
-		m(null, 78, 189, 153),
-		m(null, 81, 188, 129),
-		m(null, 82, 136, 50),
-		m(null, 85, 188, 160),
-		m(null, 86, 188, 56),
-		m(null, 86, 189, 54),
-		m(null, 86, 195, -22),
-		m(null, 88, 110, 116),
-		m(null, 88, 188, 160),
-		m(null, 89, 152, 138),
-		m(null, 91, 117, 132),
-		m(null, 96, 197, 157),
-		m(null, 96, 197, 181),
-		m(null, 97, 132, 137),
-		m(null, 98, 195, -21),
-		m(null, 99, 195, -24),
-		m(null, 99, 197, 157),
-		m(null, 99, 197, 181),
-		m(null, 102, 195, -21),
-		m(null, 107, 103, 92),
-		m(null, 108, 197, 203),
-		m(null, 108, 197, 208),
-		m(null, 108, 197, 213),
-		m(null, 110, 104, 159),
-		m(null, 115, 168, 24),
-		m(null, 115, 187, 17),
-		m(null, 115, 187, 23),
-		m(null, 120, 188, 97),
-		m(null, 121, 141, 60),
-		m(null, 122, 189, 97),
-		m(null, 124, 122, 60),
-		m(null, 127, 95, 59),
-		m(null, 129, 152, 104),
-		m(null, 129, 188, 107),
-		m(null, 129, 188, 111),
-		m(null, 129, 188, 115),
-		m(null, 142, 187, 96),
-		m(null, 143, 187, 99),
-		m(null, 143, 188, 16),
-		m(null, 145, 162, 100),
-		m(null, 145, 187, 100),
-		m(null, 149, 197, 201),
-		m(null, 150, 110, 116),
-		m(null, 150, 197, 213),
-		m(null, 151, 197, 206),
-		m(null, 156, 149, 41),
-		m(null, 159, 197, 181),
-		m(null, 163, 197, 181)
-	};
+	/** x, y, z of every marker, region by region. The markers without one are the blockers. */
+	private static final Marker[] MARKERS = Stream.of(
+		markers(Region.LAVA_SPRINGS,
+			8, 191, 2,  28, 192, 6,  30, 195, -9,  82, 195, -20),
+		markers(Region.CLIFFSIDE_VEINS,
+			-33, 132, 36,  -30, 132, 33,  -18, 129, 58,  -4, 129, 60,  0, 129, 47,  4, 129, 60,
+			32, 140, 7,  33, 135, 22,  37, 129, 48,  85, 139, 50,  97, 150, 40),
+		markers(Region.RAMPARTS_QUARRY,
+			-124, 178, -54,  -124, 201, -35,  -123, 203, -44,  -122, 201, -27,  -122, 206, -55,  -122, 217, -29,
+			-121, 205, -49,  -121, 207, -61,  -121, 217, -24,  -120, 149, 16,  -120, 204, -20,  -113, 150, 19,
+			-110, 168, -68,  -109, 187, -62,  -108, 222, -60,  -104, 187, -61,  -100, 207, -68,  -98, 217, -41,
+			-97, 177, 30,  -97, 192, -39,  -97, 222, -60,  -95, 160, 23,  -94, 188, -61,  -94, 222, -41,
+			-93, 222, -60,  -91, 197, 24,  -82, 188, -63,  -80, 195, 25,  -74, 207, -62,  -69, 208, -41,
+			-65, 207, -62,  -63, 208, -70,  -63, 208, -41,  -61, 163, -35,  -55, 139, 16,  -53, 213, -55,
+			-52, 139, -5,  -50, 166, -34,  -35, 133, 29,  -32, 168, -28,  -31, 143, -21,  -30, 146, 0,
+			-30, 176, -32,  -28, 175, -55,  -27, 143, -15),
+		markers(Region.UPPER_MINES,
+			-155, 165, -13,  -149, 166, -8,  -135, 174, -61,  -129, 175, -56,  -129, 175, -52,  -129, 202, -34,
+			-128, 203, -43,  -127, 176, -48,  -127, 202, -37,  -127, 203, -26,  -127, 206, -54,  -126, 217, -20,
+			-114, 170, -71,  -110, 168, -71,  -104, 222, -67,  -101, 187, -67,  -97, 222, -67,  -96, 188, -67,
+			-94, 222, -69,  -92, 203, -72,  -88, 188, -68,  -83, 188, -69,  -69, 207, -67,  -68, 211, -84,
+			-63, 208, -73),
+		markers(Region.ROYAL_MINES,
+			92, 110, 116,  94, 117, 132,  100, 152, 40,  101, 132, 135,  107, 103, 154,  108, 103, 97,
+			114, 168, 29,  118, 146, 61,  118, 150, 97,  120, 168, 29,  125, 134, 51,  129, 150, 98,
+			136, 128, 78,  146, 162, 97,  148, 110, 116,  156, 151, 39),
+		markers(Region.FAR_RESERVE,
+			-157, 150, 5,  -156, 161, 100,  -150, 150, 5,  -141, 152, 89,  -132, 150, 17,  -127, 165, 131,
+			-126, 143, 114,  -123, 177, 61,  -112, 172, 60,  -105, 143, 126,  -103, 151, 77,  -98, 143, 108,
+			-98, 143, 114,  -95, 160, 114),
+		markers(Region.GOBLIN_BURROWS,
+			-159, 160, 101,  -144, 152, 91,  -131, 143, 116,  -124, 166, 136,  -106, 145, 134,  -88, 162, 120,
+			-57, 136, 155),
+		markers(Region.GREAT_ICE_WALL,
+			-29, 129, 159,  -4, 129, 145,  4, 129, 145,  38, 131, 167,  67, 165, 135,  71, 141, 148,
+			71, 165, 132,  74, 165, 130,  75, 148, 151,  84, 152, 138),
+		markers(Region.DWARVEN_VILLAGE,
+			-45, 201, -122,  -39, 224, -106,  -3, 203, -68,  25, 203, -134,  39, 202, -92,  64, 201, -103),
+		markers(Region.THE_MIST,
+			-19, 87, 62,  18, 85, 129,  39, 84, 54,  51, 93, 119,  54, 92, 54,  124, 83, 73,
+			128, 83, 59),
+		markers(Region.FORGE_BASIN,
+			-23, 145, -25,  -21, 145, -17,  -16, 146, 5,  -6, 146, -22,  -4, 148, -32,  0, 146, 24,
+			4, 148, -32,  17, 145, -4,  18, 164, -26,  25, 172, -13,  26, 144, -1),
+		markers(null,
+			-184, 162, 1,  -183, 163, 4,  -182, 162, -37,  -179, 160, -39,  -162, 179, 39,  -161, 177, 60,
+			-160, 208, 87,  -157, 152, 3,  -157, 164, -9,  -150, 165, -4,  -146, 150, -30,  -146, 150, -28,
+			-137, 174, -61,  -137, 179, 39,  -135, 179, 44,  -128, 150, 17,  -125, 178, 64,  -124, 150, 17,
+			-124, 215, -30,  -123, 207, -62,  -121, 178, 64,  -109, 176, 27,  -108, 177, 60,  -106, 144, 130,
+			-104, 176, 70,  -100, 178, 30,  -100, 208, 88,  -97, 177, 20,  -94, 202, -34,  -93, 143, 108,
+			-93, 143, 115,  -92, 195, 20,  -80, 195, 22,  -73, 201, -122,  -70, 201, -122,  -69, 208, -27,
+			-68, 216, -95,  -68, 222, -106,  -63, 208, -27,  -61, 207, -15,  -61, 207, 17,  -60, 206, -41,
+			-60, 206, -27,  -59, 163, -33,  -52, 135, 156,  -50, 164, -32,  -49, 211, -55,  -47, 201, -122,
+			-43, 222, -119,  -43, 222, -109,  -33, 131, 159,  -30, 161, -25,  -30, 161, 9,  -28, 163, -30,
+			-27, 182, -31,  -27, 208, -56,  -27, 208, -50,  -26, 163, -27,  -25, 182, -27,  -25, 199, 41,
+			-24, 161, 7,  -24, 183, -31,  -23, 176, -55,  -19, 98, 63,  -18, 126, 61,  -18, 178, -55,
+			-15, 208, -59,  -13, 179, -55,  -5, 181, -27,  -5, 183, -30,  -4, 129, 63,  -4, 129, 136,
+			-4, 148, -36,  -3, 173, 43,  -2, 147, 28,  0, 149, -34,  2, 147, 28,  4, 129, 63,
+			4, 129, 136,  4, 148, -36,  4, 182, 18,  5, 186, 2,  16, 128, 132,  17, 123, 129,
+			18, 98, 129,  18, 182, -28,  18, 183, -30,  21, 173, 8,  22, 174, 13,  25, 182, -12,
+			26, 203, -139,  28, 193, -10,  29, 142, 3,  32, 159, 17,  38, 119, 53,  38, 126, 51,
+			39, 93, 54,  39, 202, -89,  40, 190, -55,  42, 132, 171,  42, 191, -55,  56, 94, 53,
+			56, 158, 122,  64, 172, 132,  67, 158, 19,  68, 199, -97,  70, 176, 127,  70, 188, 122,
+			71, 188, 116,  71, 200, -102,  74, 187, 153,  74, 200, -105,  75, 141, 148,  75, 188, 113,
+			76, 187, 129,  78, 189, 129,  78, 189, 153,  81, 188, 129,  82, 136, 50,  85, 188, 160,
+			86, 188, 56,  86, 189, 54,  86, 195, -22,  88, 110, 116,  88, 188, 160,  89, 152, 138,
+			91, 117, 132,  96, 197, 157,  96, 197, 181,  97, 132, 137,  98, 195, -21,  99, 195, -24,
+			99, 197, 157,  99, 197, 181,  102, 195, -21,  107, 103, 92,  108, 197, 203,  108, 197, 208,
+			108, 197, 213,  110, 104, 159,  115, 168, 24,  115, 187, 17,  115, 187, 23,  120, 188, 97,
+			121, 141, 60,  122, 189, 97,  124, 122, 60,  127, 95, 59,  129, 152, 104,  129, 188, 107,
+			129, 188, 111,  129, 188, 115,  142, 187, 96,  143, 187, 99,  143, 188, 16,  145, 162, 100,
+			145, 187, 100,  149, 197, 201,  150, 110, 116,  150, 197, 213,  151, 197, 206,  156, 149, 41,
+			159, 197, 181,  163, 197, 181)
+	).flatMap(Function.identity()).toArray(Marker[]::new);
 }

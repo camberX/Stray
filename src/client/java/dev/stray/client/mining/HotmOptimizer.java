@@ -4,6 +4,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 /**
  * Works out which Heart of the Mountain perks to level for one activity with the powder and tokens
@@ -200,7 +202,7 @@ public final class HotmOptimizer {
 	}
 
 	private static boolean has(int[] levels, Perk perk) {
-		return levels[perk.ordinal()] > 0;
+		return at(levels, perk) > 0;
 	}
 
 	/** Ticks for one block. {@code smooth} leaves out the rounding, which the search needs to see where more speed leads. */
@@ -213,16 +215,27 @@ public final class HotmOptimizer {
 		return Math.max(4d, smooth ? ticks : Math.ceil(ticks - 0.5d - 1e-9));
 	}
 
-	private double speed(int[] levels) {
-		return stats.speed() + 20d * at(levels, Perk.MINING_SPEED) + 40d * at(levels, Perk.SPEEDY_MINEMAN);
+	private double speed(int[] levels, Perk active) {
+		double speed = stats.speed() + 20d * at(levels, Perk.MINING_SPEED) + 40d * at(levels, Perk.SPEEDY_MINEMAN);
+		return active == Perk.MINING_SPEED_BOOST ? speed * boost() : speed;
 	}
 
 	private double fortune(int[] levels) {
 		return stats.fortune() + 2d * at(levels, Perk.MINING_FORTUNE) + 3d * at(levels, Perk.FORTUNATE_MINEMAN);
 	}
 
-	private double spread(int[] levels) {
-		return stats.spread() + 3d * at(levels, Perk.EFFICIENT_MINER);
+	/** Blocks broken for each one mined, with the ability that is up, if any. */
+	private double spread(int[] levels, Perk active) {
+		return 1d + (stats.spread() + 3d * at(levels, Perk.EFFICIENT_MINER) + (active == Perk.SHEER_FORCE ? 200d : 0d)) / 100d;
+	}
+
+	/** What Mining Speed Boost multiplies the speed by. */
+	private double boost() {
+		return 2.5d + 0.5d * abilityLevel;
+	}
+
+	private static double aimed(int[] levels) {
+		return has(levels, Perk.PRECISION_MINING) ? 1.3d : 1d;
 	}
 
 	/** Speed only for some blocks, which Mining Speed Boost does not multiply. */
@@ -247,10 +260,9 @@ public final class HotmOptimizer {
 	}
 
 	private double work(int[] levels, Perk active, boolean smooth) {
-		double boost = active == Perk.MINING_SPEED_BOOST ? 2.5d + 0.5d * abilityLevel : 1d;
-		double speed = speed(levels) * boost;
-		double spread = 1d + (spread(levels) + (active == Perk.SHEER_FORCE ? 200d : 0d)) / 100d;
-		double aimed = has(levels, Perk.PRECISION_MINING) ? 1.3d : 1d;
+		double speed = speed(levels, active);
+		double spread = spread(levels, active);
+		double aimed = aimed(levels);
 		double buff = 1d + at(levels, Perk.POWDER_BUFF) / 100d;
 		return switch (activity) {
 			case MITHRIL_POWDER -> (corePowder ? 6d : 5d) * spread * buff / ticks(1500, (speed + metalSpeed(levels)) * aimed, false, smooth);
@@ -262,7 +274,7 @@ public final class HotmOptimizer {
 			case GEMSTONES -> gem(levels, speed, gem.strength, active, smooth)
 				* (1d + 0.79d * (stats.pristine() + 0.1d * at(levels, Perk.MINING_MASTER)));
 			case PURE_ORES -> spread * more(levels, stats.oreFortune() + 5d * at(levels, Perk.OLD_SCHOOL), active, speed, 600)
-				/ ticks(600, (speed + 5d * at(levels, Perk.STRONG_ARM)) * aimed, false, smooth);
+				/ ticks(600, (speed + metalSpeed(levels)) * aimed, false, smooth);
 			case METALS -> metal(levels, speed, spread, aimed, 5600, active, smooth);
 			case MINESHAFTS -> {
 				double chance = 1d + 0.0075d * at(levels, Perk.SURVEYOR) + (active == Perk.TUNNEL_VISION ? 0.2d + 0.1d * abilityLevel : 0d);
@@ -308,10 +320,9 @@ public final class HotmOptimizer {
 				if (share == 0d) {
 					continue;
 				}
-				double speed = (speed(levels) * (on == 1 && ability == Perk.MINING_SPEED_BOOST ? 2.5d + 0.5d * abilityLevel : 1d) + metalSpeed(levels))
-					* (has(levels, Perk.PRECISION_MINING) ? 1.3d : 1d);
-				double spread = 1d + (spread(levels) + (on == 1 && ability == Perk.SHEER_FORCE ? 200d : 0d)) / 100d;
-				mithril += share * spread / ticks(800, speed, false, smooth);
+				Perk active = on == 1 ? ability : null;
+				double speed = (speed(levels, active) + metalSpeed(levels)) * aimed(levels);
+				mithril += share * spread(levels, active) / ticks(800, speed, false, smooth);
 				titanium += share / ticks(2000, speed, false, smooth);
 			}
 			double blocks = 1600d / 6d;
@@ -328,9 +339,9 @@ public final class HotmOptimizer {
 				continue;
 			}
 			Perk active = on == 1 ? ability : null;
-			double speed = speed(levels) * (active == Perk.MINING_SPEED_BOOST ? 2.5d + 0.5d * abilityLevel : 1d);
-			double spread = 1d + (spread(levels) + (active == Perk.SHEER_FORCE ? 200d : 0d)) / 100d;
-			double aimed = has(levels, Perk.PRECISION_MINING) ? 1.3d : 1d;
+			double speed = speed(levels, active);
+			double spread = spread(levels, active);
+			double aimed = aimed(levels);
 			gems += share * 4d * gem(levels, speed, 4000, active, smooth);
 			metals += share * 2d * metal(levels, speed, spread, aimed, 5600, active, smooth);
 			glacite += share * metal(levels, speed, spread, aimed, 6000, active, smooth);
@@ -389,10 +400,7 @@ public final class HotmOptimizer {
 
 	private void prepare() {
 		useful = new boolean[COUNT];
-		int[] all = new int[COUNT];
-		for (Perk perk : PERKS) {
-			all[perk.ordinal()] = perk.tier <= hotm ? perk.max : 0;
-		}
+		int[] all = Arrays.stream(PERKS).mapToInt(perk -> perk.tier <= hotm ? perk.max : 0).toArray();
 		// Counted from a bare tree as well: at the soft cap more speed does nothing.
 		int[] bare = new int[COUNT];
 		for (Perk perk : PERKS) {
@@ -405,13 +413,8 @@ public final class HotmOptimizer {
 			without[perk.ordinal()] = 0;
 			useful[perk.ordinal()] = score(one, true) > score(bare, true) + 1e-9 || score(all, true) > score(without, true) + 1e-9;
 		}
-		List<Integer> speed = new ArrayList<>();
-		for (Perk perk : new Perk[] {Perk.MINING_SPEED, Perk.SPEEDY_MINEMAN, Perk.PROFESSIONAL, Perk.STRONG_ARM}) {
-			if (useful[perk.ordinal()]) {
-				speed.add(perk.ordinal());
-			}
-		}
-		speedPerks = speed.stream().mapToInt(Integer::intValue).toArray();
+		speedPerks = Stream.of(Perk.MINING_SPEED, Perk.SPEEDY_MINEMAN, Perk.PROFESSIONAL, Perk.STRONG_ARM)
+			.mapToInt(Perk::ordinal).filter(perk -> useful[perk]).toArray();
 		targets = thresholds();
 	}
 
@@ -427,9 +430,9 @@ public final class HotmOptimizer {
 			case METALS -> new int[] {5600};
 			case MINESHAFTS -> new int[] {4000, 6000};
 		};
-		java.util.TreeSet<Double> out = new java.util.TreeSet<>();
+		TreeSet<Double> out = new TreeSet<>();
 		for (int strength : strengths) {
-			for (double boost : new double[] {1d, 2.5d + 0.5d * abilityLevel}) {
+			for (double boost : new double[] {1d, boost()}) {
 				for (double aimed : new double[] {1d, 1.3d}) {
 					for (double ticks = 4d; ticks < 40d; ticks++) {
 						add(out, strength * 30d / (ticks + 0.5d) / boost / aimed);
@@ -441,7 +444,7 @@ public final class HotmOptimizer {
 		return out.stream().mapToDouble(Double::doubleValue).toArray();
 	}
 
-	private void add(java.util.TreeSet<Double> out, double speed) {
+	private void add(TreeSet<Double> out, double speed) {
 		double tree = speed - stats.speed();
 		if (tree > 20d && tree < 4_800d) {
 			out.add(Math.ceil(tree));
@@ -659,15 +662,13 @@ public final class HotmOptimizer {
 		Arrays.fill(cost, Double.MAX_VALUE);
 		Arrays.fill(from, -1);
 		ArrayDeque<Integer> open = new ArrayDeque<>();
-		boolean empty = true;
 		for (int perk = 0; perk < COUNT; perk++) {
 			if (levels[perk] > 0) {
 				cost[perk] = 0d;
 				open.add(perk);
-				empty = false;
 			}
 		}
-		if (empty) {
+		if (open.isEmpty()) {
 			cost[0] = 1d;
 			open.add(0);
 		}
@@ -727,31 +728,6 @@ public final class HotmOptimizer {
 		return (int) Arrays.stream(levels).filter(level -> level > 0).count();
 	}
 
-	/** Whether every unlocked perk can be reached from Mining Speed. */
-	static boolean connected(int[] levels) {
-		if (count(levels) == 0) {
-			return true;
-		}
-		if (levels[0] <= 0) {
-			return false;
-		}
-		boolean[] seen = new boolean[COUNT];
-		ArrayDeque<Integer> open = new ArrayDeque<>(List.of(0));
-		seen[0] = true;
-		int found = 0;
-		while (!open.isEmpty()) {
-			int at = open.poll();
-			found++;
-			for (int next : NEXT_TO[at]) {
-				if (levels[next] > 0 && !seen[next]) {
-					seen[next] = true;
-					open.add(next);
-				}
-			}
-		}
-		return found == count(levels);
-	}
-
 	private int[] tree(int[] fixed, int tokens, long[] powder) {
 		double[] worth = new double[COUNT];
 		int[] all = fixed.clone();
@@ -783,11 +759,9 @@ public final class HotmOptimizer {
 				int[] other = best.clone();
 				other[perk] = 0;
 				boolean loose = false;
-				if (!connected(other)) {
-					cut(other);
-					for (int i = 0; i < COUNT; i++) {
-						loose |= fixed[i] > 0 && other[i] <= 0;
-					}
+				cut(other);
+				for (int i = 0; i < COUNT; i++) {
+					loose |= fixed[i] > 0 && other[i] <= 0;
 				}
 				if (loose) {
 					continue;
@@ -928,12 +902,7 @@ public final class HotmOptimizer {
 	}
 
 	private static boolean reachable(int[] levels, int perk) {
-		for (int next : NEXT_TO[perk]) {
-			if (levels[next] > 0) {
-				return true;
-			}
-		}
-		return perk == 0;
+		return perk == 0 || Arrays.stream(NEXT_TO[perk]).anyMatch(next -> levels[next] > 0);
 	}
 
 	/** The upgrade to save up for: most improvement for the powder that is still missing. */

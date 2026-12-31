@@ -61,10 +61,7 @@ public class ChatComponentFillMixin {
 		float handleOpacity,
 		FormattedCharSequence text
 	) {
-		if (ChatChrome.enabled()) {
-			return original.call(parameters, ChatChrome.lineAlpha(text));
-		}
-		return original.call(parameters, opacity);
+		return original.call(parameters, ChatChrome.enabled() ? ChatChrome.lineAlpha(text) : opacity);
 	}
 
 	@WrapOperation(
@@ -83,13 +80,6 @@ public class ChatComponentFillMixin {
 		FormattedCharSequence text,
 		Operation<Void> original
 	) {
-		original.call(
-			collector,
-			alignment,
-			x + ChatChrome.lineX(text),
-			y + ChatChrome.lineShift(text),
-			parameters,
-			text
-		);
+		original.call(collector, alignment, x + ChatChrome.lineX(text), y + ChatChrome.lineShift(text), parameters, text);
 	}
 }

@@ -28,16 +28,10 @@ public final class TabList {
 
 	/** The objective vanilla shows in the sidebar for this player: their team colour's own sidebar when it has one, else the main one. */
 	public static Objective sidebarObjective(Scoreboard scoreboard, String playerName) {
-		Objective objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
 		PlayerTeam team = scoreboard.getPlayersTeam(playerName);
 		DisplaySlot colored = team == null ? null : team.getColor().map(TeamColor::displaySlot).orElse(null);
-		if (colored != null) {
-			Objective teamObjective = scoreboard.getDisplayObjective(colored);
-			if (teamObjective != null) {
-				return teamObjective;
-			}
-		}
-		return objective;
+		Objective teamObjective = colored == null ? null : scoreboard.getDisplayObjective(colored);
+		return teamObjective != null ? teamObjective : scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
 	}
 
 	/**
@@ -46,17 +40,12 @@ public final class TabList {
 	 * their own way.
 	 */
 	public static List<Component> sidebarLines(Scoreboard scoreboard, Objective objective) {
-		List<PlayerScoreEntry> entries = new ArrayList<>();
-		for (PlayerScoreEntry entry : scoreboard.listPlayerScores(objective)) {
-			if (!entry.isHidden()) {
-				entries.add(entry);
-			}
-		}
+		List<PlayerScoreEntry> entries = new ArrayList<>(scoreboard.listPlayerScores(objective));
+		entries.removeIf(PlayerScoreEntry::isHidden);
 		entries.sort(Comparator.comparingInt(PlayerScoreEntry::value).reversed());
 		List<Component> lines = new ArrayList<>(entries.size());
 		for (PlayerScoreEntry entry : entries) {
-			Component raw = entry.display() != null ? entry.display() : Component.literal(entry.owner());
-			lines.add(PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), raw));
+			lines.add(PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), entry.ownerName()));
 		}
 		return lines;
 	}

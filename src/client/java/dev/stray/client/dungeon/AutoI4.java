@@ -2,40 +2,63 @@ package dev.stray.client.dungeon;
 
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.DungeonParty.Member;
+import dev.stray.client.dungeon.autoleap.AutoLeap;
+import dev.stray.client.dungeon.autoleap.AutoRag;
+import dev.stray.client.dungeon.autoleap.LeapRunner;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mining.SmoothRotate;
 import dev.stray.client.net.ServerTicks;
 import dev.stray.client.net.SlotGuard;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.Text;
 import dev.stray.client.visual.combat.CombatColors;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.ARCHER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.HEALER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.MAGE;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.TANK;
 
 /**
  * Auto I4, ported from NoammAddons' AutoI4 and I4Helper (Noamm9, used with permission): on the
@@ -61,12 +84,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * </ul>
  */
 public final class AutoI4 {
-	private static final String GOLDOR = "[BOSS] Goldor: Who dares trespass into my domain?";
-	private static final java.util.regex.Pattern DEVICE_DONE = java.util.regex.Pattern.compile("^(\\w{3,16}) completed a device! \\(\\d/\\d\\)$");
+	private static final Pattern DEVICE_DONE = Pattern.compile("^(\\w{3,16}) completed a device! \\(\\d/\\d\\)$");
 	public static final String[] SWAP_ORDER = {"Rod first", "Mask first"};
-	public static final DungeonParty.DungeonClass[] LEAP_CLASSES = {
-		DungeonParty.DungeonClass.TANK, DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.ARCHER
-	};
+	public static final DungeonClass[] LEAP_CLASSES = {TANK, MAGE, HEALER, ARCHER};
 	public static final String[] LEAP_LABELS = {"Tank", "Mage", "Healer", "Archer"};
 
 	/** The 3x3 targets, top row first, right to left as you look at them (Noamm's order). */
@@ -75,7 +95,7 @@ public final class AutoI4 {
 		new BlockPos(68, 128, 50), new BlockPos(66, 128, 50), new BlockPos(64, 128, 50),
 		new BlockPos(68, 126, 50), new BlockPos(66, 126, 50), new BlockPos(64, 126, 50)
 	};
-	private static final net.minecraft.world.level.block.Block BLUE_TERRACOTTA = Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.BLUE);
+	private static final Block BLUE_TERRACOTTA = Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE);
 	private static final int MAX_ATTEMPTS = 2;
 	private static final int MAX_REROLLS = 3;
 	private static final long STALL_TICKS = 20L;
@@ -134,7 +154,7 @@ public final class AutoI4 {
 	private static boolean wantMask;
 	private static int leapInTicks = -1;
 
-	private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
+	private static ClientLevel lastLevel;
 
 	private AutoI4() {
 	}
@@ -151,7 +171,7 @@ public final class AutoI4 {
 
 	private static boolean inBoss() {
 		// Dev mode is Noamm's "dev" flag: anywhere counts as the F7 boss (P3 sim servers).
-		return testMode || DevMode.on() || SkyblockLocation.inDungeon && SkyblockLocation.inBoss && SkyblockLocation.dungeonFloor == 7;
+		return testMode || DevMode.inBoss(7);
 	}
 
 	/** Standing on the I4 platform (Noamm's spot check), moved with the test offset. */
@@ -183,10 +203,8 @@ public final class AutoI4 {
 	public static void tick(Minecraft client) {
 		if (client.level != lastLevel) {
 			lastLevel = client.level;
-			if (testMode) {
-				testMode = false;
-				offset = BlockPos.ZERO;
-			}
+			testMode = false;
+			offset = BlockPos.ZERO;
 			resetAll();
 		}
 	}
@@ -195,19 +213,16 @@ public final class AutoI4 {
 		if (plain == null || !enabled() || !inBoss()) {
 			return;
 		}
-		if (GOLDOR.equals(plain)) {
+		if (TerminalHighlight.GOLDOR.equals(plain)) {
 			startTimer();
 			return;
 		}
-		java.util.regex.Matcher matcher = DEVICE_DONE.matcher(plain);
+		Matcher matcher = DEVICE_DONE.matcher(plain);
+		LocalPlayer player = Minecraft.getInstance().player;
 		if (debug && plain.contains("completed a device!")) {
-			debug("device line: " + (matcher.matches() ? "§amatches" : "§cno match") + " §8· " + flag("platform", onDev(Minecraft.getInstance().player)));
+			debug("device line: " + (matcher.matches() ? "§amatches" : "§cno match") + " §8· " + flag("platform", onDev(player)));
 		}
-		if (matcher.matches()) {
-			Minecraft client = Minecraft.getInstance();
-			if (client.player == null || !matcher.group(1).equals(client.player.getGameProfile().name()) || !onDev(client.player)) {
-				return;
-			}
+		if (matcher.matches() && onDev(player) && matcher.group(1).equals(player.getGameProfile().name())) {
 			complete();
 		}
 	}
@@ -218,14 +233,12 @@ public final class AutoI4 {
 		StrayConfig config = StrayConfig.get();
 		if (onDev(Minecraft.getInstance().player)) {
 			List<String> plan = new ArrayList<>();
-			boolean rodFirst = config.autoI4SwapOrder == 0;
-			if (config.autoI4Rod && config.autoI4Mask) {
+			boolean rodFirst = config.autoI4Rod && (config.autoI4SwapOrder == 0 || !config.autoI4Mask);
+			if (config.autoI4Rod || config.autoI4Mask) {
 				plan.add((rodFirst ? "rod" : "mask") + " 3.5s");
+			}
+			if (config.autoI4Rod && config.autoI4Mask) {
 				plan.add((rodFirst ? "mask" : "rod") + " 7s");
-			} else if (config.autoI4Rod) {
-				plan.add("rod 3.5s");
-			} else if (config.autoI4Mask) {
-				plan.add(config.autoI4Rod ? "mask 7s" : "mask 3.5s");
 			}
 			if (config.autoI4Leap) {
 				plan.add("leap 10s");
@@ -251,51 +264,36 @@ public final class AutoI4 {
 		StrayConfig config = StrayConfig.get();
 		boolean rod = config.autoI4Rod;
 		boolean mask = config.autoI4Mask;
+		boolean rodFirst = config.autoI4SwapOrder == 0;
 		if (timer == 203 && config.autoI4Leap) {
 			debug("saveLeap");
 			leapInTicks = 0;
 		} else if (timer == 140) {
-			if (rod && mask) {
-				if (config.autoI4SwapOrder == 0 && !maskChanged) {
-					maskChanged = true;
-					wantMask = true;
-					debug("changeMaskAction");
-				} else if (!rodSwapped) {
-					rodSwapped = true;
-					wantRod = true;
-					debug("rodSwap");
-				}
-			} else if (mask && !maskChanged) {
-				maskChanged = true;
-				wantMask = true;
-				debug("changeMaskAction");
-			} else if (rod && !rodSwapped) {
-				rodSwapped = true;
-				wantRod = true;
-				debug("rodSwap");
+			if (mask && !maskChanged && (rodFirst || !rod)) {
+				swapMask();
+			} else if (rod) {
+				swapRod();
 			}
 		} else if (timer == 70) {
-			if (rod && mask) {
-				if (config.autoI4SwapOrder == 0) {
-					if (!rodSwapped) {
-						rodSwapped = true;
-						wantRod = true;
-						debug("rodSwap");
-					}
-				} else {
-					maskChanged = true;
-					wantMask = true;
-					debug("changeMaskAction");
-				}
-			} else if (rod && !rodSwapped) {
-				rodSwapped = true;
-				wantRod = true;
-				debug("rodSwap");
+			if (rod && (rodFirst || !mask)) {
+				swapRod();
 			} else if (mask) {
-				maskChanged = true;
-				wantMask = true;
-				debug("changeMaskAction");
+				swapMask();
 			}
+		}
+	}
+
+	private static void swapMask() {
+		maskChanged = true;
+		wantMask = true;
+		debug("changeMaskAction");
+	}
+
+	private static void swapRod() {
+		if (!rodSwapped) {
+			rodSwapped = true;
+			wantRod = true;
+			debug("rodSwap");
 		}
 	}
 
@@ -312,15 +310,13 @@ public final class AutoI4 {
 		chainPrediction = false;
 		activeEmerald = null;
 		StrayConfig config = StrayConfig.get();
-		String time = deviceStartMs == 0L ? "" : String.format(java.util.Locale.ROOT, " in §f%.2fs§7", (System.currentTimeMillis() - deviceStartMs) / 1000.0);
-		say("§aI4 done§7" + time + " §8· §7" + done.size() + "/9"
+		String time = String.format(Locale.ROOT, "%.2fs", (completedAt - deviceStartMs) / 1000.0);
+		say("§aI4 done§7" + (deviceStartMs == 0L ? "" : " in §f" + time + "§7") + " §8· §7" + done.size() + "/9"
 			+ (holdMode() ? "" : " §8· §7" + shots + " shots")
 			+ (predictedShots > 0 ? ", " + predictedShots + " predicted" : ""));
-		if (config.autoI4Party && !testMode && deviceStartMs != 0L) {
-			Minecraft client = Minecraft.getInstance();
-			if (client.player != null) {
-				client.player.connection.sendCommand(String.format(java.util.Locale.ROOT, "pc Stray > I4 done in %.2fs", (System.currentTimeMillis() - deviceStartMs) / 1000.0));
-			}
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (config.autoI4Party && !testMode && deviceStartMs != 0L && player != null) {
+			player.connection.sendCommand("pc Stray > I4 done in " + time);
 		}
 		if (config.autoI4Leap) {
 			leapInTicks = 2;
@@ -348,11 +344,7 @@ public final class AutoI4 {
 		} else if (nowMs - lastOnDevMs > 3000L) {
 			// Noamm's reset(), keeping the timer: a sim server's next run starts clean. Only after
 			// 3 s off the device, so a jump or a lag-back doesn't forget which blocks were done.
-			resetDevice();
-			maskChanged = false;
-			rodSwapped = false;
-			leaped = false;
-			alerted = false;
+			resetRun();
 			return;
 		}
 		if (index(pos) < 0) {
@@ -361,7 +353,7 @@ public final class AutoI4 {
 		// Lit before, by the level or by what we saw (the level can already hold the new state).
 		if ((before.is(Blocks.EMERALD_BLOCK) || lit.contains(pos)) && !after.is(Blocks.EMERALD_BLOCK) && !done.contains(pos)) {
 			done.add(pos);
-			doneAt.put(pos, System.currentTimeMillis());
+			doneAt.put(pos, nowMs);
 			if (pos.equals(activeEmerald)) {
 				activeEmerald = null;
 			}
@@ -371,10 +363,7 @@ public final class AutoI4 {
 			}
 			return;
 		}
-		if (!after.is(Blocks.EMERALD_BLOCK)) {
-			return;
-		}
-		if (alerted && System.currentTimeMillis() - completedAt < 3000L) {
+		if (!after.is(Blocks.EMERALD_BLOCK) || alerted && nowMs - completedAt < 3000L) {
 			// Blocks changing right after the device is done are not a new run.
 			return;
 		}
@@ -382,14 +371,10 @@ public final class AutoI4 {
 			// A done block lit again, or a block lit well after the device was finished: the device
 			// was reset (a sim server restarting the phase while you stand on it). New run.
 			debug("device restarted");
-			resetDevice();
-			maskChanged = false;
-			rodSwapped = false;
-			leaped = false;
-			alerted = false;
+			resetRun();
 		}
 		if (deviceStartMs == 0L) {
-			deviceStartMs = System.currentTimeMillis();
+			deviceStartMs = nowMs;
 		}
 		lit.add(pos);
 		helperTarget(pos);
@@ -401,9 +386,7 @@ public final class AutoI4 {
 		if (!held.is(Items.BOW) && !held.is(Items.FISHING_ROD)) {
 			return;
 		}
-		activeEmerald = pos;
-		shotActiveTick = -1L;
-		lastAttemptTick = ServerTicks.seen();
+		workOn(pos);
 		Aim plan = aim;
 		if (plan != null && plan.pos.equals(pos)) {
 			// The prediction came true. Still turning to it: keep going, no fresh start. Already
@@ -419,25 +402,28 @@ public final class AutoI4 {
 		shootAt(pos, false);
 	}
 
+	/** This lit block is the one to shoot now. */
+	private static void workOn(BlockPos pos) {
+		activeEmerald = pos;
+		shotActiveTick = -1L;
+		lastAttemptTick = ServerTicks.seen();
+	}
+
 	/** I4Helper's target and prediction, worked out when a block lights up or is hit. */
 	private static void helperTarget(BlockPos pos) {
 		target = pos;
 		targetAt = System.currentTimeMillis();
 		targetAim = targetVector(pos);
-		if (!StrayConfig.get().autoI4Predict) {
-			prediction = null;
-			predictionAim = null;
-			return;
-		}
-		prediction = predictionTarget(pos, Set.of());
-		predictionAim = prediction == null ? null : targetVector(prediction);
+		prediction = null;
+		predictionAim = null;
 		Set<BlockPos> excluded = new HashSet<>();
-		int rerolls = 0;
-		while (prediction != null && predictionAim != null && predictionAim.equals(targetAim) && rerolls < MAX_REROLLS) {
-			excluded.add(prediction);
+		for (int tries = 0; StrayConfig.get().autoI4Predict && tries <= MAX_REROLLS; tries++) {
 			prediction = predictionTarget(pos, excluded);
 			predictionAim = prediction == null ? null : targetVector(prediction);
-			rerolls++;
+			if (prediction == null || !predictionAim.equals(targetAim)) {
+				return;
+			}
+			excluded.add(prediction);
 		}
 	}
 
@@ -456,6 +442,8 @@ public final class AutoI4 {
 		return new Vec3(x + offset.getX(), 131 - 2 * row + offset.getY(), 50 + offset.getZ());
 	}
 
+	private static final List<EquipmentSlot> ARMOR = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
+
 	/**
 	 * Any Terror armor piece on: its arrows hit the blocks beside the one they land on, so every
 	 * aim goes to the middle column and only moves up and down between the rows.
@@ -468,9 +456,7 @@ public final class AutoI4 {
 		if (player == null) {
 			return false;
 		}
-		for (net.minecraft.world.entity.EquipmentSlot slot : new net.minecraft.world.entity.EquipmentSlot[]{
-			net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
-			net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET}) {
+		for (EquipmentSlot slot : ARMOR) {
 			String id = ItemIds.skyblockId(player.getItemBySlot(slot));
 			if (id != null && id.contains("TERROR")) {
 				return true;
@@ -490,23 +476,19 @@ public final class AutoI4 {
 		if (valid.isEmpty()) {
 			return null;
 		}
-		List<BlockPos> candidates = new ArrayList<>();
-		for (BlockPos pos : valid) {
-			if (lastPredictions.getOrDefault(pos, 0) < MAX_ATTEMPTS) {
-				candidates.add(pos);
-			}
-		}
+		List<BlockPos> candidates = new ArrayList<>(valid);
+		candidates.removeIf(pos -> lastPredictions.getOrDefault(pos, 0) >= MAX_ATTEMPTS);
 		if (candidates.isEmpty()) {
 			candidates = valid;
 		}
-		java.util.Collections.shuffle(candidates);
-		Map<Integer, List<BlockPos>> rows = new java.util.LinkedHashMap<>();
+		Collections.shuffle(candidates);
+		Map<Integer, List<BlockPos>> rows = new LinkedHashMap<>();
 		for (BlockPos pos : candidates) {
 			rows.computeIfAbsent(pos.getY(), k -> new ArrayList<>()).add(pos);
 		}
 		List<BlockPos[]> pairs = new ArrayList<>();
 		for (List<BlockPos> row : rows.values()) {
-			row.sort(java.util.Comparator.comparingInt(BlockPos::getX));
+			row.sort(Comparator.comparingInt(BlockPos::getX));
 			for (int i = 0; i < row.size() - 1; i++) {
 				if (row.get(i + 1).getX() - row.get(i).getX() == 2) {
 					pairs.add(new BlockPos[]{row.get(i), row.get(i + 1)});
@@ -525,10 +507,7 @@ public final class AutoI4 {
 	private static BlockPos newerEmerald(BlockPos exclude) {
 		for (int i = 0; i < DEV.length; i++) {
 			BlockPos pos = dev(i);
-			if (pos.equals(exclude) || done.contains(pos) || pos.equals(activeEmerald)) {
-				continue;
-			}
-			if (isEmerald(pos)) {
+			if (!pos.equals(exclude) && !done.contains(pos) && !pos.equals(activeEmerald) && isEmerald(pos)) {
 				return pos;
 			}
 		}
@@ -579,8 +558,6 @@ public final class AutoI4 {
 	private static Aim aim;
 	/** The predicted block to aim at after this shot. */
 	private static boolean chainPrediction;
-	private static BlockPos lastShotPos;
-	private static long lastShotMs;
 
 	/** The controller: exact look (the real one follows it in whole mouse steps) and its speed. */
 	private static boolean ctrlOn;
@@ -593,7 +570,7 @@ public final class AutoI4 {
 
 	/** Share of the time between two shots that the look takes to reach its glide. */
 	private static final float RAMP_SHARE = 0.4f;
-	private static final java.util.regex.Pattern TAB_SPEED = java.util.regex.Pattern.compile(
+	private static final Pattern TAB_SPEED = Pattern.compile(
 		"(?i)attack speed:?[^0-9]{0,8}(\\d{1,3})(?:\\.\\d+)?%?\\s*$");
 	private static int tabSpeed = -1;
 	private static long tabReadMs;
@@ -611,9 +588,9 @@ public final class AutoI4 {
 			tabSpeed = -1;
 			LocalPlayer player = Minecraft.getInstance().player;
 			if (player != null && SkyblockLocation.inSkyblock) {
-				for (net.minecraft.client.multiplayer.PlayerInfo info : player.connection.getListedOnlinePlayers()) {
+				for (PlayerInfo info : player.connection.getListedOnlinePlayers()) {
 					Component line = info.getTabListDisplayName();
-					java.util.regex.Matcher matcher = line == null ? null : TAB_SPEED.matcher(dev.stray.client.util.Text.strip(line.getString()));
+					Matcher matcher = line == null ? null : TAB_SPEED.matcher(Text.strip(line.getString()));
 					if (matcher != null && matcher.find()) {
 						tabSpeed = Math.min(150, Integer.parseInt(matcher.group(1)));
 						break;
@@ -638,27 +615,19 @@ public final class AutoI4 {
 	private static final float FAR_TURN = 18f;
 
 	private static void shootAt(BlockPos pos, boolean predicted) {
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
+		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null) {
 			return;
 		}
 		BlockPos newer = newerEmerald(pos);
 		if (newer != null) {
-			activeEmerald = newer;
-			shotActiveTick = -1L;
-			lastAttemptTick = ServerTicks.seen();
+			workOn(newer);
 			pos = newer;
 			predicted = false;
 		}
-		Vec3 spot;
-		if (pos.equals(prediction) && predictionAim != null) {
-			spot = predictionAim;
-		} else if (pos.equals(target) && targetAim != null) {
-			spot = targetAim;
-		} else {
-			spot = targetVector(pos);
-		}
+		Vec3 spot = pos.equals(prediction) && predictionAim != null ? predictionAim
+			: pos.equals(target) && targetAim != null ? targetAim
+			: targetVector(pos);
 		StrayConfig config = StrayConfig.get();
 		ThreadLocalRandom random = ThreadLocalRandom.current();
 		boolean human = config.autoI4Humanize;
@@ -681,7 +650,7 @@ public final class AutoI4 {
 			next.cruise *= (float) random.nextDouble(0.94, 1.06);
 		}
 		next.topSpeed = next.cruise;
-		next.ramp = RAMP_SHARE * shotSeconds * 100f / StrayConfig.get().autoI4AimSpeed;
+		next.ramp = RAMP_SHARE * shotSeconds * 100f / config.autoI4AimSpeed;
 		float dYaw = next.endYaw - fromYaw;
 		float dPitch = next.endPitch - fromPitch;
 		float angle = (float) Math.sqrt(dYaw * dYaw + dPitch * dPitch);
@@ -809,21 +778,18 @@ public final class AutoI4 {
 		// After the reaction delay the new target takes over; until then it keeps going for the old one.
 		if (now >= plan.begin) {
 			float[] at = plan.points[plan.point];
-			goalYaw = at[0];
-			goalPitch = at[1];
 			if (plan.point < plan.points.length - 1) {
 				// On to the next point once close, without stopping there (except the turn
 				// back from an overaim, which slows right down on its own).
-				float ey = goalYaw - ctrlYaw;
-				float ep = goalPitch - ctrlPitch;
+				float ey = at[0] - ctrlYaw;
+				float ep = at[1] - ctrlPitch;
 				float near = plan.point == 0 ? 0.8f : 0.25f;
 				if (ey * ey + ep * ep < near * near) {
-					plan.point++;
-					at = plan.points[plan.point];
-					goalYaw = at[0];
-					goalPitch = at[1];
+					at = plan.points[++plan.point];
 				}
 			}
+			goalYaw = at[0];
+			goalPitch = at[1];
 			hasGoal = true;
 		}
 		if (dt > 0f) {
@@ -939,18 +905,10 @@ public final class AutoI4 {
 		ctrlPitch += velPitch * dt;
 	}
 
-	private static boolean onTarget(LocalPlayer player, Aim plan) {
-		double gcd = mouseStep();
-		float tolerance = (float) Math.max(0.5, gcd * 1.5);
+	/** The look is within {@code tolerance} degrees of the target both ways. */
+	private static boolean near(LocalPlayer player, Aim plan, float tolerance) {
 		return Math.abs(SmoothRotate.normalizeYaw(player.getYRot() - plan.endYaw)) <= tolerance
 			&& Math.abs(player.getXRot() - plan.endPitch) <= tolerance;
-	}
-
-	private static double mouseStep() {
-		Minecraft client = Minecraft.getInstance();
-		double sensitivity = client.options == null ? 0.5 : client.options.sensitivity().get();
-		double f = sensitivity * 0.6 + 0.2;
-		return Math.max(1.0E-4, f * f * f * 8.0 * 0.15);
 	}
 
 	// ------------------------------------------------------------------ tick start
@@ -995,7 +953,7 @@ public final class AutoI4 {
 		}
 		if (wantMask && maskStep == MaskStep.IDLE) {
 			wantMask = false;
-			startMask(client, player);
+			startMask(player);
 		}
 		if (wantRod) {
 			wantRod = false;
@@ -1040,9 +998,7 @@ public final class AutoI4 {
 		}
 		if (!pressing) {
 			long nano = System.nanoTime();
-			if (plan == null || nano < plan.begin || nano < plan.clickAfter
-				|| Math.abs(SmoothRotate.normalizeYaw(player.getYRot() - plan.endYaw)) > 6f
-				|| Math.abs(player.getXRot() - plan.endPitch) > 6f) {
+			if (plan == null || nano < plan.begin || nano < plan.clickAfter || !near(player, plan, 6f)) {
 				return;
 			}
 			pressing = true;
@@ -1082,19 +1038,13 @@ public final class AutoI4 {
 		}
 		// Noamm: a new block lit up while turning: go to that one instead.
 		BlockPos newer = newerEmerald(plan.pos);
-		if (newer != null && !newer.equals(plan.pos)) {
-			activeEmerald = newer;
-			shotActiveTick = -1L;
-			lastAttemptTick = ServerTicks.seen();
+		if (newer != null) {
+			workOn(newer);
 			shootAt(newer, false);
 			return;
 		}
-		if (alerted || done.size() >= 9) {
-			aim = null;
-			return;
-		}
-		if (plan.holding && System.currentTimeMillis() - plan.holdSince > 2500L) {
-			// Nothing lit for a while: let go of the mouse.
+		// Done, or nothing lit for a while: let go of the mouse.
+		if (alerted || done.size() >= 9 || plan.holding && System.currentTimeMillis() - plan.holdSince > 2500L) {
 			aim = null;
 			return;
 		}
@@ -1111,10 +1061,9 @@ public final class AutoI4 {
 				return;
 			}
 			shot(plan, player);
-			if (plan.predicted || plan.holding || plan.clicks < 2) {
-				return;
+			if (!plan.predicted && !plan.holding && plan.clicks >= 2) {
+				moveOn(plan);
 			}
-			moveOn(plan);
 			return;
 		}
 		if (!on || !bow || plan.holding) {
@@ -1151,7 +1100,8 @@ public final class AutoI4 {
 	private static boolean onTargetNow(Aim plan, LocalPlayer player, long now) {
 		// A single click waits for the way back from an overaim. With the button held, an arrow that
 		// leaves while the look crosses the target counts too.
-		return now >= plan.begin && now >= plan.clickAfter && (holdMode() || plan.point > 0 || plan.points.length == 1) && onTarget(player, plan);
+		return now >= plan.begin && now >= plan.clickAfter && (holdMode() || plan.point > 0 || plan.points.length == 1)
+			&& near(player, plan, (float) Math.max(0.5, EtherwarpAim.mouseStep(Minecraft.getInstance()) * 1.5));
 	}
 
 	/**
@@ -1164,7 +1114,7 @@ public final class AutoI4 {
 			return 0L;
 		}
 		ThreadLocalRandom random = ThreadLocalRandom.current();
-		double spread = Math.max(-0.25, Math.min(0.25, random.nextGaussian() * 0.1 + Math.abs(random.nextGaussian()) * 0.05));
+		double spread = Math.clamp(random.nextGaussian() * 0.1 + Math.abs(random.nextGaussian()) * 0.05, -0.25, 0.25);
 		return (long) (config.autoI4ReactionMs * share * (1.0 + spread) * 1_000_000.0);
 	}
 
@@ -1172,8 +1122,6 @@ public final class AutoI4 {
 		if (plan.pos.equals(activeEmerald)) {
 			shotActiveTick = ServerTicks.seen();
 		}
-		lastShotPos = plan.pos;
-		lastShotMs = System.currentTimeMillis();
 		if (plan.clicks++ == 0) {
 			testShot(player);
 			shots++;
@@ -1198,10 +1146,7 @@ public final class AutoI4 {
 
 	/** Noamm's watchdog: the lit block is still lit a second after the last try: shoot again. */
 	private static void stallTick() {
-		if (activeEmerald == null || !isEmerald(activeEmerald)) {
-			return;
-		}
-		if (aim != null && aim.pos.equals(activeEmerald)) {
+		if (activeEmerald == null || !isEmerald(activeEmerald) || aim != null && aim.pos.equals(activeEmerald)) {
 			return;
 		}
 		long tick = ServerTicks.seen();
@@ -1222,27 +1167,16 @@ public final class AutoI4 {
 			return;
 		}
 		// Noamm's watchdog: never got a shot off at it for a second (and not aiming at it).
-		if (aim != null && !aim.holding) {
-			return;
+		if ((aim == null || aim.holding) && tick - lastAttemptTick >= STALL_TICKS) {
+			lastAttemptTick = tick;
+			shootAt(activeEmerald, false);
 		}
-		if (tick - lastAttemptTick < STALL_TICKS) {
-			return;
-		}
-		lastAttemptTick = tick;
-		shootAt(activeEmerald, false);
 	}
 
 	// ------------------------------------------------------------------ rod swap
 
 	private static void startRod(Minecraft client, LocalPlayer player) {
-		int slot = -1;
-		for (int i = 0; i < 9; i++) {
-			ItemStack stack = player.getInventory().getItem(i);
-			if (stack.is(Items.FISHING_ROD)) {
-				slot = i;
-				break;
-			}
-		}
+		int slot = LeapRunner.hotbarSlot(player, stack -> stack.is(Items.FISHING_ROD));
 		if (slot < 0) {
 			say("§cNo fishing rod in your hotbar");
 			return;
@@ -1263,9 +1197,9 @@ public final class AutoI4 {
 				if (!SlotGuard.canSwap()) {
 					return;
 				}
-				drainHotbarKeys(client);
-				player.getInventory().setSelectedSlot(rodSlot);
-				SlotGuard.markSwapped();
+				// Your own number keys this tick would be a second slot change.
+				AutoRag.drainHotbarKeys(client);
+				LeapRunner.select(player, rodSlot);
 				rodWait = 2;
 				rodStep = RodStep.USE;
 			}
@@ -1283,10 +1217,9 @@ public final class AutoI4 {
 				if (rodWait-- > 0 || !SlotGuard.canSwap()) {
 					return;
 				}
-				drainHotbarKeys(client);
-				if (rodPrevSlot >= 0 && rodPrevSlot < 9 && rodPrevSlot != rodSlot) {
-					player.getInventory().setSelectedSlot(rodPrevSlot);
-					SlotGuard.markSwapped();
+				AutoRag.drainHotbarKeys(client);
+				if (rodPrevSlot != rodSlot) {
+					LeapRunner.select(player, rodPrevSlot);
 				}
 				rodStep = RodStep.IDLE;
 				say("§fRod swapped");
@@ -1295,23 +1228,12 @@ public final class AutoI4 {
 					aim.clickAfter = Math.max(aim.clickAfter, System.nanoTime() + 50_000_000L + reaction(0.4f));
 				}
 			}
-			default -> {
-			}
-		}
-	}
-
-	/** Your own number keys this tick would be a second slot change. */
-	private static void drainHotbarKeys(Minecraft client) {
-		for (KeyMapping key : client.options.keyHotbarSlots) {
-			while (key.consumeClick()) {
-				// drained
-			}
 		}
 	}
 
 	// ------------------------------------------------------------------ mask swap
 
-	private static void startMask(Minecraft client, LocalPlayer player) {
+	private static void startMask(LocalPlayer player) {
 		if (testMode) {
 			say("§7Test: would swap masks now");
 			return;
@@ -1359,22 +1281,16 @@ public final class AutoI4 {
 				}
 				AbstractContainerMenu menu = player.containerMenu;
 				List<Slot> slots = menu.slots;
-				Slot found = null;
-				for (int i = Math.max(0, slots.size() - 36); i < slots.size(); i++) {
-					String id = ItemIds.skyblockId(slots.get(i).getItem());
+				maskStep = MaskStep.CLOSE;
+				for (Slot slot : slots.subList(Math.max(0, slots.size() - 36), slots.size())) {
+					String id = ItemIds.skyblockId(slot.getItem());
 					if (id != null && (id.contains("SPIRIT_MASK") || id.contains("BONZO_MASK"))) {
-						found = slots.get(i);
-						break;
+						maskName = slot.getItem().getHoverName().getString();
+						OdinClicks.guiClick(menu.containerId, slot.index, 0, ContainerInput.PICKUP);
+						return;
 					}
 				}
-				if (found == null) {
-					say("§cNo Spirit or Bonzo Mask in your inventory");
-					maskStep = MaskStep.CLOSE;
-					return;
-				}
-				maskName = found.getItem().getHoverName().getString();
-				OdinClicks.guiClick(menu.containerId, found.index, 0, ContainerInput.PICKUP);
-				maskStep = MaskStep.CLOSE;
+				say("§cNo Spirit or Bonzo Mask in your inventory");
 			}
 			case CLOSE -> {
 				if (client.gui.screen() instanceof AbstractContainerScreen<?>) {
@@ -1386,8 +1302,6 @@ public final class AutoI4 {
 					maskName = null;
 				}
 			}
-			default -> {
-			}
 		}
 	}
 
@@ -1395,7 +1309,7 @@ public final class AutoI4 {
 		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
 			return false;
 		}
-		String title = screen.getTitle().getString().toLowerCase(java.util.Locale.ROOT).trim();
+		String title = screen.getTitle().getString().toLowerCase(Locale.ROOT).trim();
 		return title.contains("stats & equipment") || title.contains("stats and equipment");
 	}
 
@@ -1411,67 +1325,51 @@ public final class AutoI4 {
 			say("§7Test: would leap now");
 			return;
 		}
-		if (dev.stray.client.dungeon.autoleap.LeapRunner.busy() || !onDev(client.player)) {
+		if (LeapRunner.busy() || !onDev(client.player)) {
 			// Auto Leap's own I4 leap already went (or you left the device).
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
-		List<DungeonParty.Member> alive = new ArrayList<>();
-		for (DungeonParty.Member member : DungeonParty.others()) {
-			if (!member.dead) {
-				alive.add(member);
-			}
-		}
-		DungeonParty.Member pick = null;
-		String melody = dev.stray.client.dungeon.autoleap.AutoLeap.melodyTarget();
-		if (config.autoI4LeapMelody && melody != null) {
-			for (DungeonParty.Member member : alive) {
-				if (member.name.equals(melody)) {
-					pick = member;
-				}
-			}
-		}
+		String melody = config.autoI4LeapMelody ? AutoLeap.melodyTarget() : null;
+		Member pick = firstAlive(member -> member.name.equals(melody));
 		if (pick == null) {
-			DungeonParty.DungeonClass preferred = LEAP_CLASSES[Math.floorMod(config.autoI4LeapClass, LEAP_CLASSES.length)];
-			pick = firstOf(alive, preferred);
-			for (int i = 0; pick == null && i < LEAP_CLASSES.length; i++) {
-				pick = firstOf(alive, LEAP_CLASSES[i]);
-			}
+			DungeonClass preferred = LEAP_CLASSES[Math.floorMod(config.autoI4LeapClass, LEAP_CLASSES.length)];
+			pick = firstAlive(member -> member.clazz == preferred);
+		}
+		for (DungeonClass clazz : LEAP_CLASSES) {
+			pick = pick != null ? pick : firstAlive(member -> member.clazz == clazz);
 		}
 		if (pick == null) {
 			say("§cNobody to leap to");
 			return;
 		}
-		dev.stray.client.dungeon.autoleap.LeapRunner.leapAs("Auto I4", pick.name);
+		LeapRunner.leapAs("Auto I4", pick.name);
 	}
 
-	private static DungeonParty.Member firstOf(List<DungeonParty.Member> members, DungeonParty.DungeonClass clazz) {
-		for (DungeonParty.Member member : members) {
-			if (member.clazz == clazz) {
-				return member;
-			}
-		}
-		return null;
+	private static Member firstAlive(Predicate<Member> wanted) {
+		return DungeonParty.others().stream().filter(member -> !member.dead).filter(wanted).findFirst().orElse(null);
 	}
 
 	// ------------------------------------------------------------------ visuals
 
+	/** 0 to 1 over {@code ms}, fast at first and soft at the end. */
+	private static float easeOut(long age, float ms) {
+		float left = 1f - Mth.clamp(age / ms, 0f, 1f);
+		return 1f - left * left * left;
+	}
+
 	private static void render() {
 		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
-		if (!config.autoI4 || !config.autoI4Highlight || client.level == null || !inBoss() || !onDev(client.player)) {
-			return;
-		}
-		if (target == null && done.isEmpty()) {
+		if (!config.autoI4 || !config.autoI4Highlight || client.level == null || !inBoss() || !onDev(client.player)
+			|| target == null && done.isEmpty()) {
 			return;
 		}
 		int rgb = CombatColors.rgb(config.autoI4Accent, config.autoI4Rgb);
 		long now = System.currentTimeMillis();
 		// Done blocks: a bright pop that settles into a faint mark.
 		for (BlockPos pos : done) {
-			long age = now - doneAt.getOrDefault(pos, 0L);
-			float t = Mth.clamp(age / 450f, 0f, 1f);
-			float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+			float ease = easeOut(now - doneAt.getOrDefault(pos, 0L), 450f);
 			int fillA = (int) Mth.lerp(ease, 0x70, 0x14);
 			int strokeA = (int) Mth.lerp(ease, 0xFF, 0x40);
 			double grow = 0.12 * (1f - ease);
@@ -1479,8 +1377,7 @@ public final class AutoI4 {
 		}
 		// The lit block: brackets that close in on it, then a soft breathing fill.
 		if (target != null && isEmerald(target) && !done.contains(target)) {
-			float t = Mth.clamp((now - targetAt) / 220f, 0f, 1f);
-			float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+			float ease = easeOut(now - targetAt, 220f);
 			double closeIn = 0.35 * (1f - ease);
 			float breathe = 0.5f + 0.5f * (float) Math.sin(now / 140.0);
 			int fillA = (int) (0x38 + 0x38 * breathe * ease);
@@ -1495,11 +1392,10 @@ public final class AutoI4 {
 	// ------------------------------------------------------------------ chat
 
 	private static void say(String text) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || !StrayConfig.get().autoI4Chat) {
-			return;
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null && StrayConfig.get().autoI4Chat) {
+			player.sendSystemMessage(Chat.line("I4", text));
 		}
-		client.player.sendSystemMessage(Chat.line("I4", text));
 	}
 
 	// ------------------------------------------------------------------ test
@@ -1546,14 +1442,18 @@ public final class AutoI4 {
 		if (!device && !(emerald && player.blockPosition().distSqr(pos) < 40 * 40)) {
 			return;
 		}
-		String held = player.getMainHandItem().is(Items.BOW) ? "§abow" : player.getMainHandItem().is(Items.FISHING_ROD) ? "§arod" : "§c" + player.getMainHandItem().getItem();
 		debug("§f" + pos.toShortString() + " §7" + name(before) + " → " + name(after)
 			+ " §8· " + flag("device", device)
 			+ " §8· " + flag("on", enabled())
 			+ " §8· " + flag("boss", inBoss())
 			+ " §8· " + flag("platform", onDev(player))
-			+ (onDev(player) ? "" : String.format(java.util.Locale.ROOT, " §8(you %.1f %.1f %.1f)", player.getX(), player.getY(), player.getZ()))
-			+ " §8· §7" + held);
+			+ (onDev(player) ? "" : String.format(Locale.ROOT, " §8(you %.1f %.1f %.1f)", player.getX(), player.getY(), player.getZ()))
+			+ " §8· §7" + held(player, String.valueOf(player.getMainHandItem().getItem())));
+	}
+
+	private static String held(LocalPlayer player, String other) {
+		ItemStack stack = player.getMainHandItem();
+		return stack.is(Items.BOW) ? "§abow" : stack.is(Items.FISHING_ROD) ? "§arod" : "§c" + other;
 	}
 
 	/** One line with each check, for the debug command. */
@@ -1562,10 +1462,9 @@ public final class AutoI4 {
 		if (player == null) {
 			return "";
 		}
-		String held = player.getMainHandItem().is(Items.BOW) ? "§abow" : player.getMainHandItem().is(Items.FISHING_ROD) ? "§arod" : "§cno bow";
 		return flag("Auto I4 on", enabled()) + " §8· " + flag("boss (dev mode)", inBoss()) + " §8· " + flag("platform", onDev(player))
-			+ String.format(java.util.Locale.ROOT, " §8(you %.1f %.1f %.1f, needs x 62-65, y 127, z 34-37)", player.getX(), player.getY(), player.getZ())
-			+ " §8· " + held + " §8· §7timer " + (tickTimer < 0 ? "off" : tickTimer + " ticks");
+			+ String.format(Locale.ROOT, " §8(you %.1f %.1f %.1f, needs x 62-65, y 127, z 34-37)", player.getX(), player.getY(), player.getZ())
+			+ " §8· " + held(player, "no bow") + " §8· §7timer " + (tickTimer < 0 ? "off" : tickTimer + " ticks");
 	}
 
 	private static String flag(String name, boolean ok) {
@@ -1573,7 +1472,7 @@ public final class AutoI4 {
 	}
 
 	private static String name(BlockState state) {
-		return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
+		return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
 	}
 
 	private static void debug(String text) {
@@ -1601,9 +1500,7 @@ public final class AutoI4 {
 		resetAll();
 		BlockPos feet = player.blockPosition();
 		offset = new BlockPos(feet.getX() - 63, feet.getY() - 127, feet.getZ() - 35);
-		for (int i = 0; i < DEV.length; i++) {
-			client.level.setBlock(dev(i), BLUE_TERRACOTTA.defaultBlockState(), 3);
-		}
+		fillDevice(client, BLUE_TERRACOTTA);
 		testMode = true;
 		testNextLightMs = System.currentTimeMillis() + 1500L;
 		startTimer();
@@ -1611,13 +1508,17 @@ public final class AutoI4 {
 
 	public static void stopTest(Minecraft client) {
 		if (client.level != null) {
-			for (int i = 0; i < DEV.length; i++) {
-				client.level.setBlock(dev(i), Blocks.AIR.defaultBlockState(), 3);
-			}
+			fillDevice(client, Blocks.AIR);
 		}
 		testMode = false;
 		offset = BlockPos.ZERO;
 		resetAll();
+	}
+
+	private static void fillDevice(Minecraft client, Block block) {
+		for (int i = 0; i < DEV.length; i++) {
+			client.level.setBlock(dev(i), block.defaultBlockState(), 3);
+		}
 	}
 
 	private static BlockPos testLit;
@@ -1626,10 +1527,7 @@ public final class AutoI4 {
 	private static void testTick(Minecraft client) {
 		long now = System.currentTimeMillis();
 		if (testLit != null && testHitMs != 0L && now >= testHitMs) {
-			BlockState before = client.level.getBlockState(testLit);
-			BlockState after = BLUE_TERRACOTTA.defaultBlockState();
-			onBlockUpdate(testLit, before, after);
-			client.level.setBlock(testLit, after, 3);
+			testSet(client, testLit, BLUE_TERRACOTTA);
 			testLit = null;
 			testHitMs = 0L;
 			testNextLightMs = now + ThreadLocalRandom.current().nextLong(150, 600);
@@ -1645,11 +1543,14 @@ public final class AutoI4 {
 				}
 			}
 			testLit = left.get(ThreadLocalRandom.current().nextInt(left.size()));
-			BlockState before = client.level.getBlockState(testLit);
-			BlockState after = Blocks.EMERALD_BLOCK.defaultBlockState();
-			onBlockUpdate(testLit, before, after);
-			client.level.setBlock(testLit, after, 3);
+			testSet(client, testLit, Blocks.EMERALD_BLOCK);
 		}
+	}
+
+	private static void testSet(Minecraft client, BlockPos pos, Block block) {
+		BlockState after = block.defaultBlockState();
+		onBlockUpdate(pos, client.level.getBlockState(pos), after);
+		client.level.setBlock(pos, after, 3);
 	}
 
 	/** Test mode: a shot just went; if it was aimed at the lit block, it turns blue soon. */
@@ -1674,7 +1575,6 @@ public final class AutoI4 {
 		lit.clear();
 		doneAt.clear();
 		lastPredictions.clear();
-		lastShotPos = null;
 		target = null;
 		targetAim = null;
 		prediction = null;
@@ -1688,15 +1588,19 @@ public final class AutoI4 {
 		predictedShots = 0;
 	}
 
-	private static void resetAll() {
+	private static void resetRun() {
 		resetDevice();
-		stopLook();
-		letGo();
-		tickTimer = -1;
 		maskChanged = false;
 		rodSwapped = false;
 		leaped = false;
 		alerted = false;
+	}
+
+	private static void resetAll() {
+		resetRun();
+		stopLook();
+		letGo();
+		tickTimer = -1;
 		wantRod = false;
 		wantMask = false;
 		leapInTicks = -1;
@@ -1705,5 +1609,4 @@ public final class AutoI4 {
 		testLit = null;
 		testHitMs = 0L;
 	}
-
 }

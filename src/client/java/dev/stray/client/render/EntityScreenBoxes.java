@@ -1,5 +1,6 @@
 package dev.stray.client.render;
 
+import dev.stray.client.util.Sight;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -12,6 +13,17 @@ import org.joml.Vector3fc;
  */
 final class EntityScreenBoxes {
 	private EntityScreenBoxes() {
+	}
+
+	/** A mob's box on screen; null when it is behind you, too small, or hidden and {@code throughWalls} is off. */
+	static Box visible(Minecraft client, LivingEntity living, boolean throughWalls, Vec3 camPos, Vector3fc forward, float partial, float guiW, float guiH) {
+		Vec3 feet = living.getPosition(partial);
+		Vec3 mid = feet.add(0.0, living.getBbHeight() * 0.5, 0.0);
+		if (!facing(mid, camPos, forward) || !throughWalls && Sight.occluded(client, camPos, mid)) {
+			return null;
+		}
+		Box box = project(client, boxBounds(living, feet), guiW, guiH);
+		return box == null || box.h() < 4f ? null : box;
 	}
 
 	static Box project(Minecraft client, AABB box, float guiW, float guiH) {
@@ -44,13 +56,9 @@ final class EntityScreenBoxes {
 
 	/** Collision AABB grown so a 2D box sits around the model, not inside it. */
 	static AABB boxBounds(LivingEntity living, Vec3 feet) {
-		return bounds(living, feet, 1.28, 1.12);
-	}
-
-	static AABB bounds(LivingEntity living, Vec3 feet, double widthScale, double heightScale) {
-		double hw = living.getBbWidth() * 0.5 * widthScale;
+		double hw = living.getBbWidth() * 0.5 * 1.28;
 		double h = living.getBbHeight();
-		double extra = Math.max(0.0, h * (heightScale - 1.0));
+		double extra = Math.max(0.0, h * (1.12 - 1.0));
 		return new AABB(
 			feet.x - hw,
 			feet.y - extra * 0.30,

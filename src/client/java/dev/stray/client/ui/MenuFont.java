@@ -1,6 +1,8 @@
 package dev.stray.client.ui;
 
-import net.minecraft.util.Mth;
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.HudChrome;
+import net.minecraft.client.Minecraft;
 
 import dev.stray.Stray;
 import net.minecraft.ChatFormatting;
@@ -10,6 +12,11 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 public final class MenuFont {
@@ -22,11 +29,11 @@ public final class MenuFont {
 	 */
 	public static final class Atlases {
 		/** Open addressing: a power of two, at most half full; an empty slot ends a search. */
-		private volatile java.lang.ref.WeakReference<Object>[] slots = table(2);
+		private volatile WeakReference<Object>[] slots = table(2);
 
 		@SuppressWarnings("unchecked")
-		private static java.lang.ref.WeakReference<Object>[] table(int size) {
-			return new java.lang.ref.WeakReference[size];
+		private static WeakReference<Object>[] table(int size) {
+			return new WeakReference[size];
 		}
 
 		private static int start(Object atlas, int mask) {
@@ -38,21 +45,21 @@ public final class MenuFont {
 			if (atlas == null || contains(atlas)) {
 				return;
 			}
-			java.util.List<Object> held = new java.util.ArrayList<>();
+			List<Object> held = new ArrayList<>();
 			held.add(atlas);
-			for (java.lang.ref.WeakReference<Object> ref : slots) {
+			for (WeakReference<Object> ref : slots) {
 				Object known = ref == null ? null : ref.get();
 				if (known != null) {
 					held.add(known);
 				}
 			}
-			java.lang.ref.WeakReference<Object>[] next = table(Integer.highestOneBit(held.size()) * 4);
+			WeakReference<Object>[] next = table(Integer.highestOneBit(held.size()) * 4);
 			for (Object known : held) {
 				int i = start(known, next.length - 1);
 				while (next[i] != null) {
 					i = i + 1 & next.length - 1;
 				}
-				next[i] = new java.lang.ref.WeakReference<>(known);
+				next[i] = new WeakReference<>(known);
 			}
 			slots = next;
 		}
@@ -61,7 +68,7 @@ public final class MenuFont {
 			if (atlas == null) {
 				return false;
 			}
-			java.lang.ref.WeakReference<Object>[] table = slots;
+			WeakReference<Object>[] table = slots;
 			int mask = table.length - 1;
 			for (int i = start(atlas, mask); table[i] != null; i = i + 1 & mask) {
 				if (table[i].get() == atlas) {
@@ -71,12 +78,10 @@ public final class MenuFont {
 			return false;
 		}
 	}
-	public static final Identifier BODY_ID = Stray.id("nl");
 	public static final Identifier TITLE_ID = Stray.id("nl_title");
-	public static final Identifier ICON_ID = Stray.id("nl_icon");
 
-	public static final Style BODY = Style.EMPTY.withFont(new FontDescription.Resource(BODY_ID));
-	public static final Style ICON = Style.EMPTY.withFont(new FontDescription.Resource(ICON_ID));
+	private static final Style BODY = style("nl");
+	public static final Style ICON = style("nl_icon");
 	public static final Style VANILLA = Style.EMPTY.withFont(FontDescription.DEFAULT);
 
 	/**
@@ -86,7 +91,9 @@ public final class MenuFont {
 	 */
 	private static final Style[][] HYPR_SCALED = new Style[20][6];
 	/** Every scaled copy (and the base icon font) mapped to its family, for {@link #crisp}. */
-	private static final java.util.Map<FontDescription, Integer> FAMILY = new java.util.HashMap<>();
+	private static final Map<FontDescription, Integer> FAMILY = new HashMap<>();
+	/** "inter" in {@link #HYPR_SCALED}, only ever drawn through {@link #inter}. */
+	private static final int INTER = 19;
 
 	static {
 		String[] names = {null, null, null, "nl_icon", "shadow", "shadow_small", "shadow_title", null, null, null,
@@ -97,16 +104,17 @@ public final class MenuFont {
 				continue;
 			}
 			for (int s = 0; s < 6; s++) {
-				FontDescription desc = new FontDescription.Resource(Stray.id(names[f] + "_" + (s + 1)));
-				HYPR_SCALED[f][s] = Style.EMPTY.withFont(desc);
-				FAMILY.put(desc, f);
+				HYPR_SCALED[f][s] = style(names[f] + "_" + (s + 1));
+				FAMILY.put(HYPR_SCALED[f][s].getFont(), f);
+			}
+			if (f != INTER) {
+				FAMILY.put(style(names[f]).getFont(), f);
 			}
 		}
-		FAMILY.put(new FontDescription.Resource(ICON_ID), 3);
-		FAMILY.put(new FontDescription.Resource(Stray.id("shadow")), 4);
-		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_small")), 5);
-		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_title")), 6);
-		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_bold")), 16);
+	}
+
+	private static Style style(String name) {
+		return Style.EMPTY.withFont(new FontDescription.Resource(Stray.id(name)));
 	}
 
 	/**
@@ -122,17 +130,14 @@ public final class MenuFont {
 		if (family == null) {
 			return value;
 		}
-		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+		Minecraft client = Minecraft.getInstance();
 		double gui = client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
 		// Never a smaller copy than needed: shrinking a sharper glyph (now smoothly sampled) beats
 		// blowing up a blurrier one.
-		int step = Mth.clamp((int) Math.ceil(gui * poseScale - 0.05), 1, 6);
-		Style target = HYPR_SCALED[family][step - 1];
-		if (target.getFont().equals(value.getStyle().getFont())) {
-			return value;
-		}
+		int step = (int) Math.ceil(gui * poseScale - 0.05);
+		Style target = HYPR_SCALED[family][Math.clamp(step, 1, 6) - 1];
 		FontDescription font = target.getFont();
-		return value.copy().withStyle(style -> style.withFont(font));
+		return font.equals(value.getStyle().getFont()) ? value : value.copy().withStyle(style -> style.withFont(font));
 	}
 
 	/** True for one plain, uncoloured run of one of Stray's TTF fonts (Google Sans Flex, the icons). */
@@ -143,15 +148,11 @@ public final class MenuFont {
 
 	public static final String[] HUD_FONTS = {"Stray", "Minecraft"};
 	/** Minecraft's own letters at the sizes of Stray's body, small and title text. */
-	private static final Style[] MC = {mc("mc"), mc("mc_small"), mc("mc_title")};
+	private static final Style[] MC = {style("mc"), style("mc_small"), style("mc_title")};
 	private static int hudFontVersion;
 
-	private static Style mc(String name) {
-		return Style.EMPTY.withFont(new FontDescription.Resource(Stray.id(name)));
-	}
-
 	private static boolean minecraftHud() {
-		return dev.stray.client.render.HudChrome.hudText() && dev.stray.client.config.StrayConfig.get().hudFont == 1;
+		return HudChrome.hudText() && StrayConfig.get().hudFont == 1;
 	}
 
 	/** Goes up when the HUD font changes: text cut or measured before is out of date then. */
@@ -165,13 +166,16 @@ public final class MenuFont {
 
 	/** Font of HUD text at the game's own text size (player HUD, map, splits, timers). */
 	public static FontDescription hudFont() {
-		return dev.stray.client.config.StrayConfig.get().hudFont == 1 ? FontDescription.DEFAULT : hyprStyle(titleFamily()).getFont();
+		return StrayConfig.get().hudFont == 1 ? FontDescription.DEFAULT : hyprStyle(TITLE_FAMILY).getFont();
 	}
 
 	/** HUD text at the game's own text size, in the font picked for the HUD. */
 	public static Component hudText(Component value) {
 		FontDescription font = hudFont();
-		MutableComponent out = Component.empty().withStyle(style -> style.withFont(font));
+		return inFont(Component.empty().withStyle(style -> style.withFont(font)), value, font);
+	}
+
+	private static Component inFont(MutableComponent out, Component value, FontDescription font) {
 		value.visit((style, part) -> {
 			out.append(Component.literal(part).withStyle(style.withFont(font)));
 			return Optional.empty();
@@ -185,29 +189,17 @@ public final class MenuFont {
 
 	public static Style hyprStyle(int family) {
 		if (minecraftHud() && family != 3) {
-			return MC[family == smallFamily() ? 1 : family == titleFamily() ? 2 : 0];
+			return MC[family == SMALL_FAMILY ? 1 : family == TITLE_FAMILY ? 2 : 0];
 		}
-		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-		int scale = 2;
-		if (client != null && client.getWindow() != null) {
-			scale = (int) Math.round(client.getWindow().getGuiScale());
-		}
-		scale = Math.max(1, Math.min(6, scale));
-		return HYPR_SCALED[family][scale - 1];
+		Minecraft client = Minecraft.getInstance();
+		int scale = client == null || client.getWindow() == null ? 2 : (int) Math.round(client.getWindow().getGuiScale());
+		return HYPR_SCALED[family][Math.clamp(scale, 1, 6) - 1];
 	}
 
-	/** Stray's text font: Google Sans Flex. */
-	public static int bodyFamily() {
-		return 4;
-	}
-
-	public static int smallFamily() {
-		return 5;
-	}
-
-	public static int titleFamily() {
-		return 6;
-	}
+	/** Stray's text font, Google Sans Flex, at its three sizes. */
+	private static final int BODY_FAMILY = 4;
+	private static final int SMALL_FAMILY = 5;
+	private static final int TITLE_FAMILY = 6;
 
 	/** The real bold face for a body family, or -1 when it has none. */
 	private static int boldOf(int family) {
@@ -248,7 +240,7 @@ public final class MenuFont {
 	}
 
 	private static void boldRun(MutableComponent out, StringBuilder buf, Style style, boolean[] changed) {
-		if (buf.length() == 0) {
+		if (buf.isEmpty()) {
 			return;
 		}
 		Style st = style;
@@ -264,7 +256,7 @@ public final class MenuFont {
 
 	/** The look's body text style (what HUD text and vanilla button labels use). */
 	public static Style bodyLook() {
-		return hyprStyle(bodyFamily());
+		return hyprStyle(BODY_FAMILY);
 	}
 
 	/**
@@ -272,39 +264,31 @@ public final class MenuFont {
 	 * and Skeet; Minecraft keeps them as they are.
 	 */
 	public static Component look(Component value) {
-		if (value == null) {
-			return value;
-		}
-		net.minecraft.network.chat.FontDescription font = bodyLook().getFont();
-		net.minecraft.network.chat.MutableComponent out = Component.empty();
-		value.visit((style, part) -> {
-			out.append(Component.literal(part).withStyle(style.withFont(font)));
-			return java.util.Optional.empty();
-		}, Style.EMPTY);
-		return realBold(out);
+		return value == null ? null : realBold(inFont(Component.empty(), value, bodyLook().getFont()));
 	}
 
 	/** While set, body text (shared setting rows included) is drawn in Inter. */
 	public static boolean interBody;
 
 	public static Component shadow(String value) {
-		if (interBody) {
-			return inter(value);
-		}
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(bodyFamily()));
+		return text(value, interBody ? INTER : BODY_FAMILY);
 	}
 
 	/** Text in Inter (inter_1 ... inter_6, picked for the real scale like the other TTF fonts). */
 	public static Component inter(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(19));
+		return text(value, INTER);
 	}
 
 	public static Component shadowSmall(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(smallFamily()));
+		return text(value, SMALL_FAMILY);
 	}
 
 	public static Component shadowTitle(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(titleFamily()));
+		return text(value, TITLE_FAMILY);
+	}
+
+	private static Component text(String value, int family) {
+		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(family));
 	}
 
 	/** Text in the game's own font (Minecraft look): no font of Stray's on it or any part of it. */
@@ -332,10 +316,13 @@ public final class MenuFont {
 		if (family == null) {
 			return -1;
 		}
-		int out = family == 4 ? 30 : family == 5 ? 31 : family == 6 ? 32 : family == 16 ? 33 : -1;
-		if (out == 30 && value.getStyle().isBold()) {
-			out = 33;
-		}
+		int out = switch (family) {
+			case BODY_FAMILY -> value.getStyle().isBold() ? 33 : 30;
+			case SMALL_FAMILY -> 31;
+			case TITLE_FAMILY -> 32;
+			case 16 -> 33;
+			default -> -1;
+		};
 		String text = value.getString();
 		return out > 0 && text.indexOf('\u00A7') < 0 && UidText.covers(out, text) ? out : -1;
 	}
@@ -351,7 +338,6 @@ public final class MenuFont {
 	public static final String BAG = "\uE8CC";
 	public static final String HUD = "\uE871";
 	public static final String DISPLAY = "\uE66B";
-	public static final String MOB = "\uE91D";
 	public static final String FLASH = "\uE3E7";
 	public static final String SWORD = "\uF889";
 	public static final String BARS = "\uE947";
@@ -366,18 +352,13 @@ public final class MenuFont {
 
 	private static final int LABEL_CACHE = 128;
 	private static final String[] LABEL_TEXT = new String[LABEL_CACHE];
-	private static final Style[] LABEL_STYLE = new Style[LABEL_CACHE];
 	private static final Component[] LABEL_COMPONENT = new Component[LABEL_CACHE];
 
 	private MenuFont() {
 	}
 
-	public static Style bodyStyle() {
-		return VANILLA;
-	}
-
 	public static Component body(String value) {
-		return withFallback(value == null ? "" : value, bodyStyle());
+		return vanilla(value);
 	}
 
 	public static Component brand(String value) {
@@ -385,39 +366,38 @@ public final class MenuFont {
 	}
 
 	public static Component vanilla(String value) {
-		return withFallback(value == null ? "" : value, VANILLA);
+		if (value == null || value.isEmpty()) {
+			return Component.empty().withStyle(VANILLA);
+		}
+		int slot = value.length() > 48 ? -1 : value.hashCode() & (LABEL_CACHE - 1);
+		if (slot >= 0 && value.equals(LABEL_TEXT[slot])) {
+			return LABEL_COMPONENT[slot];
+		}
+		Component made = ascii(value)
+			? Component.literal(value).withStyle(VANILLA)
+			: applyLegacy(value, VANILLA);
+		if (slot >= 0) {
+			LABEL_TEXT[slot] = value;
+			LABEL_COMPONENT[slot] = made;
+		}
+		return made;
 	}
 
 	public static Component vanilla(Component value) {
-		return withFallback(value, VANILLA);
+		return vanilla(value, false);
 	}
 
 	/** {@link #vanilla(Component)}, but parts in a font of their own keep it: icons other mods put in names. */
 	public static Component vanillaName(Component value) {
-		return withFallback(value, VANILLA, true);
+		return vanilla(value, true);
 	}
 
 	public static Component applyBody(Component value) {
-		return withFallback(value, bodyStyle());
+		return vanilla(value);
 	}
 
 	public static Component icon(String glyph) {
 		return Component.literal(glyph).withStyle(ICON);
-	}
-
-	private static Component withFallback(String value, Style custom) {
-		if (value == null || value.isEmpty()) {
-			return Component.empty().withStyle(custom);
-		}
-		Component cached = labelCacheGet(value, custom);
-		if (cached != null) {
-			return cached;
-		}
-		Component made = ascii(value)
-			? Component.literal(value).withStyle(custom)
-			: applyLegacy(value, custom);
-		labelCachePut(value, custom, made);
-		return made;
 	}
 
 	private static boolean ascii(String value) {
@@ -430,46 +410,16 @@ public final class MenuFont {
 		return true;
 	}
 
-	private static Component labelCacheGet(String value, Style style) {
-		if (value.length() > 48) {
-			return null;
-		}
-		int slot = labelSlot(value, style);
-		if (value.equals(LABEL_TEXT[slot]) && LABEL_STYLE[slot] == style) {
-			return LABEL_COMPONENT[slot];
-		}
-		return null;
-	}
-
-	private static void labelCachePut(String value, Style style, Component component) {
-		if (value.length() > 48) {
-			return;
-		}
-		int slot = labelSlot(value, style);
-		LABEL_TEXT[slot] = value;
-		LABEL_STYLE[slot] = style;
-		LABEL_COMPONENT[slot] = component;
-	}
-
-	private static int labelSlot(String value, Style style) {
-		return (value.hashCode() * 31 + System.identityHashCode(style)) & (LABEL_CACHE - 1);
-	}
-
-	private static Component withFallback(Component value, Style custom) {
-		return withFallback(value, custom, false);
-	}
-
-	private static Component withFallback(Component value, Style custom, boolean keepFonts) {
-		Component text = value == null ? Component.empty() : value;
+	private static Component vanilla(Component value, boolean keepFonts) {
 		MutableComponent out = Component.empty();
-		text.visit((style, string) -> {
+		if (value == null) {
+			return out;
+		}
+		value.visit((style, string) -> {
 			if (string != null && !string.isEmpty()) {
-				if (keepFonts && !FontDescription.DEFAULT.equals(style.getFont())) {
-					out.append(Component.literal(string).withStyle(style));
-					return Optional.empty();
-				}
-				Style run = style.withFont(custom.getFont());
-				out.append(applyLegacy(string, run));
+				out.append(keepFonts && !FontDescription.DEFAULT.equals(style.getFont())
+					? Component.literal(string).withStyle(style)
+					: applyLegacy(string, style.withFont(FontDescription.DEFAULT)));
 			}
 			return Optional.empty();
 		}, Style.EMPTY);
@@ -483,9 +433,6 @@ public final class MenuFont {
 	 * and {@code 7} drew as letters.
 	 */
 	private static Component applyLegacy(String value, Style base) {
-		if (value == null || value.isEmpty()) {
-			return Component.empty().withStyle(base);
-		}
 		if (value.indexOf('§') < 0) {
 			return splitUnicode(value, base);
 		}
@@ -527,11 +474,8 @@ public final class MenuFont {
 		buf.setLength(0);
 	}
 
+	/** {@code value} (not empty) with every run of ASCII and of other characters as a piece of its own. */
 	private static Component splitUnicode(String value, Style custom) {
-		if (value == null || value.isEmpty()) {
-			return Component.empty().withStyle(custom);
-		}
-		Style fallback = custom.withFont(FontDescription.DEFAULT);
 		MutableComponent out = null;
 		int i = 0;
 		while (i < value.length()) {
@@ -541,13 +485,13 @@ public final class MenuFont {
 			while (i < value.length() && unicodeGlyph(value.codePointAt(i)) == unicode) {
 				i += Character.charCount(value.codePointAt(i));
 			}
-			MutableComponent piece = Component.literal(value.substring(start, i)).withStyle(unicode ? fallback : custom);
+			MutableComponent piece = Component.literal(value.substring(start, i)).withStyle(custom);
 			out = out == null ? piece : out.append(piece);
 		}
-		return out == null ? Component.empty().withStyle(custom) : out;
+		return out;
 	}
 
-	/** Section sign is a format prefix, not a glyph that needs the vanilla fallback font. */
+	/** Section sign is a format prefix, not a glyph. */
 	private static boolean unicodeGlyph(int cp) {
 		return cp > 0x7F && cp != 0xA7;
 	}

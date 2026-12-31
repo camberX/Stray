@@ -10,4 +10,8 @@ public final class CombatColors {
 	public static int rgb(boolean accent, int picked) {
 		return (accent || picked == 0 ? SignatureLook.accent() : picked) & 0xFFFFFF;
 	}
+
+	static int argb(int rgb, float alpha) {
+		return Math.round(Math.clamp(alpha, 0f, 1f) * 255f) << 24 | rgb;
+	}
 }

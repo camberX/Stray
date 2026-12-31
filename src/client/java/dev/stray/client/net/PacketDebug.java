@@ -34,16 +34,15 @@ public final class PacketDebug {
 		if (!enabled || packet == null) {
 			return;
 		}
-		String name = packet.getClass().getSimpleName();
+		Class<?> type = packet.getClass();
+		Class<?> outer = type.getEnclosingClass();
+		String name = type.getSimpleName();
 		// Only client -> server packets (in singleplayer the built-in server shares this class).
-		if (!name.startsWith("Serverbound") && !(packet.getClass().getEnclosingClass() != null
-			&& packet.getClass().getEnclosingClass().getSimpleName().startsWith("Serverbound"))) {
+		if (NOISE.contains(name) || !name.startsWith("Serverbound")
+			&& (outer == null || !outer.getSimpleName().startsWith("Serverbound"))) {
 			return;
 		}
-		if (NOISE.contains(name)) {
-			return;
-		}
-		String body = packet.getClass().isRecord() ? packet.toString() : name;
+		String body = type.isRecord() ? packet.toString() : name;
 		if (body.length() > 400) {
 			body = body.substring(0, 400) + "…";
 		}

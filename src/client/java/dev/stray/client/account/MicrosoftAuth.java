@@ -16,7 +16,9 @@ import net.raphimc.minecraftauth.msa.service.impl.DeviceCodeMsaAuthService;
 
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * Microsoft device-code and token refresh, using MinecraftAuth the same way
@@ -29,56 +31,50 @@ final class MicrosoftAuth {
 	}
 
 	static Session loginDeviceCode(Consumer<MsaDeviceCode> onCode) throws Exception {
-		JavaAuthManager manager = JavaAuthManager.create(HTTP).login(
+		return fromManager(JavaAuthManager.create(HTTP).login(
 			(http, config, callback) -> new DeviceCodeMsaAuthService(http, config, callback, 300_000),
 			onCode
-		);
-		return fromManager(manager);
+		));
 	}
 
 	static Session loginRefreshToken(String refreshToken) throws Exception {
-		return loginRefreshToken(refreshToken, null, null, null);
+		return refresh(JavaAuthManager.create(HTTP), refreshToken);
 	}
 
 	static Session loginRefreshToken(String refreshToken, String clientId, MsaEnvironment environment, String scope) throws Exception {
-		JavaAuthManager.Builder builder = JavaAuthManager.create(HTTP);
-		if (clientId != null && !clientId.isBlank()) {
-			String usedScope = scope == null || scope.isBlank() ? scopeFor(clientId) : scope;
-			MsaApplicationConfig config = new MsaApplicationConfig(clientId, usedScope);
-			if (environment != null) {
-				config = config.withEnvironment(environment);
-			} else if (!titleClient(clientId)) {
-				config = config.withEnvironment(MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS);
-			}
-			builder = builder.msaApplicationConfig(config);
-		}
-		JavaAuthManager.Builder ready = builder;
-		return fromManager(withRetry(() -> ready.login(refreshToken)));
+		MsaApplicationConfig config = new MsaApplicationConfig(clientId, scope).withEnvironment(environment);
+		return refresh(JavaAuthManager.create(HTTP).msaApplicationConfig(config), refreshToken);
 	}
 
-	static Session loginMsa(String clientId, long expireTimeMs, String accessToken, String refreshToken) throws Exception {
-		String id = clientId == null || clientId.isBlank() ? MsaConstants.JAVA_TITLE_ID : clientId;
-		MsaApplicationConfig config = new MsaApplicationConfig(id, scopeFor(id))
-			.withEnvironment(titleClient(id) ? MsaEnvironment.LIVE : MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS);
-		MsaToken token = new MsaToken(expireTimeMs <= 0 ? Long.MAX_VALUE : expireTimeMs, accessToken, refreshToken);
+	private static Session refresh(JavaAuthManager.Builder builder, String refreshToken) throws Exception {
+		return fromManager(withRetry(() -> builder.login(refreshToken)));
+	}
+
+	static Session loginMsa(PrismAccounts.Candidate candidate) throws Exception {
+		String id = candidate.clientId().isBlank() ? MsaConstants.JAVA_TITLE_ID : candidate.clientId();
+		boolean title = titleClient(id);
+		MsaApplicationConfig config = new MsaApplicationConfig(id, title ? MsaConstants.SCOPE_TITLE_AUTH : MsaConstants.SCOPE_OFFLINE_ACCESS)
+			.withEnvironment(title ? MsaEnvironment.LIVE : MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS);
+		long expires = candidate.msaExpireMs();
+		MsaToken token = new MsaToken(expires <= 0 ? Long.MAX_VALUE : expires, candidate.msaAccess(), candidate.refreshToken());
 		return fromManager(withRetry(() -> JavaAuthManager.create(HTTP).msaApplicationConfig(config).login(token)));
 	}
 
 	static boolean titleClient(String clientId) {
-		return clientId != null && !clientId.contains("-");
-	}
-
-	static String scopeFor(String clientId) {
-		return titleClient(clientId) ? MsaConstants.SCOPE_TITLE_AUTH : MsaConstants.SCOPE_OFFLINE_ACCESS;
+		return !clientId.contains("-");
 	}
 
 	static boolean wrongClientId(Throwable exception) {
-		while (exception != null) {
-			String message = exception.getMessage();
-			if (message != null && message.toLowerCase(Locale.ROOT).contains("different client id")) {
+		return mentions(exception, "different client id");
+	}
+
+	/** Whether the message of the exception or of one of its causes contains one of the texts. */
+	private static boolean mentions(Throwable exception, String... texts) {
+		for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+			String message = cause.getMessage();
+			if (message != null && Stream.of(texts).anyMatch(message.toLowerCase(Locale.ROOT)::contains)) {
 				return true;
 			}
-			exception = exception.getCause();
 		}
 		return false;
 	}
@@ -89,44 +85,21 @@ final class MicrosoftAuth {
 		return new Session(profile.getName(), profile.getId(), accessToken, null);
 	}
 
-	private static <T> T withRetry(IoCall<T> call) throws Exception {
-		Exception last = null;
-		for (int attempt = 0; attempt < 4; attempt++) {
+	private static <T> T withRetry(Callable<T> call) throws Exception {
+		for (int attempt = 0; ; attempt++) {
 			try {
-				return call.get();
+				return call.call();
 			} catch (Exception exception) {
-				last = exception;
-				if (!rateLimited(exception) || attempt == 3 || wrongClientId(exception)) {
+				if (!mentions(exception, "429", "rate", "too many") || attempt == 3 || wrongClientId(exception)) {
 					throw exception;
 				}
 				Thread.sleep(2_500L * (attempt + 1));
 			}
 		}
-		throw last;
-	}
-
-	private static boolean rateLimited(Throwable exception) {
-		while (exception != null) {
-			String message = exception.getMessage();
-			if (message != null) {
-				String lower = message.toLowerCase(Locale.ROOT);
-				if (lower.contains("429") || lower.contains("rate") || lower.contains("too many")) {
-					return true;
-				}
-			}
-			exception = exception.getCause();
-		}
-		return false;
-	}
-
-	@FunctionalInterface
-	private interface IoCall<T> {
-		T get() throws Exception;
 	}
 
 	static Session restore(JsonObject stored) throws Exception {
-		JavaAuthManager manager = JavaAuthManager.fromJson(HTTP, stored);
-		return fromManager(manager);
+		return fromManager(JavaAuthManager.fromJson(HTTP, stored));
 	}
 
 	private static Session fromManager(JavaAuthManager manager) throws Exception {

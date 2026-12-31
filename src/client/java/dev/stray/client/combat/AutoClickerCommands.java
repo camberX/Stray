@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 /**
  * OdinClient /autoclicker add|remove|clear|list, using the same held() key.
@@ -19,50 +20,40 @@ public final class AutoClickerCommands {
 
 	public static LiteralArgumentBuilder<FabricClientCommandSource> command() {
 		return ClientCommands.literal("autoclicker")
-			.then(ClientCommands.literal("add")
-				.then(ClientCommands.literal("left").executes(context -> add(true)))
-				.then(ClientCommands.literal("right").executes(context -> add(false))))
-			.then(ClientCommands.literal("remove")
-				.then(ClientCommands.literal("left").executes(context -> remove(true)))
-				.then(ClientCommands.literal("right").executes(context -> remove(false))))
-			.then(ClientCommands.literal("clear")
-				.then(ClientCommands.literal("left").executes(context -> clear(true, false)))
-				.then(ClientCommands.literal("right").executes(context -> clear(false, true)))
+			.then(sides("add", left -> edit(left, true)))
+			.then(sides("remove", left -> edit(left, false)))
+			.then(sides("clear", left -> clear(left, !left))
 				.then(ClientCommands.literal("all").executes(context -> clear(true, true))))
 			.then(ClientCommands.literal("list").executes(context -> list()));
 	}
 
-	private static int add(boolean left) {
-		String item = AutoClicker.held();
-		if (item == null) {
-			tell("Hold an item to whitelist.");
-			return 0;
-		}
-		List<String> whitelist = whitelist(left);
-		if (whitelist.contains(item)) {
-			tell("\"" + item + "\" is already in the " + side(left) + " whitelist.");
-			return Command.SINGLE_SUCCESS;
-		}
-		whitelist.add(item);
-		StrayConfig.get().save();
-		tell("Added \"" + item + "\" to the " + side(left) + " whitelist.");
-		return Command.SINGLE_SUCCESS;
+	/** {@code name left} and {@code name right}; the action gets whether it was left. */
+	private static LiteralArgumentBuilder<FabricClientCommandSource> sides(String name, ToIntFunction<Boolean> action) {
+		return ClientCommands.literal(name)
+			.then(ClientCommands.literal("left").executes(context -> action.applyAsInt(true)))
+			.then(ClientCommands.literal("right").executes(context -> action.applyAsInt(false)));
 	}
 
-	private static int remove(boolean left) {
-		String item = AutoClicker.held();
+	private static int edit(boolean left, boolean add) {
+		String item = OdinClicks.held();
 		if (item == null) {
-			tell("Hold an item to remove from whitelist.");
+			tell(add ? "Hold an item to whitelist." : "Hold an item to remove from whitelist.");
 			return 0;
 		}
-		List<String> whitelist = whitelist(left);
-		if (!whitelist.contains(item)) {
-			tell("\"" + item + "\" isn't in the " + side(left) + " whitelist.");
+		StrayConfig config = StrayConfig.get();
+		List<String> whitelist = left ? config.autoClickerLeftWhitelist : config.autoClickerRightWhitelist;
+		String name = " the " + (left ? "left" : "right") + " whitelist.";
+		if (whitelist.contains(item) == add) {
+			tell("\"" + item + "\" " + (add ? "is already in" : "isn't in") + name);
 			return Command.SINGLE_SUCCESS;
 		}
-		whitelist.remove(item);
-		StrayConfig.get().save();
-		tell("Removed \"" + item + "\" from the " + side(left) + " whitelist.");
+		if (add) {
+			whitelist.add(item);
+		} else {
+			whitelist.remove(item);
+		}
+		config.save();
+		tell((add ? "Added \"" : "Removed \"") + item + (add ? "\" to" : "\" from") + name);
 		return Command.SINGLE_SUCCESS;
 	}
 
@@ -74,40 +65,18 @@ public final class AutoClickerCommands {
 			StrayConfig.get().autoClickerRightWhitelist.clear();
 		}
 		StrayConfig.get().save();
-		if (left && right) {
-			tell("All whitelists cleared.");
-		} else if (left) {
-			tell("Left whitelist cleared.");
-		} else {
-			tell("Right whitelist cleared.");
-		}
+		tell(left && right ? "All whitelists cleared." : left ? "Left whitelist cleared." : "Right whitelist cleared.");
 		return Command.SINGLE_SUCCESS;
 	}
 
 	private static int list() {
 		String left = String.join(", ", StrayConfig.get().autoClickerLeftWhitelist);
 		String right = String.join(", ", StrayConfig.get().autoClickerRightWhitelist);
-		if (left.isEmpty()) {
-			left = "empty";
-		}
-		if (right.isEmpty()) {
-			right = "empty";
-		}
 		tell("Autoclicker whitelist:");
-		tell("Left: " + left);
+		tell("Left: " + (left.isEmpty() ? "empty" : left));
 		tell("--------------------");
-		tell("Right: " + right);
+		tell("Right: " + (right.isEmpty() ? "empty" : right));
 		return Command.SINGLE_SUCCESS;
-	}
-
-	private static List<String> whitelist(boolean left) {
-		return left
-			? StrayConfig.get().autoClickerLeftWhitelist
-			: StrayConfig.get().autoClickerRightWhitelist;
-	}
-
-	private static String side(boolean left) {
-		return left ? "left" : "right";
 	}
 
 	private static void tell(String text) {

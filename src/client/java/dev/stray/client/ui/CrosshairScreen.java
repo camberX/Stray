@@ -11,6 +11,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.function.DoubleConsumer;
 
 /**
@@ -41,8 +42,6 @@ public final class CrosshairScreen extends SubScreen {
 	private final Deque<Crosshair.Design> redo = new ArrayDeque<>();
 	private Crosshair.Design design = Crosshair.design().copy();
 	private Tool tool = Tool.DRAW;
-	private String status = "";
-	private boolean failed;
 
 	/** The canvas as last drawn. */
 	private float canvasX;
@@ -82,32 +81,23 @@ public final class CrosshairScreen extends SubScreen {
 		preview(rx, y, rw);
 		scrollArea("crosshair", rx, y + PREVIEW_H + GAP, rw, side - PREVIEW_H - GAP, this::settings);
 		y += side + GAP;
-		y = buttons(x, y, w, new Object[][] {
-			{"Undo", Style.SECONDARY, undo.isEmpty() ? null : (Runnable) () -> step(undo, redo)},
-			{"Redo", Style.SECONDARY, redo.isEmpty() ? null : (Runnable) () -> step(redo, undo)},
-			{"Clear", Style.DANGER, (Runnable) () -> replace(Crosshair.blank(design.size()))}
-		}, new Object[][] {
-			{"Copy code", Style.SECONDARY, (Runnable) this::copyCode},
-			{"Paste code", Style.SECONDARY, (Runnable) this::pasteCode}
-		});
+		y = buttons(x, y, w, List.of(
+			secondary("Undo", undo.isEmpty() ? null : () -> step(undo, redo)),
+			secondary("Redo", redo.isEmpty() ? null : () -> step(redo, undo)),
+			danger("Clear", () -> replace(Crosshair.blank(design.size())))
+		), secondary("Copy code", this::copyCode), secondary("Paste code", this::pasteCode));
 		String line = !status.isEmpty() ? status : config.crosshairEnabled
 			? "Left click draws, right click erases." : "Left click draws, right click erases. The crosshair is off for now.";
 		return hint(line, x, y + 6f, w, failed);
 	}
 
 	private float presets(float x, float y, float w) {
-		float cx = x;
+		startChips(x, y, w);
 		for (int i = 0; i < Crosshair.PRESETS.length; i++) {
 			int preset = i;
-			float cw = chipWidth(Crosshair.PRESETS[i]);
-			if (cx > x && cx + cw > x + w) {
-				cx = x;
-				y += 21f;
-			}
-			chip(Crosshair.PRESETS[i], cx, y, false, () -> replace(Crosshair.preset(preset, brush)));
-			cx += cw + 3f;
+			flowChip(Crosshair.PRESETS[i], false, () -> replace(Crosshair.preset(preset, brush)));
 		}
-		return y + 18f;
+		return chipY + CHIP;
 	}
 
 	private void canvas(float x, float y, float side) {
@@ -173,33 +163,19 @@ public final class CrosshairScreen extends SubScreen {
 
 	private float settings(float x, float y, float w) {
 		y = toggleRow("Use this crosshair", config.crosshairEnabled, x + 4f, y, w - 8f, on -> config.crosshairEnabled = on);
-		y = section("Tool", x, y + 4f);
-		float cx = x;
+		startChips(x, section("Tool", x, y + 4f), w);
 		for (Tool one : Tool.values()) {
-			float cw = chipWidth(one.label);
-			if (cx > x && cx + cw > x + w) {
-				cx = x;
-				y += 21f;
-			}
-			chip(one.label, cx, y, tool == one, () -> tool = one);
-			cx += cw + 3f;
+			flowChip(one.label, tool == one, () -> tool = one);
 		}
-		y += 18f + 3f;
+		y = chipY + CHIP + 3f;
 		y = colorPicker("brush", "Brush", brush & 0xFFFFFF, brush >>> 24, x, y, w,
 			rgb -> brush = brush & 0xFF000000 | rgb & 0xFFFFFF, alpha -> brush = Math.max(1, alpha) << 24 | brush & 0xFFFFFF);
-		y = section("Mirror", x, y + 4f);
-		cx = x;
+		startChips(x, section("Mirror", x, y + 4f), w);
 		for (int i = 0; i < MIRROR.length; i++) {
 			int pick = i;
-			float cw = chipWidth(MIRROR[i]);
-			if (cx > x && cx + cw > x + w) {
-				cx = x;
-				y += 21f;
-			}
-			chip(MIRROR[i], cx, y, mirror == i, () -> mirror = pick);
-			cx += cw + 3f;
+			flowChip(MIRROR[i], mirror == i, () -> mirror = pick);
 		}
-		y += 18f + GAP;
+		y = chipY + CHIP + GAP;
 		y = section("Look", x, y);
 		y = slider("Size", config.crosshairScale + "x", (config.crosshairScale - 1) / (float) (Crosshair.MAX_SCALE - 1), x, y, w, scale);
 		y = slider("Opacity", Math.round(config.crosshairOpacity * 100f) + "%", (config.crosshairOpacity - 0.05f) / 0.95f, x, y, w, opacity);
@@ -232,19 +208,15 @@ public final class CrosshairScreen extends SubScreen {
 	}
 
 	/** The pixel and its mirror images. */
-	private static int[][] spots(int x, int y, int size, int mirror) {
-		int mx = size - 1 - x;
-		int my = size - 1 - y;
+	private int[][] spots(int x, int y) {
+		int mx = design.size() - 1 - x;
+		int my = design.size() - 1 - y;
 		return switch (mirror) {
 			case 1 -> new int[][] {{x, y}, {mx, y}};
 			case 2 -> new int[][] {{x, y}, {x, my}};
 			case 3 -> new int[][] {{x, y}, {mx, y}, {x, my}, {mx, my}};
 			default -> new int[][] {{x, y}};
 		};
-	}
-
-	private int[][] spots(int x, int y) {
-		return spots(x, y, design.size(), mirror);
 	}
 
 	@Override
@@ -266,14 +238,13 @@ public final class CrosshairScreen extends SubScreen {
 		remember();
 		if (left && tool == Tool.FILL) {
 			fill(x, y);
-			Crosshair.set(design);
-			return true;
+		} else {
+			painting = true;
+			erasing = !left || tool == Tool.ERASE;
+			lastX = x;
+			lastY = y;
+			paint(x, y);
 		}
-		painting = true;
-		erasing = !left || tool == Tool.ERASE;
-		lastX = x;
-		lastY = y;
-		paint(x, y);
 		Crosshair.set(design);
 		return true;
 	}
@@ -381,20 +352,17 @@ public final class CrosshairScreen extends SubScreen {
 
 	private void copyCode() {
 		minecraft.keyboardHandler.setClipboard(design.code());
-		failed = false;
-		status = "Copied. Anyone with Stray can paste it here.";
+		say("Copied. Anyone with Stray can paste it here.", false);
 	}
 
 	private void pasteCode() {
 		Crosshair.Design pasted = Crosshair.parse(minecraft.keyboardHandler.getClipboard());
 		if (pasted == null) {
-			failed = true;
-			status = "There is no crosshair code in your clipboard.";
+			say("There is no crosshair code in your clipboard.", true);
 			return;
 		}
 		replace(pasted);
-		failed = false;
-		status = "Pasted.";
+		say("Pasted.", false);
 	}
 
 	@Override

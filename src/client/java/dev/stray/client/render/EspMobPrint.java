@@ -13,7 +13,6 @@ import net.minecraft.world.item.component.DyedItemColor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -34,11 +33,8 @@ public final class EspMobPrint {
 	private static final int MAX_TOTAL = 64;
 	private static final List<Saved> samples = new CopyOnWriteArrayList<>();
 
-	public static final class Saved {
-		public String needle = "";
-		public String type = "";
-		public boolean baby;
-		public List<String> gear = new ArrayList<>();
+	/** How a named mob looks: its type and what it wears, slot by slot. */
+	private record Saved(String needle, String type, boolean baby, List<String> gear) {
 	}
 
 	private EspMobPrint() {
@@ -50,24 +46,15 @@ public final class EspMobPrint {
 
 	public static void learn(String needle, LivingEntity entity) {
 		Saved sample = capture(needle, entity);
-		if (sample == null) {
+		if (sample == null || samples.contains(sample)) {
 			return;
-		}
-		for (Saved existing : samples) {
-			if (same(existing, sample)) {
-				return;
-			}
 		}
 		List<Saved> next = new ArrayList<>();
 		int forNeedle = 0;
 		for (Saved existing : samples) {
-			if (needle.equals(existing.needle)) {
-				forNeedle++;
-				if (forNeedle >= MAX_PER_NEEDLE) {
-					continue;
-				}
+			if (!needle.equals(existing.needle) || ++forNeedle < MAX_PER_NEEDLE) {
+				next.add(existing);
 			}
-			next.add(existing);
 		}
 		next.add(sample);
 		while (next.size() > MAX_TOTAL) {
@@ -78,34 +65,18 @@ public final class EspMobPrint {
 	}
 
 	public static boolean matches(String needle, LivingEntity entity) {
-		if (samples.isEmpty()) {
-			return false;
-		}
-		Saved candidate = capture(needle, entity);
-		if (candidate == null) {
-			return false;
-		}
-		for (Saved sample : samples) {
-			if (needle.equals(sample.needle) && looksLike(sample, candidate)) {
-				return true;
-			}
-		}
-		return false;
+		return !samples.isEmpty() && samples.contains(capture(needle, entity));
 	}
 
 	public static void drop(String needle) {
-		if (needle == null || samples.isEmpty()) {
-			return;
-		}
-		samples.removeIf(sample -> needle.equals(sample.needle));
+		samples.removeIf(sample -> sample.needle.equals(needle));
 	}
 
 	public static void forget(String needle, LivingEntity entity) {
-		Saved candidate = capture(needle, entity);
-		if (candidate == null || samples.isEmpty()) {
-			return;
+		if (!samples.isEmpty()) {
+			Saved look = capture(needle, entity);
+			samples.removeIf(sample -> sample.equals(look));
 		}
-		samples.removeIf(sample -> needle.equals(sample.needle) && looksLike(sample, candidate));
 	}
 
 	public static int learned(String needle) {
@@ -126,15 +97,11 @@ public final class EspMobPrint {
 		if (type == null || entity.getType() == EntityTypes.PLAYER) {
 			return null;
 		}
-		Saved sample = new Saved();
-		sample.needle = needle.toLowerCase(Locale.ROOT).trim();
-		sample.type = type.toString();
-		sample.baby = entity.isBaby();
-		sample.gear = new ArrayList<>();
+		List<String> gear = new ArrayList<>();
 		for (EquipmentSlot slot : SLOTS) {
-			sample.gear.add(slot.getSerializedName() + "=" + gearOf(entity.getItemBySlot(slot)));
+			gear.add(gearOf(entity.getItemBySlot(slot)));
 		}
-		return sample;
+		return new Saved(needle.toLowerCase(Locale.ROOT).trim(), type.toString(), entity.isBaby(), gear);
 	}
 
 	private static String gearOf(ItemStack stack) {
@@ -153,34 +120,5 @@ public final class EspMobPrint {
 			id += "@" + model;
 		}
 		return id.toLowerCase(Locale.ROOT);
-	}
-
-	private static boolean same(Saved left, Saved right) {
-		return looksLike(left, right) && Objects.equals(left.needle, right.needle);
-	}
-
-	private static boolean looksLike(Saved sample, Saved candidate) {
-		if (sample == null || candidate == null || !sample.type.equals(candidate.type) || sample.baby != candidate.baby) {
-			return false;
-		}
-		if (sample.gear == null || candidate.gear == null || sample.gear.size() != candidate.gear.size()) {
-			return sample.gear == null || sample.gear.isEmpty();
-		}
-		for (int i = 0; i < sample.gear.size(); i++) {
-			String want = value(sample.gear.get(i));
-			String have = value(candidate.gear.get(i));
-			if (!want.equals(have)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static String value(String entry) {
-		if (entry == null) {
-			return "";
-		}
-		int eq = entry.indexOf('=');
-		return eq < 0 ? entry : entry.substring(eq + 1);
 	}
 }

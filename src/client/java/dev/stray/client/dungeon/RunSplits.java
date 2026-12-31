@@ -7,7 +7,12 @@ import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.HudGlow;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
+import dev.stray.client.slayer.SlayerApi;
+import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.SignatureLook;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -26,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -43,12 +49,12 @@ import java.util.regex.Pattern;
 public final class RunSplits {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("stray").resolve("runsplits.json");
-	private static final String MORT = "[NPC] Mort: Here, I found this map when I first entered the dungeon.";
+	static final String MORT = "[NPC] Mort: Here, I found this map when I first entered the dungeon.";
 	private static final Pattern WATCHER = Pattern.compile("^\\[BOSS] The Watcher: .+$");
 	private static final String WATCHER_CLEAR = "[BOSS] The Watcher: You have proven yourself. You may pass.";
 	/** Hypixel's dungeon scoreboard: "Time Elapsed: 05m 32s" (or "1h 02m 03s"). */
 	private static final Pattern ELAPSED = Pattern.compile("Time Elapsed:\\s*(?:(\\d+)h\\s*)?(?:(\\d+)m\\s*)?(\\d+)s");
-	private static final Pattern RUN_END = Pattern.compile("^\\s*☠ Defeated (.+) in 0?([\\dhms ]+?)\\s*(\\(NEW RECORD!\\))?$");
+	static final Pattern RUN_END = Pattern.compile("^\\s*☠ Defeated (.+) in 0?([\\dhms ]+?)\\s*(\\(NEW RECORD!\\))?$");
 	private static final int LINE = 10;
 
 	private record Split(String name, Predicate<String> ends) {
@@ -165,14 +171,7 @@ public final class RunSplits {
 			bloodOpen.setEnd(now);
 			bloodClear.setStart(now);
 		}
-		if (bossDef == null) {
-			bossDef = bossFor();
-			if (bossDef != null && boss.isEmpty()) {
-				for (Split split : bossDef.splits) {
-					boss.add(new Row(split.name));
-				}
-			}
-		}
+		findBoss();
 		if (bossDef != null) {
 			if (msg.equals(bossDef.start) && !boss.isEmpty() && !boss.getFirst().started()) {
 				boss.getFirst().setStart(now);
@@ -190,6 +189,20 @@ public final class RunSplits {
 		}
 		if (RUN_END.matcher(msg).matches()) {
 			end(now);
+		}
+	}
+
+	/** Looks up the floor's boss and its rows, until the floor is known. */
+	private static void findBoss() {
+		if (bossDef != null) {
+			return;
+		}
+		// Master Mode has the same bosses. M7 has no Dragons row; Cleared covers the time after Necron.
+		bossDef = FLOORS.get(floorKey().replace('M', 'F'));
+		if (bossDef != null && boss.isEmpty()) {
+			for (Split split : bossDef.splits) {
+				boss.add(new Row(split.name));
+			}
 		}
 	}
 
@@ -217,8 +230,7 @@ public final class RunSplits {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		bossEntry = now;
-		bossEntryTick = tickAt(now);
+		enterBoss(now);
 		if (!portal.started()) {
 			// Blood was skipped or the Watcher lines were missed: close what is open.
 			if (bloodOpen.end == 0L) {
@@ -227,6 +239,11 @@ public final class RunSplits {
 			portal.setStart(now);
 		}
 		portal.setEnd(now);
+	}
+
+	private static void enterBoss(long now) {
+		bossEntry = now;
+		bossEntryTick = tickAt(now);
 	}
 
 	private static int pickUpTicks;
@@ -240,8 +257,8 @@ public final class RunSplits {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
-		for (String line : dev.stray.client.slayer.SlayerApi.sidebar(client)) {
-			java.util.regex.Matcher m = ELAPSED.matcher(line);
+		for (String line : SlayerApi.sidebar(client)) {
+			Matcher m = ELAPSED.matcher(line);
 			if (!m.find()) {
 				continue;
 			}
@@ -261,8 +278,7 @@ public final class RunSplits {
 				bloodClear.setEnd(bloodOpen.start);
 				portal.setStart(bloodOpen.start);
 				portal.setEnd(bloodOpen.start);
-				bossEntry = now;
-		bossEntryTick = tickAt(now);
+				enterBoss(now);
 			}
 			return;
 		}
@@ -318,10 +334,7 @@ public final class RunSplits {
 
 	private static String floorKey() {
 		int floor = SkyblockLocation.dungeonFloor;
-		if (floor <= 0) {
-			return "E";
-		}
-		return (SkyblockLocation.dungeonMaster ? "M" : "F") + floor;
+		return floor <= 0 ? "E" : (SkyblockLocation.dungeonMaster ? "M" : "F") + floor;
 	}
 
 	private static Map<String, Best> bests() {
@@ -393,48 +406,39 @@ public final class RunSplits {
 		return out;
 	}
 
-	/** One row: label, its colour, real time and server-tick time. */
-	private record Line(String name, int color, long ms, long ticks) {
+	/** One row: label, real time and server-tick time. */
+	private record Line(String name, long ms, long ticks) {
 	}
 
-	private static List<Line> lines(boolean example) {
-		if (example) {
+	/** The rows to draw; made-up ones in the HUD editor outside a run. */
+	private static List<Line> lines() {
+		if (HudLayout.editorOpen() && runStart == 0L) {
 			return List.of(
-				new Line("Blood Open", 0xAA0000, 12_790L, 251L),
-				new Line("Blood Clear", 0xFF5555, 54_160L, 1_016L),
-				new Line("Portal", 0xFF55FF, 14_560L, 282L),
-				new Line("Boss Entry", 0x5555FF, 81_500L, 1_549L),
-				new Line("Maxor", 0xAA00AA, 13_230L, 264L),
-				new Line("Storm", 0x00AAAA, 47_070L, 868L),
-				new Line("Terminals", 0xFFFF55, 26_650L, 524L),
-				new Line("Goldor", 0xFFAA00, 10_150L, 200L),
-				new Line("Necron", 0xFF5555, 7_750L, 152L),
-				new Line("Run Time", 0x178D17, 186_340L, 3_543L)
+				new Line("Blood Open", 12_790L, 251L),
+				new Line("Blood Clear", 54_160L, 1_016L),
+				new Line("Portal", 14_560L, 282L),
+				new Line("Boss Entry", 81_500L, 1_549L),
+				new Line("Maxor", 13_230L, 264L),
+				new Line("Storm", 47_070L, 868L),
+				new Line("Terminals", 26_650L, 524L),
+				new Line("Goldor", 10_150L, 200L),
+				new Line("Necron", 7_750L, 152L),
+				new Line("Run Time", 186_340L, 3_543L)
 			);
 		}
 		if (runStart == 0L) {
 			return List.of();
 		}
-		if (bossDef == null) {
-			bossDef = bossFor();
-			if (bossDef != null && boss.isEmpty()) {
-				for (Split split : bossDef.splits) {
-					boss.add(new Row(split.name));
-				}
-			}
-		}
+		findBoss();
 		long now = runEnd > 0L ? runEnd : System.currentTimeMillis();
 		long nowTick = runEnd > 0L ? runEndTick : serverTicks;
-		Best best = bests().get(floorKey());
-		StrayConfig config = StrayConfig.get();
-		List<Row> all = segments();
 		List<Line> out = new ArrayList<>();
 		out.add(row(bloodOpen, now));
 		out.add(row(bloodClear, now));
 		out.add(row(portal, now));
 		long entry = (bossEntry > 0L ? bossEntry : now) - runStart;
 		long entryTicks = (bossEntry > 0L ? bossEntryTick : nowTick) - runStartTick;
-		out.add(new Line("Boss Entry", colorOf("Boss Entry"), entry, entryTicks));
+		out.add(new Line("Boss Entry", entry, entryTicks));
 		for (Row row : boss) {
 			out.add(row(row, now));
 		}
@@ -442,21 +446,20 @@ public final class RunSplits {
 
 		long overall = now - runStart;
 		long overallTicks = Math.max(0L, nowTick - runStartTick);
-		out.add(new Line("Run Time", colorOf("Run Time"), overall, overallTicks));
-		if (config.runSplitsEstimated && runEnd == 0L) {
+		out.add(new Line("Run Time", overall, overallTicks));
+		if (StrayConfig.get().runSplitsEstimated && runEnd == 0L) {
 			// Time so far, plus the rest of the open row and every row still to come at the target
 			// times (the optimal times for the floor; your personal best where there are none).
-			Map<String, Long> target = target(best);
+			Map<String, Long> target = target();
 			long estimate = overall;
-			for (Row row : all) {
+			for (Row row : segments()) {
 				Long goal = target.get(row.name);
-				if (goal == null || row.end > 0L) {
-					continue;
+				if (goal != null && row.end <= 0L) {
+					estimate += row.started() ? Math.max(0L, goal - row.time(now)) : goal;
 				}
-				estimate += row.started() ? Math.max(0L, goal - row.time(now)) : goal;
 			}
 			long lost = overall - overallTicks * 50L;
-			out.add(new Line("Estimated", colorOf("Estimated"), estimate, Math.max(0L, (estimate - lost) / 50L)));
+			out.add(new Line("Estimated", estimate, Math.max(0L, (estimate - lost) / 50L)));
 		}
 		return out;
 	}
@@ -466,27 +469,29 @@ public final class RunSplits {
 	 * Cleared, which is where the time after Necron is counted.
 	 */
 	private static final Map<String, Map<String, Long>> OPTIMAL = Map.of(
-		"F7", Map.of(
-			"Blood Open", 0L, "Blood Clear", 48_300L, "Portal Entry", 3_170L,
-			"Maxor", 13_740L, "Storm", 43_130L, "Terminals", 25_270L, "Goldor", 6_580L, "Necron", 23_760L,
-			"Cleared", 0L),
-		"M7", Map.of(
-			"Blood Open", 0L, "Blood Clear", 48_300L, "Portal Entry", 3_170L,
-			"Maxor", 13_740L, "Storm", 43_130L, "Terminals", 25_270L, "Goldor", 6_580L, "Necron", 23_760L,
-			"Cleared", 27_170L)
+		"F7", optimal(0L),
+		"M7", optimal(27_170L)
 	);
 
-	private static Map<String, Long> target(Best best) {
+	private static Map<String, Long> optimal(long cleared) {
+		return Map.of(
+			"Blood Open", 0L, "Blood Clear", 48_300L, "Portal Entry", 3_170L,
+			"Maxor", 13_740L, "Storm", 43_130L, "Terminals", 25_270L, "Goldor", 6_580L, "Necron", 23_760L,
+			"Cleared", cleared);
+	}
+
+	private static Map<String, Long> target() {
 		Map<String, Long> optimal = OPTIMAL.get(floorKey());
 		if (optimal != null) {
 			return optimal;
 		}
+		Best best = bests().get(floorKey());
 		return best == null ? Map.of() : best.segments;
 	}
 
 	private static Line row(Row row, long now) {
 		String label = "Portal Entry".equals(row.name) ? "Portal" : row.name;
-		return new Line(label, colorOf(row.name), row.time(now), row.ticks());
+		return new Line(label, row.time(now), row.ticks());
 	}
 
 	/** Blade Addons' split colours (CC0); boss parts without one of their own are dark aqua. */
@@ -494,7 +499,7 @@ public final class RunSplits {
 		return switch (name) {
 			case "Blood Open", "Dragons" -> 0xAA0000;
 			case "Blood Clear", "Necron", "Cleared" -> 0xFF5555;
-			case "Portal Entry", "Portal" -> 0xFF55FF;
+			case "Portal" -> 0xFF55FF;
 			case "Boss Entry" -> 0x5555FF;
 			case "Maxor" -> 0xAA00AA;
 			case "Terminals", "Terracottas" -> 0xFFFF55;
@@ -509,9 +514,6 @@ public final class RunSplits {
 
 	/** Blade Addons' splits are 165 wide: the name on the left, the times flush right. */
 	private static final int SPLIT_W = 165;
-	private static final int REAL = 0xFF55FF55;
-	private static final int SERVER = 0xFFAAAAAA;
-	private static final int PAREN = 0xFF555555;
 
 	/** 12.34s, or 1m 2.34s from a minute (Blade Addons' format). */
 	private static String format(long ms) {
@@ -534,9 +536,9 @@ public final class RunSplits {
 	private record Drawn(FormattedCharSequence name, FormattedCharSequence time, int nameWidth, int timeWidth) {
 	}
 
-	private static final Style PAREN_STYLE = Style.EMPTY.withColor(PAREN & 0xFFFFFF);
-	private static final Style SERVER_STYLE = Style.EMPTY.withColor(SERVER & 0xFFFFFF);
-	private static final Style REAL_STYLE = Style.EMPTY.withColor(REAL & 0xFFFFFF);
+	private static final Style PAREN_STYLE = Style.EMPTY.withColor(0x555555);
+	private static final Style SERVER_STYLE = Style.EMPTY.withColor(0xAAAAAA);
+	private static final Style REAL_STYLE = Style.EMPTY.withColor(0x55FF55);
 
 	/**
 	 * "1m 2.34s (1m 1.90s)": real time in green, then the tick time or the lag in grey brackets.
@@ -565,17 +567,13 @@ public final class RunSplits {
 	}
 
 	private static Style font(Style style) {
-		return style.withFont(dev.stray.client.ui.MenuFont.hudFont());
-	}
-
-	private static FormattedCharSequence nameText(Line line) {
-		return FormattedCharSequence.forward(line.name + " ", font(Style.EMPTY.withColor(line.color)));
+		return style.withFont(MenuFont.hudFont());
 	}
 
 	private static List<Drawn> drawn(Font font, List<Line> lines) {
 		List<Drawn> out = new ArrayList<>(lines.size());
 		for (Line line : lines) {
-			FormattedCharSequence name = nameText(line);
+			FormattedCharSequence name = FormattedCharSequence.forward(line.name + " ", font(Style.EMPTY.withColor(colorOf(line.name))));
 			FormattedCharSequence time = timeText(line);
 			out.add(new Drawn(name, time, font.width(name), font.width(time)));
 		}
@@ -595,12 +593,12 @@ public final class RunSplits {
 	}
 
 	public static float width(Font font) {
-		List<Line> lines = lines(HudLayout.editorOpen() && runStart == 0L);
+		List<Line> lines = lines();
 		return lines.isEmpty() ? 0f : widthOf(drawn(font, lines));
 	}
 
 	public static float height() {
-		List<Line> lines = lines(HudLayout.editorOpen() && runStart == 0L);
+		List<Line> lines = lines();
 		return lines.isEmpty() ? 0f : lines.size() * LINE - 1;
 	}
 
@@ -609,19 +607,20 @@ public final class RunSplits {
 		if (!shown() || client.player == null || client.gui.hud.isHidden()) {
 			return;
 		}
-		List<Line> lines = lines(HudLayout.editorOpen() && runStart == 0L);
+		List<Line> lines = lines();
 		if (lines.isEmpty()) {
 			return;
 		}
 		Font font = client.font;
 		List<Drawn> rows = drawn(font, lines);
 		int width = widthOf(rows);
-		HudLayout.apply(graphics, font, HudLayout.Id.RUN_SPLITS, () -> {
+		HudLayout.apply(graphics, font, Id.RUN_SPLITS, () -> {
 			// No panel, like Blade Addons, unless Background is on.
 			if (StrayConfig.get().runSplitsPanel) {
-				dev.stray.client.render.HudGlow.around(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0f, 1f);
-				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0f, 1f);
-				GuiDraw.fill(graphics, -2, -2, width + 4, rows.size() * LINE + 3, 0x80000000);
+				int height = rows.size() * LINE + 3;
+				HudGlow.around(graphics, -2, -2, width + 4, height, 0f, 1f);
+				SignatureLook.glassBackdrop(graphics, -2, -2, width + 4, height, 0f, 1f);
+				GuiDraw.fill(graphics, -2, -2, width + 4, height, 0x80000000);
 			}
 			int y = 0;
 			for (Drawn row : rows) {
@@ -633,12 +632,6 @@ public final class RunSplits {
 	}
 
 	// ================================================================ floors (NoammAddons' splits)
-
-	private static Boss bossFor() {
-		String key = floorKey();
-		Boss boss = FLOORS.get(key);
-		return boss != null ? boss : FLOORS.get(key.replace('M', 'F'));
-	}
 
 	private static final Map<String, Boss> FLOORS = new HashMap<>();
 
@@ -666,15 +659,11 @@ public final class RunSplits {
 			Split.at("Terracottas", "[BOSS] Sadan: ENOUGH!"),
 			Split.at("Giants", "[BOSS] Sadan: You did it. I understand now, you have earned my respect."),
 			Split.at("Sadan", null))));
-		List<Split> f7 = List.of(
+		FLOORS.put("F7", new Boss("[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!", List.of(
 			Split.at("Maxor", "[BOSS] Storm: Pathetic Maxor, just like expected."),
 			Split.at("Storm", "[BOSS] Goldor: Who dares trespass into my domain?"),
 			Split.at("Terminals", "The Core entrance is opening!"),
 			Split.at("Goldor", "[BOSS] Necron: You went further than any human before, congratulations."),
-			Split.at("Necron", null));
-		String maxor = "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!";
-		FLOORS.put("F7", new Boss(maxor, f7));
-		// M7: no separate Dragons row; Cleared covers the time after Necron.
-		FLOORS.put("M7", new Boss(maxor, f7));
+			Split.at("Necron", null))));
 	}
 }

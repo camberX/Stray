@@ -38,7 +38,7 @@ public final class DebugCommands {
 		});
 		for (DebugTools.Tool tool : DebugTools.all()) {
 			if (tool.tab.equals(DebugTools.LOGS)) {
-				debug.then(toggle(tool.id, tool.id));
+				debug.then(toggle(tool.id));
 			}
 		}
 		debug.then(ClientCommands.literal("sim").then(ClientCommands.argument("message", StringArgumentType.greedyString())
@@ -46,25 +46,25 @@ public final class DebugCommands {
 		debug.then(dev());
 		root.then(debug);
 
-		root.then(toggle("packets", "packets"));
-		root.then(toggle("leaptest", "leaptest"));
+		root.then(toggle("packets"));
+		root.then(toggle("leaptest"));
 		root.then(run("beam", "beam", "Show"));
 		if (!Edition.LEGIT) {
-			root.then(toggle("i4test", "i4test"));
-			root.then(toggle("aligntest", "aligntest").then(run("build", "aligntest", "Build")));
+			root.then(toggle("i4test"));
+			root.then(toggle("aligntest").then(run("build", "aligntest", "Build")));
 		}
 	}
 
 	private static LiteralArgumentBuilder<FabricClientCommandSource> dev() {
-		LiteralArgumentBuilder<FabricClientCommandSource> node = toggle("dev", "dev");
+		LiteralArgumentBuilder<FabricClientCommandSource> node = toggle("dev");
 		node.then(run("titles", "titles", "Play"));
-		node.then(toggle("map", "map"));
-		node.then(toggle("wither", "wither"));
-		node.then(toggle("highlight", "highlight").then(number("number", 1, 4, DebugTools::markTerminal)));
+		node.then(toggle("map"));
+		node.then(toggle("wither"));
+		node.then(toggle("highlight").then(number("number", 1, 4, DebugTools::markTerminal)));
 		node.then(say("section", () -> "P3 section: §f" + DebugTools.sectionName()).then(number("number", 0, 5, DebugTools::section)));
 		node.then(run("roof", "roof", "Show")
-			.then(toggle("regrow", "regrow"))
-			.then(toggle("stream", "stream"))
+			.then(toggle("regrow"))
+			.then(toggle("stream"))
 			.then(run("bench", "bench", "Run"))
 			.then(run("clear", "roofedit", "Clear"))
 			.then(run("hub", "roofplace", "Hub"))
@@ -83,8 +83,8 @@ public final class DebugCommands {
 		if (!Edition.LEGIT) {
 			// With a name: a real leap to that player, on any server.
 			leap.then(word("player", DebugCommands::onlineNames, "leapto", "Leap"));
-			node.then(toggle("terror", "terror"));
-			node.then(toggle("i4cps", "i4cps"));
+			node.then(toggle("terror"));
+			node.then(toggle("i4cps"));
 			node.then(run("rag", "rag", "Run"));
 			node.then(run("overlay", "overlay", "Retry"));
 			node.then(run("etherwarp", "etherwarp", "Show"));
@@ -111,8 +111,8 @@ public final class DebugCommands {
 
 	// ------------------------------------------------------------------ nodes
 
-	private static LiteralArgumentBuilder<FabricClientCommandSource> toggle(String literal, String id) {
-		return say(literal, () -> {
+	private static LiteralArgumentBuilder<FabricClientCommandSource> toggle(String id) {
+		return say(id, () -> {
 			DebugTools.Tool tool = DebugTools.get(id);
 			return tool.set.apply(!tool.active());
 		});

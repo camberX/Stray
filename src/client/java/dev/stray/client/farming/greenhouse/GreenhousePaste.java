@@ -6,6 +6,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -17,6 +18,8 @@ import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.SafeFiles;
+import dev.stray.client.util.Text;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -27,15 +30,15 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -45,10 +48,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ResolvableProfile;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -56,12 +56,15 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntBinaryOperator;
 
 /**
  * Pastes a SkyMutations or SkyShards greenhouse layout and draws each missing
@@ -74,7 +77,6 @@ public final class GreenhousePaste {
 	private static final int FULL_BRIGHT = 15728880;
 	private static final Map<String, String> SAVED = new LinkedHashMap<>();
 	private static final Map<Integer, ItemStack> STACKS = new HashMap<>();
-	private static final Map<Integer, BlockState> BLOCKS = new HashMap<>();
 
 	private static final int[][] CURRENT = new int[10][10];
 	private static int[][] target = GreenhouseLayout.empty();
@@ -103,9 +105,9 @@ public final class GreenhousePaste {
 			.then(ClientCommands.literal("endPaste").executes(context -> clear()))
 			.then(ClientCommands.literal("clear").executes(context -> clear()))
 			.then(ClientCommands.literal("rotate")
-				.then(ClientCommands.literal("left").executes(context -> rotate(true)))
-				.then(ClientCommands.literal("right").executes(context -> rotate(false))))
-			.then(ClientCommands.literal("mirror").executes(context -> mirror()))
+				.then(ClientCommands.literal("left").executes(context -> relay((x, z) -> target[9 - z][x], "Rotated the layout left.")))
+				.then(ClientCommands.literal("right").executes(context -> relay((x, z) -> target[z][9 - x], "Rotated the layout right."))))
+			.then(ClientCommands.literal("mirror").executes(context -> relay((x, z) -> target[9 - x][z], "Mirrored the layout.")))
 			.then(ClientCommands.literal("save")
 				.then(ClientCommands.argument("name", StringArgumentType.greedyString())
 					.executes(context -> savePreset(StringArgumentType.getString(context, "name")))))
@@ -117,25 +119,17 @@ public final class GreenhousePaste {
 			world = client.level;
 			corner = null;
 		}
-		if (!GreenhouseLayout.occupied(target) || client.player == null || client.level == null) {
-			return;
-		}
-		if (!SkyblockLocation.inGarden()) {
-			return;
-		}
-		if (--scanDelay > 0) {
+		if (!GreenhouseLayout.occupied(target) || client.player == null || client.level == null
+			|| !SkyblockLocation.inGarden() || --scanDelay > 0) {
 			return;
 		}
 		scanDelay = 10;
 		if (corner == null) {
-			if (!inGreenhouse(false)) {
-				return;
+			if (inGreenhouse(client)) {
+				locate(client);
 			}
-			locate();
-			return;
-		}
-		if (near(client)) {
-			scan();
+		} else if (near(client)) {
+			scan(client);
 		}
 	}
 
@@ -145,132 +139,84 @@ public final class GreenhousePaste {
 			return Command.SINGLE_SUCCESS;
 		}
 		if (!SkyblockLocation.inGarden()) {
-			tell("Stand in your garden first.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Stand in your garden first.", true);
 		}
-		if (!inGreenhouse(true)) {
-			return Command.SINGLE_SUCCESS;
+		if (!inGreenhouse(client)) {
+			return tell("Stand in the greenhouse first.", true);
 		}
 		String link = linkFor(preset, client);
 		if (link == null || link.isBlank()) {
-			tell("Copy a SkyMutations or SkyShards Greenhouse link first.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Copy a SkyMutations or SkyShards Greenhouse link first.", true);
 		}
 		int[][] laid = GreenhouseLayout.decode(link);
 		if (laid == null) {
-			tell("Couldn't read that greenhouse layout.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Couldn't read that greenhouse layout.", true);
 		}
 		target = laid;
-		locate();
-		tell("Pasted the greenhouse layout.", false);
-		return Command.SINGLE_SUCCESS;
+		locate(client);
+		return tell("Pasted the greenhouse layout.", false);
 	}
 
 	private static String linkFor(String preset, Minecraft client) {
 		if (preset == null || preset.isBlank()) {
 			return client.keyboardHandler.getClipboard();
 		}
-		String saved = saved(preset);
-		if (saved != null) {
-			return saved;
-		}
-		return preset;
-	}
-
-	private static String saved(String name) {
-		String direct = SAVED.get(name);
-		if (direct != null) {
-			return direct;
+		if (SAVED.containsKey(preset)) {
+			return SAVED.get(preset);
 		}
 		for (Map.Entry<String, String> entry : SAVED.entrySet()) {
-			if (entry.getKey().equalsIgnoreCase(name)) {
+			if (entry.getKey().equalsIgnoreCase(preset)) {
 				return entry.getValue();
 			}
 		}
-		return null;
+		return preset;
 	}
 
 	private static int clear() {
 		target = GreenhouseLayout.empty();
 		corner = null;
-		for (int x = 0; x < 10; x++) {
-			for (int z = 0; z < 10; z++) {
-				CURRENT[x][z] = 0;
-			}
+		for (int[] row : CURRENT) {
+			Arrays.fill(row, 0);
 		}
-		tell("Cleared the greenhouse preview.", false);
-		return Command.SINGLE_SUCCESS;
+		return tell("Cleared the greenhouse preview.", false);
 	}
 
-	private static int rotate(boolean left) {
+	/** Lays the pasted layout out anew, each cell taken from where {@code source} finds it now. */
+	private static int relay(IntBinaryOperator source, String done) {
 		if (!GreenhouseLayout.occupied(target)) {
-			tell("Paste a layout first.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Paste a layout first.", true);
 		}
 		int[][] next = new int[10][10];
 		for (int x = 0; x < 10; x++) {
 			for (int z = 0; z < 10; z++) {
-				if (left) {
-					next[z][9 - x] = target[x][z];
-				} else {
-					next[9 - z][x] = target[x][z];
-				}
+				next[x][z] = source.applyAsInt(x, z);
 			}
 		}
 		target = next;
-		tell(left ? "Rotated the layout left." : "Rotated the layout right.", false);
-		return Command.SINGLE_SUCCESS;
-	}
-
-	private static int mirror() {
-		if (!GreenhouseLayout.occupied(target)) {
-			tell("Paste a layout first.", true);
-			return Command.SINGLE_SUCCESS;
-		}
-		int[][] next = new int[10][10];
-		for (int x = 0; x < 10; x++) {
-			for (int z = 0; z < 10; z++) {
-				next[9 - x][z] = target[x][z];
-			}
-		}
-		target = next;
-		tell("Mirrored the layout.", false);
-		return Command.SINGLE_SUCCESS;
+		return tell(done, false);
 	}
 
 	private static int savePreset(String name) {
-		String trimmed = name == null ? "" : name.strip();
+		String trimmed = name.strip();
 		if (trimmed.isEmpty()) {
-			tell("Name the preset.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Name the preset.", true);
 		}
-		Minecraft client = Minecraft.getInstance();
-		String link = client.keyboardHandler == null ? "" : client.keyboardHandler.getClipboard();
+		String link = Minecraft.getInstance().keyboardHandler.getClipboard();
 		if (link == null || link.isBlank()) {
-			tell("Copy a layout link first.", true);
-			return Command.SINGLE_SUCCESS;
+			return tell("Copy a layout link first.", true);
 		}
 		SAVED.put(trimmed, link.strip());
 		save();
-		tell("Saved greenhouse preset " + trimmed + ".", false);
-		return Command.SINGLE_SUCCESS;
+		return tell("Saved greenhouse preset " + trimmed + ".", false);
 	}
 
 	private static int listPresets() {
-		if (SAVED.isEmpty()) {
-			tell("No greenhouse presets saved.", false);
-			return Command.SINGLE_SUCCESS;
-		}
-		tell("Greenhouse presets: " + String.join(", ", SAVED.keySet()), false);
-		return Command.SINGLE_SUCCESS;
+		return tell(SAVED.isEmpty()
+			? "No greenhouse presets saved."
+			: "Greenhouse presets: " + String.join(", ", SAVED.keySet()), false);
 	}
 
-	private static boolean inGreenhouse(boolean complain) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null) {
-			return false;
-		}
+	private static boolean inGreenhouse(Minecraft client) {
 		BlockPos plot = plotCorner(client.player.blockPosition());
 		AABB box = new AABB(plot.getX(), 60, plot.getZ(), plot.getX() + 96, 90, plot.getZ() + 96);
 		for (Entity entity : client.level.getEntities(client.player, box, entity -> true)) {
@@ -279,20 +225,12 @@ public final class GreenhousePaste {
 				return true;
 			}
 		}
-		if (complain) {
-			tell("Stand in the greenhouse first.", true);
-		}
 		return false;
 	}
 
-	private static void locate() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return;
-		}
-		BlockPos plot = plotCorner(client.player.blockPosition());
-		corner = new BlockPos(plot.getX() + 43, 73, plot.getZ() + 43);
-		scan();
+	private static void locate(Minecraft client) {
+		corner = plotCorner(client.player.blockPosition()).offset(43, 0, 43);
+		scan(client);
 	}
 
 	private static BlockPos plotCorner(BlockPos player) {
@@ -301,62 +239,53 @@ public final class GreenhousePaste {
 		return new BlockPos(x, 73, z);
 	}
 
-	private static void scan() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || client.player == null || corner == null) {
-			return;
-		}
+	private static void scan(Minecraft client) {
 		for (int x = 0; x < 10; x++) {
 			for (int z = 0; z < 10; z++) {
-				BlockPos pos = new BlockPos(corner.getX() + x, corner.getY(), corner.getZ() + z);
-				CURRENT[x][z] = cropAt(client, pos);
+				CURRENT[x][z] = cropAt(client, corner.offset(x, 0, z));
 			}
 		}
 		for (int x = 0; x < 9; x++) {
 			for (int z = 0; z < 9; z++) {
-				spreadPlantboy(client, x, z);
-				spreadSnoozling(x, z);
-				spreadGodseed(x, z);
+				switch (CURRENT[x][z]) {
+					case 23 -> fill(x - 1, z - 2, 3, 23);
+					case 26 -> spreadPlantboy(client, corner.offset(x, 0, z));
+					case 37 -> fill(x - 1, z - 1, 3, 37);
+					default -> {
+					}
+				}
 			}
 		}
 	}
 
-	private static int cropAt(Minecraft client, BlockPos pos) {
+	/** The armor stands on a cell that wear a head. */
+	private static List<Entity> stands(Minecraft client, BlockPos pos) {
 		AABB box = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 6, pos.getZ() + 1);
+		return client.level.getEntities(client.player, box, entity ->
+			entity instanceof ArmorStand stand && !stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty());
+	}
+
+	private static int cropAt(Minecraft client, BlockPos pos) {
 		GreenhouseCrops.Crop found = null;
 		int score = -1;
 		boolean prior = ItemAppearance.suppress();
 		try {
-			for (Entity entity : client.level.getEntities(client.player, box, entity -> entity instanceof ArmorStand)) {
+			for (Entity entity : stands(client, pos)) {
 				ItemStack head = ((ArmorStand) entity).getItemBySlot(EquipmentSlot.HEAD);
-				if (head.isEmpty()) {
-					continue;
-				}
-				String name = plain(head.getHoverName().getString());
+				String name = Text.strip(head.getHoverName().getString());
 				if (IGNORE.contains(name)) {
 					continue;
 				}
 				for (GreenhouseCrops.Crop crop : GreenhouseCrops.all()) {
 					String stand = crop.standName();
-					if (stand.isEmpty()) {
-						continue;
-					}
-					boolean direct = name.contains(stand);
-					boolean loose = name.toLowerCase(Locale.ROOT).contains(stand.toLowerCase(Locale.ROOT));
-					if (!direct && !loose) {
-						continue;
-					}
-					int next = stand.length() + (direct ? 100 : 0);
-					if (next > score) {
+					int next = stand.length() + (name.contains(stand) ? 100 : 0);
+					if (next > score && name.toLowerCase(Locale.ROOT).contains(stand.toLowerCase(Locale.ROOT))) {
 						found = crop;
 						score = next;
 					}
 				}
 				if (found == null) {
-					GreenhouseCrops.Crop byTexture = GreenhouseCrops.byTextureHash(textureHash(PestEsp.headTexture(head)));
-					if (byTexture != null) {
-						found = byTexture;
-					}
+					found = GreenhouseCrops.byTextureHash(PestEsp.textureHash(PestEsp.headTexture(head)));
 				}
 			}
 		} finally {
@@ -375,99 +304,40 @@ public final class GreenhousePaste {
 		return 0;
 	}
 
-	private static void spreadPlantboy(Minecraft client, int x, int z) {
-		if (CURRENT[x][z] != 26 || corner == null) {
-			return;
-		}
-		BlockPos pos = corner.offset(x, 0, z);
-		AABB box = new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 6, pos.getZ() + 1);
-		ArmorStand stand = null;
-		for (Entity entity : client.level.getEntities(client.player, box, entity -> entity instanceof ArmorStand)) {
+	private static void spreadPlantboy(Minecraft client, BlockPos pos) {
+		for (Entity entity : stands(client, pos)) {
 			ItemStack head = ((ArmorStand) entity).getItemBySlot(EquipmentSlot.HEAD);
-			if (head.isEmpty()) {
-				continue;
-			}
-			String name = plain(head.getHoverName().getString()).toLowerCase(Locale.ROOT);
+			String name = Text.strip(head.getHoverName().getString()).toLowerCase(Locale.ROOT);
 			if (name.contains("plantboy") && !name.contains("advance")) {
-				stand = (ArmorStand) entity;
-				break;
-			}
-		}
-		if (stand == null) {
-			return;
-		}
-		int lx = (int) Math.floor(stand.getX() - 0.2) - corner.getX();
-		int lz = (int) Math.floor(stand.getZ() - 0.2) - corner.getZ();
-		fill(lx, lz, 2, 26);
-	}
-
-	private static void spreadSnoozling(int x, int z) {
-		if (CURRENT[x][z] != 23) {
-			return;
-		}
-		for (int dx = -1; dx <= 1; dx++) {
-			for (int dz = -2; dz <= 0; dz++) {
-				set(x + dx, z + dz, 23);
+				int x = (int) Math.floor(entity.getX() - 0.2) - corner.getX();
+				int z = (int) Math.floor(entity.getZ() - 0.2) - corner.getZ();
+				fill(x, z, 2, 26);
+				return;
 			}
 		}
 	}
 
-	private static void spreadGodseed(int x, int z) {
-		if (CURRENT[x][z] != 37) {
-			return;
-		}
-		for (int dx = -1; dx <= 1; dx++) {
-			for (int dz = -1; dz <= 1; dz++) {
-				set(x + dx, z + dz, 37);
+	private static void fill(int fromX, int fromZ, int size, int id) {
+		for (int x = Math.max(0, fromX); x < Math.min(10, fromX + size); x++) {
+			for (int z = Math.max(0, fromZ); z < Math.min(10, fromZ + size); z++) {
+				CURRENT[x][z] = id;
 			}
-		}
-	}
-
-	private static void fill(int x, int z, int size, int id) {
-		for (int dx = 0; dx < size; dx++) {
-			for (int dz = 0; dz < size; dz++) {
-				set(x + dx, z + dz, id);
-			}
-		}
-	}
-
-	private static void set(int x, int z, int id) {
-		if (x >= 0 && z >= 0 && x < 10 && z < 10) {
-			CURRENT[x][z] = id;
 		}
 	}
 
 	private static void boxes() {
-		Minecraft client = Minecraft.getInstance();
-		if (!showing(client)) {
+		if (!showing(Minecraft.getInstance())) {
 			return;
 		}
 		for (int x = 0; x < 10; x++) {
 			for (int z = 0; z < 10; z++) {
 				int want = target[x][z];
-				if (want == -1 || matches(CURRENT[x][z], want)) {
-					continue;
-				}
-				BlockPos pos = new BlockPos(corner.getX() + x, corner.getY() + 1, corner.getZ() + z);
-				if (want == 0) {
-					if (CURRENT[x][z] == 0) {
-						AABB pad = new AABB(pos.getX(), pos.getY() - 0.05, pos.getZ(), pos.getX() + 1, pos.getY() + 0.08, pos.getZ() + 1);
-						mark(pad, 0x22C55E, 0.35f);
-					} else {
-						mark(new AABB(pos), 0xEF4444, 0.45f);
-					}
-				} else if (CURRENT[x][z] != 0) {
-					mark(new AABB(pos), 0xEF4444, 0.45f);
+				if (want != -1 && CURRENT[x][z] != 0 && !matches(CURRENT[x][z], want)) {
+					AABB box = new AABB(corner.offset(x, 1, z));
+					Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xF2EF4444, 2.0f, 0x73EF4444)).setAlwaysOnTop();
 				}
 			}
 		}
-	}
-
-	private static void mark(AABB box, int rgb, float fillOpacity) {
-		int fill = (Math.round(fillOpacity * 255f) << 24) | rgb;
-		int line = (Math.round(0.95f * 255f) << 24) | rgb;
-		GizmoProperties cuboid = Gizmos.cuboid(box, GizmoStyle.strokeAndFill(line, 2.0f, fill));
-		cuboid.setAlwaysOnTop();
 	}
 
 	private static void pictures(LevelRenderContext context) {
@@ -481,17 +351,13 @@ public final class GreenhousePaste {
 		for (int x = 0; x < 10; x++) {
 			for (int z = 0; z < 10; z++) {
 				int want = target[x][z];
-				if (want <= 0 || matches(CURRENT[x][z], want) || CURRENT[x][z] != 0) {
+				if (want <= 0 || CURRENT[x][z] != 0) {
 					continue;
 				}
-				GreenhouseCrops.Crop crop = GreenhouseCrops.byId(want);
-				if (crop == null) {
-					continue;
-				}
-				BlockPos pos = new BlockPos(corner.getX() + x, corner.getY() + 1, corner.getZ() + z);
+				BlockPos pos = corner.offset(x, 1, z);
 				pose.pushPose();
 				pose.translate(pos.getX() - camera.x + 0.5, pos.getY() - camera.y + 0.5, pos.getZ() - camera.z + 0.5);
-				submitItem(client, collector, pose, stack(crop), want);
+				submitItem(client, collector, pose, stack(GreenhouseCrops.byId(want)), want);
 				pose.popPose();
 			}
 		}
@@ -501,7 +367,7 @@ public final class GreenhousePaste {
 		if (stack.isEmpty()) {
 			return;
 		}
-		var state = new net.minecraft.client.renderer.item.ItemStackRenderState();
+		var state = new ItemStackRenderState();
 		client.getItemModelResolver().updateForTopItem(
 			state,
 			stack,
@@ -510,7 +376,7 @@ public final class GreenhousePaste {
 			null,
 			seed
 		);
-		state.submit(pose, collector, FULL_BRIGHT, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 0);
+		state.submit(pose, collector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
 	}
 
 	private static ItemStack stack(GreenhouseCrops.Crop crop) {
@@ -523,43 +389,17 @@ public final class GreenhousePaste {
 			stack = new ItemStack(Items.PLAYER_HEAD);
 			stack.set(DataComponents.PROFILE, profile(crop));
 		} else {
-			BlockState state = blockState(crop);
-			Item item = state.getBlock().asItem();
-			if (item == Items.AIR && "fire".equals(crop.block())) {
-				item = Items.FIRE_CHARGE;
-			}
-			stack = item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item);
+			Item item = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace(crop.block())).asItem();
+			stack = new ItemStack("fire".equals(crop.block()) ? Items.FIRE_CHARGE : item);
 		}
 		STACKS.put(crop.id(), stack);
 		return stack;
 	}
 
-	private static BlockState blockState(GreenhouseCrops.Crop crop) {
-		BlockState cached = BLOCKS.get(crop.id());
-		if (cached != null) {
-			return cached;
-		}
-		Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:" + crop.block()));
-		BlockState state = block.defaultBlockState();
-		for (Property<?> property : state.getProperties()) {
-			if ("age".equals(property.getName()) && property instanceof IntegerProperty age) {
-				int max = 0;
-				for (int value : age.getPossibleValues()) {
-					if (value > max) {
-						max = value;
-					}
-				}
-				state = state.setValue(age, max);
-			}
-		}
-		BLOCKS.put(crop.id(), state);
-		return state;
-	}
-
 	private static ResolvableProfile profile(GreenhouseCrops.Crop crop) {
 		PropertyMap properties = new PropertyMap(ImmutableMultimap.of(
 			"textures",
-			new com.mojang.authlib.properties.Property("textures", crop.texture())
+			new Property("textures", crop.texture())
 		));
 		UUID uuid = UUID.nameUUIDFromBytes(crop.texture().getBytes(StandardCharsets.UTF_8));
 		return ResolvableProfile.createResolved(new GameProfile(uuid, "Stray", properties));
@@ -581,33 +421,9 @@ public final class GreenhousePaste {
 			&& z >= corner.getZ() - 43 && z <= corner.getZ() + 53;
 	}
 
+	/** The two mushrooms count as the same crop. */
 	private static boolean matches(int current, int want) {
-		if (current == want) {
-			return true;
-		}
-		return (current == 48 || current == 49) && (want == 48 || want == 49);
-	}
-
-	private static String textureHash(String texture) {
-		String hash = PestEsp.textureHash(texture);
-		if (!hash.isEmpty() || texture == null || texture.isEmpty()) {
-			return hash;
-		}
-		int pad = (4 - texture.length() % 4) % 4;
-		return PestEsp.textureHash(texture + "=".repeat(pad));
-	}
-
-	private static String plain(String text) {
-		StringBuilder out = new StringBuilder(text.length());
-		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			if (c == '§' && i + 1 < text.length()) {
-				i++;
-				continue;
-			}
-			out.append(c);
-		}
-		return out.toString();
+		return current == want || (current == 48 || current == 49) && (want == 48 || want == 49);
 	}
 
 	private static void load() {
@@ -628,24 +444,18 @@ public final class GreenhousePaste {
 	}
 
 	private static void save() {
-		JsonObject presets = new JsonObject();
-		for (Map.Entry<String, String> entry : SAVED.entrySet()) {
-			presets.addProperty(entry.getKey(), entry.getValue());
-		}
 		JsonObject root = new JsonObject();
-		root.add("presets", presets);
+		root.add("presets", GSON.toJsonTree(SAVED));
 		try {
-			dev.stray.client.util.SafeFiles.write(PRESETS, GSON.toJson(root));
+			SafeFiles.write(PRESETS, GSON.toJson(root));
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not write stray-greenhouse.json", exception);
 		}
 	}
 
-	private static void tell(String text, boolean problem) {
-		Chat.tell(Chat.line("Greenhouse", Component.literal(text).withStyle(style(problem ? 0xFB7185 : Theme.TEXT))));
-	}
-
-	private static Style style(int color) {
-		return Style.EMPTY.withColor(color & 0xFFFFFF);
+	private static int tell(String text, boolean problem) {
+		int color = (problem ? 0xFB7185 : Theme.TEXT) & 0xFFFFFF;
+		Chat.tell(Chat.line("Greenhouse", Component.literal(text).withColor(color)));
+		return Command.SINGLE_SUCCESS;
 	}
 }

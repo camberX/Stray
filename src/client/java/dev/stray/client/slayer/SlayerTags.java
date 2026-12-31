@@ -12,6 +12,8 @@ import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Hypixel's floating name tags (armor stands or text displays) matched to the mob they belong
@@ -23,18 +25,11 @@ public final class SlayerTags {
 	/** One floating tag: the entity and its text lines (colour codes removed). */
 	public record Tag(Entity entity, List<String> lines, LivingEntity owner) {
 		public boolean has(String text) {
-			for (String line : lines) {
-				if (line.contains(text)) {
-					return true;
-				}
-			}
-			return false;
-		}
-
-		public String first() {
-			return lines.isEmpty() ? "" : lines.get(0);
+			return SlayerTags.has(lines, text);
 		}
 	}
+
+	private static final Pattern SPAWNED_BY = Pattern.compile("Spawned by: (\\w+)");
 
 	private static List<Tag> tags = List.of();
 	private static Int2ObjectOpenHashMap<List<String>> byOwner = new Int2ObjectOpenHashMap<>();
@@ -49,14 +44,36 @@ public final class SlayerTags {
 
 	/** Every tag line of a mob (its own custom name included), or empty. */
 	public static List<String> of(Entity mob) {
-		if (mob == null) {
-			return List.of();
-		}
-		List<String> lines = byOwner.get(mob.getId());
-		return lines == null ? List.of() : lines;
+		return mob == null ? List.of() : byOwner.getOrDefault(mob.getId(), List.of());
 	}
 
-	public static void clear() {
+	/** Whether one of the lines contains this text. */
+	static boolean has(List<String> lines, String text) {
+		for (String line : lines) {
+			if (line.contains(text)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The player named in a "Spawned by" line, or null. */
+	static String spawnedBy(String line) {
+		Matcher m = SPAWNED_BY.matcher(line);
+		return m.find() ? m.group(1) : null;
+	}
+
+	/** Adds the lines of tags right above a mob that were not matched to any mob. */
+	static void addLoose(Entity mob, List<String> out) {
+		AABB above = mob.getBoundingBox().inflate(1.5, 3.5, 1.5);
+		for (Tag tag : tags) {
+			if (tag.owner() == null && above.contains(tag.entity().position())) {
+				out.addAll(tag.lines());
+			}
+		}
+	}
+
+	private static void clear() {
 		tags = List.of();
 		byOwner = new Int2ObjectOpenHashMap<>();
 	}
@@ -83,10 +100,10 @@ public final class SlayerTags {
 				if (owner != null) {
 					owners.computeIfAbsent(owner.getId(), k -> new ArrayList<>()).addAll(lines);
 				}
-			} else if (entity instanceof LivingEntity living && entity.hasCustomName()) {
-				String own = clean(entity.getCustomName());
+			} else if (entity instanceof LivingEntity && entity.hasCustomName()) {
+				String own = clean(entity.getCustomName().getString());
 				if (!own.isEmpty()) {
-					owners.computeIfAbsent(living.getId(), k -> new ArrayList<>()).add(0, own);
+					owners.computeIfAbsent(entity.getId(), k -> new ArrayList<>()).add(0, own);
 				}
 			}
 		}
@@ -100,10 +117,7 @@ public final class SlayerTags {
 
 	/** Text lines of a tag entity. */
 	public static List<String> text(Entity entity) {
-		Component component = null;
-		if (entity instanceof Display.TextDisplay display) {
-			component = display.getText();
-		}
+		Component component = entity instanceof Display.TextDisplay display ? display.getText() : null;
 		if ((component == null || component.getString().isBlank()) && entity.hasCustomName()) {
 			component = entity.getCustomName();
 		}
@@ -120,11 +134,7 @@ public final class SlayerTags {
 		return out;
 	}
 
-	public static String clean(Component component) {
-		return component == null ? "" : clean(component.getString());
-	}
-
-	public static String clean(String raw) {
+	static String clean(String raw) {
 		return Text.collapse(Text.strip(raw).replace(' ', ' ').replaceAll("[\\p{Cf}\\p{Co}]", "")).trim();
 	}
 
@@ -165,10 +175,8 @@ public final class SlayerTags {
 		for (Entity other : client.level.getEntities(tag, box, e -> realMob(e, client.player))) {
 			double dx = other.getX() - tag.getX();
 			double dz = other.getZ() - tag.getZ();
-			double xz = dx * dx + dz * dz;
 			double top = other.getY() + other.getBbHeight();
-			double dy = Math.abs(tag.getY() - top);
-			double score = xz * 4 + dy;
+			double score = (dx * dx + dz * dz) * 4 + Math.abs(tag.getY() - top);
 			if (score < bestScore) {
 				bestScore = score;
 				best = (LivingEntity) other;

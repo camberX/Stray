@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.stray.Stray;
+import dev.stray.client.ui.PanelLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -42,7 +43,7 @@ public final class EarsLayer extends RenderLayer<AvatarRenderState, PlayerModel>
 		}
 		ensureTexture();
 		int fur = ears.fur() == ShopEars.HAIR ? HairColor.of(state.skin.body().texturePath()) : ears.fur();
-		int[] colors = {fur, ears.inner(), mix(fur, 0xFFFAF5, 0.78f)};
+		int[] colors = {fur, ears.inner(), PanelLook.lerp(fur, 0xFFFAF5, 0.78f)};
 		int overlay = LivingEntityRenderer.getOverlayCoords(state, 0f);
 		float lift = state.wornHeadType != null || !state.headItem.isEmpty() ? 1.5f : state.headEquipment.isEmpty() ? 0f : 1f;
 		float back = state.hasRedOverlay ? 1f : state.isCrouching ? 0.75f : 0f;
@@ -98,17 +99,11 @@ public final class EarsLayer extends RenderLayer<AvatarRenderState, PlayerModel>
 	}
 
 	private static int shade(int rgb, float shade) {
-		int r = Math.min(255, Math.round((rgb >> 16 & 0xFF) * shade));
-		int g = Math.min(255, Math.round((rgb >> 8 & 0xFF) * shade));
-		int b = Math.min(255, Math.round((rgb & 0xFF) * shade));
-		return 0xFF000000 | r << 16 | g << 8 | b;
-	}
-
-	private static int mix(int a, int b, float t) {
-		int r = Math.round(Mth.lerp(t, a >> 16 & 0xFF, b >> 16 & 0xFF));
-		int g = Math.round(Mth.lerp(t, a >> 8 & 0xFF, b >> 8 & 0xFF));
-		int bl = Math.round(Mth.lerp(t, a & 0xFF, b & 0xFF));
-		return r << 16 | g << 8 | bl;
+		int out = 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			out |= Math.min(255, Math.round((rgb >> shift & 0xFF) * shade)) << shift;
+		}
+		return out;
 	}
 
 	private static void ensureTexture() {

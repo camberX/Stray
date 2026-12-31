@@ -3,12 +3,9 @@ package dev.stray.client.ui;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.item.WardrobeMenus;
-import dev.stray.client.location.SkyblockLocation;
-import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 
 public final class WardrobeCommands {
 	private WardrobeCommands() {
@@ -19,24 +16,11 @@ public final class WardrobeCommands {
 	}
 
 	public static int open() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.player.connection == null) {
+		if (!LoadoutsCommands.send("wardrobe")) {
 			return 0;
 		}
-		if (!SkyblockLocation.inSkyblock && !SkyblockLocation.onHypixel) {
-			client.gui.hud.getChat().addClientSystemMessage(
-				Chat.line("Join Skyblock, then /wardrobe opens the custom menu.")
-			);
-		}
-		try {
-			client.player.connection.send(new ServerboundChatCommandPacket("wardrobe"));
-		} catch (RuntimeException ignored) {
-			try {
-				client.player.connection.sendCommand("wardrobe");
-			} catch (RuntimeException ignoredToo) {
-			}
-		}
 		WardrobeScreen.allowReopen();
+		Minecraft client = Minecraft.getInstance();
 		if (WardrobeMenus.enabled()
 			&& WardrobeScreen.hasCache()
 			&& !(client.gui.screen() instanceof WardrobeScreen)) {

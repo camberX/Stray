@@ -24,7 +24,7 @@ public final class Roulette {
 
 	/** A quick clean run, in seconds. Fitted to the best times of rooms run often. */
 	static double goal(String room) {
-		int warps = EtherwarpAim.SAVED.getOrDefault(room, Set.of()).size(), breaks = RouteTools.breaks().getOrDefault(room, Map.of()).size(), secrets = WaitPoints.all().getOrDefault(room, List.of()).size();
+		int warps = EtherwarpAim.SAVED.getOrDefault(room, Set.of()).size(), breaks = RouteTools.breaks(room).size(), secrets = WaitPoints.all().getOrDefault(room, List.of()).size();
 		return 0.3 + 0.35 * warps + 0.2 * breaks + 0.4 * secrets;
 	}
 

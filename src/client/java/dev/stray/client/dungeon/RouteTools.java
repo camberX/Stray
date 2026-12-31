@@ -50,11 +50,11 @@ public final class RouteTools {
 	private static final Deque<Undo> UNDOS = new ArrayDeque<>();
 	private static Map<String, Map<BlockPos, BlockPos>> breaks;
 	private static int breakStyle = -1, breakRgb = 0xFF8C1A, breakAlpha = 80;
-	private static boolean swapTool, keepNext, planner, preAim, splits, swapDue;
+	private static boolean swapDue;
 	private static int swapPoint = -2;
 	private static long minedAt = -1;
 	private static int minedWait;
-	private static boolean showBreaks = true, pointsGlow, pause, smart, wayOut, waitClear, hidden, loaded;
+	private static boolean pointsGlow, hidden, loaded;
 	private static final Set<String> SHOWN = new HashSet<>(); // rooms opened by a route key before they were cleared
 
 	/** breaks is null unless the step replaced them too. */
@@ -63,6 +63,41 @@ public final class RouteTools {
 	public record Row(String room, int points, int covered, int secrets, boolean scanned) {
 		public boolean todo() {
 			return covered < secrets;
+		}
+	}
+
+	/** The switches, in the order they are saved. */
+	public enum Option {
+		PAUSE("pause", "Pause at secrets"),
+		WAY_OUT("wayOut", "Warp to the way out after the last secret"),
+		WAIT_CLEAR("waitForClear", "Hide warps until the room is cleared"),
+		SMART("smartStart", "Smart start"),
+		SWAP_TOOL("swapTool", "Swap to Dungeonbreaker at breaks"),
+		KEEP_NEXT("keepNext", "Don't break the next warp block"),
+		PLANNER("planner", "Pick the best next room"),
+		PRE_AIM("preAim", "Show the next room's first warp early"),
+		SPLITS("splits", "Split times"),
+		SHOW_BREAKS("showBreaks", "Show breaks");
+
+		private final String id;
+		public final String title;
+		private boolean on;
+
+		Option(String id, String title) {
+			this.id = id;
+			this.title = title;
+			on = id.equals("showBreaks"); // the only one on to begin with
+		}
+
+		public boolean on() {
+			load();
+			return on;
+		}
+
+		public void set(boolean value) {
+			load();
+			on = value;
+			store();
 		}
 	}
 
@@ -81,16 +116,7 @@ public final class RouteTools {
 			Path f = file("route-tools.json");
 			if (Files.exists(f)) {
 				JsonObject o = JsonParser.parseString(Files.readString(f)).getAsJsonObject();
-				if (o.has("pause")) pause = o.get("pause").getAsBoolean();
-				if (o.has("wayOut")) wayOut = o.get("wayOut").getAsBoolean();
-				if (o.has("waitForClear")) waitClear = o.get("waitForClear").getAsBoolean();
-				if (o.has("smartStart")) smart = o.get("smartStart").getAsBoolean();
-				if (o.has("swapTool")) swapTool = o.get("swapTool").getAsBoolean();
-				if (o.has("keepNext")) keepNext = o.get("keepNext").getAsBoolean();
-				if (o.has("planner")) planner = o.get("planner").getAsBoolean();
-				if (o.has("preAim")) preAim = o.get("preAim").getAsBoolean();
-				if (o.has("splits")) splits = o.get("splits").getAsBoolean();
-				if (o.has("showBreaks")) showBreaks = o.get("showBreaks").getAsBoolean();
+				for (Option option : Option.values()) if (o.has(option.id)) option.on = o.get(option.id).getAsBoolean();
 				if (o.has("breakStyle")) breakStyle = Math.clamp(o.get("breakStyle").getAsInt(), -1, 3);
 				if (o.has("breakRgb")) breakRgb = o.get("breakRgb").getAsInt();
 				if (o.has("breakAlpha")) breakAlpha = o.get("breakAlpha").getAsInt();
@@ -107,53 +133,29 @@ public final class RouteTools {
 	private static boolean keeps(Object player, BlockPos block) {
 		LocalPlayer p = Minecraft.getInstance().player;
 		int next = EtherwarpAim.next;
-		return keepNext && p != null && player == p && StrayConfig.get().etherwarpAim && !StrayConfig.get().etherwarpAimEdit && !recording
+		return Option.KEEP_NEXT.on && p != null && player == p && StrayConfig.get().etherwarpAim && !StrayConfig.get().etherwarpAimEdit && !recording
 				&& next >= 0 && next < EtherwarpAim.live.size() && EtherwarpAim.live.get(next).equals(block)
 				&& isBreaker(p.getMainHandItem()) && !dueBreaks().contains(block);
 	}
 
 	private static void store() {
 		JsonObject o = new JsonObject();
-		o.addProperty("pause", pause);
-		o.addProperty("wayOut", wayOut);
-		o.addProperty("waitForClear", waitClear);
-		o.addProperty("smartStart", smart);
-		o.addProperty("swapTool", swapTool);
-		o.addProperty("keepNext", keepNext);
-		o.addProperty("planner", planner);
-		o.addProperty("preAim", preAim);
-		o.addProperty("splits", splits);
-		o.addProperty("showBreaks", showBreaks);
+		for (Option option : Option.values()) o.addProperty(option.id, option.on);
 		o.addProperty("breakStyle", breakStyle);
 		o.addProperty("breakRgb", breakRgb);
 		o.addProperty("breakAlpha", breakAlpha);
 		for (int i = 0; i < KEYS.length; i++) o.addProperty(IDS[i], KEYS[i]);
+		write("route-tools.json", o.toString(), "the route settings");
+	}
+
+	static boolean write(String name, String text, String what) {
 		try {
-			Files.writeString(file("route-tools.json"), o.toString());
+			Files.writeString(file(name), text);
+			return true;
 		} catch (Exception e) {
-			EtherwarpAim.chat("\u00a7cCould not save the route settings: " + e.getMessage());
+			EtherwarpAim.chat("\u00a7cCould not save " + what + ": " + e.getMessage());
+			return false;
 		}
-	}
-
-	public static boolean pause() {
-		load();
-		return pause;
-	}
-
-	public static boolean smart() {
-		load();
-		return smart;
-	}
-
-	public static boolean wayOut() {
-		load();
-		return wayOut;
-	}
-
-	public static void setWayOut(boolean on) {
-		load();
-		wayOut = on;
-		store();
 	}
 
 	/** Stray's "hide when done", but not while the warps shown lead out of a finished room. */
@@ -162,14 +164,7 @@ public final class RouteTools {
 	}
 
 	public static boolean waitClear() {
-		load();
-		return waitClear;
-	}
-
-	public static void setWaitClear(boolean on) {
-		load();
-		waitClear = on;
-		store();
+		return Option.WAIT_CLEAR.on();
 	}
 
 	/** No route in the current room yet: its mobs are still alive. */
@@ -207,76 +202,9 @@ public final class RouteTools {
 		return false;
 	}
 
-	public static void setPause(boolean on) {
-		load();
-		pause = on;
-		store();
-	}
-
-	public static void setSmart(boolean on) {
-		load();
-		smart = on;
-		store();
-	}
-
-	public static boolean planner() {
-		load();
-		return planner;
-	}
-
-	public static void setPlanner(boolean on) {
-		load();
-		planner = on;
-		store();
-	}
-
-	public static boolean preAim() {
-		load();
-		return preAim;
-	}
-
-	public static void setPreAim(boolean on) {
-		load();
-		preAim = on;
-		store();
-	}
-
 	/** Whether the route of a room not entered yet would still be hidden there. */
 	static boolean waitsForClear(String room) {
 		return waitClear() && !cleared(room) && marks();
-	}
-
-	public static boolean keepNext() {
-		load();
-		return keepNext;
-	}
-
-	public static void setKeepNext(boolean on) {
-		load();
-		keepNext = on;
-		store();
-	}
-
-	public static boolean swapTool() {
-		load();
-		return swapTool;
-	}
-
-	public static void setSwapTool(boolean on) {
-		load();
-		swapTool = on;
-		store();
-	}
-
-	public static boolean splits() {
-		load();
-		return splits;
-	}
-
-	public static void setSplits(boolean on) {
-		load();
-		splits = on;
-		store();
 	}
 
 	public static String keyLabel(int i) {
@@ -324,8 +252,7 @@ public final class RouteTools {
 	/** Remembers this room's points as they are now. */
 	public static void snapshot() {
 		String key = EtherwarpAim.key(DungeonRooms.current());
-		if (key == null) return;
-		push(new Undo(key, saved(key), null));
+		if (key != null) push(new Undo(key, saved(key), null));
 	}
 
 	private static void push(Undo u) {
@@ -388,13 +315,22 @@ public final class RouteTools {
 		} catch (Exception e) {
 			breaks.clear();
 			System.err.println("[Stray] etherwarp-breaks.json could not be read, kept as etherwarp-breaks.bad.json: " + e);
-			try {
-				Files.move(f, file("etherwarp-breaks.bad.json"), StandardCopyOption.REPLACE_EXISTING);
-			} catch (Exception again) {
-				System.err.println("[Stray] " + again);
-			}
+			setAside(f, file("etherwarp-breaks.bad.json"));
 		}
 		return breaks;
+	}
+
+	/** The markers of one room. */
+	static Map<BlockPos, BlockPos> breaks(String room) {
+		return breaks().getOrDefault(room, Map.of());
+	}
+
+	private static void setAside(Path broken, Path to) {
+		try {
+			Files.move(broken, to, StandardCopyOption.REPLACE_EXISTING);
+		} catch (Exception e) {
+			System.err.println("[Stray] " + e);
+		}
 	}
 
 	static BlockPos owner(JsonArray a) {
@@ -445,20 +381,14 @@ public final class RouteTools {
 	static boolean saveBreaks() {
 		JsonObject o = new JsonObject();
 		breaks().forEach((name, all) -> o.add(name, breakList(all)));
-		try {
-			Files.writeString(file("etherwarp-breaks.json"), o.toString());
-			return true;
-		} catch (Exception e) {
-			EtherwarpAim.chat("\u00a7cCould not save the break markers: " + e.getMessage());
-			return false;
-		}
+		return write("etherwarp-breaks.json", o.toString(), "the break markers");
 	}
 
 	/** World positions of the marked blocks for the last point landed on that are still standing. */
 	private static List<BlockPos> dueBreaks() {
 		Minecraft mc = Minecraft.getInstance();
 		load();
-		if (!showBreaks || !StrayConfig.get().etherwarpAim || mc.level == null) return List.of();
+		if (!Option.SHOW_BREAKS.on || !StrayConfig.get().etherwarpAim || mc.level == null) return List.of();
 		if (WayOut.active()) {
 			List<BlockPos> hole = new ArrayList<>();
 			for (BlockPos p : WayOut.mine()) if (!mc.level.getBlockState(p).isAir()) hole.add(p);
@@ -487,10 +417,7 @@ public final class RouteTools {
 		if (p == null || breakerSlot(p) < 0) return false;
 		if (minedAt >= 0 && WaitPoints.at() == swapPoint) return true; // not confirmed yet
 		Vec3 eye = p.getEyePosition();
-		for (BlockPos b : dueBreaks()) {
-			double x = b.getX() + 0.5 - eye.x, y = b.getY() + 0.5 - eye.y, z = b.getZ() + 0.5 - eye.z;
-			if (x * x + y * y + z * z < 36) return true;
-		}
+		for (BlockPos b : dueBreaks()) if (b.distToCenterSqr(eye) < 36) return true;
 		return false;
 	}
 
@@ -499,24 +426,13 @@ public final class RouteTools {
 		double least = Double.MAX_VALUE;
 		for (int i = 0; i < route.size(); i++) {
 			BlockPos p = route.get(i);
-			double x = p.getX() - b.getX(), y = p.getY() + 1 - b.getY(), z = p.getZ() - b.getZ(), d = x * x + y * y + z * z;
+			double d = b.distToLowCornerSqr(p.getX(), p.getY() + 1, p.getZ());
 			if (d < least) {
 				least = d;
 				best = i;
 			}
 		}
 		return best;
-	}
-
-	public static boolean showBreaks() {
-		load();
-		return showBreaks;
-	}
-
-	public static void setShowBreaks(boolean on) {
-		load();
-		showBreaks = on;
-		store();
 	}
 
 	/** Same numbers as the points' own style; starts out matching it. */
@@ -572,12 +488,12 @@ public final class RouteTools {
 		int at = WaitPoints.at();
 		if (due || at != swapPoint) minedAt = -1;
 		if (at == swapPoint && due == swapDue) return;
-		if (due && pause && WaitPoints.holdingHere()) return; // the secret first
+		if (due && Option.PAUSE.on && WaitPoints.holdingHere()) return; // the secret first
 		boolean cleared = !due && swapDue && at == swapPoint;
 		if (cleared && !confirmed(mc)) return;
 		int slot = -1;
-		if (swapTool && due && EtherwarpAim.holdingEther(p)) slot = breakerSlot(p);
-		else if (swapTool && cleared && isBreaker(p.getMainHandItem()) && !digsOn(at)) slot = EtherwarpAim.etherSlot(p);
+		if (Option.SWAP_TOOL.on && due && EtherwarpAim.holdingEther(p)) slot = breakerSlot(p);
+		else if (Option.SWAP_TOOL.on && cleared && isBreaker(p.getMainHandItem()) && !digsOn(at)) slot = EtherwarpAim.etherSlot(p);
 		if (slot >= 0 && !SlotGuard.canSwap()) return; // one swap a tick: try again on the next
 		swapPoint = at;
 		swapDue = due;
@@ -634,10 +550,7 @@ public final class RouteTools {
 	public static void glowBreaks(Vec3 camera, PoseStack.Pose pose, VertexConsumer out) {
 		if (breakStyle() < 2) return;
 		int argb = Math.clamp(breakAlpha * 2 + 50, 38, 229) << 24 | breakRgb & 0xFFFFFF;
-		for (BlockPos p : dueBreaks()) {
-			float x = (float) (p.getX() - camera.x), y = (float) (p.getY() - camera.y), z = (float) (p.getZ() - camera.z);
-			EtherwarpAim.box(out, pose, argb, x, y, z, x + 1f, y + 1f, z + 1f);
-		}
+		for (BlockPos p : dueBreaks()) TerminalHighlight.box(out, pose, argb, p, camera);
 	}
 
 	// ---- recording: a normal run becomes the room's route
@@ -706,7 +619,7 @@ public final class RouteTools {
 				}
 				if (!points) throw new IllegalArgumentException("no points for " + room);
 				marks.put(room, blocks);
-				JsonArray had = breakList(breaks().getOrDefault(room, Map.of()));
+				JsonArray had = breakList(breaks(room));
 				for (BlockPos p : saved(room)) had.add(pos(p));
 				if (!had.isEmpty()) old.add(room, had);
 			}
@@ -717,7 +630,7 @@ public final class RouteTools {
 			}
 			Files.move(f, f.resolveSibling(name + ".done"), StandardCopyOption.REPLACE_EXISTING);
 			marks.forEach((room, blocks) -> {
-				if (marks.size() == 1) push(new Undo(room, saved(room), new LinkedHashMap<>(breaks().getOrDefault(room, Map.of())))); // a pack would bury the undo of your own edits
+				if (marks.size() == 1) push(new Undo(room, saved(room), new LinkedHashMap<>(breaks(room)))); // a pack would bury the undo of your own edits
 				if (blocks.isEmpty()) breaks().remove(room);
 				else breaks().put(room, blocks);
 			});
@@ -726,11 +639,7 @@ public final class RouteTools {
 			if (!marks.isEmpty()) news = "\u00a7aNew routes for " + marks.size() + (marks.size() == 1 ? " room" : " rooms") + "\u00a77, the old ones are kept in config/stray/new-routes.";
 		} catch (Exception e) {
 			System.err.println("[Stray] new-routes/" + name + " was not imported: " + e);
-			try {
-				Files.move(f, f.resolveSibling(name + ".bad"), StandardCopyOption.REPLACE_EXISTING);
-			} catch (Exception again) {
-				System.err.println("[Stray] " + again);
-			}
+			setAside(f, f.resolveSibling(name + ".bad"));
 		}
 	}
 
@@ -761,9 +670,8 @@ public final class RouteTools {
 		watchMining(mc, p, room, key);
 		// an etherwarp puts the player dead centre on a block, some way off, shortly after sneaking with the item
 		if (from == null || recordTick - sneakTick > WARP_LAG || recordTick - etherTick > WARP_LAG) return;
-		double x = v.x - from.x, y = v.y - from.y, z = v.z - from.z;
-		if (x * x + y * y + z * z < 4 || !centred(v.x) || !centred(v.z)) return;
-		BlockPos on = inRoom(room, new BlockPos((int) Math.floor(v.x), (int) Math.floor(v.y - 0.5), (int) Math.floor(v.z)));
+		if (v.distanceToSqr(from) < 4 || !centred(v.x) || !centred(v.z)) return;
+		BlockPos on = inRoom(room, BlockPos.containing(v.x, v.y - 0.5, v.z));
 		boolean first = begin(key);
 		Set<BlockPos> points = EtherwarpAim.SAVED.computeIfAbsent(key, k -> new LinkedHashSet<>());
 		if (points.contains(on)) return; // a room holds each block once
@@ -779,7 +687,7 @@ public final class RouteTools {
 	/** Clears the room for a fresh recording, once, with everything kept for undo. */
 	private static boolean begin(String key) {
 		if (!RECORDED.add(key)) return false;
-		push(new Undo(key, saved(key), new LinkedHashMap<>(breaks().getOrDefault(key, Map.of()))));
+		push(new Undo(key, saved(key), new LinkedHashMap<>(breaks(key))));
 		EtherwarpAim.SAVED.remove(key);
 		if (breaks().remove(key) != null) saveBreaks();
 		return true;
@@ -805,9 +713,7 @@ public final class RouteTools {
 		BlockHitResult hit = EtherwarpAim.ray(mc, p, p.getViewVector(1f));
 		if (hit.getType() != HitResult.Type.BLOCK) return;
 		BlockPos b = hit.getBlockPos();
-		Vec3 eye = p.getEyePosition();
-		double x = b.getX() + 0.5 - eye.x, y = b.getY() + 0.5 - eye.y, z = b.getZ() + 0.5 - eye.z;
-		if (x * x + y * y + z * z < 36) MINING.put(new BlockPos(b.getX(), b.getY(), b.getZ()), recordTick);
+		if (b.distToCenterSqr(p.getEyePosition()) < 36) MINING.put(b.immutable(), recordTick);
 	}
 
 	private static void summary(String key) {
@@ -816,7 +722,7 @@ public final class RouteTools {
 		for (int i = 0; i < route.size(); i++) covered.addAll(WaitPoints.at(i, route, secrets, key));
 		StringBuilder missing = new StringBuilder();
 		for (int[] s : secrets) if (!covered.contains(s)) missing.append(missing.isEmpty() ? "" : ", ").append(s[3] == 2 ? "item " : s[3] == 1 ? "bat " : "secret ").append(s[0]).append(' ').append(s[1]).append(' ').append(s[2]);
-		EtherwarpAim.chat("\u00a7aRecorded " + key + "\u00a77: " + route.size() + " points, " + breaks().getOrDefault(key, Map.of()).size() + " breaks, " + covered.size() + "/" + secrets.size() + " secrets covered." + (missing.isEmpty() ? "" : " No point near: \u00a7f" + missing));
+		EtherwarpAim.chat("\u00a7aRecorded " + key + "\u00a77: " + route.size() + " points, " + breaks(key).size() + " breaks, " + covered.size() + "/" + secrets.size() + " secrets covered." + (missing.isEmpty() ? "" : " No point near: \u00a7f" + missing));
 	}
 
 	/** The recording line for the screen, or null. */
@@ -824,7 +730,7 @@ public final class RouteTools {
 		if (!recording) return null;
 		if (lastKey == null) return "REC   waiting for the room";
 		if (SEALED.contains(lastKey)) return "REC   " + lastKey + " saved";
-		return "REC   " + lastKey + "   " + (RECORDED.contains(lastKey) ? saved(lastKey).size() + " points, " + breaks().getOrDefault(lastKey, Map.of()).size() + " breaks" : "warp to start");
+		return "REC   " + lastKey + "   " + (RECORDED.contains(lastKey) ? saved(lastKey).size() + " points, " + breaks(lastKey).size() + " breaks" : "warp to start");
 	}
 
 	// ---- fix notes
@@ -838,11 +744,11 @@ public final class RouteTools {
 		}
 		LocalPlayer p = mc.player;
 		Vec3 at = p.position();
-		int next = EtherwarpAim.next;
+		int next = EtherwarpAim.next, last = Math.max(0, WayIn.savedIndex(WaitPoints.at()) + 1);
 		JsonObject o = new JsonObject();
 		o.addProperty("time", LocalDateTime.now().withNano(0).toString());
 		o.addProperty("room", key);
-		o.addProperty("lastPoint", Math.max(0, WayIn.savedIndex(WaitPoints.at()) + 1));
+		o.addProperty("lastPoint", last);
 		o.addProperty("nextPoint", next < EtherwarpAim.live.size() ? WayIn.savedIndex(next) + 1 : 0);
 		o.add("standingOn", pos(inRoom(room, p.getOnPos())));
 		o.addProperty("feetY", at.y);
@@ -852,11 +758,11 @@ public final class RouteTools {
 		o.addProperty("paused", WaitPoints.holding());
 		o.addProperty("secrets", WaitPoints.count());
 		JsonArray route = new JsonArray();
-		for (BlockPos q : EtherwarpAim.SAVED.getOrDefault(key, Set.of())) route.add(pos(q));
+		for (BlockPos q : saved(key)) route.add(pos(q));
 		o.add("route", route);
 		try {
 			Files.writeString(file("etherwarp-fixes.txt"), o + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-			EtherwarpAim.chat("\u00a77Noted for fixing: \u00a7f" + key + "\u00a77, after point " + (Math.max(0, WayIn.savedIndex(WaitPoints.at()) + 1)) + ".");
+			EtherwarpAim.chat("\u00a77Noted for fixing: \u00a7f" + key + "\u00a77, after point " + last + ".");
 		} catch (Exception e) {
 			EtherwarpAim.chat("\u00a7cCould not save the note: " + e.getMessage());
 		}
@@ -893,7 +799,7 @@ public final class RouteTools {
 
 	/** Whether the floor under or right beside the point is mined, to drop down there. */
 	static boolean dug(String key, BlockPos point) {
-		for (var e : breaks().getOrDefault(key, Map.of()).entrySet()) {
+		for (var e : breaks(key).entrySet()) {
 			BlockPos b = e.getKey();
 			if (point.equals(e.getValue()) && b.getY() == point.getY() && Math.abs(b.getX() - point.getX()) + Math.abs(b.getZ() - point.getZ()) < 2) return true;
 		}
@@ -901,7 +807,7 @@ public final class RouteTools {
 	}
 
 	static boolean hasBreaks(String key, BlockPos point) {
-		return breaks().getOrDefault(key, Map.of()).containsValue(point);
+		return breaks(key).containsValue(point);
 	}
 
 	static boolean inView(BlockPos b) {
@@ -925,7 +831,7 @@ public final class RouteTools {
 		EtherwarpAim.savedRooms(); // loads the saved routes
 		List<Row> rows = new ArrayList<>();
 		for (Map.Entry<String, List<int[]>> e : WaitPoints.all().entrySet()) {
-			List<BlockPos> points = new ArrayList<>(EtherwarpAim.SAVED.getOrDefault(e.getKey(), Set.of()));
+			List<BlockPos> points = saved(e.getKey());
 			int covered = 0;
 			for (int i = 0; i < points.size(); i++) covered += WaitPoints.at(i, points, e.getValue(), e.getKey()).size();
 			rows.add(new Row(e.getKey(), points.size(), covered, e.getValue().size(), Files.exists(file("rooms").resolve(e.getKey() + ".json.gz"))));

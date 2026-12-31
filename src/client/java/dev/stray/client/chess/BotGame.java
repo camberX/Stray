@@ -64,7 +64,6 @@ public final class BotGame {
 	private void think(Position p) {
 		ChessEngine engine = new ChessEngine();
 		thinking = engine;
-		int ply = game.plies();
 		THINKER.execute(() -> {
 			long start = System.currentTimeMillis();
 			int move = bot.choose(p, engine, random);
@@ -78,7 +77,7 @@ public final class BotGame {
 				}
 			}
 			Minecraft.getInstance().execute(() -> {
-				if (thinking == engine && !engine.cancelled() && game.over == null && game.plies() == ply) {
+				if (thinking == engine) {
 					thinking = null;
 					game.play(Position.text(move));
 					next();
@@ -89,13 +88,12 @@ public final class BotGame {
 
 	/** The best move for you in this position once it is found, or 0. */
 	public int hint() {
-		int ply = game.plies();
 		if (!game.myTurn()) {
 			return 0;
 		}
-		if (hintPly != ply) {
+		if (hintPly != game.plies()) {
 			stopHint();
-			hintPly = ply;
+			hintPly = game.plies();
 			hint = 0;
 			ChessEngine engine = new ChessEngine();
 			hinting = engine;
@@ -103,7 +101,7 @@ public final class BotGame {
 			THINKER.execute(() -> {
 				int move = engine.search(p, 30, HINT_MILLIS).move();
 				Minecraft.getInstance().execute(() -> {
-					if (hinting == engine && hintPly == ply) {
+					if (hinting == engine) {
 						hint = move;
 					}
 				});

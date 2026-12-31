@@ -211,8 +211,6 @@ public final class SlayerSettings {
 			case "bloodLine" -> bloodLineRgb = c;
 			case "ichor" -> ichorRgb = c;
 			case "spring" -> springRgb = c;
-			default -> {
-			}
 		}
 	}
 }

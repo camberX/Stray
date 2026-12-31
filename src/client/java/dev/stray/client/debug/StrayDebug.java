@@ -10,22 +10,23 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.Set;
 
 /** The logging flags of the debug menu ({@link DebugTools}): off again after a restart. */
 public final class StrayDebug {
 	private static final int[] COMPOSTER_SLOTS = {2, 7};
-	private static final Map<String, Boolean> FLAGS = new LinkedHashMap<>();
+	private static final Set<String> FLAGS = new HashSet<>();
 	private static String lastComposterDump = "";
 
 	private StrayDebug() {
 	}
 
 	public static void tick(Minecraft client) {
-		if (!enabled("composter") || client == null || client.player == null) {
+		if (!enabled("composter") || client.player == null) {
 			lastComposterDump = "";
 			return;
 		}
@@ -33,12 +34,16 @@ public final class StrayDebug {
 	}
 
 	public static boolean enabled(String flag) {
-		return Boolean.TRUE.equals(FLAGS.get(flag.toLowerCase(Locale.ROOT)));
+		return FLAGS.contains(flag.toLowerCase(Locale.ROOT));
 	}
 
 	/** Turns a flag on or off, with what goes with it. */
 	static void set(String flag, boolean on) {
-		FLAGS.put(flag, on);
+		if (on) {
+			FLAGS.add(flag);
+		} else {
+			FLAGS.remove(flag);
+		}
 		if (!on && "hotm".equals(flag)) {
 			HotmRecorder.close();
 		}
@@ -60,10 +65,10 @@ public final class StrayDebug {
 			lastComposterDump = "";
 			return;
 		}
-		StringBuilder signature = new StringBuilder();
-		signature.append(clean(screen.getTitle())).append('\n');
-		List<String> lines = new java.util.ArrayList<>();
-		lines.add("title=" + quote(clean(screen.getTitle()))
+		String title = clean(screen.getTitle());
+		StringBuilder signature = new StringBuilder(title).append('\n');
+		List<String> lines = new ArrayList<>();
+		lines.add("title=" + quote(title)
 			+ " slots=" + screen.getMenu().slots.size()
 			+ " screen=" + screen.getClass().getSimpleName());
 		for (int index : COMPOSTER_SLOTS) {
@@ -75,19 +80,12 @@ public final class StrayDebug {
 		}
 		lastComposterDump = dump;
 		tell("Composter slots 2 and 7:");
-		for (String line : lines) {
-			tell(line);
-		}
+		lines.forEach(StrayDebug::tell);
 	}
 
-	private static void describeSlot(
-		AbstractContainerScreen<?> screen,
-		int index,
-		List<String> lines,
-		StringBuilder signature
-	) {
+	private static void describeSlot(AbstractContainerScreen<?> screen, int index, List<String> lines, StringBuilder signature) {
 		List<Slot> slots = screen.getMenu().slots;
-		if (index < 0 || index >= slots.size()) {
+		if (index >= slots.size()) {
 			lines.add("slot " + index + " missing (menu has " + slots.size() + ")");
 			signature.append("missing ").append(index).append('\n');
 			return;
@@ -95,17 +93,16 @@ public final class StrayDebug {
 		ItemStack stack = slots.get(index).getItem();
 		boolean prior = ItemAppearance.suppress();
 		try {
-			if (stack == null || stack.isEmpty()) {
+			if (stack.isEmpty()) {
 				lines.add("slot " + index + " empty");
 				signature.append("empty ").append(index).append('\n');
 				return;
 			}
 			String name = clean(stack.getHoverName());
-			Component custom = stack.get(DataComponents.CUSTOM_NAME);
-			String customName = custom == null ? "" : clean(custom);
-			ItemLore lore = stack.get(DataComponents.LORE);
-			List<Component> loreLines = lore == null ? List.of() : lore.lines();
-			List<Component> styled = lore == null ? List.of() : lore.styledLines();
+			String customName = clean(stack.get(DataComponents.CUSTOM_NAME));
+			ItemLore lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY);
+			List<Component> loreLines = lore.lines();
+			List<Component> styled = lore.styledLines();
 			lines.add("slot " + index + " name=" + quote(name)
 				+ (customName.isBlank() ? "" : " custom=" + quote(customName))
 				+ " lore=" + loreLines.size()
@@ -140,15 +137,13 @@ public final class StrayDebug {
 	}
 
 	private static String quote(String value) {
-		return "\"" + (value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"")) + "\"";
+		return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
 	}
 
 	public static void tell(String text) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player != null) {
-			client.player.sendSystemMessage(
-				Chat.line("Debug", text)
-			);
+			client.player.sendSystemMessage(Chat.line("Debug", text));
 		}
 	}
 }

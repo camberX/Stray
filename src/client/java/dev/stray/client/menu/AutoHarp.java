@@ -1,5 +1,6 @@
 package dev.stray.client.menu;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.ConnectionPing;
@@ -42,7 +43,7 @@ public final class AutoHarp {
 	private static final long PHASE_CORRECTION_MS = 25L;
 	private static final long CLICK_MARGIN_MS = 35L;
 
-	private static final RollingMedian PINGS = new RollingMedian(SAMPLE_COUNT);
+	private static final RollingMedian PINGS = new RollingMedian();
 	private static Song song;
 
 	private static final class Song {
@@ -60,7 +61,7 @@ public final class AutoHarp {
 	}
 
 	private static boolean on() {
-		return !dev.stray.Edition.LEGIT && StrayConfig.get().autoHarp;
+		return !Edition.LEGIT && StrayConfig.get().autoHarp;
 	}
 
 	// ------------------------------------------------------------------ events
@@ -106,9 +107,6 @@ public final class AutoHarp {
 
 	private static void step() {
 		Song current = song;
-		if (current == null) {
-			return;
-		}
 		if (harpMenu() != current.menu) {
 			song = null;
 			return;
@@ -169,10 +167,8 @@ public final class AutoHarp {
 	/** The open "Harp - <song>" menu (6 rows), or null. */
 	private static ChestMenu harpMenu() {
 		Minecraft client = Minecraft.getInstance();
-		if (!on() || !SkyblockLocation.inSkyblock || client.gameMode == null || client.player == null) {
-			return null;
-		}
-		if (!(client.gui.screen() instanceof ContainerScreen screen) || screen.getMenu() != client.player.containerMenu) {
+		if (!on() || !SkyblockLocation.inSkyblock || client.gameMode == null || client.player == null
+			|| !(client.gui.screen() instanceof ContainerScreen screen) || screen.getMenu() != client.player.containerMenu) {
 			return null;
 		}
 		ChestMenu menu = screen.getMenu();
@@ -187,7 +183,7 @@ public final class AutoHarp {
 
 		private int[] board = new int[HIT_ROW + 1];
 		private final int[] played = new int[HIT_ROW + 1];
-		private final RollingMedian intervals = new RollingMedian(SAMPLE_COUNT);
+		private final RollingMedian intervals = new RollingMedian();
 		private long lastUpdate;
 		private long frameAt;
 		private long stepMs;
@@ -226,12 +222,7 @@ public final class AutoHarp {
 		}
 
 		private boolean matchesShift(int[] next, int rows) {
-			for (int i = rows; i <= HIT_ROW; i++) {
-				if (next[i] != board[i - rows]) {
-					return false;
-				}
-			}
-			return true;
+			return Arrays.equals(next, rows, HIT_ROW + 1, board, 0, HIT_ROW + 1 - rows);
 		}
 
 		private void advanceClock(long atMs, long interval, int rows) {
@@ -242,13 +233,10 @@ public final class AutoHarp {
 			boolean hadTempo = hadNotes && stepMs > 0;
 			if (hadNotes && interval >= MIN_STEP_MS && interval <= MAX_STEP_MS) {
 				intervals.add(interval);
-				Long median = intervals.median(false);
-				if (median != null) {
-					stepMs = median;
-				}
+				stepMs = intervals.median(false);
 			}
 			long expected = frameAt + stepMs * rows;
-			frameAt = hadTempo ? Math.max(expected - PHASE_CORRECTION_MS, Math.min(expected + PHASE_CORRECTION_MS, atMs)) : atMs;
+			frameAt = hadTempo ? Math.clamp(atMs, expected - PHASE_CORRECTION_MS, expected + PHASE_CORRECTION_MS) : atMs;
 		}
 
 		/** The next notes to click and when, or null when none are due in the current window. */
@@ -277,15 +265,10 @@ public final class AutoHarp {
 	}
 
 	private static final class RollingMedian {
-		private final int capacity;
 		private final ArrayDeque<Long> samples = new ArrayDeque<>();
 
-		RollingMedian(int capacity) {
-			this.capacity = capacity;
-		}
-
 		void add(long value) {
-			if (samples.size() == capacity) {
+			if (samples.size() == SAMPLE_COUNT) {
 				samples.removeFirst();
 			}
 			samples.addLast(value);
@@ -297,8 +280,7 @@ public final class AutoHarp {
 			}
 			List<Long> sorted = new ArrayList<>(samples);
 			Collections.sort(sorted);
-			int index = preferLower ? (sorted.size() - 1) / 2 : sorted.size() / 2;
-			return sorted.get(index);
+			return sorted.get(preferLower ? (sorted.size() - 1) / 2 : sorted.size() / 2);
 		}
 
 		void clear() {

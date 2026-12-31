@@ -1,5 +1,7 @@
 package dev.stray.client.item;
 
+import dev.stray.client.collection.CollectionTracker;
+import dev.stray.client.slayer.SlayerProfit;
 import dev.stray.client.util.Text;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -35,36 +37,25 @@ public final class SackLive {
 	public static void onChat(Component message) {
 		// The packet handler runs twice per message: on the network thread, which
 		// only passes it on, and then on the game thread. Count it once.
-		Minecraft client = Minecraft.getInstance();
-		if (client != null && !client.isSameThread()) {
-			return;
-		}
-		if (message == null) {
+		if (!Minecraft.getInstance().isSameThread() || message == null) {
 			return;
 		}
 		String text = plain(message);
-		if (text.isEmpty() || !isSackLine(text) && !MOVED.matcher(text).find()) {
-			return;
-		}
-		List<Change> changes = isSackLine(text)
-			? parseDeltas(hoverText(message))
-			: parseMoved(text);
-		if (isSackLine(text) && !changes.isEmpty()) {
+		boolean sackMessage = isSackLine(text);
+		List<Change> changes = sackMessage ? parseDeltas(hoverText(message)) : parseMoved(text);
+		if (sackMessage && !changes.isEmpty()) {
 			Map<String, Long> rows = new LinkedHashMap<>();
 			for (Change change : changes) {
 				rows.merge(change.name, change.delta, Long::sum);
 			}
-			dev.stray.client.collection.CollectionTracker.onSacks(rows, text);
+			CollectionTracker.onSacks(rows, text);
 		}
-		if (changes.isEmpty() || ItemStorage.sackScreenOpen()) {
-			return;
+		if (!changes.isEmpty() && !ItemStorage.sackScreenOpen()) {
+			apply(changes, sackMessage);
 		}
-		apply(changes, isSackLine(text));
 	}
 
 	private static void apply(List<Change> changes, boolean sackMessage) {
-		SkyblockItems.load();
-		SkyblockRecipes.load();
 		Map<String, Long> net = new LinkedHashMap<>();
 		Set<String> removed = new HashSet<>();
 		for (Change change : changes) {
@@ -85,7 +76,7 @@ public final class SackLive {
 			ItemStorage.applySackDelta(entry.getKey(), delta);
 			// With removed rows a gain can be loot changing form, which is not profit.
 			if (delta > 0L && removed.isEmpty()) {
-				dev.stray.client.slayer.SlayerProfit.onSackGain(entry.getKey(), delta);
+				SlayerProfit.onSackGain(entry.getKey(), delta);
 			}
 		}
 	}
@@ -125,41 +116,24 @@ public final class SackLive {
 	}
 
 	private static List<Change> parseDeltas(String text) {
-		if (text == null || text.isBlank()) {
-			return List.of();
-		}
 		List<Change> out = new ArrayList<>();
 		for (String raw : text.split("\\R")) {
 			String line = Text.strip(raw).replaceAll("\\([^)]*\\)", " ").trim();
-			if (line.isEmpty()) {
-				continue;
-			}
 			Matcher matcher = CHUNK.matcher(line);
 			while (matcher.find()) {
 				String name = cleanName(matcher.group(3));
-				if (skipName(name)) {
-					continue;
-				}
 				long amount = Text.count(matcher.group(2));
-				if (amount == 0L) {
-					continue;
+				if (amount != 0L && !skipName(name)) {
+					out.add(new Change(name, "-".equals(matcher.group(1)) ? -amount : amount));
 				}
-				if ("-".equals(matcher.group(1))) {
-					amount = -amount;
-				}
-				out.add(new Change(name, amount));
 			}
 		}
 		return out;
 	}
 
 	private static boolean skipName(String name) {
-		if (name.isEmpty()) {
-			return true;
-		}
 		String lower = name.toLowerCase(Locale.ROOT);
-		return lower.equals("item")
-			|| lower.equals("items")
+		return lower.isEmpty()
 			|| lower.startsWith("item")
 			|| lower.startsWith("from ")
 			|| lower.startsWith("added ")
@@ -169,21 +143,11 @@ public final class SackLive {
 	}
 
 	private static String cleanName(String raw) {
-		if (raw == null) {
-			return "";
-		}
-		String name = Text.strip(raw).trim();
-		name = name.replaceAll("(?i)\\s*\\([^)]*\\)\\s*$", "");
-		name = Text.collapse(name).trim();
-		return name;
+		return Text.collapse(Text.strip(raw).trim().replaceAll("\\s*\\([^)]*\\)\\s*$", "")).trim();
 	}
 
 	private static String plain(Component message) {
-		if (message == null) {
-			return "";
-		}
-		String text = ChatFormatting.stripFormatting(message.getString());
-		return text == null ? "" : text.trim();
+		return ChatFormatting.stripFormatting(message.getString()).trim();
 	}
 
 	private static String hoverText(Component message) {
@@ -193,9 +157,6 @@ public final class SackLive {
 	}
 
 	private static void collectHover(Component node, StringBuilder out) {
-		if (node == null) {
-			return;
-		}
 		appendHover(node.getStyle().getHoverEvent(), out);
 		for (Component part : node.toFlatList()) {
 			appendHover(part.getStyle().getHoverEvent(), out);

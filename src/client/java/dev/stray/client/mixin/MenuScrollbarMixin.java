@@ -1,7 +1,8 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.ui.MenuChrome;
+import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuLayouts;
+import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractScrollArea;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,7 +34,9 @@ public abstract class MenuScrollbarMixin {
 		if (!MenuLayouts.active()) {
 			return;
 		}
-		MenuChrome.scrollbar(graphics, scrollBarX(), 0, scrollbarWidth(), 0, scrollBarY(), scrollerHeight(), scrollable());
+		if (scrollable() && scrollerHeight() > 0) {
+			GuiDraw.roundedFine(graphics, scrollBarX() + 1, scrollBarY(), Math.max(2, scrollbarWidth() - 2), scrollerHeight(), 1f, SignatureLook.LINE_HOT);
+		}
 		ci.cancel();
 	}
 }

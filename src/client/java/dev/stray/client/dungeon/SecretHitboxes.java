@@ -24,6 +24,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -114,17 +115,14 @@ public final class SecretHitboxes {
 		if (block instanceof SkullBlock) {
 			return config.secretHitboxSkull && secretSkull(level, pos) ? Shapes.block() : null;
 		}
-		if (block instanceof MushroomBlock) {
-			return config.secretHitboxMushroom ? Shapes.block() : null;
-		}
-		return null;
+		return block instanceof MushroomBlock && config.secretHitboxMushroom ? Shapes.block() : null;
 	}
 
 	private static boolean secretSkull(BlockGetter level, BlockPos pos) {
 		if (!(level.getBlockEntity(pos) instanceof SkullBlockEntity skull) || skull.getOwnerProfile() == null) {
 			return false;
 		}
-		java.util.UUID id = skull.getOwnerProfile().partialProfile().id();
+		UUID id = skull.getOwnerProfile().partialProfile().id();
 		return id != null && SECRET_SKULLS.contains(id.toString());
 	}
 
@@ -134,12 +132,15 @@ public final class SecretHitboxes {
 			LEVERS.clear();
 			leverSize = size;
 		}
-		return LEVERS.computeIfAbsent(state, s -> {
-			double px = size * 16.0;
-			return Shapes.rotateAttachFace(Block.boxZ(px, px, 16.0 - px, 16.0))
-				.get(s.getValue(FaceAttachedHorizontalDirectionalBlock.FACE))
-				.get(s.getValue(FaceAttachedHorizontalDirectionalBlock.FACING));
-		});
+		double px = size * 16.0;
+		return LEVERS.computeIfAbsent(state, s -> attached(s, Block.boxZ(px, px, 16.0 - px, 16.0)));
+	}
+
+	/** A shape for the north wall, turned to the wall, floor or ceiling the block is on. */
+	private static VoxelShape attached(BlockState state, VoxelShape shape) {
+		return Shapes.rotateAttachFace(shape)
+			.get(state.getValue(FaceAttachedHorizontalDirectionalBlock.FACE))
+			.get(state.getValue(FaceAttachedHorizontalDirectionalBlock.FACING));
 	}
 
 	/** NoammAddons' getButtonShape: a size x size plate as thick as the button. */
@@ -148,11 +149,7 @@ public final class SecretHitboxes {
 			BUTTONS.clear();
 			buttonSize = size;
 		}
-		return BUTTONS.computeIfAbsent(state, s -> {
-			boolean powered = s.getValue(ButtonBlock.POWERED);
-			return Shapes.rotateAttachFace(Block.boxZ(size * 16.0, 16.0 - (powered ? 1 : 2), 16.0))
-				.get(s.getValue(FaceAttachedHorizontalDirectionalBlock.FACE))
-				.get(s.getValue(FaceAttachedHorizontalDirectionalBlock.FACING));
-		});
+		return BUTTONS.computeIfAbsent(state, s ->
+			attached(s, Block.boxZ(size * 16.0, 16.0 - (s.getValue(ButtonBlock.POWERED) ? 1 : 2), 16.0)));
 	}
 }

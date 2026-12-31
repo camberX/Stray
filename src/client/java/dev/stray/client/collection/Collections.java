@@ -9,6 +9,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,11 +51,7 @@ public final class Collections {
 					if (parts.length < 3) {
 						continue;
 					}
-					String[] amounts = parts[2].split(",");
-					long[] tiers = new long[amounts.length];
-					for (int i = 0; i < tiers.length; i++) {
-						tiers[i] = Long.parseLong(amounts[i]);
-					}
+					long[] tiers = Arrays.stream(parts[2].split(",")).mapToLong(Long::parseLong).toArray();
 					out.add(new Entry(key(parts[0]), parts[1], tiers));
 				}
 			}
@@ -125,8 +122,7 @@ public final class Collections {
 				}
 				long amount = recipe.ingredients().values().iterator().next();
 				long each = amount / recipe.output();
-				boolean gem = from.endsWith("_GEM");
-				if (amount % recipe.output() != 0 || !(COMPACT.contains(each) || gem)) {
+				if (amount % recipe.output() != 0 || !COMPACT.contains(each) && !from.endsWith("_GEM")) {
 					continue;
 				}
 				out.put(key(made), out.get(from) * each);

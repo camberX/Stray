@@ -45,64 +45,37 @@ public final class DnaAnalyzerSolver {
 	}
 
 	public static Solution solve(Color[][] columns, boolean allowEnds) {
-		if (columns == null || columns.length != COLUMNS) {
-			return Solution.none();
-		}
-		for (Color[] column : columns) {
-			if (column == null || column.length != ROWS) {
-				return Solution.none();
-			}
-			for (Color color : column) {
-				if (color == null) {
-					return Solution.none();
-				}
-			}
-		}
-
 		int firstMutable = allowEnds ? 0 : 1;
-		int lastMutable = allowEnds ? COLUMNS - 1 : COLUMNS - 2;
-		int mutableCount = lastMutable - firstMutable + 1;
+		int mutableCount = allowEnds ? COLUMNS : COLUMNS - 2;
 		int permCount = ROW_PERMUTATIONS.size();
 
 		int[][] dp = new int[mutableCount][permCount];
 		int[][] parent = new int[mutableCount][permCount];
-		int[][] cost = new int[mutableCount][permCount];
+		Color[][][] perms = new Color[mutableCount][permCount][];
 		@SuppressWarnings("unchecked")
 		List<int[]>[][] swapMap = new List[mutableCount][permCount];
 
 		for (int i = 0; i < mutableCount; i++) {
 			Arrays.fill(dp[i], UNREACHABLE);
-			Arrays.fill(parent[i], -1);
 			Color[] column = columns[firstMutable + i];
 			for (int p = 0; p < permCount; p++) {
-				Color[] perm = permute(column, ROW_PERMUTATIONS.get(p));
-				ColumnSwaps computed = minimumColumnSwaps(column, perm);
-				cost[i][p] = computed.cost;
-				swapMap[i][p] = computed.swaps;
+				perms[i][p] = permute(column, ROW_PERMUTATIONS.get(p));
+				swapMap[i][p] = minimumColumnSwaps(column, perms[i][p]);
 			}
 		}
 
 		for (int p = 0; p < permCount; p++) {
-			Color[] perm = permute(columns[firstMutable], ROW_PERMUTATIONS.get(p));
-			if (!allowEnds && !canColumnsConnect(columns[0], perm)) {
-				continue;
+			if (allowEnds || canColumnsConnect(columns[0], perms[0][p])) {
+				dp[0][p] = swapMap[0][p].size();
 			}
-			dp[0][p] = cost[0][p];
 		}
 
 		for (int i = 1; i < mutableCount; i++) {
 			for (int p = 0; p < permCount; p++) {
-				Color[] cur = permute(columns[firstMutable + i], ROW_PERMUTATIONS.get(p));
 				for (int q = 0; q < permCount; q++) {
-					if (dp[i - 1][q] == UNREACHABLE) {
-						continue;
-					}
-					Color[] prev = permute(columns[firstMutable + i - 1], ROW_PERMUTATIONS.get(q));
-					if (!canColumnsConnect(prev, cur)) {
-						continue;
-					}
-					int newCost = dp[i - 1][q] + cost[i][p];
-					if (newCost < dp[i][p]) {
+					int newCost = dp[i - 1][q] + swapMap[i][p].size();
+					if (dp[i - 1][q] != UNREACHABLE && newCost < dp[i][p]
+						&& canColumnsConnect(perms[i - 1][q], perms[i][p])) {
 						dp[i][p] = newCost;
 						parent[i][p] = q;
 					}
@@ -113,11 +86,8 @@ public final class DnaAnalyzerSolver {
 		int best = UNREACHABLE;
 		int last = -1;
 		for (int p = 0; p < permCount; p++) {
-			Color[] perm = permute(columns[lastMutable], ROW_PERMUTATIONS.get(p));
-			if (!allowEnds && !canColumnsConnect(perm, columns[COLUMNS - 1])) {
-				continue;
-			}
-			if (dp[mutableCount - 1][p] < best) {
+			if (dp[mutableCount - 1][p] < best
+				&& (allowEnds || canColumnsConnect(perms[mutableCount - 1][p], columns[COLUMNS - 1]))) {
 				best = dp[mutableCount - 1][p];
 				last = p;
 			}
@@ -127,15 +97,12 @@ public final class DnaAnalyzerSolver {
 		}
 
 		List<Swap> result = new ArrayList<>();
-		int i = mutableCount - 1;
-		int cur = last;
-		while (i >= 0) {
-			int colIndex = firstMutable + i;
-			for (int[] pair : swapMap[i][cur]) {
-				result.add(new Swap(new Cell(colIndex, pair[0]), new Cell(colIndex, pair[1])));
+		for (int i = mutableCount - 1; i >= 0; i--) {
+			int column = firstMutable + i;
+			for (int[] pair : swapMap[i][last]) {
+				result.add(new Swap(new Cell(column, pair[0]), new Cell(column, pair[1])));
 			}
-			cur = parent[i][cur];
-			i--;
+			last = parent[i][last];
 		}
 		return new Solution(best, List.copyOf(result));
 	}
@@ -151,63 +118,35 @@ public final class DnaAnalyzerSolver {
 	private static boolean canColumnsConnect(Color[] a, Color[] b) {
 		for (int r = 0; r < ROWS; r++) {
 			Color v = a[r];
-			if (b[r] == v) {
-				continue;
+			if (b[r] != v && (r == 0 || b[r - 1] != v) && (r == ROWS - 1 || b[r + 1] != v)) {
+				return false;
 			}
-			if (r > 0 && b[r - 1] == v) {
-				continue;
-			}
-			if (r < ROWS - 1 && b[r + 1] == v) {
-				continue;
-			}
-			return false;
 		}
 		return true;
 	}
 
-	private static ColumnSwaps minimumColumnSwaps(Color[] from, Color[] to) {
+	private static List<int[]> minimumColumnSwaps(Color[] from, Color[] to) {
 		int[] pos = new int[ROWS];
 		for (int i = 0; i < ROWS; i++) {
-			pos[indexOf(from, to[i])] = i;
+			pos[Arrays.asList(from).indexOf(to[i])] = i;
 		}
 		boolean[] visited = new boolean[ROWS];
 		List<int[]> swaps = new ArrayList<>();
-		int cost = 0;
 		for (int i = 0; i < ROWS; i++) {
-			if (visited[i]) {
-				continue;
-			}
-			int cur = i;
-			List<Integer> cycle = new ArrayList<>();
-			while (!visited[cur]) {
+			for (int cur = i; !visited[cur]; cur = pos[cur]) {
 				visited[cur] = true;
-				cycle.add(cur);
-				cur = pos[cur];
-			}
-			if (cycle.size() > 1) {
-				cost += cycle.size() - 1;
-				for (int k = 1; k < cycle.size(); k++) {
-					swaps.add(new int[]{cycle.get(0), cycle.get(k)});
+				if (cur != i) {
+					swaps.add(new int[]{i, cur});
 				}
 			}
 		}
-		return new ColumnSwaps(cost, swaps);
-	}
-
-	private static int indexOf(Color[] column, Color color) {
-		for (int i = 0; i < column.length; i++) {
-			if (column[i] == color) {
-				return i;
-			}
-		}
-		return 0;
+		return swaps;
 	}
 
 	private static List<int[]> rowPermutations() {
 		List<int[]> perms = new ArrayList<>();
-		int[] values = {0, 1, 2, 3};
-		generate(perms, values, 0);
-		return List.copyOf(perms);
+		generate(perms, new int[]{0, 1, 2, 3}, 0);
+		return perms;
 	}
 
 	private static void generate(List<int[]> perms, int[] values, int start) {
@@ -226,8 +165,5 @@ public final class DnaAnalyzerSolver {
 		int tmp = values[a];
 		values[a] = values[b];
 		values[b] = tmp;
-	}
-
-	private record ColumnSwaps(int cost, List<int[]> swaps) {
 	}
 }

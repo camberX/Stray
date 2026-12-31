@@ -1,9 +1,11 @@
 package dev.stray.client.dungeon.autoleap;
 
+import dev.stray.client.item.SafeStacks;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,6 +18,7 @@ import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * Phone-style notifications for Auto and Fast Leap: a banner springs down from the top of the
@@ -51,7 +54,7 @@ public final class LeapToasts {
 	}
 
 	private static final List<Toast> toasts = new ArrayList<>();
-	private static final java.util.function.Supplier<ItemStack> PEARL = dev.stray.client.item.SafeStacks.lazy(() -> Items.ENDER_PEARL);
+	private static final Supplier<ItemStack> PEARL = SafeStacks.lazy(() -> Items.ENDER_PEARL);
 
 	private LeapToasts() {
 	}
@@ -59,7 +62,7 @@ public final class LeapToasts {
 	/** {@link #push(String, String)} with the player it was about, whose face the banner shows. */
 	public static void push(String source, String text, String who) {
 		Kind kind = text.startsWith("§c") ? Kind.FAIL : text.startsWith("§e") ? Kind.WAIT : Kind.OK;
-		String body = text.replaceAll("§.", "");
+		String body = Text.strip(text);
 		synchronized (toasts) {
 			toasts.add(0, new Toast(source == null ? "Leap" : source, body, kind, who == null || who.isBlank() ? null : who));
 			while (toasts.size() > MAX + 1) {
@@ -90,8 +93,7 @@ public final class LeapToasts {
 			float target = slotY + i * (H + GAP);
 			// In: a spring from above the screen; then it follows its place in the stack smoothly.
 			float in = Math.min(1f, age / (float) IN_MS);
-			float spring = backOut(in);
-			float y = -H - 4f + (target + H + 4f) * spring;
+			float y = -H - 4f + (target + H + 4f) * backOut(in);
 			if (in >= 1f) {
 				t.y = Float.isNaN(t.y) ? target : t.y + (target - t.y) * 0.25f;
 				y = t.y;
@@ -134,43 +136,35 @@ public final class LeapToasts {
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, Toast t, float x, float y) {
 		int tone = t.kind == Kind.FAIL ? 0xFFE5484D : t.kind == Kind.WAIT ? 0xFFF5C542 : Theme.ACCENT;
-		// The free inside of the card: below the uid? strip and inside its bands, else the whole card.
-		float top = y;
 		float bottom = y + H;
 		ShadowLook.panel(graphics, x, y, W, H, 10f, Theme.HUD_WINDOW);
-		float room = bottom - top;
+		float room = bottom - y;
 		float icon = Math.min(20f, room - 10f);
 		float ix = x + ((H - icon) / 2f);
-		float iy = top + (room - icon) / 2f;
+		float iy = y + (room - icon) / 2f;
 		PlayerSkin skin = skin(t.who);
 		GuiDraw.roundedFine(graphics, ix, iy, icon, icon, 0f, Theme.withAlpha(tone, 0x40));
 		float face = icon - 6f;
-		float fx = ix + (icon - face) / 2f;
-		float fy = iy + (icon - face) / 2f;
+		float size = skin != null ? 8f : 16f;
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(ix + (icon - face) / 2f, iy + (icon - face) / 2f);
+		graphics.pose().scale(face / size, face / size);
 		if (skin != null) {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(fx, fy);
-			graphics.pose().scale(face / 8f, face / 8f);
 			PlayerFaceExtractor.extractRenderState(graphics, skin, 0, 0, 8);
-			graphics.pose().popMatrix();
 		} else {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(fx, fy);
-			graphics.pose().scale(face / 16f, face / 16f);
 			graphics.item(PEARL.get(), 0, 0);
-			graphics.pose().popMatrix();
 		}
+		graphics.pose().popMatrix();
 		float tx = ix + icon + 6f;
 		int muted = ShadowLook.MUTED;
-		int text = ShadowLook.TEXT;
-		// Two 9-tall lines a unit apart, the pair centred in the free inside (per-font nudge for ink).
-		float mid = top + room / 2f;
-		float headY = mid - 9.5f + HEAD_NUDGE[look()];
-		float bodyY = mid + 0.5f + BODY_NUDGE[look()];
+		// Two 9-tall lines a unit apart, the pair centred in the card, a pixel up for the font's ink.
+		float mid = y + room / 2f;
+		float headY = mid - 9.5f - 1f;
+		float bodyY = mid + 0.5f - 1f;
 		Component head = MenuFont.shadowSmall(t.source);
 		GuiDraw.text(graphics, font, head, tx, headY, t.kind == Kind.OK ? muted : tone, false);
 		Component now = MenuFont.shadowSmall("now");
-		float right = x + W - (8f);
+		float right = x + W - 8f;
 		GuiDraw.text(graphics, font, now, right - font.width(now), headY, muted, false);
 		String body = t.body;
 		float max = right - tx;
@@ -179,14 +173,6 @@ public final class LeapToasts {
 			body = body.substring(0, body.length() - 2);
 			line = MenuFont.shadow(body + "…");
 		}
-		GuiDraw.text(graphics, font, line, tx, bodyY, text, false);
-	}
-
-	/** Modern (and Minecraft), Skeet: how far each font's ink sits from its 9-tall line box. */
-	private static final float[] HEAD_NUDGE = {-1f, 0f};
-	private static final float[] BODY_NUDGE = {-1f, 0f};
-
-	private static int look() {
-		return 0;
+		GuiDraw.text(graphics, font, line, tx, bodyY, ShadowLook.TEXT, false);
 	}
 }

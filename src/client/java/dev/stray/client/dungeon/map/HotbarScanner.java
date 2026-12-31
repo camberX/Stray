@@ -44,14 +44,9 @@ public final class HotbarScanner {
 					continue;
 				}
 				centerColors[y * 11 + x] = colors[mapY * 128 + mapX];
-				int side;
-				if (x % 2 == 0 && y % 2 == 0) {
-					side = (mapY - halfRoom) * 128 + mapX - halfRoom;
-				} else if (y % 2 == 1) {
-					side = mapY * 128 + mapX - 4;
-				} else {
-					side = (mapY - 4) * 128 + mapX;
-				}
+				int side = y % 2 == 1 ? mapY * 128 + mapX - 4
+					: x % 2 == 1 ? (mapY - 4) * 128 + mapX
+					: (mapY - halfRoom) * 128 + mapX - halfRoom;
 				sideColors[y * 11 + x] = side >= 0 && side < colors.length ? colors[side] : 0;
 			}
 		}
@@ -63,16 +58,13 @@ public final class HotbarScanner {
 			return UnknownTile.EMPTY;
 		}
 		if (cached[index] == null) {
-			cached[index] = scanTile(ax, ay, Scanner.START_X + ax * (Scanner.ROOM_SIZE >> 1), Scanner.START_Z + ay * (Scanner.ROOM_SIZE >> 1));
+			cached[index] = scanTile(ax, ay, Scanner.worldX(ax), Scanner.worldZ(ay));
 		}
 		return cached[index];
 	}
 
 	public static List<RoomTile> connected(int ax, int ay) {
 		List<RoomTile> out = new ArrayList<>();
-		if (!(tile(ax, ay) instanceof RoomTile)) {
-			return out;
-		}
 		Set<Integer> visited = new HashSet<>();
 		visited.add(ay * 11 + ax);
 		ArrayDeque<int[]> queue = new ArrayDeque<>();
@@ -87,10 +79,9 @@ public final class HotbarScanner {
 			for (int[] d : dirs) {
 				int nx = c[0] + d[0];
 				int ny = c[1] + d[1];
-				if (nx < 0 || nx > 10 || ny < 0 || ny > 10 || !visited.add(ny * 11 + nx)) {
-					continue;
+				if (nx >= 0 && nx <= 10 && ny >= 0 && ny <= 10 && visited.add(ny * 11 + nx)) {
+					queue.add(new int[]{nx, ny});
 				}
-				queue.add(new int[]{nx, ny});
 			}
 		}
 		return out;
@@ -102,23 +93,8 @@ public final class HotbarScanner {
 		if (center == 0) {
 			return new UnknownTile(wx, wz);
 		}
-		if (ax % 2 == 0 && ay % 2 == 0) {
-			RoomType type = RoomType.fromMapColor(side);
-			if (type == null) {
-				return new UnknownTile(wx, wz);
-			}
-			RoomTile tile = new RoomTile(wx, wz, RoomData.unknown(type));
-			RoomState state = switch (center) {
-				case 18 -> type == RoomType.BLOOD ? RoomState.DISCOVERED : type == RoomType.PUZZLE ? RoomState.FAILED : tile.state();
-				case 30 -> type == RoomType.ENTRANCE ? RoomState.DISCOVERED : RoomState.GREEN;
-				case 34 -> RoomState.CLEARED;
-				case 85, 119 -> RoomState.UNOPENED;
-				default -> RoomState.DISCOVERED;
-			};
-			tile.setState(state);
-			return tile;
-		}
-		if (side == 0) {
+		boolean separator = ax % 2 != 0 || ay % 2 != 0;
+		if (separator && side == 0) {
 			DoorType type = DoorType.fromMapColor(center);
 			if (type == null) {
 				return new UnknownTile(wx, wz);
@@ -132,8 +108,14 @@ public final class HotbarScanner {
 			return new UnknownTile(wx, wz);
 		}
 		RoomTile tile = new RoomTile(wx, wz, RoomData.unknown(type));
-		tile.setState(RoomState.DISCOVERED);
-		tile.isSeparator = true;
+		tile.isSeparator = separator;
+		tile.setState(separator ? RoomState.DISCOVERED : switch (center) {
+			case 18 -> type == RoomType.BLOOD ? RoomState.DISCOVERED : type == RoomType.PUZZLE ? RoomState.FAILED : tile.state();
+			case 30 -> type == RoomType.ENTRANCE ? RoomState.DISCOVERED : RoomState.GREEN;
+			case 34 -> RoomState.CLEARED;
+			case 85, 119 -> RoomState.UNOPENED;
+			default -> RoomState.DISCOVERED;
+		});
 		return tile;
 	}
 }

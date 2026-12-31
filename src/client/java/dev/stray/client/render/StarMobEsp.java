@@ -3,6 +3,7 @@ package dev.stray.client.render;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.minecraft.client.Minecraft;
@@ -24,7 +25,6 @@ import net.minecraft.world.phys.AABB;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Starred dungeon mobs, using NoammAddons' entity-id offset and hologram
@@ -42,7 +42,7 @@ public final class StarMobEsp {
 	private static final IntOpenHashSet STARRED = new IntOpenHashSet();
 	private static final IntOpenHashSet CHECKED = new IntOpenHashSet();
 	/** Starred mob id to its nameplate stand's id, for the streamproof box label. */
-	private static final it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap STANDS = new it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap();
+	private static final Int2IntOpenHashMap STANDS = new Int2IntOpenHashMap();
 
 	private StarMobEsp() {
 	}
@@ -76,17 +76,11 @@ public final class StarMobEsp {
 	}
 
 	public static void onEntityData(ClientboundSetEntityDataPacket packet) {
-		if (!tracking() || !SkyblockLocation.inDungeon || SkyblockLocation.inBoss) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
+		if (!here() || client.level == null) {
 			return;
 		}
 		Entity entity = client.level.getEntity(packet.id());
-		if (entity == null) {
-			return;
-		}
 		if (entity instanceof ArmorStand) {
 			String name = packetName(packet);
 			if (entity.getCustomName() != null) {
@@ -106,13 +100,11 @@ public final class StarMobEsp {
 	}
 
 	public static boolean marked(Entity entity) {
-		if (entity == null || !tracking() || !SkyblockLocation.inDungeon || SkyblockLocation.inBoss) {
-			return false;
-		}
-		if (STARRED.contains(entity.getId())) {
-			return true;
-		}
-		return extraColor(entity);
+		return entity != null && here() && (STARRED.contains(entity.getId()) || extraColor(entity));
+	}
+
+	private static boolean here() {
+		return tracking() && SkyblockLocation.inDungeon && !SkyblockLocation.inBoss;
 	}
 
 	private static boolean extraColor(Entity entity) {
@@ -133,14 +125,11 @@ public final class StarMobEsp {
 	}
 
 	private static boolean starredPlate(String name) {
-		if (name == null || !name.contains(STAR)) {
+		if (!name.contains(STAR)) {
 			return false;
 		}
-		if (name.endsWith(HEART) || name.endsWith("§c" + HEART)) {
-			return true;
-		}
 		String plain = Text.strip(name);
-		return plain.contains(HEART) || plain.contains("♥");
+		return name.endsWith(HEART) || plain.contains(HEART) || plain.contains("♥");
 	}
 
 	private static void bindStand(Entity stand, String name) {
@@ -148,8 +137,7 @@ public final class StarMobEsp {
 			return;
 		}
 		String plain = Text.strip(name).toUpperCase();
-		int offset = plain.contains("WITHERMANCER") ? 3 : 1;
-		int id = stand.getId() - offset;
+		int id = stand.getId() - (plain.contains("WITHERMANCER") ? 3 : 1);
 		Entity mob = stand.level().getEntity(id);
 		if (mob != null && !(mob instanceof ArmorStand) && STARRED.add(id)) {
 			STANDS.put(id, stand.getId());
@@ -161,42 +149,28 @@ public final class StarMobEsp {
 			box,
 			other -> !(other instanceof ArmorStand) && !(other instanceof ExperienceOrb)
 		);
-		Minecraft client = Minecraft.getInstance();
-		Player self = client.player;
 		for (Entity other : nearby) {
-			if (STARRED.contains(other.getId()) || !realMob(other, self)) {
-				continue;
+			if (!STARRED.contains(other.getId()) && realMob(other)) {
+				STARRED.add(other.getId());
+				STANDS.put(other.getId(), stand.getId());
+				return;
 			}
-			STARRED.add(other.getId());
-			STANDS.put(other.getId(), stand.getId());
-			return;
 		}
 	}
 
-	private static boolean realMob(Entity entity, Player self) {
+	private static boolean realMob(Entity entity) {
 		if (entity instanceof Player player) {
 			return !player.isInvisible()
 				&& player.getUUID().version() == 2
-				&& player != self;
+				&& player != Minecraft.getInstance().player;
 		}
-		if (entity instanceof WitherBoss || entity instanceof AbstractArrow) {
-			return false;
-		}
-		return true;
+		return !(entity instanceof WitherBoss || entity instanceof AbstractArrow);
 	}
 
 	private static boolean miniboss(Player player) {
-		Minecraft client = Minecraft.getInstance();
-		ClientPacketListener connection = client.getConnection();
-		if (connection == null) {
-			return false;
-		}
-		UUID uuid = player.getUUID();
-		PlayerInfo info = connection.getPlayerInfo(uuid);
-		if (info == null) {
-			return false;
-		}
-		String name = info.getProfile().name();
+		ClientPacketListener connection = Minecraft.getInstance().getConnection();
+		PlayerInfo info = connection == null ? null : connection.getPlayerInfo(player.getUUID());
+		String name = info == null ? null : info.getProfile().name();
 		return name != null && MINIBOSSES.contains(name);
 	}
 
@@ -211,9 +185,7 @@ public final class StarMobEsp {
 	private static void append(StringBuilder out, Object value) {
 		if (value instanceof Component component) {
 			out.append(component.getString());
-			return;
-		}
-		if (value instanceof Optional<?> optional && optional.isPresent()) {
+		} else if (value instanceof Optional<?> optional && optional.isPresent()) {
 			append(out, optional.get());
 		}
 	}

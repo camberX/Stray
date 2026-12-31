@@ -1,6 +1,7 @@
 package dev.stray.client.visual;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.stray.Stray;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -47,7 +48,7 @@ final class HairColor {
 				}
 			}
 		} catch (Exception e) {
-			dev.stray.Stray.LOGGER.debug("Hair color of {}", skin, e);
+			Stray.LOGGER.debug("Hair color of {}", skin, e);
 		}
 		FOUND.put(texture, color);
 		return color;
@@ -57,13 +58,8 @@ final class HairColor {
 		int unit = Math.max(1, skin.getWidth() / 64);
 		List<int[]> pixels = new ArrayList<>();
 		// Top of the head, then the two highest rows around it; the hat layer covers the skin below.
-		for (int y = 0; y < 8; y++) {
-			for (int x = 8; x < 16; x++) {
-				sample(skin, x * unit, y * unit, unit, pixels);
-			}
-		}
-		for (int y = 8; y < 10; y++) {
-			for (int x = 0; x < 32; x++) {
+		for (int y = 0; y < 10; y++) {
+			for (int x = y < 8 ? 8 : 0; x < (y < 8 ? 16 : 32); x++) {
 				sample(skin, x * unit, y * unit, unit, pixels);
 			}
 		}

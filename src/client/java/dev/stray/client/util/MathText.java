@@ -1,5 +1,7 @@
 package dev.stray.client.util;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Locale;
 import java.util.OptionalDouble;
 
@@ -94,7 +96,7 @@ public final class MathText {
 
 	/** A result for chat: whole numbers with commas, others with up to four decimals. */
 	public static String format(double value) {
-		return new java.text.DecimalFormat("#,##0.####", java.text.DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
+		return new DecimalFormat("#,##0.####", DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
 	}
 
 	private void space() {

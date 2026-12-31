@@ -6,6 +6,7 @@ import dev.stray.client.dungeon.EtherwarpAim;
 import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.gui.screens.Screen;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -50,7 +51,8 @@ public class EtherwarpAimScreen extends SubScreen {
 		GuiDraw.fill(graphics, x + lw + gap * 0.5f, top, GuiDraw.pixel(), Math.max(ly, top + 16f + ph) - top, SignatureLook.LINE);
 
 		float bottom = Math.max(ly, top + 16f + ph) + 12f;
-		return buttons(x, bottom, w, new Object[][] {{"Browse routes", Style.SECONDARY, (Runnable) () -> minecraft.gui.setScreen(new EtherwarpRoutesScreen(this))}}, new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
+		return buttons(x, bottom, w, List.of(secondary("Browse routes", () -> minecraft.gui.setScreen(new EtherwarpRoutesScreen(this)))),
+			primary("Done", this::onClose));
 	}
 
 	/** Everything on the left; scrolls when the window is short. Returns the bottom. */
@@ -122,9 +124,7 @@ public class EtherwarpAimScreen extends SubScreen {
 		button(clear, x + lw - cw, ly, cw, Style.DANGER, here == 0 ? null : EtherwarpAim::clearHere);
 		float rw = buttonWidth("Restart");
 		button("Restart", x + lw - cw - GAP - rw, ly, rw, Style.SECONDARY, here == 0 ? null : EtherwarpAim::resetRoute);
-		ly += BUTTON;
-
-		return RouteToolsScreen.link(ly, this, x, lw);
+		return RouteToolsScreen.link(ly + BUTTON, this, x, lw);
 	}
 
 	private static String rangeLabel(float range) {
@@ -133,20 +133,19 @@ public class EtherwarpAimScreen extends SubScreen {
 
 	/** The preview has the shape of your game window. */
 	private float previewHeight(float pw) {
-		float aspect = minecraft == null || minecraft.getWindow().getHeight() == 0 ? 16f / 9f
+		float aspect = minecraft.getWindow().getHeight() == 0 ? 16f / 9f
 			: (float) minecraft.getWindow().getWidth() / minecraft.getWindow().getHeight();
 		return pw / Math.max(0.5f, aspect);
 	}
 
 	private void drawPreview(float x, float y, float w, float h, StrayConfig config) {
-		GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		panel(x, y, w, h);
 		float cx = x + w * 0.5f;
 		float cy = y + h * 0.5f;
 		float zoom = 1f;
 		// One HUD pixel in this menu's coordinates (the menu may draw at its own scale).
 		float unit = 1f / GuiDraw.poseScale(graphics);
-		double fov = minecraft == null ? 70.0 : minecraft.options.fov().get();
+		double fov = minecraft.options.fov().get();
 		int rgb = config.etherwarpAimRgb & 0xFFFFFF;
 		double range = config.etherwarpAimRange;
 		if (range >= 89.5) {
@@ -157,7 +156,7 @@ public class EtherwarpAimScreen extends SubScreen {
 			// GUI pixels across as in game, next to the real crosshair. Only when it wouldn't fit
 			// are both shrunk together, so they always keep the proportions you see in game.
 			double reach = EtherwarpAim.reach(minecraft, range);
-			float screenH = minecraft == null ? 270f : minecraft.getWindow().getGuiScaledHeight();
+			float screenH = minecraft.getWindow().getGuiScaledHeight();
 			float real = (float) Math.min(reach * screenH * 0.5 * unit, 100000.0);
 			float fit = Math.min(w, h) * 0.5f - 8f;
 			zoom = real > fit ? fit / real : 1f;
@@ -182,6 +181,6 @@ public class EtherwarpAimScreen extends SubScreen {
 		GuiDraw.fill(graphics, cx - line * 0.5f, cy - arm, line, arm * 2f, 0xFFEEF1F5);
 		String label = rangeLabel(config.etherwarpAimRange) + " · FOV " + Math.round(fov)
 			+ (zoom < 0.995f ? String.format(Locale.ROOT, " · shown at %d%%", Math.round(zoom * 100f)) : " · actual size");
-		GuiDraw.small(graphics, font, label, x + 6f, y + h - 11f, ink(FAINT));
+		small(label, x + 6f, y + h - 11f, ink(FAINT));
 	}
 }

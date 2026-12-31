@@ -48,6 +48,13 @@ public final class FilePicker {
 		SDL_DialogFileFilter.Buffer filters = SDL_DialogFileFilter.calloc(1);
 		filters.get(0).name(name).pattern(pattern);
 		SDL_DialogFileCallback[] holder = new SDL_DialogFileCallback[1];
+		Runnable free = () -> {
+			holder[0].free();
+			filters.free();
+			MemoryUtil.memFree(name);
+			MemoryUtil.memFree(pattern);
+			MemoryUtil.memFree(location);
+		};
 		holder[0] = SDL_DialogFileCallback.create((userdata, filelist, filter) -> {
 			Path picked = null;
 			String error = null;
@@ -78,11 +85,7 @@ public final class FilePicker {
 			final Path result = picked;
 			final String failure = error;
 			client.execute(() -> {
-				holder[0].free();
-				filters.free();
-				MemoryUtil.memFree(name);
-				MemoryUtil.memFree(pattern);
-				MemoryUtil.memFree(location);
+				free.run();
 				if (failure != null) {
 					Stray.LOGGER.warn("File dialog failed: {}", failure);
 					onError.accept("Can't open file picker");
@@ -93,15 +96,10 @@ public final class FilePicker {
 			});
 		});
 		try {
-			long window = client.getWindow().handle();
-			SDLDialog.SDL_ShowOpenFileDialog(holder[0], 0L, window, filters, location, false);
+			SDLDialog.SDL_ShowOpenFileDialog(holder[0], 0L, client.getWindow().handle(), filters, location, false);
 		} catch (Throwable e) {
 			Stray.LOGGER.warn("File dialog failed", e);
-			holder[0].free();
-			filters.free();
-			MemoryUtil.memFree(name);
-			MemoryUtil.memFree(pattern);
-			MemoryUtil.memFree(location);
+			free.run();
 			onError.accept("Can't open file picker");
 		}
 			//?} else {

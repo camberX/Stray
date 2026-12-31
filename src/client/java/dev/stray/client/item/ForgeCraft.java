@@ -25,84 +25,43 @@ public final class ForgeCraft {
 	private static final String COINS = "SKYBLOCK_COIN";
 
 	/** Base forge time per item in seconds, before Quick Forge (verplent's Mining Planner). */
-	private static final Map<String, Long> FORGE_SECONDS = Map.ofEntries(
-		java.util.Map.entry("MITHRIL_DRILL_ENGINE", 86400L),
-		java.util.Map.entry("MITHRIL_FUEL_TANK", 86400L),
-		java.util.Map.entry("DIVAN_HELMET", 86400L),
-		java.util.Map.entry("DIVAN_CHESTPLATE", 86400L),
-		java.util.Map.entry("DIVAN_LEGGINGS", 86400L),
-		java.util.Map.entry("DIVAN_BOOTS", 86400L),
-		java.util.Map.entry("AMBER_NECKLACE", 86400L),
-		java.util.Map.entry("SAPPHIRE_CLOAK", 86400L),
-		java.util.Map.entry("JADE_BELT", 86400L),
-		java.util.Map.entry("AMETHYST_GAUNTLET", 86400L),
-		java.util.Map.entry("DWARVEN_METAL", 86400L),
-		java.util.Map.entry("TITANIUM_DRILL_ENGINE", 30L),
-		java.util.Map.entry("RUBY_POLISHED_DRILL_ENGINE", 30L),
-		java.util.Map.entry("SAPPHIRE_POLISHED_DRILL_ENGINE", 30L),
-		java.util.Map.entry("AMBER_POLISHED_DRILL_ENGINE", 30L),
-		java.util.Map.entry("TITANIUM_FUEL_TANK", 30L),
-		java.util.Map.entry("GEMSTONE_FUEL_TANK", 30L),
-		java.util.Map.entry("PERFECTLY_CUT_FUEL_TANK", 30L),
-		java.util.Map.entry("BEJEWELED_HANDLE", 30L),
-		java.util.Map.entry("MITHRIL_DRILL_2", 30L),
-		java.util.Map.entry("GEMSTONE_DRILL_2", 30L),
-		java.util.Map.entry("GEMSTONE_DRILL_3", 30L),
-		java.util.Map.entry("GEMSTONE_DRILL_4", 30L),
-		java.util.Map.entry("TITANIUM_DRILL_2", 30L),
-		java.util.Map.entry("TITANIUM_DRILL_3", 30L),
-		java.util.Map.entry("TITANIUM_DRILL_4", 30L),
-		java.util.Map.entry("DIVAN_DRILL", 30L),
-		java.util.Map.entry("REINFORCED_CHISEL", 30L),
-		java.util.Map.entry("GLACITE_CHISEL", 30L),
-		java.util.Map.entry("PERFECT_CHISEL", 30L),
-		java.util.Map.entry("GOBLIN_OMELETTE", 64800L),
-		java.util.Map.entry("GOBLIN_OMELETTE_BLUE_CHEESE", 64800L),
-		java.util.Map.entry("GOBLIN_OMELETTE_PESTO", 64800L),
-		java.util.Map.entry("GOBLIN_OMELETTE_SPICY", 64800L),
-		java.util.Map.entry("GOBLIN_OMELETTE_SUNNY_SIDE", 64800L),
-		java.util.Map.entry("STARFALL_SEASONING", 64800L),
-		java.util.Map.entry("MITHRIL_PLATE", 64800L),
-		java.util.Map.entry("TUNGSTEN_KEYCHAIN", 48600L),
-		java.util.Map.entry("DRILL_ENGINE", 108000L),
-		java.util.Map.entry("FUEL_TANK", 36000L),
-		java.util.Map.entry("GOLDEN_PLATE", 21600L),
-		java.util.Map.entry("REFINED_MITHRIL", 21600L),
-		java.util.Map.entry("GEMSTONE_MIXTURE", 14400L),
-		java.util.Map.entry("GLACITE_AMALGAMATION", 14400L),
-		java.util.Map.entry("MITHRIL_DRILL_1", 14400L),
-		java.util.Map.entry("GEMSTONE_DRILL_1", 14400L),
-		java.util.Map.entry("TITANIUM_DRILL_1", 14400L),
-		java.util.Map.entry("DWARVEN_HANDWARMERS", 14400L),
-		java.util.Map.entry("GEMSTONE_CHAMBER", 14400L),
-		java.util.Map.entry("TUNGSTEN_PLATE", 10800L),
-		java.util.Map.entry("UMBER_PLATE", 10800L),
-		java.util.Map.entry("PERFECT_PLATE", 1800L),
-		java.util.Map.entry("REFINED_DIAMOND", 28800L),
-		java.util.Map.entry("POWER_RELIC", 28800L),
-		java.util.Map.entry("REFINED_TITANIUM", 43200L),
-		java.util.Map.entry("POLISHED_TOPAZ_ROD", 43200L),
-		java.util.Map.entry("REFINED_TUNGSTEN", 3600L),
-		java.util.Map.entry("REFINED_UMBER", 3600L),
-		java.util.Map.entry("MITHRIL_NECKLACE", 3600L),
-		java.util.Map.entry("MITHRIL_CLOAK", 3600L),
-		java.util.Map.entry("MITHRIL_BELT", 3600L),
-		java.util.Map.entry("MITHRIL_GAUNTLET", 3600L),
-		java.util.Map.entry("TITANIUM_NECKLACE", 16200L),
-		java.util.Map.entry("TITANIUM_CLOAK", 16200L),
-		java.util.Map.entry("TITANIUM_BELT", 16200L),
-		java.util.Map.entry("TITANIUM_GAUNTLET", 16200L),
-		java.util.Map.entry("TITANIUM_TALISMAN", 50400L),
-		java.util.Map.entry("TITANIUM_RING", 72000L),
-		java.util.Map.entry("PERFECT_AMBER_GEM", 72000L),
-		java.util.Map.entry("PERFECT_OPAL_GEM", 72000L),
-		java.util.Map.entry("PERFECT_RUBY_GEM", 72000L),
-		java.util.Map.entry("PERFECT_SAPPHIRE_GEM", 72000L),
-		java.util.Map.entry("TITANIUM_ARTIFACT", 129600L),
-		java.util.Map.entry("DIVAN_POWDER_COATING", 129600L),
-		java.util.Map.entry("TITANIUM_RELIC", 259200L),
-		java.util.Map.entry("DIVAN_PENDANT", 604800L)
-	);
+	private static final Map<String, Long> FORGE_SECONDS = new HashMap<>();
+
+	static {
+		forge(86400L, "MITHRIL_DRILL_ENGINE", "MITHRIL_FUEL_TANK", "DIVAN_HELMET", "DIVAN_CHESTPLATE", "DIVAN_LEGGINGS",
+			"DIVAN_BOOTS", "AMBER_NECKLACE", "SAPPHIRE_CLOAK", "JADE_BELT", "AMETHYST_GAUNTLET", "DWARVEN_METAL");
+		forge(30L, "TITANIUM_DRILL_ENGINE", "RUBY_POLISHED_DRILL_ENGINE", "SAPPHIRE_POLISHED_DRILL_ENGINE",
+			"AMBER_POLISHED_DRILL_ENGINE", "TITANIUM_FUEL_TANK", "GEMSTONE_FUEL_TANK", "PERFECTLY_CUT_FUEL_TANK",
+			"BEJEWELED_HANDLE", "MITHRIL_DRILL_2", "GEMSTONE_DRILL_2", "GEMSTONE_DRILL_3", "GEMSTONE_DRILL_4",
+			"TITANIUM_DRILL_2", "TITANIUM_DRILL_3", "TITANIUM_DRILL_4", "DIVAN_DRILL", "REINFORCED_CHISEL", "GLACITE_CHISEL",
+			"PERFECT_CHISEL");
+		forge(64800L, "GOBLIN_OMELETTE", "GOBLIN_OMELETTE_BLUE_CHEESE", "GOBLIN_OMELETTE_PESTO", "GOBLIN_OMELETTE_SPICY",
+			"GOBLIN_OMELETTE_SUNNY_SIDE", "STARFALL_SEASONING", "MITHRIL_PLATE");
+		forge(48600L, "TUNGSTEN_KEYCHAIN");
+		forge(108000L, "DRILL_ENGINE");
+		forge(36000L, "FUEL_TANK");
+		forge(21600L, "GOLDEN_PLATE", "REFINED_MITHRIL");
+		forge(14400L, "GEMSTONE_MIXTURE", "GLACITE_AMALGAMATION", "MITHRIL_DRILL_1", "GEMSTONE_DRILL_1", "TITANIUM_DRILL_1",
+			"DWARVEN_HANDWARMERS", "GEMSTONE_CHAMBER");
+		forge(10800L, "TUNGSTEN_PLATE", "UMBER_PLATE");
+		forge(1800L, "PERFECT_PLATE");
+		forge(28800L, "REFINED_DIAMOND", "POWER_RELIC");
+		forge(43200L, "REFINED_TITANIUM", "POLISHED_TOPAZ_ROD");
+		forge(3600L, "REFINED_TUNGSTEN", "REFINED_UMBER", "MITHRIL_NECKLACE", "MITHRIL_CLOAK", "MITHRIL_BELT",
+			"MITHRIL_GAUNTLET");
+		forge(16200L, "TITANIUM_NECKLACE", "TITANIUM_CLOAK", "TITANIUM_BELT", "TITANIUM_GAUNTLET");
+		forge(50400L, "TITANIUM_TALISMAN");
+		forge(72000L, "TITANIUM_RING", "PERFECT_AMBER_GEM", "PERFECT_OPAL_GEM", "PERFECT_RUBY_GEM", "PERFECT_SAPPHIRE_GEM");
+		forge(129600L, "TITANIUM_ARTIFACT", "DIVAN_POWDER_COATING");
+		forge(259200L, "TITANIUM_RELIC");
+		forge(604800L, "DIVAN_PENDANT");
+	}
+
+	private static void forge(long seconds, String... ids) {
+		for (String id : ids) {
+			FORGE_SECONDS.put(id, seconds);
+		}
+	}
 
 	public record Material(String id, String name, ItemStack icon, long have, long need) {
 		public boolean done() {
@@ -148,8 +107,7 @@ public final class ForgeCraft {
 		if (id == null) {
 			return "Unknown item: " + query + ".";
 		}
-		SkyblockRecipes.load();
-		if (SkyblockRecipes.get(id) == null) {
+		if (!SkyblockRecipes.has(id)) {
 			return nameOf(id) + " has no recipe Stray knows.";
 		}
 		goals().merge(id, Math.max(1L, count), Long::sum);
@@ -186,7 +144,6 @@ public final class ForgeCraft {
 
 	/** Forge items for the command's suggestions. */
 	public static List<String> forgeNames() {
-		SkyblockRecipes.load();
 		List<String> out = new ArrayList<>();
 		for (String id : FORGE_SECONDS.keySet()) {
 			out.add(nameOf(id));
@@ -213,7 +170,6 @@ public final class ForgeCraft {
 			return null;
 		}
 		String trimmed = query.trim();
-		SkyblockItems.load();
 		String byName = SkyblockItems.idFromName(trimmed);
 		if (byName != null && !byName.isBlank()) {
 			return byName;
@@ -241,17 +197,15 @@ public final class ForgeCraft {
 	public static Snapshot snapshot() {
 		Minecraft client = Minecraft.getInstance();
 		int tick = client.player == null ? -1 : client.player.tickCount;
-		if (tick == snapTick) {
-			return snapCache;
+		if (tick != snapTick) {
+			snapTick = tick;
+			snapCache = compute(client.player);
 		}
-		snapTick = tick;
-		snapCache = compute(client.player);
 		return snapCache;
 	}
 
 	private static Snapshot compute(Player player) {
-		SkyblockRecipes.load();
-		Map<String, Long> pool = player == null ? new HashMap<>() : new HashMap<>(ItemStorage.counts(player));
+		Map<String, Long> pool = new HashMap<>(player == null ? Map.of() : ItemStorage.counts(player));
 		Map<String, Long> need = new LinkedHashMap<>();
 		Map<String, Long> steps = new LinkedHashMap<>();
 		List<Goal> goals = new ArrayList<>();
@@ -261,7 +215,6 @@ public final class ForgeCraft {
 		}
 		long coins = need.getOrDefault(COINS, 0L);
 		need.remove(COINS);
-		Map<String, Long> owned = player == null ? Map.of() : ItemStorage.counts(player);
 		List<Material> materials = new ArrayList<>();
 		long complete = 0L;
 		for (Map.Entry<String, Long> entry : need.entrySet()) {
@@ -291,9 +244,7 @@ public final class ForgeCraft {
 			return;
 		}
 		SkyblockRecipes.Recipe recipe = depth > 12 ? null : SkyblockRecipes.get(id);
-		boolean deeper = !dev.stray.client.config.StrayConfig.get().forgeCraftDirect;
-		boolean follow = recipe != null && !recipe.ingredients().isEmpty() && (goal || deeper && "forge".equals(recipe.type()));
-		if (!follow) {
+		if (recipe == null || !goal && (StrayConfig.get().forgeCraftDirect || !"forge".equals(recipe.type()))) {
 			need.merge(id, qty, Long::sum);
 			return;
 		}
@@ -308,7 +259,7 @@ public final class ForgeCraft {
 				return;
 			}
 		}
-		long crafts = (qty + Math.max(1L, recipe.output()) - 1) / Math.max(1L, recipe.output());
+		long crafts = Math.ceilDiv(qty, recipe.output());
 		if ("forge".equals(recipe.type())) {
 			steps.merge(id, crafts, Long::sum);
 		}
@@ -320,18 +271,12 @@ public final class ForgeCraft {
 	// ------------------------------------------------------------------ helpers
 
 	static String nameOf(String id) {
-		if (COINS.equals(id)) {
-			return "Coins";
-		}
-		return RawmatsTracker.nameOf(id);
+		return COINS.equals(id) ? "Coins" : RawmatsTracker.nameOf(id);
 	}
 
 	static ItemStack iconOf(String id) {
-		ItemIds.Preview preview = ItemIds.resolve("sb:" + id);
-		if (preview.stack() != null && !preview.stack().isEmpty()) {
-			return preview.stack();
-		}
-		return ItemIds.resolve("minecraft:" + id.toLowerCase(Locale.ROOT)).stack();
+		ItemStack stack = ItemIds.resolve("sb:" + id).stack();
+		return stack.isEmpty() ? ItemIds.resolve("minecraft:" + id.toLowerCase(Locale.ROOT)).stack() : stack;
 	}
 
 	/** 1d 6h, 18h, 30m, 30s. */

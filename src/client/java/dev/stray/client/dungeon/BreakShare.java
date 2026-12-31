@@ -20,7 +20,7 @@ public final class BreakShare {
 	/** Stands in for EtherwarpRoutes.upload on the Share button. Shares the warps alone when the site does not take the markers. */
 	public static void upload(String name, JsonObject rooms, Consumer<EtherwarpRoutes.Result<String>> done) {
 		JsonObject all = rooms.deepCopy();
-		for (String room : all.keySet()) all.getAsJsonArray(room).addAll(RouteTools.breakList(RouteTools.breaks().getOrDefault(room, Map.of())));
+		for (String room : all.keySet()) all.getAsJsonArray(room).addAll(RouteTools.breakList(RouteTools.breaks(room)));
 		int marks = marks(all);
 		if (marks == 0 || refused) {
 			EtherwarpRoutes.upload(name, rooms, done);
@@ -59,8 +59,7 @@ public final class BreakShare {
 	/** Stands in for EtherwarpAim.importRooms on the Use route button. A route shared without any markers leaves yours as they are. */
 	public static int take(JsonObject in) {
 		int rooms = EtherwarpAim.importRooms(in);
-		if (rooms == 0) return rooms;
-		if (marks(in) == 0) return rooms;
+		if (rooms == 0 || marks(in) == 0) return rooms;
 		Map<String, Map<BlockPos, BlockPos>> found = new HashMap<>();
 		for (String room : in.keySet()) {
 			if (!in.get(room).isJsonArray() || points(in.getAsJsonArray(room)) == 0 || room.isBlank() || room.length() > 64) continue;

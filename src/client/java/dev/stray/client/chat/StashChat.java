@@ -3,10 +3,10 @@ package dev.stray.client.chat;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ChatComponentAccessor;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Chat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
-import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
@@ -15,6 +15,7 @@ import net.minecraft.network.chat.Style;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -50,51 +51,42 @@ public final class StashChat {
 		}
 		String plain = plain(message);
 		if (plain.isEmpty()) {
-			if (dropBlank() || heldBlank != null) {
-				return null;
+			if (!dropBlank() && heldBlank == null) {
+				heldBlank = message;
 			}
-			heldBlank = message;
 			return null;
 		}
-		boolean stashish = isStashLine(plain);
+		Matcher header = HEADER.matcher(plain);
+		Matcher types = TYPES.matcher(plain);
+		boolean hasHeader = header.find();
+		boolean hasTypes = types.find();
+		boolean hasClick = CLICK.matcher(plain).find();
 		if (heldBlank != null) {
-			if (stashish) {
-				heldBlank = null;
-			} else {
-				flushHeldBlank();
+			Component blank = heldBlank;
+			heldBlank = null;
+			if (!hasHeader && !hasTypes && !hasClick) {
+				tell(List.of(blank));
 			}
 		}
-		Parsed complete = parseComplete(plain);
-		if (complete != null) {
+		if (hasHeader && hasClick) {
 			flushPending();
-			lastCompactAt = now();
-			stripTrailingBlanks();
-			return compact(complete, message);
+			return compact(fromHeader(header, hasTypes ? types.group(1) : ""), message);
 		}
-		if (isHeaderOnly(plain)) {
+		if (hasHeader && !hasTypes) {
 			flushPending();
-			Matcher header = HEADER.matcher(plain);
-			if (header.find()) {
-				pending = new Pending(fromHeader(header), message, now());
-				return null;
-			}
-			return message;
+			pending = new Pending(fromHeader(header, ""), message, now());
+			return null;
 		}
 		if (pending != null && now() - pending.at <= HOLD_MS) {
-			if (isTypesOnly(plain)) {
-				Matcher types = TYPES.matcher(plain);
-				if (types.find()) {
-					pending.parsed = pending.parsed.withTypes(types.group(1));
-				}
+			if (hasTypes && !hasHeader && !hasClick) {
+				pending.parsed = new Parsed(pending.parsed.count, pending.parsed.materials, types.group(1));
 				pending.held.add(message);
 				pending.at = now();
 				return null;
 			}
-			if (CLICK.matcher(plain).find()) {
+			if (hasClick) {
 				Parsed parsed = pending.parsed;
 				pending = null;
-				lastCompactAt = now();
-				stripTrailingBlanks();
 				return compact(parsed, message);
 			}
 		}
@@ -103,107 +95,55 @@ public final class StashChat {
 	}
 
 	private static void flushPending() {
-		if (pending == null) {
-			return;
+		if (pending != null) {
+			List<Component> held = pending.held;
+			pending = null;
+			tell(held);
 		}
-		List<Component> held = pending.held;
-		pending = null;
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui == null || held.isEmpty()) {
-			return;
-		}
+	}
+
+	/** Shows held lines as they came. */
+	private static void tell(List<Component> lines) {
 		reentry = true;
 		try {
-			for (Component line : held) {
-				client.gui.hud.getChat().addClientSystemMessage(line);
-			}
+			lines.forEach(Chat::tell);
 		} finally {
 			reentry = false;
 		}
 	}
 
-	private static Parsed parseComplete(String plain) {
-		Matcher header = HEADER.matcher(plain);
-		if (!header.find() || !CLICK.matcher(plain).find()) {
-			return null;
-		}
-		Matcher types = TYPES.matcher(plain);
-		String typeCount = types.find() ? types.group(1) : "";
-		return fromHeader(header).withTypes(typeCount);
-	}
-
-	private static Parsed fromHeader(Matcher header) {
-		String kind = header.group(2).toLowerCase(Locale.ROOT);
-		boolean materials = kind.startsWith("material");
-		return new Parsed(header.group(1), materials, "");
-	}
-
-	private static boolean isHeaderOnly(String plain) {
-		return HEADER.matcher(plain).find()
-			&& !CLICK.matcher(plain).find()
-			&& !TYPES.matcher(plain).find();
-	}
-
-	private static boolean isTypesOnly(String plain) {
-		return TYPES.matcher(plain).find()
-			&& !HEADER.matcher(plain).find()
-			&& !CLICK.matcher(plain).find();
+	private static Parsed fromHeader(Matcher header, String types) {
+		return new Parsed(header.group(1), header.group(2).toLowerCase(Locale.ROOT).startsWith("material"), types);
 	}
 
 	private static Component compact(Parsed parsed, Component source) {
-		ClickEvent click = findClick(source);
-		HoverEvent hover = findHover(source);
-		if (hover == null) {
-			hover = new HoverEvent.ShowText(Component.literal("Click to pick up your stash"));
-		}
+		lastCompactAt = now();
+		stripTrailingBlanks();
+		HoverEvent hover = find(source, Style::getHoverEvent);
+		Style plain = Style.EMPTY.withClickEvent(find(source, Style::getClickEvent))
+			.withHoverEvent(hover != null ? hover : new HoverEvent.ShowText(Component.literal("Click to pick up your stash")));
+		Style bold = plain.withBold(true);
 		int countColor = parsed.materials ? 0x55FFFF : 0xFFAA00;
-		MutableComponent line = bit("Stash", style(Theme.ACCENT).withBold(true), click, hover);
-		line.append(bit("  ·  ", style(Theme.MUTED), click, hover));
-		line.append(bit(parsed.count, style(countColor).withBold(true), click, hover));
-		line.append(bit(parsed.materials ? " materials" : " items", style(Theme.TEXT), click, hover));
+		MutableComponent line = bit("Stash", bold, Theme.ACCENT);
+		line.append(bit("  ·  ", plain, Theme.MUTED));
+		line.append(bit(parsed.count, bold, countColor));
+		line.append(bit(parsed.materials ? " materials" : " items", plain, Theme.TEXT));
 		if (parsed.materials && !parsed.types.isBlank()) {
-			line.append(bit("  ·  ", style(Theme.MUTED), click, hover));
-			line.append(bit(parsed.types, style(countColor), click, hover));
-			line.append(bit(" types", style(Theme.MUTED), click, hover));
+			line.append(bit("  ·  ", plain, Theme.MUTED));
+			line.append(bit(parsed.types, plain, countColor));
+			line.append(bit(" types", plain, Theme.MUTED));
 		}
-		line.append(bit("  [PICK UP]", style(Theme.ACCENT).withBold(true), click, hover));
+		line.append(bit("  [PICK UP]", bold, Theme.ACCENT));
 		return line;
-	}
-
-	private static boolean isStashLine(String plain) {
-		return HEADER.matcher(plain).find()
-			|| TYPES.matcher(plain).find()
-			|| CLICK.matcher(plain).find();
-	}
-
-	private static void flushHeldBlank() {
-		Component blank = heldBlank;
-		heldBlank = null;
-		if (blank == null) {
-			return;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui == null) {
-			return;
-		}
-		reentry = true;
-		try {
-			client.gui.hud.getChat().addClientSystemMessage(blank);
-		} finally {
-			reentry = false;
-		}
 	}
 
 	private static void stripTrailingBlanks() {
 		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.gui == null) {
+		if (client.gui == null) {
 			return;
 		}
 		ChatComponentAccessor access = (ChatComponentAccessor) client.gui.hud.getChat();
 		List<GuiMessage> all = access.stray$allMessages();
-		if (all == null || all.isEmpty()) {
-			return;
-		}
 		boolean removed = false;
 		while (!all.isEmpty() && plain(all.getFirst().content()).isEmpty()) {
 			all.removeFirst();
@@ -216,71 +156,32 @@ public final class StashChat {
 
 	private static boolean dropBlank() {
 		long at = now();
-		if (pending != null && at - pending.at <= HOLD_MS) {
-			return true;
-		}
-		return lastCompactAt != 0L && at - lastCompactAt <= BLANK_MS;
+		return pending != null && at - pending.at <= HOLD_MS || lastCompactAt != 0L && at - lastCompactAt <= BLANK_MS;
 	}
 
-	private static MutableComponent bit(String text, Style look, ClickEvent click, HoverEvent hover) {
-		Style style = look;
-		if (click != null) {
-			style = style.withClickEvent(click);
-		}
-		if (hover != null) {
-			style = style.withHoverEvent(hover);
-		}
-		return Component.literal(text).withStyle(style);
+	private static MutableComponent bit(String text, Style look, int color) {
+		return Component.literal(text).withStyle(look.withColor(color & 0xFFFFFF));
 	}
 
-	private static ClickEvent findClick(Component node) {
-		if (node == null) {
-			return null;
-		}
-		ClickEvent event = node.getStyle().getClickEvent();
-		if (event != null) {
-			return event;
+	/** The first click or hover event in a message, null when it has none. */
+	private static <T> T find(Component node, Function<Style, T> event) {
+		T own = event.apply(node.getStyle());
+		if (own != null) {
+			return own;
 		}
 		for (Component part : node.toFlatList()) {
-			ClickEvent nested = part.getStyle().getClickEvent();
+			T nested = event.apply(part.getStyle());
 			if (nested != null) {
 				return nested;
 			}
 		}
 		for (Component child : node.getSiblings()) {
-			ClickEvent nested = findClick(child);
+			T nested = find(child, event);
 			if (nested != null) {
 				return nested;
 			}
 		}
 		return null;
-	}
-
-	private static HoverEvent findHover(Component node) {
-		if (node == null) {
-			return null;
-		}
-		HoverEvent event = node.getStyle().getHoverEvent();
-		if (event != null) {
-			return event;
-		}
-		for (Component part : node.toFlatList()) {
-			HoverEvent nested = part.getStyle().getHoverEvent();
-			if (nested != null) {
-				return nested;
-			}
-		}
-		for (Component child : node.getSiblings()) {
-			HoverEvent nested = findHover(child);
-			if (nested != null) {
-				return nested;
-			}
-		}
-		return null;
-	}
-
-	private static Style style(int color) {
-		return Style.EMPTY.withColor(color & 0xFFFFFF);
 	}
 
 	private static String plain(Component message) {
@@ -293,9 +194,6 @@ public final class StashChat {
 	}
 
 	private record Parsed(String count, boolean materials, String types) {
-		Parsed withTypes(String next) {
-			return new Parsed(count, materials, next == null ? "" : next);
-		}
 	}
 
 	private static final class Pending {

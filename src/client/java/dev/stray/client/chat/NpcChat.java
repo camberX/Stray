@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Rewrites Hypixel NPC chat from {@code [NPC] Name: message} to
@@ -34,28 +35,19 @@ public final class NpcChat {
 		if (spans.isEmpty()) {
 			return message;
 		}
-		String text = concat(spans);
-		Matcher matcher = LINE.matcher(text);
-		if (!matcher.find() || !leadingBlank(text, matcher.start())) {
-			return message;
-		}
-		int nameStart = matcher.start(1);
-		int nameEnd = matcher.end(1);
-		if (nameStart >= nameEnd) {
+		Matcher matcher = LINE.matcher(spans.stream().map(Span::text).collect(Collectors.joining()));
+		if (!matcher.find()) {
 			return message;
 		}
 		MutableComponent out = Component.empty();
 		out.append(Component.literal("[").setStyle(BRACKET));
-		appendSlice(out, spans, nameStart, nameEnd);
+		appendSlice(out, spans, matcher.start(1), matcher.end(1));
 		out.append(Component.literal("]").setStyle(BRACKET));
 		int messageStart = matcher.start(2);
 		int messageEnd = matcher.end(2);
 		if (messageStart < messageEnd) {
 			out.append(Component.literal(" "));
 			appendSlice(out, spans, messageStart, messageEnd);
-		}
-		if (matcher.end() < text.length()) {
-			appendSlice(out, spans, matcher.end(), text.length());
 		}
 		return out;
 	}
@@ -106,23 +98,6 @@ public final class NpcChat {
 		}
 		spans.add(new Span(buffer.toString(), style));
 		buffer.setLength(0);
-	}
-
-	private static String concat(List<Span> spans) {
-		StringBuilder out = new StringBuilder();
-		for (Span span : spans) {
-			out.append(span.text);
-		}
-		return out.toString();
-	}
-
-	private static boolean leadingBlank(String text, int until) {
-		for (int i = 0; i < until; i++) {
-			if (!Character.isWhitespace(text.charAt(i))) {
-				return false;
-			}
-		}
-		return true;
 	}
 
 	private static void appendSlice(MutableComponent out, List<Span> spans, int start, int end) {

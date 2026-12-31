@@ -6,6 +6,7 @@ import dev.stray.client.visual.NickHider;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -41,7 +42,7 @@ public class GuiGraphicsExtractorMixin {
 		argsOnly = true,
 		ordinal = 0
 	)
-	private net.minecraft.util.FormattedCharSequence stray$nickSequence(net.minecraft.util.FormattedCharSequence text) {
+	private FormattedCharSequence stray$nickSequence(FormattedCharSequence text) {
 		return NickHider.rewrite(text);
 	}
 

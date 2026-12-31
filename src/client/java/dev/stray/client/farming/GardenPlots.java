@@ -11,11 +11,13 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
+import dev.stray.client.util.SafeFiles;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -26,6 +28,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Skyblocker Garden plot grid: capture Configure Plots, show it beside
@@ -48,37 +51,22 @@ public final class GardenPlots {
 				ScreenEvents.remove(screen).register(closed -> capture(container));
 				return;
 			}
-			if (!(screen instanceof InventoryScreen inventory)) {
-				return;
-			}
-			if (!visible()) {
+			if (!(screen instanceof InventoryScreen inventory) || !visible()) {
 				return;
 			}
 			widget = new GardenPlotsWidget(bounds(inventory));
 			ScreenEvents.remove(screen).register(closed -> widget = null);
-			ScreenMouseEvents.allowMouseClick(screen).register((opened, event) -> {
-				if (widget == null || !visible()) {
-					return true;
-				}
-				return !widget.mouseClicked(event);
-			});
-			ScreenMouseEvents.allowMouseRelease(screen).register((opened, event) -> {
-				if (widget == null) {
-					return true;
-				}
-				return !widget.mouseReleased(event);
-			});
-			ScreenMouseEvents.allowMouseDrag(screen).register((opened, event, dx, dy) -> {
-				if (widget == null) {
-					return true;
-				}
-				return !widget.mouseDragged(event);
-			});
+			ScreenMouseEvents.allowMouseClick(screen).register((opened, event) ->
+				widget == null || !visible() || !widget.mouseClicked(event));
+			ScreenMouseEvents.allowMouseRelease(screen).register((opened, event) ->
+				widget == null || !widget.mouseReleased());
+			ScreenMouseEvents.allowMouseDrag(screen).register((opened, event, dx, dy) ->
+				widget == null || !widget.mouseDragged(event));
 		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
 	}
 
-	public static void extract(AbstractContainerScreen<?> screen, net.minecraft.client.gui.GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+	public static void extract(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		if (widget == null || !visible() || !(screen instanceof InventoryScreen inventory)) {
 			return;
 		}
@@ -100,13 +88,13 @@ public final class GardenPlots {
 			JsonObject object = new JsonObject();
 			object.addProperty("icon", plot.icon);
 			object.addProperty("name", plot.name);
-			if (plot.customIcon != null && !plot.customIcon.isBlank()) {
+			if (!plot.customIcon.isBlank()) {
 				object.addProperty("customIcon", plot.customIcon);
 			}
 			array.add(object);
 		}
 		try {
-			dev.stray.client.util.SafeFiles.write(PATH, GSON.toJson(array));
+			SafeFiles.write(PATH, GSON.toJson(array));
 		} catch (IOException exception) {
 			Stray.LOGGER.warn("Could not write stray-garden-plots.json", exception);
 		}
@@ -121,14 +109,12 @@ public final class GardenPlots {
 			int limit = Math.min(PLOTS.length, array.size());
 			for (int i = 0; i < limit; i++) {
 				JsonElement element = array.get(i);
-				if (element == null || element.isJsonNull() || !element.isJsonObject()) {
-					PLOTS[i] = null;
+				if (!element.isJsonObject()) {
 					continue;
 				}
 				JsonObject object = element.getAsJsonObject();
 				String name = object.has("name") ? object.get("name").getAsString() : "";
 				if (name.isBlank()) {
-					PLOTS[i] = null;
 					continue;
 				}
 				String icon = object.has("icon") ? object.get("icon").getAsString() : "";
@@ -141,46 +127,31 @@ public final class GardenPlots {
 	}
 
 	private static void capture(AbstractContainerScreen<?> screen) {
-		var slots = screen.getMenu().slots;
+		List<Slot> slots = screen.getMenu().slots;
 		for (int row = 0; row < 5; row++) {
 			for (int col = 2; col < 7; col++) {
 				int slotId = row * 9 + col;
 				if (slotId == 22 || slotId >= slots.size()) {
 					continue;
 				}
-				Slot slot = slots.get(slotId);
-				ItemStack stack = slot.getItem();
-				if (skipIcon(stack)) {
-					continue;
-				}
-				String raw = ChatFormatting.stripFormatting(stack.getHoverName().getString());
-				if (raw == null) {
-					continue;
-				}
-				String[] parts = raw.split("-", 2);
-				if (parts.length < 2) {
+				ItemStack stack = slots.get(slotId).getItem();
+				String[] parts = ChatFormatting.stripFormatting(stack.getHoverName().getString()).split("-", 2);
+				if (skipIcon(stack) || parts.length < 2 || parts[1].trim().isEmpty()) {
 					continue;
 				}
 				int index = row * 5 + (col - 2);
-				String name = parts[1].trim();
-				if (name.isEmpty() || index < 0 || index >= PLOTS.length) {
-					continue;
-				}
 				Plot previous = PLOTS[index];
-				PLOTS[index] = new Plot(ItemIds.idOf(stack), name, previous == null ? "" : previous.customIcon);
+				PLOTS[index] = new Plot(ItemIds.idOf(stack), parts[1].trim(), previous == null ? "" : previous.customIcon);
 			}
 		}
 		save();
 	}
 
 	private static boolean skipIcon(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return true;
-		}
-		String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-		return "oak_button".equals(path)
-			|| "red_stained_glass_pane".equals(path)
-			|| "black_stained_glass_pane".equals(path);
+		return stack.isEmpty() || switch (BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath()) {
+			case "oak_button", "red_stained_glass_pane", "black_stained_glass_pane" -> true;
+			default -> false;
+		};
 	}
 
 	private static GardenPlotsWidget.Bounds bounds(InventoryScreen screen) {
@@ -193,19 +164,9 @@ public final class GardenPlots {
 		);
 	}
 
-	static final class Plot {
-		final String icon;
-		final String name;
-		final String customIcon;
-
-		Plot(String icon, String name, String customIcon) {
-			this.icon = icon == null ? "" : icon;
-			this.name = name == null ? "" : name;
-			this.customIcon = customIcon == null ? "" : customIcon;
-		}
-
+	record Plot(String icon, String name, String customIcon) {
 		Plot withCustom(String next) {
-			return new Plot(icon, name, next == null ? "" : next);
+			return new Plot(icon, name, next);
 		}
 	}
 }

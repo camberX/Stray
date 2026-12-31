@@ -1,15 +1,17 @@
 package dev.stray.client.menu;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
+import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.StoragePreview;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Json;
+import dev.stray.client.util.Text;
 import dev.stray.client.value.ItemPrices;
 import dev.stray.client.value.ItemValue;
 import net.minecraft.ChatFormatting;
@@ -20,7 +22,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -102,11 +103,8 @@ public final class ContainerValue {
 		if (!config.containerValue || !SkyblockLocation.inSkyblock) {
 			return false;
 		}
-		if (screen instanceof InventoryScreen) {
-			return config.containerValueInventory;
-		}
 		if (!(screen instanceof ContainerScreen)) {
-			return false;
+			return screen instanceof InventoryScreen && config.containerValueInventory;
 		}
 		if (DungeonStats.thaumaturgy(screen)) {
 			return false; // its power stones are buttons, not your items
@@ -119,8 +117,8 @@ public final class ContainerValue {
 		return plain(screen.getTitle().getString());
 	}
 
-	private static String plain(String text) {
-		return text.replaceAll("\u00A7.", "").trim();
+	static String plain(String text) {
+		return Text.strip(text).trim();
 	}
 
 	// ------------------------------------------------------------------ values
@@ -196,34 +194,28 @@ public final class ContainerValue {
 	}
 
 	private static Valued value(ItemValue.Data prices, ItemStack stack) {
+		Valued nothing = new Valued(stack.getCount(), null, List.of());
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
 		if (data == null || data.isEmpty()) {
-			return new Valued(stack.getCount(), null, List.of());
+			return nothing;
 		}
 		StrayConfig config = StrayConfig.get();
-		CompoundTag tag = data.copyTag();
-		JsonElement json = new Dynamic<>(NbtOps.INSTANCE, tag).convert(JsonOps.INSTANCE).getValue();
-		if (!json.isJsonObject()) {
-			return new Valued(stack.getCount(), null, List.of());
-		}
-		JsonObject extra = json.getAsJsonObject();
-		if (!extra.has("id") && extra.has("ExtraAttributes") && extra.get("ExtraAttributes").isJsonObject()) {
-			extra = extra.getAsJsonObject("ExtraAttributes");
+		JsonObject extra = new Dynamic<>(NbtOps.INSTANCE, data.copyTag()).convert(JsonOps.INSTANCE).getValue().getAsJsonObject();
+		JsonObject inner = extra.has("id") ? null : Json.object(extra, "ExtraAttributes");
+		if (inner != null) {
+			extra = inner;
 		}
 		boolean soulbound = extra.has("donated_museum");
 		String last = "";
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore != null) {
-			for (Component line : lore.lines()) {
-				String text = plain(line.getString());
-				soulbound |= text.equals("* Soulbound *") || text.equals("* Co-op Soulbound *");
-				if (!text.isEmpty()) {
-					last = text;
-				}
+		for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
+			String text = plain(line.getString());
+			soulbound |= text.equals("* Soulbound *") || text.equals("* Co-op Soulbound *");
+			if (!text.isEmpty()) {
+				last = text;
 			}
 		}
 		if (soulbound && config.containerValueNoSoulbound) {
-			return new Valued(stack.getCount(), null, List.of());
+			return nothing;
 		}
 		String name = plain(stack.getHoverName().getString());
 		ItemValue.Result result;
@@ -231,7 +223,7 @@ public final class ContainerValue {
 			result = ItemValue.of(prices, extra, name, last, stack.getCount(), config.containerValueMode, !config.containerValueNoCosmetics);
 		} catch (RuntimeException e) {
 			// Item data in a shape we don't know: list it as unpriced instead of breaking the menu.
-			dev.stray.Stray.LOGGER.warn("Container value: could not read {}", name, e);
+			Stray.LOGGER.warn("Container value: could not read {}", name, e);
 			result = new ItemValue.Result(0, List.of(), null, true);
 		}
 		List<Piece> pieces = pieces(stack.getHoverName());
@@ -299,9 +291,8 @@ public final class ContainerValue {
 		Theme.refresh();
 		Font font = Minecraft.getInstance().font;
 		int foot = FOOT + (unpriced > 0 ? 10 : 0);
-		int maxH = overlay ? screen.height - 20 : Math.max(access.stray$imageHeight(), 120);
 		int top = overlay ? 10 : access.stray$topPos();
-		maxH = Math.min(maxH, screen.height - top - 4);
+		int maxH = Math.min(overlay ? screen.height - 20 : Math.max(access.stray$imageHeight(), 120), screen.height - top - 4);
 		int content = Math.max(1, rows.size()) * ROW;
 		listH = Math.max(ROW, Math.min(content, maxH - HEAD - foot));
 		w = Math.min(WIDTH, room);
@@ -310,13 +301,10 @@ public final class ContainerValue {
 		y = top;
 
 		float max = Math.max(0, content - listH);
-		scrollTarget = Math.max(0, Math.min(max, scrollTarget));
-		scroll += (scrollTarget - scroll) * 0.35f;
-		if (Math.abs(scrollTarget - scroll) < 0.5f) {
-			scroll = scrollTarget;
-		}
+		scrollTarget = Math.clamp(scrollTarget, 0, max);
+		scroll = ease(scroll, scrollTarget);
 
-		GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		int inner = w - PAD * 2 - (max > 0 ? BAR + 3 : 0);
 		GuiDraw.small(graphics, font, fit(font, "Container value", inner), x + PAD, y + 5, Theme.ACCENT);
 		int listY = y + HEAD;
@@ -325,7 +313,7 @@ public final class ContainerValue {
 			String text = usedPrices == null ? "Loading prices" : "Nothing with a price";
 			GuiDraw.small(graphics, font, fit(font, text, inner), x + PAD, listY + 2, Theme.MUTED);
 		} else if (GuiDraw.scissor(graphics, x, listY, w, listH)) {
-			boolean inList = mouseX >= x && mouseX < x + w && mouseY >= listY && mouseY < listY + listH;
+			boolean inList = StorageOverlay.in(mouseX, mouseY, x, listY, w, listH);
 			for (int i = 0; i < rows.size(); i++) {
 				float rowY = listY + i * ROW - scroll;
 				if (rowY + ROW <= listY || rowY >= listY + listH) {
@@ -348,18 +336,12 @@ public final class ContainerValue {
 			}
 			GuiDraw.disableScissor(graphics);
 		}
-		if (max > 0) {
-			int barX = x + w - PAD - BAR + 2;
-			float knob = Math.max(10, listH * listH / (float) content);
-			GuiDraw.fill(graphics, barX, listY, BAR, listH, Theme.HUD_TRACK);
-			GuiDraw.fill(graphics, barX, listY + (listH - knob) * (scroll / max), BAR, knob, Theme.ACCENT);
-		}
+		bar(graphics, x + w - PAD - BAR + 2, listY, listH, content, scroll);
 
 		int footY = listY + listH;
 		GuiDraw.fill(graphics, x + PAD, footY + 2, w - PAD * 2, 0.5f, Theme.HUD_LINE);
-		String all = coins(total);
 		GuiDraw.small(graphics, font, "Total", x + PAD, footY + 6, Theme.TEXT);
-		GuiDraw.small(graphics, font, all, x + w - PAD - GuiDraw.smallWidth(font, all), footY + 6, Theme.ACCENT);
+		endingAt(graphics, font, coins(total), x + w - PAD, footY + 6, Theme.ACCENT);
 		if (unpriced > 0) {
 			String note = unpriced == 1 ? "1 item has no full price" : unpriced + " items have no full price";
 			GuiDraw.small(graphics, font, fit(font, note, w - PAD * 2), x + PAD, footY + 16, Theme.MUTED);
@@ -371,6 +353,33 @@ public final class ContainerValue {
 			}
 			breakdown(graphics, font, screen, hovered, mouseX, mouseY);
 		}
+	}
+
+	/** One frame of a list's scrolling towards where it was scrolled to. */
+	static float ease(float scroll, float target) {
+		float next = scroll + (target - scroll) * 0.35f;
+		return Math.abs(target - next) < 0.5f ? target : next;
+	}
+
+	/** The scrollbar of a panel's list; nothing when all of it fits. */
+	static void bar(GuiGraphicsExtractor graphics, int barX, int listY, int listH, int content, float scroll) {
+		float max = content - listH;
+		if (max > 0) {
+			float knob = Math.max(10, listH * listH / (float) content);
+			GuiDraw.fill(graphics, barX, listY, BAR, listH, Theme.HUD_TRACK);
+			GuiDraw.fill(graphics, barX, listY + (listH - knob) * (scroll / max), BAR, knob, Theme.ACCENT);
+		}
+	}
+
+	/** A small text that ends at {@code right}. */
+	static void endingAt(GuiGraphicsExtractor graphics, Font font, String text, float right, float y, int color) {
+		GuiDraw.small(graphics, font, text, right - GuiDraw.smallWidth(font, text), y, color);
+	}
+
+	/** A label on the left, cut where it would reach the value, and the value on the right. */
+	static void line(GuiGraphicsExtractor graphics, Font font, String label, int labelColor, String value, int valueColor, float x, float y, int width) {
+		GuiDraw.small(graphics, font, fit(font, label, width - GuiDraw.smallWidth(font, value) - 4), x, y, labelColor);
+		endingAt(graphics, font, value, x + width, y, valueColor);
 	}
 
 	private static void outline(GuiGraphicsExtractor graphics, AbstractContainerScreenAccessor access, Row row) {
@@ -398,19 +407,17 @@ public final class ContainerValue {
 		int boxH = 15 + parts.size() * 10 + 15;
 		int boxX = Math.max(2, Math.min(mouseX + 10, screen.width - boxW - 2));
 		int boxY = Math.max(2, Math.min(mouseY + 8, screen.height - boxH - 2));
-		GuiDraw.panel(graphics, boxX, boxY, boxW, boxH, 5, Theme.withAlpha(Theme.HUD_WINDOW, 0xF8), Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, boxX, boxY, boxW, boxH, 5, Theme.withAlpha(Theme.HUD_WINDOW, 0xF8));
 		drawName(graphics, font, row.name, boxX + PAD, boxY + 5, nameW);
 		float lineY = boxY + 16;
 		for (ItemValue.Part part : parts) {
-			String price = partPrice(part);
 			GuiDraw.small(graphics, font, part.name(), boxX + PAD, lineY, Theme.MUTED);
-			GuiDraw.small(graphics, font, price, boxX + boxW - PAD - GuiDraw.smallWidth(font, price), lineY, part.known() ? Theme.TEXT : Theme.MUTED);
+			endingAt(graphics, font, partPrice(part), boxX + boxW - PAD, lineY, part.known() ? Theme.TEXT : Theme.MUTED);
 			lineY += 10;
 		}
-		String all = coins(row.unit.total());
 		GuiDraw.fill(graphics, boxX + PAD, lineY, boxW - PAD * 2, 0.5f, Theme.HUD_LINE);
 		GuiDraw.small(graphics, font, "Total", boxX + PAD, lineY + 3, Theme.TEXT);
-		GuiDraw.small(graphics, font, all, boxX + boxW - PAD - GuiDraw.smallWidth(font, all), lineY + 3, Theme.ACCENT);
+		endingAt(graphics, font, coins(row.unit.total()), boxX + boxW - PAD, lineY + 3, Theme.ACCENT);
 	}
 
 	private static float nameWidth(Font font, List<Piece> name) {
@@ -471,7 +478,7 @@ public final class ContainerValue {
 	// ------------------------------------------------------------------ mouse
 
 	private static boolean over(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
-		return w > 0 && screen == shown && applies(screen) && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+		return w > 0 && screen == shown && applies(screen) && StorageOverlay.in(mouseX, mouseY, x, y, w, h);
 	}
 
 	public static boolean mouseScrolled(AbstractContainerScreen<?> screen, double mouseX, double mouseY, double amount) {

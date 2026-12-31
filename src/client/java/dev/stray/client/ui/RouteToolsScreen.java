@@ -3,6 +3,7 @@ package dev.stray.client.ui;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.dungeon.RouteTools;
+import dev.stray.client.dungeon.RouteTools.Option;
 import dev.stray.client.input.MouseButtons;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -14,6 +15,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 public class RouteToolsScreen extends SubScreen {
 	private static final float ROW_H = 22f;
 	private static final String[] STYLES = {"Outline + fill", "Outline", "Glow + fill", "Glow"};
+	private static final Option[] OPTIONS = {Option.WAIT_CLEAR, Option.PAUSE, Option.SMART, Option.WAY_OUT, Option.PLANNER, Option.PRE_AIM, Option.SWAP_TOOL, Option.KEEP_NEXT, Option.SPLITS};
 	private final List<RouteTools.Row> rooms = RouteTools.rooms();
 	private final String summary;
 	private int listening = -1;
@@ -35,8 +37,8 @@ public class RouteToolsScreen extends SubScreen {
 	static float link(float y, EtherwarpAimScreen from, float x, float w) {
 		y = from.divider(x, y + 8f, w);
 		y = from.section("Break markers", x, y);
-		y = from.toggleRow("Show breaks", RouteTools.showBreaks(), x, y, w, RouteTools::setShowBreaks);
-		if (RouteTools.showBreaks()) {
+		y = from.toggleRow(Option.SHOW_BREAKS.title, Option.SHOW_BREAKS.on(), x, y, w, Option.SHOW_BREAKS::set);
+		if (Option.SHOW_BREAKS.on()) {
 			from.text("Style", x, y + 2f, 18f, MUTED);
 			float left = x + 56f, at = left, row = y + 2f;
 			for (int i = 0; i < STYLES.length; i++) {
@@ -56,15 +58,7 @@ public class RouteToolsScreen extends SubScreen {
 	@Override
 	protected float body(float x, float y, float w) {
 		y = section("While running", x, y);
-		y = toggleRow("Hide warps until the room is cleared", RouteTools.waitClear(), x, y, w, RouteTools::setWaitClear);
-		y = toggleRow("Pause at secrets", RouteTools.pause(), x, y, w, RouteTools::setPause);
-		y = toggleRow("Smart start", RouteTools.smart(), x, y, w, RouteTools::setSmart);
-		y = toggleRow("Warp to the way out after the last secret", RouteTools.wayOut(), x, y, w, RouteTools::setWayOut);
-		y = toggleRow("Pick the best next room", RouteTools.planner(), x, y, w, RouteTools::setPlanner);
-		y = toggleRow("Show the next room's first warp early", RouteTools.preAim(), x, y, w, RouteTools::setPreAim);
-		y = toggleRow("Swap to Dungeonbreaker at breaks", RouteTools.swapTool(), x, y, w, RouteTools::setSwapTool);
-		y = toggleRow("Don't break the next warp block", RouteTools.keepNext(), x, y, w, RouteTools::setKeepNext);
-		y = toggleRow("Split times", RouteTools.splits(), x, y, w, RouteTools::setSplits);
+		for (Option option : OPTIONS) y = toggleRow(option.title, option.on(), x, y, w, option::set);
 		y = section("Keys", x, y + 6f);
 		float labels = labelColumn(RouteTools.LABELS), half = (w - 8f) / 2f;
 		for (int i = 0; i < RouteTools.LABELS.length; i++) {
@@ -76,7 +70,7 @@ public class RouteToolsScreen extends SubScreen {
 		}
 		y = section(summary, x, y + 4f);
 		y = list("rooms", rooms.size(), ROW_H, x, y, w, listHeight(y, 40f, ROW_H, Math.min(rooms.size(), 8), 3), "No room list yet", this::row);
-		return buttons(x, y + 10f, w, new Object[0][], new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
+		return buttons(x, y + 10f, w, List.of(), primary("Done", this::onClose));
 	}
 
 	private void row(int i, float x, float y, float w, float h, boolean hovered) {

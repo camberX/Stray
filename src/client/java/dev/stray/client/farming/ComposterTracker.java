@@ -6,21 +6,17 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemAppearance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
-import net.minecraft.world.level.GameType;
-import net.minecraft.world.scores.PlayerTeam;
 
-import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -53,14 +49,6 @@ public final class ComposterTracker {
 	private static final int FUEL_SLOT = 7;
 	private static long liveOrganicMax = -1;
 	private static long liveFuelMax = -1;
-	private static final Comparator<PlayerInfo> TAB_ORDER = Comparator
-		.comparingInt((PlayerInfo info) -> -info.getTabListOrder())
-		.thenComparingInt(info -> info.getGameMode() == GameType.SPECTATOR ? 1 : 0)
-		.thenComparing(info -> {
-			PlayerTeam team = info.getTeam();
-			return team == null ? "" : team.getName();
-		})
-		.thenComparing(info -> info.getProfile().name(), String.CASE_INSENSITIVE_ORDER);
 
 	private static Snapshot snapshot = Snapshot.empty();
 	private static int parseTick = Integer.MIN_VALUE;
@@ -70,7 +58,7 @@ public final class ComposterTracker {
 	}
 
 	public static void tick(Minecraft client) {
-		if (client == null || client.player == null || client.level == null) {
+		if (client.player == null || client.level == null) {
 			reset();
 			return;
 		}
@@ -117,16 +105,9 @@ public final class ComposterTracker {
 	}
 
 	private static Parsed readWidget(Minecraft client) {
-		ClientPacketListener connection = client.player.connection;
-		if (connection == null) {
-			return null;
-		}
-		List<PlayerInfo> infos = new ArrayList<>(connection.getListedOnlinePlayers());
-		infos.sort(TAB_ORDER);
-		List<String> lines = new ArrayList<>(infos.size());
-		for (PlayerInfo info : infos) {
-			lines.add(clean(TabList.displayName(info)));
-		}
+		List<String> lines = PestCooldown.tabEntries(client).stream()
+			.map(info -> clean(TabList.displayName(info)))
+			.toList();
 		String profile = "";
 		for (String line : lines) {
 			Matcher matcher = PROFILE.matcher(line);
@@ -139,22 +120,20 @@ public final class ComposterTracker {
 			if (!lines.get(i).equalsIgnoreCase("Composter:")) {
 				continue;
 			}
-			long organic = -1;
-			long fuel = -1;
-			long stored = -1;
+			long organic = 0;
+			long fuel = 0;
+			long stored = 0;
 			long maxOrganic = -1;
 			long maxFuel = -1;
 			String time = "";
 			boolean started = false;
 			for (int j = i + 1; j < Math.min(lines.size(), i + 8); j++) {
 				String line = lines.get(j);
-				if (line.isEmpty()) {
-					if (started) {
-						break;
-					}
-					continue;
+				if (line.isEmpty() && started) {
+					break;
 				}
 				Matcher value = VALUE.matcher(line);
+				Matcher timeLine = TIME.matcher(line);
 				if (value.matches()) {
 					started = true;
 					long amount = parseAmount(value.group(2));
@@ -168,28 +147,15 @@ public final class ComposterTracker {
 							fuel = amount;
 							maxFuel = cap;
 						}
-						case "stored compost" -> stored = amount;
-						default -> {
-						}
+						default -> stored = amount;
 					}
-					continue;
-				}
-				Matcher timeLine = TIME.matcher(line);
-				if (timeLine.matches()) {
+				} else if (timeLine.matches()) {
 					started = true;
 					time = timeLine.group(1).trim();
 				}
 			}
-			if (organic >= 0 || fuel >= 0 || stored >= 0 || !time.isEmpty()) {
-				return new Parsed(
-					Math.max(0, organic),
-					Math.max(0, fuel),
-					Math.max(0, stored),
-					time,
-					profile,
-					maxOrganic,
-					maxFuel
-				);
+			if (started) {
+				return new Parsed(organic, fuel, stored, time, profile, maxOrganic, maxFuel);
 			}
 		}
 		return null;
@@ -198,12 +164,13 @@ public final class ComposterTracker {
 	private static Snapshot calculate(Parsed parsed, StrayConfig config) {
 		boolean active = !parsed.time.equalsIgnoreCase("INACTIVE");
 		int nextSeconds = active ? parseDuration(parsed.time) : -1;
+		boolean running = nextSeconds >= 0;
 		boolean matchingProfile = parsed.profile.isBlank()
 			|| config.composterProfile.isBlank()
 			|| parsed.profile.equalsIgnoreCase(config.composterProfile);
 		boolean upgradesKnown = config.composterUpgradesKnown && matchingProfile;
-		long formulaOrganic = upgradesKnown ? organicCapacity(config.composterOrganicMatterCap) : -1;
-		long formulaFuel = upgradesKnown ? fuelCapacity(config.composterFuelCap) : -1;
+		long formulaOrganic = upgradesKnown ? capacity(config.composterOrganicMatterCap, ORGANIC_BASE, ORGANIC_PER_LEVEL) : -1;
+		long formulaFuel = upgradesKnown ? capacity(config.composterFuelCap, FUEL_BASE, FUEL_PER_LEVEL) : -1;
 		long maxOrganic = firstCap(liveOrganicMax, config.composterMaxOrganic, formulaOrganic, parsed.maxOrganic);
 		long maxFuel = firstCap(liveFuelMax, config.composterMaxFuel, formulaFuel, parsed.maxFuel);
 		double speedFactor = 1d + config.composterSpeed * 0.2d;
@@ -212,24 +179,18 @@ public final class ComposterTracker {
 		double organicPer = 4_000d * costFactor;
 		double fuelPer = 2_000d * costFactor;
 		double multi = 1d + config.composterMultiDrop * 0.03d;
-		double fraction = active && nextSeconds >= 0
-			? Math.max(0d, Math.min(1d, nextSeconds / secondsPer))
-			: 0d;
-		long extra = Math.min(
-			cyclesAfterNext(parsed.organic, fraction, organicPer),
-			cyclesAfterNext(parsed.fuel, fraction, fuelPer)
-		);
-		if (!active || nextSeconds < 0) {
-			extra = Math.max(0L, (long) Math.floor(Math.min(parsed.organic / organicPer, parsed.fuel / fuelPer)));
-		}
-		long remainingCycles = extra + (active && nextSeconds >= 0 ? 1 : 0);
-		long predicted = Math.max(0L, Math.round(remainingCycles * multi));
+		double fraction = running ? Math.max(0d, Math.min(1d, nextSeconds / secondsPer)) : 0d;
+		long extra = running
+			? Math.min(
+				cyclesAfterNext(parsed.organic, fraction, organicPer),
+				cyclesAfterNext(parsed.fuel, fraction, fuelPer)
+			)
+			: Math.max(0L, (long) Math.floor(Math.min(parsed.organic / organicPer, parsed.fuel / fuelPer)));
+		long predicted = Math.max(0L, Math.round((extra + (running ? 1 : 0)) * multi));
 		double perHour = 3_600d / secondsPer * multi;
-		String empty = !active
-			? "Inactive"
-			: nextSeconds < 0
-				? "?"
-				: formatDuration(emptySeconds(parsed.organic, parsed.fuel, nextSeconds, secondsPer, organicPer, fuelPer));
+		String empty = running
+			? formatDuration(Math.max(0L, Math.round(nextSeconds + extra * secondsPer)))
+			: active ? "?" : "Inactive";
 		return new Snapshot(
 			true,
 			active,
@@ -244,21 +205,6 @@ public final class ComposterTracker {
 			perHour,
 			upgradesKnown
 		);
-	}
-
-	private static long emptySeconds(
-		long organic,
-		long fuel,
-		int nextSeconds,
-		double secondsPer,
-		double organicPer,
-		double fuelPer
-	) {
-		double fraction = Math.max(0d, Math.min(1d, nextSeconds / secondsPer));
-		long organicCycles = cyclesAfterNext(organic, fraction, organicPer);
-		long fuelCycles = cyclesAfterNext(fuel, fraction, fuelPer);
-		double result = nextSeconds + Math.min(organicCycles, fuelCycles) * secondsPer;
-		return Math.max(0L, Math.round(result));
 	}
 
 	private static long cyclesAfterNext(long amount, double fraction, double required) {
@@ -280,36 +226,32 @@ public final class ComposterTracker {
 		int upper = Math.max(0, slots.size() - 36);
 		for (int i = 0; i < upper; i++) {
 			Slot slot = slots.get(i);
-			if (client.player != null && slot.container == client.player.getInventory()) {
+			if (slot.container == client.player.getInventory()) {
 				continue;
 			}
 			ItemStack stack = slot.getItem();
-			if (stack == null || stack.isEmpty()) {
+			if (stack.isEmpty()) {
 				continue;
 			}
+			boolean prior = ItemAppearance.suppress();
 			try {
 				String name = itemName(stack).toLowerCase(Locale.ROOT);
 				boolean organicPane = i == ORGANIC_SLOT || name.contains("organic");
 				boolean fuelPane = !organicPane && (i == FUEL_SLOT || name.contains("fuel"));
-				if (organicPane) {
-					sawOrganic = true;
-				}
-				if (fuelPane) {
-					sawFuel = true;
-				}
+				sawOrganic |= organicPane;
+				sawFuel |= fuelPane;
 				if (!organicPane && !fuelPane) {
 					continue;
 				}
 				long total = firstRatioMax(itemBlob(stack), organicPane ? ORGANIC_BASE : FUEL_BASE);
-				if (total <= 0) {
-					continue;
-				}
-				if (organicPane) {
+				if (total > 0 && organicPane) {
 					organicMax = total;
-				} else {
+				} else if (total > 0) {
 					fuelMax = total;
 				}
 			} catch (RuntimeException ignored) {
+			} finally {
+				ItemAppearance.resume(prior);
 			}
 		}
 		if (!titled && !(sawOrganic && sawFuel)) {
@@ -321,77 +263,54 @@ public final class ComposterTracker {
 	}
 
 	private static void persistCaps(long organicMax, long fuelMax, boolean authoritative) {
-		if (organicMax <= 0 && fuelMax <= 0) {
-			return;
-		}
 		StrayConfig config = StrayConfig.get();
-		boolean changed = false;
-		if (organicMax > 0 && acceptCap(organicMax, config.composterMaxOrganic, authoritative)) {
+		boolean known = config.composterUpgradesKnown;
+		boolean organic = acceptCap(organicMax, config.composterMaxOrganic, authoritative);
+		boolean fuel = acceptCap(fuelMax, config.composterMaxFuel, authoritative);
+		if (organic) {
 			config.composterMaxOrganic = organicMax;
 			int implied = capLevel(organicMax, ORGANIC_BASE, ORGANIC_PER_LEVEL);
-			if (!config.composterUpgradesKnown || implied > config.composterOrganicMatterCap) {
-				config.composterOrganicMatterCap = implied;
-			}
-			changed = true;
+			config.composterOrganicMatterCap = known ? Math.max(implied, config.composterOrganicMatterCap) : implied;
 		}
-		if (fuelMax > 0 && acceptCap(fuelMax, config.composterMaxFuel, authoritative)) {
+		if (fuel) {
 			config.composterMaxFuel = fuelMax;
 			int implied = capLevel(fuelMax, FUEL_BASE, FUEL_PER_LEVEL);
-			if (!config.composterUpgradesKnown || implied > config.composterFuelCap) {
-				config.composterFuelCap = implied;
-			}
-			changed = true;
+			config.composterFuelCap = known ? Math.max(implied, config.composterFuelCap) : implied;
 		}
-		if (changed) {
+		if (organic || fuel) {
 			config.save();
 		}
 	}
 
 	private static boolean acceptCap(long incoming, long stored, boolean authoritative) {
-		if (incoming <= 0) {
-			return false;
-		}
-		if (stored <= 0) {
-			return true;
-		}
-		if (authoritative) {
-			return incoming != stored;
-		}
-		return incoming > stored;
+		return incoming > 0 && (stored <= 0 || (authoritative ? incoming != stored : incoming > stored));
 	}
 
 	private static void shrinkInflatedCaps() {
 		StrayConfig config = StrayConfig.get();
-		if (!legacyOrganic(config.composterMaxOrganic)) {
+		long max = config.composterMaxOrganic;
+		if (!legacyOrganic(max)) {
 			return;
 		}
-		long organic = config.composterUpgradesKnown
-			? organicCapacity(config.composterOrganicMatterCap)
-			: organicCapacity(capLevel(config.composterMaxOrganic, ORGANIC_BASE, 30_000L));
-		if (organic <= 0 || config.composterMaxOrganic == organic) {
-			return;
+		int level = config.composterUpgradesKnown
+			? config.composterOrganicMatterCap
+			: capLevel(max, ORGANIC_BASE, 30_000L);
+		long organic = capacity(level, ORGANIC_BASE, ORGANIC_PER_LEVEL);
+		if (organic != max) {
+			config.composterMaxOrganic = organic;
+			config.save();
 		}
-		config.composterMaxOrganic = organic;
-		config.save();
 	}
 
 	/** Old HUD used 30k/level. 220k is also a valid 20k/level cap, so leave those alone. */
 	private static boolean legacyOrganic(long max) {
-		if (max <= ORGANIC_BASE) {
-			return false;
-		}
 		long extra = max - ORGANIC_BASE;
-		return extra % 30_000L == 0 && extra % ORGANIC_PER_LEVEL != 0;
+		return extra > 0 && extra % 30_000L == 0 && extra % ORGANIC_PER_LEVEL != 0;
 	}
 
-	static long firstRatioMax(String blob, long minCap) {
-		if (blob == null || blob.isBlank()) {
-			return 0L;
-		}
-		long best = 0L;
-		best = Math.max(best, bestRatio(blob, minCap));
-		String normalized = stripCodes(blob).replaceAll("[\\p{Cf}]", "").replace('\u00A0', ' ');
-		return Math.max(best, bestRatio(normalized, minCap));
+	private static long firstRatioMax(String blob, long minCap) {
+		String normalized = Text.strip(blob).replaceAll("[\\p{Cf}]", "").replace('\u00A0', ' ');
+		return Math.max(bestRatio(blob, minCap), bestRatio(normalized, minCap));
 	}
 
 	private static long bestRatio(String text, long minCap) {
@@ -410,12 +329,8 @@ public final class ComposterTracker {
 		return StrayConfig.clamp((int) Math.round((max - base) / (double) perLevel), 0, 25);
 	}
 
-	private static long organicCapacity(int level) {
-		return ORGANIC_BASE + Math.max(0, level) * ORGANIC_PER_LEVEL;
-	}
-
-	private static long fuelCapacity(int level) {
-		return FUEL_BASE + Math.max(0, level) * FUEL_PER_LEVEL;
+	private static long capacity(int level, long base, long perLevel) {
+		return base + Math.max(0, level) * perLevel;
 	}
 
 	private static long firstCap(long... values) {
@@ -428,48 +343,20 @@ public final class ComposterTracker {
 	}
 
 	private static String itemName(ItemStack stack) {
-		boolean prior = ItemAppearance.suppress();
-		try {
-			if (stack == null || stack.isEmpty()) {
-				return "";
-			}
-			Component custom = stack.get(DataComponents.CUSTOM_NAME);
-			if (custom != null && !clean(custom).isBlank()) {
-				return clean(custom);
-			}
-			return clean(stack.getHoverName());
-		} finally {
-			ItemAppearance.resume(prior);
-		}
+		return Text.firstNonBlank(clean(stack.get(DataComponents.CUSTOM_NAME)), clean(stack.getHoverName()));
 	}
 
 	private static String itemBlob(ItemStack stack) {
-		boolean prior = ItemAppearance.suppress();
-		try {
-			if (stack == null || stack.isEmpty()) {
-				return "";
-			}
-			StringBuilder out = new StringBuilder();
-			Text.appendLine(out, stack.get(DataComponents.CUSTOM_NAME));
-			Text.appendLine(out, stack.get(DataComponents.ITEM_NAME));
-			Text.appendLine(out, stack.getHoverName());
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore != null) {
-				for (Component line : lore.lines()) {
-					Text.appendLine(out, line);
-				}
-				for (Component line : lore.styledLines()) {
-					Text.appendLine(out, line);
-				}
-			}
-			CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-			if (data != null && !data.isEmpty()) {
-				out.append('\n').append(data.copyTag());
-			}
-			return out.toString();
-		} finally {
-			ItemAppearance.resume(prior);
+		StringBuilder out = new StringBuilder();
+		Text.appendLine(out, stack.get(DataComponents.CUSTOM_NAME));
+		Text.appendLine(out, stack.get(DataComponents.ITEM_NAME));
+		Text.appendLine(out, stack.getHoverName());
+		stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().forEach(line -> Text.appendLine(out, line));
+		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+		if (data != null && !data.isEmpty()) {
+			out.append('\n').append(data.copyTag());
 		}
+		return out.toString();
 	}
 
 	private static void readUpgrades(Minecraft client, String profile) {
@@ -477,37 +364,27 @@ public final class ComposterTracker {
 			|| !"Composter Upgrades".equalsIgnoreCase(clean(screen.getTitle()))) {
 			return;
 		}
-		String profileKey = profile == null ? "" : profile.trim();
-		int speed = -1;
-		int multi = -1;
-		int fuelCap = -1;
-		int organicCap = -1;
-		int cost = -1;
+		Map<String, Integer> levels = new HashMap<>();
 		List<Slot> slots = screen.getMenu().slots;
 		int upper = Math.max(0, slots.size() - 36);
 		for (int i = 0; i < upper; i++) {
 			String name = clean(slots.get(i).getItem().getHoverName());
 			Matcher matcher = UPGRADE.matcher(name);
-			if (!matcher.matches()) {
-				continue;
-			}
-			int level = parseLevel(matcher.group(2));
-			switch (matcher.group(1).toLowerCase(Locale.ROOT)) {
-				case "composter speed" -> speed = level;
-				case "multi drop" -> multi = level;
-				case "fuel cap" -> fuelCap = level;
-				case "organic matter cap" -> organicCap = level;
-				case "cost reduction" -> cost = level;
-				default -> {
-				}
+			if (matcher.matches()) {
+				levels.put(matcher.group(1).toLowerCase(Locale.ROOT), parseLevel(matcher.group(2)));
 			}
 		}
-		if (speed < 0 || multi < 0 || fuelCap < 0 || organicCap < 0 || cost < 0) {
+		if (levels.size() < 5) {
 			return;
 		}
+		int speed = levels.get("composter speed");
+		int multi = levels.get("multi drop");
+		int fuelCap = levels.get("fuel cap");
+		int organicCap = levels.get("organic matter cap");
+		int cost = levels.get("cost reduction");
 		StrayConfig config = StrayConfig.get();
 		boolean changed = !config.composterUpgradesKnown
-			|| (!profileKey.isBlank() && !profileKey.equalsIgnoreCase(config.composterProfile))
+			|| (!profile.isBlank() && !profile.equalsIgnoreCase(config.composterProfile))
 			|| config.composterSpeed != speed
 			|| config.composterMultiDrop != multi
 			|| config.composterFuelCap != fuelCap
@@ -517,40 +394,37 @@ public final class ComposterTracker {
 			return;
 		}
 		config.composterUpgradesKnown = true;
-		if (!profileKey.isBlank()) {
-			config.composterProfile = profileKey;
+		if (!profile.isBlank()) {
+			config.composterProfile = profile;
 		}
 		config.composterSpeed = speed;
 		config.composterMultiDrop = multi;
 		config.composterFuelCap = fuelCap;
 		config.composterOrganicMatterCap = organicCap;
 		config.composterCostReduction = cost;
-		config.composterMaxOrganic = organicCapacity(organicCap);
-		config.composterMaxFuel = fuelCapacity(fuelCap);
+		config.composterMaxOrganic = capacity(organicCap, ORGANIC_BASE, ORGANIC_PER_LEVEL);
+		config.composterMaxFuel = capacity(fuelCap, FUEL_BASE, FUEL_PER_LEVEL);
 		config.save();
 	}
 
 	private static int parseDuration(String value) {
-		if (value == null) {
-			return -1;
-		}
 		Matcher matcher = DURATION.matcher(value.trim());
 		if (!matcher.matches() || matcher.group(0).isEmpty()) {
 			return -1;
 		}
-		int days = number(matcher.group(1));
-		int hours = number(matcher.group(2));
-		int minutes = number(matcher.group(3));
-		int seconds = number(matcher.group(4));
-		return days * 86_400 + hours * 3_600 + minutes * 60 + seconds;
+		return number(matcher.group(1)) * 86_400
+			+ number(matcher.group(2)) * 3_600
+			+ number(matcher.group(3)) * 60
+			+ number(matcher.group(4));
 	}
 
-	private static int number(String value) {
-		return value == null || value.isEmpty() ? 0 : Integer.parseInt(value);
+	/** The number of an optional regex group, 0 when it did not match. */
+	static int number(String value) {
+		return value == null ? 0 : Integer.parseInt(value);
 	}
 
 	private static int parseLevel(String value) {
-		if (value == null || value.isBlank()) {
+		if (value == null) {
 			return 0;
 		}
 		try {
@@ -581,22 +455,20 @@ public final class ComposterTracker {
 	}
 
 	private static long parseAmount(String value) {
+		return Math.max(0L, Math.round(amount(value)));
+	}
+
+	/** An amount like {@code 1,234.5} or {@code 1.2k}, NaN when it is not a number. */
+	static double amount(String value) {
 		String text = value.toLowerCase(Locale.ROOT).replace(",", "").trim();
-		double multiplier = 1d;
-		if (text.endsWith("k")) {
-			multiplier = 1_000d;
-			text = text.substring(0, text.length() - 1);
-		} else if (text.endsWith("m")) {
-			multiplier = 1_000_000d;
-			text = text.substring(0, text.length() - 1);
-		} else if (text.endsWith("b")) {
-			multiplier = 1_000_000_000d;
+		double multiplier = text.endsWith("k") ? 1_000d : text.endsWith("m") ? 1_000_000d : text.endsWith("b") ? 1_000_000_000d : 1d;
+		if (multiplier > 1d) {
 			text = text.substring(0, text.length() - 1);
 		}
 		try {
-			return Math.max(0L, Math.round(Double.parseDouble(text) * multiplier));
+			return Double.parseDouble(text) * multiplier;
 		} catch (NumberFormatException ignored) {
-			return 0L;
+			return Double.NaN;
 		}
 	}
 
@@ -614,14 +486,8 @@ public final class ComposterTracker {
 		return minutes + "m " + seconds + "s";
 	}
 
-	private static String stripCodes(String text) {
-		return text == null ? "" : Text.strip(text).replaceAll("\u00A7.", "");
-	}
-
 	private static String clean(Component component) {
-		return component == null
-			? ""
-			: Text.collapse(stripCodes(component.getString()).replace('\u00A0', ' ')).trim();
+		return component == null ? "" : PestCooldown.clean(component.getString());
 	}
 
 	public record Snapshot(

@@ -1,8 +1,12 @@
 package dev.stray.client.mining;
 
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.hud.StrayTitle;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 
 import java.util.regex.Pattern;
 
@@ -22,15 +26,10 @@ public final class ScathaTimer {
 		if (overlay || message == null) {
 			return;
 		}
-		String plain = ChatFormatting.stripFormatting(message.getString());
-		if (plain == null || plain.isEmpty() || !APPROACH.matcher(plain).find()) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
-			return;
+		if (client.level != null && APPROACH.matcher(ChatFormatting.stripFormatting(message.getString())).find()) {
+			endTick = client.level.getGameTime() + TICKS;
 		}
-		endTick = client.level.getGameTime() + TICKS;
 	}
 
 	public static void reset() {
@@ -43,11 +42,11 @@ public final class ScathaTimer {
 	/** Ready alert: a title and sound when the cooldown runs out and the next worm can spawn. */
 	public static void tick(Minecraft client) {
 		boolean active = active();
-		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		StrayConfig config = StrayConfig.get();
 		if (wasActive && !active && client.player != null && config.scathaOn() && config.scathaAlert) {
-			dev.stray.client.hud.StrayTitle.show("&6&lWorm ready!", "&7You can spawn the next worm", 2000);
-			client.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-				net.minecraft.sounds.SoundEvents.NOTE_BLOCK_PLING.value(), 2.0f, 1.0f));
+			StrayTitle.show("&6&lWorm ready!", "&7You can spawn the next worm", 2000);
+			client.getSoundManager().play(SimpleSoundInstance.forUI(
+				SoundEvents.NOTE_BLOCK_PLING.value(), 2.0f, 1.0f));
 		}
 		wasActive = active;
 	}
@@ -56,27 +55,15 @@ public final class ScathaTimer {
 		return ticksLeft() > 0;
 	}
 
-	public static int ticksLeft() {
-		if (endTick == Long.MIN_VALUE) {
-			return 0;
-		}
+	private static int ticksLeft() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
-			return 0;
-		}
-		long left = endTick - client.level.getGameTime();
-		if (left <= 0L) {
-			return 0;
-		}
-		return (int) Math.min(left, Integer.MAX_VALUE);
+		return endTick == Long.MIN_VALUE || client.level == null
+			? 0
+			: Math.clamp(endTick - client.level.getGameTime(), 0, Integer.MAX_VALUE);
 	}
 
 	public static int secondsLeft() {
-		int ticks = ticksLeft();
-		if (ticks <= 0) {
-			return 0;
-		}
-		return (ticks + 19) / 20;
+		return (ticksLeft() + 19) / 20;
 	}
 
 	public static String label() {

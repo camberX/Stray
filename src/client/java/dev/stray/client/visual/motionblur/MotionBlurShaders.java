@@ -1,11 +1,11 @@
 package dev.stray.client.visual.motionblur;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.PostChainAccessor;
-import dev.stray.client.mixin.PostPassAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.PostChain;
@@ -15,17 +15,21 @@ import org.joml.Matrix4f;
 
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 public final class MotionBlurShaders {
 	private static final FrameTimer FRAME_TIMER = new FrameTimer();
-	private static final CameraState CAMERA = new CameraState();
-	private static final BlurStrengthCalculator STRENGTH = new BlurStrengthCalculator();
+	private static final Matrix4f MV_INVERSE = new Matrix4f();
+	private static final Matrix4f PROJ_INVERSE = new Matrix4f();
+	private static final Matrix4f PREV_MODEL_VIEW = new Matrix4f();
+	private static final Matrix4f PREV_PROJECTION = new Matrix4f();
+	private static float dx;
+	private static float dy;
+	private static float dz;
 	private static final int UBO_SIZE = 304;
-	private static final ManagedUniformBuffer PRE_UBO = new ManagedUniformBuffer("PreEntityBlurUniforms", UBO_SIZE);
-	private static final ManagedUniformBuffer F5_UBO = new ManagedUniformBuffer("PreEntityBlurUniforms", UBO_SIZE);
-	private static final ManagedUniformBuffer POST_UBO = new ManagedUniformBuffer("PostRenderBlurUniforms", UBO_SIZE);
+	private static final ManagedUniformBuffer PRE_UBO = new ManagedUniformBuffer("PreEntityBlurUniforms", UBO_SIZE, 1);
+	private static final ManagedUniformBuffer F5_UBO = new ManagedUniformBuffer("PreEntityBlurUniforms", UBO_SIZE, 1);
+	private static final ManagedUniformBuffer POST_UBO = new ManagedUniformBuffer("PostRenderBlurUniforms", UBO_SIZE, 1);
 
 	private static GraphicsResourceAllocator frameAllocator;
 	private static boolean deferredTemporalApplied;
@@ -35,10 +39,7 @@ public final class MotionBlurShaders {
 	private static final Identifier POST_ID = Stray.id("velocity_post");
 	private static final Set<String> LOAD_ERRORS = new HashSet<>();
 
-	private enum BlurPass {
-		NORMAL_PRE,
-		SPECIAL_F5,
-		NORMAL_POST
+	private record Blur(float strength, int samples) {
 	}
 
 	private MotionBlurShaders() {
@@ -85,15 +86,16 @@ public final class MotionBlurShaders {
 	}
 
 	public static void setFrameMotionBlur(
-		Matrix4f modelView,
-		Matrix4f prevModelView,
-		Matrix4f projection,
-		Matrix4f prevProjection,
-		float dx,
-		float dy,
-		float dz
+		Matrix4f modelView, Matrix4f prevModelView, Matrix4f projection, Matrix4f prevProjection,
+		float dx, float dy, float dz
 	) {
-		CAMERA.setFrame(modelView, prevModelView, projection, prevProjection, dx, dy, dz);
+		modelView.invert(MV_INVERSE);
+		projection.invert(PROJ_INVERSE);
+		PREV_MODEL_VIEW.set(prevModelView);
+		PREV_PROJECTION.set(prevProjection);
+		MotionBlurShaders.dx = dx;
+		MotionBlurShaders.dy = dy;
+		MotionBlurShaders.dz = dz;
 		cameraStill = Math.abs(dx) < 1.0E-5f
 			&& Math.abs(dy) < 1.0E-5f
 			&& Math.abs(dz) < 1.0E-5f
@@ -102,21 +104,15 @@ public final class MotionBlurShaders {
 	}
 
 	public static void applyPreEntityBlur() {
-		if (active()) {
-			applyBlur(BlurPass.NORMAL_PRE, true);
-		}
+		applyBlur(PRE_ID, PRE_UBO);
 	}
 
 	public static void applyF5EntityRideBlur() {
-		if (active()) {
-			applyBlur(BlurPass.SPECIAL_F5, true);
-		}
+		applyBlur(F5_ID, F5_UBO);
 	}
 
 	public static void applyPostRenderVelocityOnly() {
-		if (active()) {
-			applyBlur(BlurPass.NORMAL_POST, false);
-		}
+		applyBlur(POST_ID, POST_UBO);
 	}
 
 	public static void applyDeferredTemporalBlur() {
@@ -125,102 +121,75 @@ public final class MotionBlurShaders {
 		}
 		StrayConfig config = StrayConfig.get();
 		switch (config.motionBlurAlgorithm()) {
-			case FRAME_BLENDING, HYBRID_BLENDING -> {
-				applyFrameBlending();
-				deferredTemporalApplied = true;
-			}
-			case ACCUMULATION_MAX -> {
-				FrameBlendingManager.applyAccumulationMax(frameAllocator, config.motionBlurStrength);
-				deferredTemporalApplied = true;
-			}
-			case ACCUMULATION_MIX -> {
-				FrameBlendingManager.applyAccumulationMix(frameAllocator, config.motionBlurStrength);
-				deferredTemporalApplied = true;
-			}
+			case FRAME_BLENDING, HYBRID_BLENDING -> FrameBlendingManager.applyFrameBlending(
+				frameAllocator, FRAME_TIMER.getFps(), FRAME_TIMER.getRefreshRate(), config.motionBlurStrength);
+			case ACCUMULATION_MAX -> FrameBlendingManager.applyAccumulation(
+				frameAllocator, config.motionBlurStrength * 7.0f, FrameBlendingManager.ACCUMULATION_MAX_ID);
+			case ACCUMULATION_MIX -> FrameBlendingManager.applyAccumulation(
+				frameAllocator, config.motionBlurStrength * 5.0f, FrameBlendingManager.ACCUMULATION_MIX_ID);
 			default -> {
-			}
-		}
-	}
-
-	private static void applyBlur(BlurPass pass, boolean includeTemporal) {
-		if (frameAllocator == null) {
-			return;
-		}
-		StrayConfig config = StrayConfig.get();
-		Minecraft client = Minecraft.getInstance();
-		if (includeTemporal) {
-			if (config.motionBlurAlgorithm() == StrayConfig.MotionBlurAlgorithm.FRAME_BLENDING
-				|| config.motionBlurAlgorithm() == StrayConfig.MotionBlurAlgorithm.ACCUMULATION_MAX
-				|| config.motionBlurAlgorithm() == StrayConfig.MotionBlurAlgorithm.ACCUMULATION_MIX) {
 				return;
 			}
-		} else if (!config.motionBlurUsesVelocity()) {
-			return;
 		}
+		deferredTemporalApplied = true;
+	}
+
+	private static void applyBlur(Identifier id, ManagedUniformBuffer uniforms) {
+		StrayConfig config = StrayConfig.get();
 		// Velocity blur reprojects against last frame's camera. A still camera
 		// gives zero-length samples, so the fullscreen pass would only copy pixels.
-		if (cameraStill) {
+		if (!active() || frameAllocator == null || !config.motionBlurUsesVelocity() || cameraStill) {
 			return;
 		}
-
-		BlurStrengthCalculator.Result blur = velocityBlur(config);
-		float viewW = client.gameRenderer.mainRenderTarget().width;
-		float viewH = client.gameRenderer.mainRenderTarget().height;
-		int algo = config.motionBlurAlgorithm().ordinal();
-		switch (pass) {
-			case NORMAL_PRE -> {
-				PostChain chain = loadProcessor(client, PRE_ID, "velocity_pre");
-				if (chain != null) {
-					writeAndRun(chain, "PreEntityBlurUniforms", PRE_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
-				}
-			}
-			case SPECIAL_F5 -> {
-				PostChain chain = loadProcessor(client, F5_ID, "velocity_f5");
-				if (chain != null) {
-					writeAndRun(chain, "PreEntityBlurUniforms", F5_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
-				}
-			}
-			case NORMAL_POST -> {
-				PostChain chain = loadProcessor(client, POST_ID, "velocity_post");
-				if (chain != null) {
-					writeAndRun(chain, "PostRenderBlurUniforms", POST_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
-				}
-				if (includeTemporal && config.motionBlurAlgorithm() == StrayConfig.MotionBlurAlgorithm.HYBRID_BLENDING) {
-					applyFrameBlending();
-				}
+		Minecraft client = Minecraft.getInstance();
+		Blur blur = velocityBlur(config);
+		RenderTarget main = client.gameRenderer.mainRenderTarget();
+		PostChain chain = loadProcessor(client, id);
+		GpuBuffer ubo = uniforms.put(chain, firstPass(chain));
+		if (ubo == null) {
+			return;
+		}
+		try {
+			uniforms.write(ubo, builder -> {
+				builder.putMat4f(MV_INVERSE);
+				builder.putMat4f(PROJ_INVERSE);
+				builder.putMat4f(PREV_MODEL_VIEW);
+				builder.putMat4f(PREV_PROJECTION);
+				builder.putVec3(dx, dy, dz);
+				builder.putVec2(main.width, main.height);
+				builder.putFloat(blur.strength);
+				builder.putInt(blur.samples);
+				builder.putInt(config.motionBlurAlgorithm().ordinal());
+				builder.putInt(1);
+			});
+			chain.process(main, frameAllocator);
+		} catch (RuntimeException e) {
+			if (!uniforms.resetIfClosed(e)) {
+				Stray.LOGGER.warn("Motion blur skipped a frame", e);
 			}
 		}
 	}
 
-	private static void applyFrameBlending() {
-		if (frameAllocator == null) {
-			return;
-		}
-		FrameBlendingManager.applyFrameBlending(
-			frameAllocator,
-			FRAME_TIMER.getFps(),
-			FRAME_TIMER.getRefreshRate(),
-			StrayConfig.get().motionBlurStrength
-		);
-	}
-
-	private static BlurStrengthCalculator.Result velocityBlur(StrayConfig config) {
+	private static Blur velocityBlur(StrayConfig config) {
 		float fps = FRAME_TIMER.getFps();
 		int refresh = FRAME_TIMER.getRefreshRate();
 		if (config.motionBlurAlgorithm() == StrayConfig.MotionBlurAlgorithm.HYBRID_BLENDING) {
 			float filler = FrameBlendingManager.getHybridVelocityStrength(fps, refresh, config.motionBlurStrength);
-			int samples = Math.max(100, Math.round(100.0f * filler));
-			return new BlurStrengthCalculator.Result(filler, samples);
+			return new Blur(filler, Math.max(100, Math.round(100.0f * filler)));
 		}
-		return STRENGTH.calculate(
-			config.motionBlurStrength,
-			fps,
-			refresh,
-			config.motionBlurRefreshScale && config.motionBlurAllowsRefreshScale()
-		);
+		boolean scaled = refresh > 0 && config.motionBlurRefreshScale && config.motionBlurAllowsRefreshScale();
+		float fpsOverRefresh = scaled ? Math.max(1.0f, fps / refresh) : 1.0f;
+		return new Blur(config.motionBlurStrength * fpsOverRefresh, (int) (100 * fpsOverRefresh));
 	}
 
-	static PostChain loadProcessor(Minecraft client, Identifier id, String shaderName) {
+	/** The chain's first pass, null when it didn't load or has none. */
+	static PostPass firstPass(PostChain chain) {
+		List<PostPass> passes = chain == null ? List.of() : ((PostChainAccessor) chain).getPasses();
+		return passes.isEmpty() ? null : passes.getFirst();
+	}
+
+	static PostChain loadProcessor(Minecraft client, Identifier id) {
+		String shaderName = id.getPath();
 		try {
 			PostChain chain = client.getShaderManager().getPostChain(id, LevelTargetBundle.MAIN_TARGETS);
 			if (chain != null) {
@@ -232,48 +201,6 @@ public final class MotionBlurShaders {
 				Stray.LOGGER.warn("Failed to load motion blur shader {}", shaderName, e);
 			}
 			return null;
-		}
-	}
-
-	private static void writeAndRun(
-		PostChain processor,
-		String uboKey,
-		ManagedUniformBuffer managed,
-		float blendFactor,
-		float viewW,
-		float viewH,
-		int blurAlgorithm,
-		int sampleAmount,
-		Minecraft client
-	) {
-		List<PostPass> passes = ((PostChainAccessor) processor).getPasses();
-		if (passes.isEmpty()) {
-			return;
-		}
-		Map<String, GpuBuffer> uniforms = ((PostPassAccessor) passes.getFirst()).getCustomUniforms();
-		if (!uniforms.containsKey(uboKey)) {
-			return;
-		}
-		GpuBuffer ubo = managed.put(processor, uniforms, uboKey);
-		try {
-			GpuBufferUtil.write(ubo, UBO_SIZE, builder -> {
-				builder.putMat4f(CAMERA.getMvInverse());
-				builder.putMat4f(CAMERA.getProjInverse());
-				builder.putMat4f(CAMERA.getPrevModelView());
-				builder.putMat4f(CAMERA.getPrevProjection());
-				builder.putVec3(CAMERA.getDx(), CAMERA.getDy(), CAMERA.getDz());
-				builder.putVec2(viewW, viewH);
-				builder.putFloat(blendFactor);
-				builder.putInt(sampleAmount);
-				builder.putInt(blurAlgorithm);
-				builder.putInt(1);
-			});
-			processor.process(client.gameRenderer.mainRenderTarget(), frameAllocator);
-		} catch (RuntimeException e) {
-			if (managed.resetIfClosed(e)) {
-				return;
-			}
-			Stray.LOGGER.warn("Motion blur skipped a frame", e);
 		}
 	}
 }

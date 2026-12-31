@@ -12,9 +12,6 @@ public final class AspectFov {
 
 	public static float apply(float widthOrAspect) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.aspectEnabled) {
-			return widthOrAspect;
-		}
-		return widthOrAspect * config.aspectRatio;
+		return config.aspectEnabled ? widthOrAspect * config.aspectRatio : widthOrAspect;
 	}
 }

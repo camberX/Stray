@@ -6,8 +6,9 @@ import dev.stray.client.farming.PestCooldown;
 import dev.stray.client.item.ItemStorage;
 import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.menu.DungeonStats;
+import dev.stray.client.mining.CommissionRates;
 import dev.stray.client.profile.ProfileViewer;
-import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,6 +17,7 @@ import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -212,7 +214,7 @@ public final class CollectionTracker {
 		TOTALS.put(entry.id(), total);
 		long goal = StrayConfig.get().collectionGoal;
 		if (goal > 0 && before >= 0 && before < goal && total >= goal) {
-			Chat.tell(Chat.line("Collection", "§f" + entry.name() + " §7reached your goal of §f" + String.format(Locale.ROOT, "%,d", goal)));
+			CollectionCommands.tell("§f" + entry.name() + " §7reached your goal of §f" + CommissionRates.number(goal));
 		}
 	}
 
@@ -389,7 +391,7 @@ public final class CollectionTracker {
 		long now = System.currentTimeMillis();
 		Matcher up = LEVEL_UP.matcher(text);
 		if (up.find()) {
-			int tier = roman(up.group(2));
+			int tier = DungeonStats.roman(up.group(2));
 			if (up.group(1).equalsIgnoreCase(entry.name()) && tier >= 1 && tier <= entry.tiers().length && total() >= 0) {
 				// Reaching a tier means at least its amount.
 				set(Math.max(total(), entry.tiers()[tier - 1]));
@@ -408,11 +410,7 @@ public final class CollectionTracker {
 
 	private static long worthOf(String name) {
 		String clean = name.trim();
-		if (entry.name().equalsIgnoreCase(clean)) {
-			return 1L;
-		}
-		String id = SkyblockItems.idFromName(clean);
-		return id == null ? 0L : worth.getOrDefault(Collections.key(id), 0L);
+		return entry.name().equalsIgnoreCase(clean) ? 1L : worth.getOrDefault(Collections.key(SkyblockItems.idFromName(clean)), 0L);
 	}
 
 	/** A sack message: item names with how much of each came in or went out since the message before. */
@@ -535,7 +533,7 @@ public final class CollectionTracker {
 		String id = entry.id();
 		UUID uuid = client.getUser().getProfileId();
 		String profileId = profile;
-		CompletableFuture.supplyAsync(() -> ProfileViewer.collections(uuid, profileId), net.minecraft.util.Util.nonCriticalIoPool())
+		CompletableFuture.supplyAsync(() -> ProfileViewer.collections(uuid, profileId), Util.nonCriticalIoPool())
 			.handle((result, error) -> result).thenAccept(result -> client.execute(() -> {
 				if (started != generation) {
 					return;
@@ -567,22 +565,6 @@ public final class CollectionTracker {
 
 	public static View sample() {
 		return new View("Wheat", 734_512L, 1_000_000L, 184_000d, false, false);
-	}
-
-	private static int roman(String text) {
-		int out = 0;
-		int last = 0;
-		for (int i = text.length() - 1; i >= 0; i--) {
-			int value = switch (text.charAt(i)) {
-				case 'I' -> 1;
-				case 'V' -> 5;
-				case 'X' -> 10;
-				default -> 50;
-			};
-			out += value < last ? -value : value;
-			last = Math.max(last, value);
-		}
-		return out;
 	}
 
 	private static String plain(String text) {

@@ -15,7 +15,7 @@ package dev.stray.client.cs2.s2.zstd;
 
 import static dev.stray.client.cs2.s2.zstd.FiniteStateEntropy.MAX_SYMBOL;
 import static dev.stray.client.cs2.s2.zstd.FiniteStateEntropy.MIN_TABLE_LOG;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getInt;
 import static dev.stray.client.cs2.s2.zstd.Util.highestBit;
 import static dev.stray.client.cs2.s2.zstd.Util.verify;
 
@@ -24,17 +24,16 @@ class FseTableReader
     private final short[] nextSymbol = new short[MAX_SYMBOL + 1];
     private final short[] normalizedCounters = new short[MAX_SYMBOL + 1];
 
-    public int readFseTable(FiniteStateEntropy.Table table, Object inputBase, long inputAddress, long inputLimit, int maxSymbol, int maxTableLog)
+    public int readFseTable(FiniteStateEntropy.Table table, byte[] data, int inputAddress, int inputLimit, int maxSymbol, int maxTableLog)
     {
         // read table headers
-        long input = inputAddress;
+        int input = inputAddress;
         verify(inputLimit - inputAddress >= 4, input, "Not enough input bytes");
 
-        int threshold;
         int symbolNumber = 0;
         boolean previousIsZero = false;
 
-        int bitStream = UNSAFE.getInt(inputBase, input);
+        int bitStream = getInt(data, input);
 
         int tableLog = (bitStream & 0xF) + MIN_TABLE_LOG;
 
@@ -45,7 +44,7 @@ class FseTableReader
         verify(tableLog <= maxTableLog, input, "FSE table size exceeds maximum allowed size");
 
         int remaining = (1 << tableLog) + 1;
-        threshold = 1 << tableLog;
+        int threshold = 1 << tableLog;
 
         while (remaining > 1 && symbolNumber <= maxSymbol) {
             if (previousIsZero) {
@@ -54,7 +53,7 @@ class FseTableReader
                     n0 += 24;
                     if (input < inputLimit - 5) {
                         input += 2;
-                        bitStream = (UNSAFE.getInt(inputBase, input) >>> bitCount);
+                        bitStream = (getInt(data, input) >>> bitCount);
                     }
                     else {
                         // end of bit stream
@@ -78,7 +77,7 @@ class FseTableReader
                 if ((input <= inputLimit - 7) || (input + (bitCount >>> 3) <= inputLimit - 4)) {
                     input += bitCount >>> 3;
                     bitCount &= 7;
-                    bitStream = UNSAFE.getInt(inputBase, input) >>> bitCount;
+                    bitStream = getInt(data, input) >>> bitCount;
                 }
                 else {
                     bitStream >>>= 2;
@@ -114,10 +113,10 @@ class FseTableReader
                 bitCount &= 7;
             }
             else {
-                bitCount -= (int) (8 * (inputLimit - 4 - input));
+                bitCount -= 8 * (inputLimit - 4 - input);
                 input = inputLimit - 4;
             }
-            bitStream = UNSAFE.getInt(inputBase, input) >>> (bitCount & 31);
+            bitStream = getInt(data, input) >>> (bitCount & 31);
         }
 
         verify(remaining == 1 && bitCount <= 32, input, "Input is corrupted");
@@ -144,7 +143,18 @@ class FseTableReader
             }
         }
 
-        int position = FseCompressionTable.spreadSymbols(normalizedCounters, maxSymbol, tableSize, highThreshold, table.symbol);
+        // spread the symbols over the cells
+        int step = (tableSize >>> 1) + (tableSize >>> 3) + 3;
+        int position = 0;
+        for (byte symbol = 0; symbol <= maxSymbol; symbol++) {
+            for (int i = 0; i < normalizedCounters[symbol]; i++) {
+                table.symbol[position] = symbol;
+                do {
+                    position = (position + step) & (tableSize - 1);
+                }
+                while (position > highThreshold);
+            }
+        }
 
         // position must reach all cells once, otherwise normalizedCounter is incorrect
         verify(position == 0, input, "Input is corrupted");
@@ -156,14 +166,6 @@ class FseTableReader
             table.newState[i] = (short) ((nextState << table.numberOfBits[i]) - tableSize);
         }
 
-        return (int) (input - inputAddress);
-    }
-
-    public static void initializeRleTable(FiniteStateEntropy.Table table, byte value)
-    {
-        table.log2Size = 0;
-        table.symbol[0] = value;
-        table.newState[0] = 0;
-        table.numberOfBits[0] = 0;
+        return input - inputAddress;
     }
 }

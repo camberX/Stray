@@ -1,10 +1,14 @@
 package dev.stray.client.dungeon.map;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.render.HudGlow;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
 import dev.stray.client.render.overlay.Canvas;
 import dev.stray.client.render.overlay.GuiCanvas;
+import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,15 +24,13 @@ public final class DungeonMapHud {
 
 	private static boolean showing() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return false;
-		}
-		return MapRenderer.showing(DungeonMap.previewActive() || HudLayout.editorOpen());
+		return client.player != null && !client.gui.hud.isHidden()
+			&& MapRenderer.showing(DungeonMap.previewActive() || HudLayout.editorOpen());
 	}
 
 	/** The overlay draws it instead (never while the HUD editor is open, so it can be moved). */
 	private static boolean streamproof() {
-		return !dev.stray.Edition.LEGIT && StrayConfig.get().dungeonMapStreamproof && !HudLayout.editorOpen();
+		return !Edition.LEGIT && StrayConfig.get().dungeonMapStreamproof && !HudLayout.editorOpen();
 	}
 
 	public static boolean wantsOverlay() {
@@ -42,12 +44,13 @@ public final class DungeonMapHud {
 		Minecraft client = Minecraft.getInstance();
 		float partial = delta.getGameTimeDeltaPartialTick(false);
 		GuiCanvas canvas = new GuiCanvas(graphics, client.font);
-		HudLayout.apply(graphics, client.font, HudLayout.Id.DUNGEON_MAP, () -> {
-			dev.stray.client.render.HudGlow.around(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(),
-				StrayConfig.get().dungeonMapStyle == 0 ? dev.stray.client.ui.SignatureLook.WINDOW_R : 0f, 1f);
-			if (StrayConfig.get().dungeonMapStyle != 0 && StrayConfig.get().dungeonMapBackground >>> 24 != 0) {
+		HudLayout.apply(graphics, client.font, Id.DUNGEON_MAP, () -> {
+			StrayConfig config = StrayConfig.get();
+			HudGlow.around(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(),
+				config.dungeonMapStyle == 0 ? SignatureLook.WINDOW_R : 0f, 1f);
+			if (config.dungeonMapStyle != 0 && config.dungeonMapBackground >>> 24 != 0) {
 				// The other styles fill their own background; frost it like the panels.
-				dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(), 0f, 1f);
+				SignatureLook.glassBackdrop(graphics, 0, 0, MapRenderer.SIZE, MapRenderer.height(), 0f, 1f);
 			}
 			MapRenderer.draw(canvas, example(), partial);
 		});
@@ -59,8 +62,8 @@ public final class DungeonMapHud {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.DUNGEON_MAP, client.font, guiW, guiH);
-		float scale = HudLayout.scale(HudLayout.Id.DUNGEON_MAP);
+		HudLayout.Box box = HudLayout.box(Id.DUNGEON_MAP, client.font, guiW, guiH);
+		float scale = HudLayout.scale(Id.DUNGEON_MAP);
 		canvas.push();
 		canvas.translate(box.x(), box.y());
 		canvas.scale(scale);

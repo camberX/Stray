@@ -3,7 +3,6 @@ package dev.stray.client.farming;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.debug.StrayDebug;
 import dev.stray.client.ui.LoadoutSwap;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -34,10 +33,6 @@ public final class PestLoadoutSwap {
 		WAIT_CLEAR
 	}
 
-	/** {@code GROSS! A  Pest has appeared} and {@code YUCK! 4  Pests have spawned}. */
-	private static final Pattern SPAWN = Pattern.compile(
-		"(?i)^\\w+!\\s+(?:a\\s+)?(?:[\\uE018\\uE07F]\\s*)?(?:(\\d+)\\s+)?(?:[\\uE018\\uE07F]\\s*)?pests?\\s+(?:has appeared|have spawned|has spawned)\\b"
-	);
 	private static final Pattern OFFLINE = Pattern.compile(
 		"(?i)^\\w+!\\s+while you were offline,\\s*(?:[\\uE018\\uE07F]\\s*)?pests?\\s+spawned\\b"
 	);
@@ -66,7 +61,7 @@ public final class PestLoadoutSwap {
 	}
 
 	public static void reset() {
-		phase = Phase.FARM;
+		backToFarm();
 		hold = false;
 		waitSince = 0L;
 		delayUntil = 0L;
@@ -75,10 +70,6 @@ public final class PestLoadoutSwap {
 		board = -1;
 		near = false;
 		up = false;
-		latchedEndMs = 0L;
-		latchedLead = -1;
-		swapWaitTold = false;
-		skippedB = false;
 		spawnedA = false;
 		LoadoutSwap.cancelQueue();
 	}
@@ -87,43 +78,27 @@ public final class PestLoadoutSwap {
 		if (overlay || message == null || !StrayConfig.get().pestLoadoutSwap) {
 			return;
 		}
-		String plain = ChatFormatting.stripFormatting(message.getString());
-		if (plain == null || plain.isEmpty()) {
-			return;
-		}
-		plain = plain.replace('\n', ' ').trim();
-		Matcher spawn = SPAWN.matcher(plain);
+		String plain = PestCooldown.plain(message);
+		Matcher spawn = PestCooldown.SPAWN_CHAT.matcher(plain);
 		if (spawn.find()) {
-			int count = 1;
-			if (spawn.group(1) != null) {
-				try {
-					count = Math.max(1, Integer.parseInt(spawn.group(1)));
-				} catch (NumberFormatException ignored) {
-					count = 1;
-				}
-			}
-			noteChat(count);
-			return;
-		}
-		if (OFFLINE.matcher(plain).find()) {
+			noteChat(Math.max(1, PestCooldown.digits(spawn.group(1), 1)));
+		} else if (OFFLINE.matcher(plain).find()) {
 			noteChat(Math.max(wave, 1));
-			return;
-		}
-		if (wave > 0 && KILL.matcher(plain).find()) {
+		} else if (wave > 0 && KILL.matcher(plain).find()) {
 			wave--;
 		}
 	}
 
 	public static void tick(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.pestCooldownHudEnabled || !config.pestLoadoutSwap || client == null || client.player == null) {
+		if (!config.pestCooldownHudEnabled || !config.pestLoadoutSwap || client.player == null) {
 			if (phase != Phase.FARM || hold || wave > 0) {
 				reset();
 			}
 			return;
 		}
 		long now = System.currentTimeMillis();
-		sense(client, true);
+		sense(client);
 		int lead = config.spawnSwapSeconds();
 		remember(now, lead, config.loadoutSwapSlotB);
 		switch (phase) {
@@ -133,8 +108,7 @@ public final class PestLoadoutSwap {
 						return;
 					}
 					if (!skippedB && StrayDebug.enabled("pest")) {
-						int slot = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotB);
-						StrayDebug.tell("Pests spawned, skipping slot " + slot);
+						StrayDebug.tell("Pests spawned, skipping slot " + StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotB));
 					}
 					skippedB = true;
 					hold = false;
@@ -143,22 +117,14 @@ public final class PestLoadoutSwap {
 				}
 				skippedB = false;
 				spawnedA = false;
-				if (hold) {
-					if (latchedEndMs > 0L && latchedEndMs - now > lead * 1000L) {
-						hold = false;
-					} else {
-						return;
-					}
-				}
-				if (latchedEndMs <= 0L) {
+				long leftMs = latchedEndMs - now;
+				if (latchedEndMs <= 0L || hold && leftMs <= lead * 1000L) {
 					return;
 				}
-				long leftMs = latchedEndMs - now;
+				hold = false;
 				if (leftMs <= 0L || leftMs > lead * 1000L) {
 					swapWaitTold = false;
-					return;
-				}
-				if (equip(config.loadoutSwapSlotB, StrayConfig.formatPestClock(lead) + " left")) {
+				} else if (equip(config.loadoutSwapSlotB, StrayConfig.formatPestClock(lead) + " left")) {
 					phase = Phase.WAIT_SPAWN;
 					waitSince = now;
 				}
@@ -166,38 +132,19 @@ public final class PestLoadoutSwap {
 			case WAIT_SPAWN -> {
 				if (pestsPresent()) {
 					armSpawn(config, now);
-					return;
-				}
-				if (now - waitSince > (lead + 20L) * 1000L && equip(config.loadoutSwapSlotA, "no pests")) {
+				} else if (now - waitSince > (lead + 20L) * 1000L && equip(config.loadoutSwapSlotA, "no pests")) {
 					backToFarm();
 				}
 			}
-			case DELAY -> {
-				if (!config.loadoutSwapTri) {
-					if (equip(config.loadoutSwapSlotA, pestsClear() ? "pests dead" : "pests spawned")) {
-						equippedSpawnA();
-					}
-					return;
-				}
-				if (pestsClear()) {
-					if (equip(config.loadoutSwapSlotA, "pests dead")) {
+			case DELAY, WAIT_CLEAR -> {
+				boolean clear = pestsClear();
+				if (clear || !config.loadoutSwapTri) {
+					if (equip(config.loadoutSwapSlotA, clear ? "pests dead" : "pests spawned")) {
 						backToFarm();
+						spawnedA |= !config.loadoutSwapTri;
 					}
-					return;
-				}
-				if (now >= delayUntil && equip(config.loadoutSwapSlotC, "pests spawned")) {
+				} else if (phase == Phase.DELAY && now >= delayUntil && equip(config.loadoutSwapSlotC, "pests spawned")) {
 					phase = Phase.WAIT_CLEAR;
-				}
-			}
-			case WAIT_CLEAR -> {
-				if (!config.loadoutSwapTri) {
-					if (equip(config.loadoutSwapSlotA, pestsClear() ? "pests dead" : "pests spawned")) {
-						equippedSpawnA();
-					}
-					return;
-				}
-				if (pestsClear() && equip(config.loadoutSwapSlotA, "pests dead")) {
-					backToFarm();
 				}
 			}
 		}
@@ -208,17 +155,10 @@ public final class PestLoadoutSwap {
 		if (config.loadoutSwapTri) {
 			delayUntil = now + 1000L + ThreadLocalRandom.current().nextInt(1001);
 			phase = Phase.DELAY;
-			return;
+		} else if (equip(config.loadoutSwapSlotA, "pests spawned")) {
+			backToFarm();
+			spawnedA = true;
 		}
-		if (equip(config.loadoutSwapSlotA, "pests spawned")) {
-			equippedSpawnA();
-		}
-	}
-
-	/** Back on the farm set for this wave. The next Swap B waits for a new cooldown. */
-	private static void equippedSpawnA() {
-		backToFarm();
-		spawnedA = true;
 	}
 
 	/** Copy the cooldown end while it is counting, and keep it after the widget goes Ready. */
@@ -237,28 +177,18 @@ public final class PestLoadoutSwap {
 		if (hold && end - now <= lead * 1000L) {
 			return;
 		}
-		boolean fresh = latchedEndMs <= 0L;
-		boolean later = latchedEndMs > 0L && end > latchedEndMs + 15_000L;
-		boolean earlier = latchedEndMs > 0L && end + 1_000L < latchedEndMs;
-		boolean leadChanged = lead != latchedLead && latchedEndMs > 0L;
-		if (!fresh && !later && !earlier && !leadChanged) {
+		boolean moved = latchedEndMs <= 0L || end > latchedEndMs + 15_000L || end + 1_000L < latchedEndMs;
+		if (!moved && lead == latchedLead) {
 			return;
 		}
-		if (fresh || later || earlier) {
+		if (moved) {
 			latchedEndMs = end;
 		}
 		latchedLead = lead;
-		if (!StrayDebug.enabled("pest")) {
-			return;
-		}
-		long due = latchedEndMs - lead * 1000L;
-		int slot = StrayConfig.clampLoadoutSwapSlot(slotB);
-		String at = StrayConfig.formatPestClock(lead);
-		if (due <= now) {
-			StrayDebug.tell("Pest swap B now (slot " + slot + ", at " + at + ")");
-		} else {
-			long inSec = (due - now + 999L) / 1000L;
-			StrayDebug.tell("Pest swap B in " + inSec + "s (slot " + slot + ", at " + at + ")");
+		if (StrayDebug.enabled("pest")) {
+			long due = latchedEndMs - lead * 1000L;
+			StrayDebug.tell("Pest swap B " + (due <= now ? "now" : "in " + (due - now + 999L) / 1000L + "s")
+				+ " (slot " + StrayConfig.clampLoadoutSwapSlot(slotB) + ", at " + StrayConfig.formatPestClock(lead) + ")");
 		}
 	}
 
@@ -273,20 +203,16 @@ public final class PestLoadoutSwap {
 
 	/** Queue a loadout and, with debug pest on, say so before the click. */
 	private static boolean equip(int configured, String why) {
-		if (!LoadoutSwap.queue(slot(configured))) {
-			if (!swapWaitTold && StrayDebug.enabled("pest")) {
-				swapWaitTold = true;
-				int slot = StrayConfig.clampLoadoutSwapSlot(configured);
-				StrayDebug.tell("Swap to slot " + slot + " waiting (" + why + ")");
-			}
-			return false;
+		int slot = StrayConfig.clampLoadoutSwapSlot(configured);
+		boolean queued = LoadoutSwap.queue(slot - 1);
+		if (StrayDebug.enabled("pest") && (queued || !swapWaitTold)) {
+			swapWaitTold = true;
+			StrayDebug.tell((queued ? "Swapping to slot " + slot : "Swap to slot " + slot + " waiting") + " (" + why + ")");
 		}
-		swapWaitTold = false;
-		if (StrayDebug.enabled("pest")) {
-			int slot = StrayConfig.clampLoadoutSwapSlot(configured);
-			StrayDebug.tell("Swapping to slot " + slot + " (" + why + ")");
+		if (queued) {
+			swapWaitTold = false;
 		}
-		return true;
+		return queued;
 	}
 
 	private static void noteChat(int count) {
@@ -294,9 +220,9 @@ public final class PestLoadoutSwap {
 		chatAt = System.currentTimeMillis();
 	}
 
-	private static void sense(Minecraft client, boolean scanWorld) {
+	private static void sense(Minecraft client) {
 		board = PestScoreboard.count(client);
-		near = scanWorld && PestEsp.nearby(client);
+		near = PestEsp.nearby(client);
 		int alive = PestCooldown.alive();
 		boolean plots = PestCooldown.infested();
 		long now = System.currentTimeMillis();
@@ -341,18 +267,9 @@ public final class PestLoadoutSwap {
 	}
 
 	private static boolean pestsClear() {
-		if (pestsPresent()) {
-			return false;
-		}
-		long sinceChat = chatAt == 0L ? Long.MAX_VALUE : System.currentTimeMillis() - chatAt;
-		if (sinceChat <= CHAT_GRACE_MS) {
-			return false;
-		}
-		return board == 0 || PestCooldown.alive() == 0;
-	}
-
-	private static int slot(int configured) {
-		return StrayConfig.clampLoadoutSwapSlot(configured) - 1;
+		return !pestsPresent()
+			&& (chatAt == 0L || System.currentTimeMillis() - chatAt > CHAT_GRACE_MS)
+			&& (board == 0 || PestCooldown.alive() == 0);
 	}
 
 	/** Next pest loadout swap while {@code /stray debug pest} is on. */
@@ -368,63 +285,41 @@ public final class PestLoadoutSwap {
 			return new DebugHud("Swap", "off", false);
 		}
 		long now = System.currentTimeMillis();
-		int lead = config.spawnSwapSeconds();
-		int slotA = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotA);
-		int slotB = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotB);
-		int slotC = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotC);
+		long leadMs = config.spawnSwapSeconds() * 1000L;
 		boolean tri = config.loadoutSwapTri;
 		return switch (phase) {
-			case FARM -> farmHud(now, lead, slotA, slotB, slotC, tri);
-			case WAIT_SPAWN -> spawnHud(now, lead, slotA, slotC, tri);
-			case DELAY -> delayHud(now, slotA, slotC);
-			case WAIT_CLEAR -> clearHud(slotA);
+			case FARM -> {
+				boolean present = pestsPresent();
+				if (present && (tri || !spawnedA)) {
+					yield tri ? hud("C", config.loadoutSwapSlotC, "soon", true) : hud("A", config.loadoutSwapSlotA, "now", true);
+				}
+				if (present || hold) {
+					yield hud("B", config.loadoutSwapSlotB, "hold", false);
+				}
+				long left = latchedEndMs - leadMs - now;
+				yield latchedEndMs <= 0L ? hud("B", config.loadoutSwapSlotB, "—", false) : hud("B", config.loadoutSwapSlotB, clock(left), left <= 2_000L);
+			}
+			case WAIT_SPAWN -> {
+				long left = waitSince + leadMs + 20_000L - now;
+				if (left <= 5_000L) {
+					yield hud("A", config.loadoutSwapSlotA, clock(left), left <= 2_000L);
+				}
+				yield tri ? hud("C", config.loadoutSwapSlotC, "spawn", false) : hud("A", config.loadoutSwapSlotA, "spawn", false);
+			}
+			case DELAY, WAIT_CLEAR -> {
+				if (pestsClear()) {
+					yield hud("A", config.loadoutSwapSlotA, "now", true);
+				}
+				long left = delayUntil - now;
+				yield phase == Phase.DELAY
+					? hud("C", config.loadoutSwapSlotC, clock(left), left <= 2_000L)
+					: hud("A", config.loadoutSwapSlotA, wave > 0 ? "x" + wave : "up", false);
+			}
 		};
 	}
 
-	private static DebugHud farmHud(long now, int lead, int slotA, int slotB, int slotC, boolean tri) {
-		if (pestsPresent()) {
-			if (!tri && spawnedA) {
-				return new DebugHud("Swap B " + slotB, "hold", false);
-			}
-			return tri
-				? new DebugHud("Swap C " + slotC, "soon", true)
-				: new DebugHud("Swap A " + slotA, "now", true);
-		}
-		if (hold) {
-			return new DebugHud("Swap B " + slotB, "hold", false);
-		}
-		if (latchedEndMs <= 0L) {
-			return new DebugHud("Swap B " + slotB, "—", false);
-		}
-		long left = latchedEndMs - lead * 1000L - now;
-		return new DebugHud("Swap B " + slotB, clock(left), left <= 2_000L);
-	}
-
-	private static DebugHud spawnHud(long now, int lead, int slotA, int slotC, boolean tri) {
-		long left = waitSince + (lead + 20L) * 1000L - now;
-		if (left <= 5_000L) {
-			return new DebugHud("Swap A " + slotA, clock(left), left <= 2_000L);
-		}
-		if (tri) {
-			return new DebugHud("Swap C " + slotC, "spawn", false);
-		}
-		return new DebugHud("Swap A " + slotA, "spawn", false);
-	}
-
-	private static DebugHud delayHud(long now, int slotA, int slotC) {
-		if (pestsClear()) {
-			return new DebugHud("Swap A " + slotA, "now", true);
-		}
-		long left = delayUntil - now;
-		return new DebugHud("Swap C " + slotC, clock(left), left <= 2_000L);
-	}
-
-	private static DebugHud clearHud(int slotA) {
-		if (pestsClear()) {
-			return new DebugHud("Swap A " + slotA, "now", true);
-		}
-		String timer = wave > 0 ? "x" + wave : "up";
-		return new DebugHud("Swap A " + slotA, timer, false);
+	private static DebugHud hud(String swap, int configured, String timer, boolean soon) {
+		return new DebugHud("Swap " + swap + " " + StrayConfig.clampLoadoutSwapSlot(configured), timer, soon);
 	}
 
 	/** At least a minute is {@code m:ss}. Ten seconds and up is whole seconds. Under that, one decimal. */

@@ -17,10 +17,7 @@ public final class Text {
 
 	/** Same as {@code text.replaceAll("§.", "")}: removes a section sign and the character after it. */
 	public static String strip(String text) {
-		if (text == null) {
-			return null;
-		}
-		int i = text.indexOf('§');
+		int i = text == null ? -1 : text.indexOf('§');
 		if (i < 0) {
 			return text;
 		}
@@ -91,7 +88,7 @@ public final class Text {
 
 	/** Regex {@code \s}: space, tab, newline, vertical tab, form feed, carriage return. */
 	private static boolean isSpace(char c) {
-		return c == ' ' || c == '\t' || c == '\n' || c == '\u000b' || c == '\f' || c == '\r';
+		return c == ' ' || c >= '\t' && c <= '\r';
 	}
 
 	/** Characters regex {@code .} does not match by default. */

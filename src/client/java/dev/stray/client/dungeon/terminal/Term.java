@@ -8,12 +8,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,7 +36,6 @@ public abstract class Term {
 	public final int gridW;
 	public final int gridH;
 	public final List<Click> solution = new ArrayList<>();
-	private int total = -1;
 
 	Term(String name, String title, int slotCount, int gridW, int gridH) {
 		this.name = name;
@@ -43,24 +45,23 @@ public abstract class Term {
 		this.gridH = gridH;
 	}
 
-	protected abstract boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item);
-
-	boolean trackProgress() {
-		return true;
-	}
+	protected abstract void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item);
 
 	void onSlotClick(int slot) {
 	}
 
-	final boolean solve(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+	final void solve(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
 		solution.clear();
-		if (!update(items, title, slot, item)) {
-			return false;
+		update(items, title, slot, item);
+	}
+
+	/** Adds a click on every slot with a wanted item, in slot order. */
+	void clickAll(Map<Integer, ItemStack> items, Predicate<ItemStack> wanted) {
+		for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
+			if (wanted.test(e.getValue())) {
+				solution.add(new Click(e.getKey(), 0));
+			}
 		}
-		if (trackProgress() && total == -1) {
-			total = remaining();
-		}
-		return true;
 	}
 
 	Click clickFor(int slot) {
@@ -78,20 +79,11 @@ public abstract class Term {
 
 	void reset() {
 		solution.clear();
-		total = -1;
-	}
-
-	int remaining() {
-		return solution.size();
 	}
 
 	/** First column of the grid inside the 9-wide chest, the same for every terminal. */
 	public int startCol() {
 		return (9 - gridW) / 2;
-	}
-
-	public int startRow() {
-		return 1;
 	}
 
 	static boolean pane(ItemStack stack, DyeColor color) {
@@ -119,26 +111,19 @@ public abstract class Term {
 
 	/** Click the red panes from the lowest count up. */
 	static final class Numbers extends Term {
-		final Map<Integer, Integer> counts = new java.util.HashMap<>();
+		final Map<Integer, Integer> counts = new HashMap<>();
 
 		Numbers() {
 			super("Numbers", "^Click in order!$", 36, 5, 2);
 		}
 
 		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
-			List<Map.Entry<Integer, ItemStack>> red = new ArrayList<>();
-			for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
-				if (pane(e.getValue(), DyeColor.RED)) {
-					red.add(e);
-				}
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+			clickAll(items, stack -> pane(stack, DyeColor.RED));
+			for (Click click : solution) {
+				counts.put(click.slot(), items.get(click.slot()).getCount());
 			}
-			red.sort(java.util.Comparator.comparingInt(e -> e.getValue().getCount()));
-			for (Map.Entry<Integer, ItemStack> e : red) {
-				counts.put(e.getKey(), e.getValue().getCount());
-				solution.add(new Click(e.getKey(), 0));
-			}
-			return true;
+			solution.sort(Comparator.comparingInt(click -> counts.get(click.slot())));
 		}
 
 		@Override
@@ -160,13 +145,8 @@ public abstract class Term {
 		}
 
 		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
-			for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
-				if (pane(e.getValue(), DyeColor.RED)) {
-					solution.add(new Click(e.getKey(), 0));
-				}
-			}
-			return true;
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+			clickAll(items, stack -> pane(stack, DyeColor.RED));
 		}
 	}
 
@@ -191,36 +171,19 @@ public abstract class Term {
 		}
 
 		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
 			Matcher m = this.title.matcher(title);
 			if (!m.matches()) {
-				return false;
+				return;
 			}
 			String wanted = m.group(1).replace("SILVER", "LIGHT GRAY");
-			DyeColor color = null;
-			for (DyeColor c : DyeColor.values()) {
-				if (c.name().replace('_', ' ').equalsIgnoreCase(wanted)) {
-					color = c;
+			for (DyeColor color : DyeColor.values()) {
+				if (color.name().replace('_', ' ').equalsIgnoreCase(wanted)) {
+					Set<String> ok = prefixes(color);
+					clickAll(items, stack -> !stack.isEmpty() && !pane(stack, DyeColor.BLACK) && !stack.hasFoil()
+						&& ok.stream().anyMatch(stack.getHoverName().getString().toLowerCase(Locale.ROOT)::startsWith));
 				}
 			}
-			if (color == null) {
-				return false;
-			}
-			Set<String> ok = prefixes(color);
-			for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
-				ItemStack stack = e.getValue();
-				if (stack.isEmpty() || pane(stack, DyeColor.BLACK) || stack.hasFoil()) {
-					continue;
-				}
-				String name = stack.getHoverName().getString().toLowerCase(Locale.ROOT);
-				for (String prefix : ok) {
-					if (name.startsWith(prefix)) {
-						solution.add(new Click(e.getKey(), 0));
-						break;
-					}
-				}
-			}
-			return true;
 		}
 	}
 
@@ -248,28 +211,18 @@ public abstract class Term {
 		}
 
 		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
 			Matcher m = this.title.matcher(title);
 			if (!m.matches()) {
-				return false;
+				return;
 			}
 			String letter = m.group(1).toLowerCase(Locale.ROOT);
 			if (clicked.remove(slot)) {
 				solved.add(slot);
 			}
-			for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
-				ItemStack stack = e.getValue();
-				if (stack.isEmpty() || !stack.getHoverName().getString().toLowerCase(Locale.ROOT).startsWith(letter)) {
-					continue;
-				}
-				if (solved.contains(e.getKey())) {
-					continue;
-				}
-				if (!stack.hasFoil() || special().contains(stack.getItem())) {
-					solution.add(new Click(e.getKey(), 0));
-				}
-			}
-			return true;
+			clickAll(items, stack -> !stack.isEmpty() && stack.getHoverName().getString().toLowerCase(Locale.ROOT).startsWith(letter)
+				&& (!stack.hasFoil() || special().contains(stack.getItem())));
+			solution.removeIf(click -> solved.contains(click.slot()));
 		}
 
 		@Override
@@ -309,7 +262,7 @@ public abstract class Term {
 		}
 
 		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
 			int[] costs = new int[5];
 			for (int i = 0; i < 5; i++) {
 				for (int s : SLOTS) {
@@ -339,16 +292,6 @@ public abstract class Term {
 					solution.add(new Click(s, diff));
 				}
 			}
-			return true;
-		}
-
-		@Override
-		int remaining() {
-			int sum = 0;
-			for (Click click : solution) {
-				sum += Math.abs(click.btn());
-			}
-			return sum;
 		}
 
 		@Override
@@ -387,30 +330,20 @@ public abstract class Term {
 		}
 
 		@Override
-		boolean trackProgress() {
-			return false;
-		}
-
-		@Override
-		protected boolean update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
+		protected void update(Map<Integer, ItemStack> items, String title, int slot, ItemStack item) {
 			ItemStack fourth = items.get(43);
-			rows = fourth != null && fourth.is(Items.DYED_TERRACOTTA.pick(DyeColor.LIME)) || fourth != null && fourth.is(Items.DYED_TERRACOTTA.pick(DyeColor.RED)) ? 4 : 3;
+			rows = fourth != null && (fourth.is(Items.DYED_TERRACOTTA.pick(DyeColor.LIME)) || fourth.is(Items.DYED_TERRACOTTA.pick(DyeColor.RED))) ? 4 : 3;
 			if (!pane(item, DyeColor.LIME)) {
-				return true;
+				return;
 			}
-			int newCorrect = -1;
 			for (Map.Entry<Integer, ItemStack> e : new TreeMap<>(items).entrySet()) {
 				if (pane(e.getValue(), DyeColor.MAGENTA)) {
-					newCorrect = e.getKey() - 1;
+					correct = e.getKey() == 0 ? correct : e.getKey() - 1;
 					break;
 				}
 			}
 			buttonRow = slot / 9 - 1;
 			current = slot % 9 - 1;
-			if (newCorrect != -1) {
-				correct = newCorrect;
-			}
-			return true;
 		}
 
 		/** Melody has no solution list: the "slot" is the button row (0..rows-1). */

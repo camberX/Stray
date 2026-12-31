@@ -226,11 +226,6 @@ public final class M4Stats {
 	}
 
 	public static void message(Component text) {
-		Minecraft client = Minecraft.getInstance();
-		client.execute(() -> {
-			if (client.gui != null) {
-				client.gui.hud.getChat().addClientSystemMessage(Chat.line(text));
-			}
-		});
+		Minecraft.getInstance().execute(() -> Chat.tell(Chat.line(text)));
 	}
 }

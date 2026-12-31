@@ -39,11 +39,10 @@ final class WayIn {
 	/** The route to use in this room now: extra landings first, then the saved points from where they join it. */
 	static Set<BlockPos> route(Set<BlockPos> points, DungeonRooms.Room room) {
 		if (room == null || points == null || points.isEmpty()) return points;
-		List<BlockPos> now = new ArrayList<>();
-		now.addAll(points);
+		List<BlockPos> now = new ArrayList<>(points);
 		String key = room.name();
 		WayIn w = null;
-		if (RouteTools.smart() && !StrayConfig.get().etherwarpAimEdit && !RouteTools.recording()) {
+		if (RouteTools.Option.SMART.on() && !StrayConfig.get().etherwarpAimEdit && !RouteTools.recording()) {
 			if (!key.equals(shownKey) && !WaitPoints.started(key)) { // only passed through so far, points stepped on do not count
 				ROOMS.remove(key);
 				EtherwarpAim.next = 0;
@@ -108,10 +107,7 @@ final class WayIn {
 		}
 		Vec3 at = mc.player.position();
 		if (!copy.fill(mc.level, at)) return;
-		if (from != null) {
-			double x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
-			if (x * x + y * y + z * z < MOVED * MOVED || !EtherwarpAim.live.isEmpty() && RouteTools.inView(EtherwarpAim.live.get(0))) return;
-		}
+		if (from != null && (at.distanceToSqr(from) < MOVED * MOVED || !EtherwarpAim.live.isEmpty() && RouteTools.inView(EtherwarpAim.live.get(0)))) return;
 		if (!copy.inside(at)) return; // still in the doorway
 		from = at;
 		search = begin(room, saved, at, copy.map());

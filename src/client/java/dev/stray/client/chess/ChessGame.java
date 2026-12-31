@@ -1,6 +1,5 @@
 package dev.stray.client.chess;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -62,9 +61,10 @@ public final class ChessGame {
 		game.mine = game.white.uuid.equals(me);
 		game.draw = json.get("draw").getAsString();
 		game.again = json.get("again").getAsString();
-		game.foeGone = json.getAsJsonObject("gone").get(game.mine ? "b" : "w").getAsLong() > 0;
-		game.whiteClock = json.getAsJsonObject("clock").get("w").getAsLong();
-		game.blackClock = json.getAsJsonObject("clock").get("b").getAsLong();
+		game.foeGone = json.getAsJsonObject("gone").get(game.foeSide()).getAsLong() > 0;
+		JsonObject clock = json.getAsJsonObject("clock");
+		game.whiteClock = clock.get("w").getAsLong();
+		game.blackClock = clock.get("b").getAsLong();
 		game.clockAt = json.get("at").getAsLong() + skew;
 		for (JsonElement line : json.getAsJsonArray("chat")) {
 			JsonObject object = line.getAsJsonObject();
@@ -74,8 +74,7 @@ public final class ChessGame {
 			JsonObject over = json.getAsJsonObject("over");
 			game.over = new Over(over.get("result").getAsString(), over.get("reason").getAsString(), over.get("w").getAsInt(), over.get("b").getAsInt());
 		}
-		JsonArray moves = json.getAsJsonArray("moves");
-		for (JsonElement move : moves) {
+		for (JsonElement move : json.getAsJsonArray("moves")) {
 			game.play(move.getAsString());
 		}
 		return game;
@@ -93,16 +92,15 @@ public final class ChessGame {
 		moves.add(text);
 		positions.add(next);
 		String name = Openings.name(next);
-		names.add(name == null ? names.get(names.size() - 1) : name);
+		names.add(name == null ? names.getLast() : name);
 	}
 
 	/** Takes the last move back (bot games only). */
 	void takeBack() {
-		int last = moves.size() - 1;
-		moves.remove(last);
-		sans.remove(last);
-		positions.remove(last + 1);
-		names.remove(last + 1);
+		moves.removeLast();
+		sans.removeLast();
+		positions.removeLast();
+		names.removeLast();
 	}
 
 	public int plies() {
@@ -110,7 +108,21 @@ public final class ChessGame {
 	}
 
 	Position last() {
-		return positions.get(positions.size() - 1);
+		return positions.getLast();
+	}
+
+	/** Your colour the way results and offers name it: "w" or "b". */
+	String side() {
+		return mine ? "w" : "b";
+	}
+
+	String foeSide() {
+		return mine ? "b" : "w";
+	}
+
+	/** Whether the finished game went to you. */
+	boolean won() {
+		return over.result.equals(side());
 	}
 
 	/** The opening played up to a point, or empty. */

@@ -1,6 +1,7 @@
 package dev.stray.client.chat;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Text;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -35,7 +36,7 @@ public final class ChatFilter {
 			return -1;
 		}
 		if (config.chatFilterIgnoreColors) {
-			text = text.replaceAll("§.", "");
+			text = Text.strip(text);
 		}
 		List<Pattern> patterns = patterns(config.chatFilters);
 		for (int i = 0; i < patterns.size(); i++) {
@@ -64,15 +65,8 @@ public final class ChatFilter {
 		if (!source.equals(cachedSource)) {
 			List<Pattern> next = new ArrayList<>(source.size());
 			for (String regex : source) {
-				Pattern pattern = null;
-				if (regex != null && !regex.isEmpty()) {
-					try {
-						pattern = Pattern.compile(regex);
-					} catch (PatternSyntaxException ignored) {
-						// Shown as invalid in the editor; skipped here.
-					}
-				}
-				next.add(pattern);
+				// An invalid one is shown as such in the editor; skipped here.
+				next.add(error(regex) == null ? Pattern.compile(regex) : null);
 			}
 			cachedSource = List.copyOf(source.stream().map(s -> s == null ? "" : s).toList());
 			cached = next;

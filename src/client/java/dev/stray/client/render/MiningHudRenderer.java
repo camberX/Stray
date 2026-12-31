@@ -1,14 +1,17 @@
 package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.mining.CommissionRates;
+import dev.stray.client.mining.MiningInfo;
 import dev.stray.client.mining.MiningTracker;
 import dev.stray.client.mining.ScathaTimer;
 import dev.stray.client.ui.Theme;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public final class MiningHudRenderer {
@@ -16,7 +19,7 @@ public final class MiningHudRenderer {
 	private static final float PAD = 4;
 	private static final float LINE = 9.5f;
 	private static final float GAP = 3;
-	private static final float SCATHA_LINE = 10;
+	static final float SCATHA_HEIGHT = PAD * 2f + 10;
 	private static final float BAR = 2f;
 	private static final int PROGRESS_LOW = 0xF87171;
 	private static final int PROGRESS_MID = 0xF5C16C;
@@ -61,103 +64,66 @@ public final class MiningHudRenderer {
 	private MiningHudRenderer() {
 	}
 
-	public static void init() {
-	}
-
-	public static float drawWidth() {
-		return WIDTH;
-	}
-
-	public static float scathaWidth(Font font) {
-		return GuiDraw.smallWidth(font, ScathaTimer.label()) + PAD * 2f + 2f;
-	}
-
-	public static float scathaHeight() {
-		return PAD * 2f + SCATHA_LINE;
+	static float scathaWidth(Font font) {
+		return HudChrome.lineWidth(font, ScathaTimer.label(), PAD);
 	}
 
 	public static float drawHeight() {
 		MiningTracker.Snapshot snap = MiningTracker.snapshot();
-		if (!snap.present() && !HudLayout.editorOpen()) {
-			return 0;
-		}
-		return heightOf(snap);
+		return snap.present() || HudLayout.editorOpen() ? heightOf(rows(snap)) : 0;
 	}
 
-	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
+	static void extract(GuiGraphicsExtractor graphics) {
+		if (HudLayout.hudOff()) {
 			return;
 		}
-		drawScatha(graphics, client.font);
-		MiningTracker.Snapshot snap = MiningTracker.snapshot();
+		Font font = Minecraft.getInstance().font;
 		StrayConfig config = StrayConfig.get();
-		if (!config.miningHudOn()) {
-			return;
+		boolean editor = HudLayout.editorOpen();
+		if (config.scathaOn() && (ScathaTimer.active() || editor)) {
+			HudLayout.begin(graphics, font, HudLayout.Id.SCATHA);
+			HudChrome.line(graphics, font, ScathaTimer.label(), PAD, ScathaTimer.active() && ScathaTimer.secondsLeft() <= 10 ? 0xFFFF5A4A : Theme.ACCENT);
+			HudLayout.end(graphics);
 		}
-		if (!snap.present() && !HudLayout.editorOpen()) {
-			return;
+		MiningTracker.Snapshot snap = MiningTracker.snapshot();
+		List<Row> rows = config.miningHudOn() && (snap.present() || editor) ? rows(snap) : List.of();
+		if (!rows.isEmpty()) {
+			HudLayout.begin(graphics, font, HudLayout.Id.MINING);
+			draw(graphics, font, rows);
+			HudLayout.end(graphics);
 		}
-		if (rows(snap).isEmpty()) {
-			return;
-		}
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.MINING, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(graphics, box);
-		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.MINING), snap);
 	}
 
-	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale, MiningTracker.Snapshot snap) {
-		List<Row> rows = rows(snap);
-		if (rows.isEmpty()) {
-			return;
-		}
-		float h = heightOf(rows);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		if (scale != 1.0f) {
-			graphics.pose().scale(scale, scale);
-		}
-		HudChrome.panel(graphics, 0, 0, WIDTH, h, 4, Theme.WINDOW, Theme.LINE);
+	private static void draw(GuiGraphicsExtractor graphics, Font font, List<Row> rows) {
+		HudChrome.panel(graphics, 0, 0, WIDTH, heightOf(rows));
 		float rowY = PAD;
 		for (Row row : rows) {
 			if (row.divider()) {
-				HudChrome.rounded(graphics, PAD, rowY + 0.5f, WIDTH - PAD * 2, 0.6f, 0.3f, Theme.LINE);
+				GuiDraw.rounded(graphics, PAD, rowY + 0.5f, WIDTH - PAD * 2, 0.6f, 0.3f, Theme.LINE);
 				rowY += GAP;
 			}
 			float rightW = width(font, row.right());
-			float leftX = PAD;
 			float rightX = WIDTH - PAD - rightW;
-			float maxLeft = rightX - leftX - (rightW > 0 ? 4 : 0);
-			float leftEnd = segments(graphics, font, row.left(), leftX, rowY, maxLeft);
+			float leftEnd = segments(graphics, font, row.left(), PAD, rowY, rightX - PAD - (rightW > 0 ? 4 : 0));
 			segments(graphics, font, row.right(), rightX, rowY, rightW);
-			if (row.fraction() >= 0f) {
-				float bx = leftEnd + 4;
-				float bw = rightX - 4 - bx;
-				if (bw > 10) {
-					float by = rowY + 3.2f;
-					HudChrome.rounded(graphics, bx, by, bw, BAR, 1.1f, Theme.HUD_TRACK);
-					float fill = bw * Math.max(0f, Math.min(1f, row.fraction()));
-					if (fill > 0.4f) {
-						HudChrome.rounded(graphics, bx, by, Math.max(2f, fill), BAR, 1.1f, row.barColor());
-					}
+			float bx = leftEnd + 4;
+			float bw = rightX - 4 - bx;
+			if (row.fraction() >= 0f && bw > 10) {
+				float by = rowY + 3.2f;
+				GuiDraw.rounded(graphics, bx, by, bw, BAR, 1.1f, Theme.HUD_TRACK);
+				float fill = bw * Math.min(1f, row.fraction());
+				if (fill > 0.4f) {
+					GuiDraw.rounded(graphics, bx, by, Math.max(2f, fill), BAR, 1.1f, row.barColor());
 				}
 			}
 			rowY += LINE;
 		}
-		graphics.pose().popMatrix();
 	}
 
 	// ------------------------------------------------------------------ compact rows
 
-	private record Seg(String text, int color, net.minecraft.world.item.ItemStack icon) {
-		Seg(String text, int color) {
-			this(text, color, null);
-		}
+	private record Seg(String text, int color) {
 	}
-
-	/** Size of an item icon drawn in a row, and the gap after it. */
-	private static final float ICON = 8f;
-	private static final float ICON_GAP = 1.5f;
 
 	/** One line: coloured text on the left and right, an optional bar filling the gap between them. */
 	private record Row(List<Seg> left, List<Seg> right, float fraction, int barColor, boolean divider) {
@@ -165,11 +131,7 @@ public final class MiningHudRenderer {
 			return new Row(left, right, -1f, 0, false);
 		}
 
-		Row bar(float value, int color) {
-			return new Row(left, right, value, color, divider);
-		}
-
-		Row first() {
+		Row divided() {
 			return new Row(left, right, fraction, barColor, true);
 		}
 	}
@@ -181,7 +143,7 @@ public final class MiningHudRenderer {
 	private static float width(Font font, List<Seg> segs) {
 		float w = 0;
 		for (Seg seg : segs) {
-			w += seg.icon() != null ? ICON + ICON_GAP : GuiDraw.smallWidth(font, seg.text());
+			w += GuiDraw.smallWidth(font, seg.text());
 		}
 		return w;
 	}
@@ -192,19 +154,7 @@ public final class MiningHudRenderer {
 			if (x >= end) {
 				break;
 			}
-			if (seg.icon() != null) {
-				net.minecraft.client.player.LocalPlayer player = Minecraft.getInstance().player;
-				if (player != null && end - x >= ICON) {
-					graphics.pose().pushMatrix();
-					graphics.pose().translate(x, y - 1f);
-					graphics.pose().scale(ICON / 16f, ICON / 16f);
-					graphics.item(player, seg.icon(), 0, 0, 57 + seg.color());
-					graphics.pose().popMatrix();
-				}
-				x += ICON + ICON_GAP;
-				continue;
-			}
-			String text = GuiDraw.smallWidth(font, seg.text()) > end - x ? clip(font, seg.text(), end - x) : seg.text();
+			String text = GuiDraw.ellipsize(font, seg.text(), end - x, true);
 			GuiDraw.small(graphics, font, text, x, y, seg.color());
 			x += GuiDraw.smallWidth(font, text);
 		}
@@ -213,47 +163,40 @@ public final class MiningHudRenderer {
 
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
-		boolean editor = HudLayout.editorOpen();
-		boolean hollows = dev.stray.client.location.SkyblockLocation.inCrystalHollows();
-		boolean dwarven = !hollows || editor;
-		List<Row> out = new java.util.ArrayList<>();
+		List<Row> out = new ArrayList<>();
 
 		if (!hidden(ABILITY)) {
 			ability(out, snap);
 		}
 
 		List<MiningTracker.Commission> commissions = snap.commissions();
-		boolean firstComm = true;
+		int first = out.size();
 		if (commissions.isEmpty() && !hidden(COMMISSIONS) && !hidden(NO_COMMISSIONS)) {
-			out.add(Row.of(seg("No commissions", Theme.MUTED), List.of()).first());
+			out.add(Row.of(seg("No commissions", Theme.MUTED), List.of()));
 		}
 		for (MiningTracker.Commission commission : commissions) {
 			if (hidden(COMMISSIONS) || commission.done() && hidden(FINISHED)) {
 				continue;
 			}
-			int color = progressColor(commission);
-			Row row = Row.of(seg(commission.name(), commission.done() ? Theme.ACCENT : Theme.TEXT), seg(MiningTracker.shown(commission), color));
-			out.add(firstComm ? row.first() : row);
-			firstComm = false;
+			out.add(Row.of(seg(commission.name(), commission.done() ? Theme.ACCENT : Theme.TEXT), seg(MiningTracker.shown(commission), progressColor(commission))));
 		}
+		divide(out, first);
 
-		if (!hidden(PER_HOUR)) {
-			dev.stray.client.mining.CommissionRates.View rates = dev.stray.client.mining.CommissionRates.view();
+		if (config.commissionRates) {
+			CommissionRates.View rates = CommissionRates.view();
 			List<Seg> left = List.of(
-				new Seg(dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.commissions())), Theme.ACCENT),
+				new Seg(CommissionRates.rate(rates.perHour(rates.commissions())), Theme.ACCENT),
 				new Seg(" comm  ", Theme.MUTED),
-				new Seg(dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.xp())), Theme.ACCENT),
+				new Seg(CommissionRates.rate(rates.perHour(rates.xp())), Theme.ACCENT),
 				new Seg(" XP", Theme.MUTED));
-			String play = rates.paused() ? "Paused" : dev.stray.client.mining.CommissionRates.time(rates.playMs());
-			out.add(Row.of(left, seg(play, Theme.MUTED)));
+			out.add(Row.of(left, seg(rates.paused() ? "Paused" : CommissionRates.time(rates.playMs()), Theme.MUTED)));
 		}
 
-		boolean divider = true;
+		int below = out.size();
 		if (config.miningForges) {
 			long now = System.currentTimeMillis();
 			StringBuilder empty = new StringBuilder();
-			boolean first = true;
-			for (dev.stray.client.mining.MiningInfo.Forge forge : dev.stray.client.mining.MiningInfo.forges()) {
+			for (MiningInfo.Forge forge : MiningInfo.forges()) {
 				if (forge.locked()) {
 					continue;
 				}
@@ -263,83 +206,50 @@ public final class MiningHudRenderer {
 				}
 				boolean ready = forge.ready() || forge.readyAt() <= now;
 				int color = ready ? config.mineColorReady : config.mineColorWorking;
-				Row row = Row.of(seg(forge.slot() + " " + forge.item(), color),
-					seg(ready ? "Ready" : forge.exact() ? dev.stray.client.mining.MiningInfo.time(forge.readyAt() - now) : "~" + forge.tab(), color));
-				out.add(divider && first ? row.first() : row);
-				first = false;
+				String left = ready ? "Ready" : forge.exact() ? MiningInfo.time(forge.readyAt() - now) : "~" + forge.tab();
+				out.add(Row.of(seg(forge.slot() + " " + forge.item(), color), seg(left, color)));
 			}
 			if (!empty.isEmpty() && !hidden(EMPTY_FORGES)) {
-				Row row = Row.of(seg("Empty forge " + empty, config.mineColorEmpty), List.of());
-				out.add(divider && first ? row.first() : row);
-				first = false;
-			}
-			if (!first) {
-				divider = false;
+				out.add(Row.of(seg("Empty forge " + empty, config.mineColorEmpty), List.of()));
 			}
 		}
 
-		if ((config.miningStarCult || config.miningSkyMall) && dwarven) {
-			List<Seg> left = new java.util.ArrayList<>();
-			List<Seg> right = new java.util.ArrayList<>();
+		if ((config.miningStarCult || config.miningSkyMall) && (!SkyblockLocation.inCrystalHollows() || HudLayout.editorOpen())) {
+			List<Seg> left = new ArrayList<>();
+			List<Seg> right = new ArrayList<>();
 			if (config.miningStarCult) {
-				long cult = dev.stray.client.mining.MiningInfo.starCult();
+				long cult = MiningInfo.starCult();
 				left.add(new Seg("Cult ", Theme.MUTED));
-				left.add(cult < 0 ? new Seg("Now", config.mineColorReady) : new Seg(dev.stray.client.mining.MiningInfo.time(cult), config.mineColorWorking));
+				left.add(cult < 0 ? new Seg("Now", config.mineColorReady) : new Seg(MiningInfo.time(cult), config.mineColorWorking));
 			}
 			if (config.miningSkyMall) {
 				right.add(new Seg("Mall ", Theme.MUTED));
-				right.add(new Seg(dev.stray.client.mining.MiningInfo.time(dev.stray.client.mining.MiningInfo.skyMallEndsIn()), Theme.TEXT));
+				right.add(new Seg(MiningInfo.time(MiningInfo.skyMallEndsIn()), Theme.TEXT));
 			}
-			Row row = Row.of(left, right);
-			out.add(divider ? row.first() : row);
-			divider = false;
-			String buff = config.miningSkyMall && !hidden(SKY_MALL_BUFF) ? dev.stray.client.mining.MiningInfo.skyMall() : "";
+			out.add(Row.of(left, right));
+			String buff = config.miningSkyMall && !hidden(SKY_MALL_BUFF) ? MiningInfo.skyMall() : "";
 			if (!buff.isEmpty()) {
 				out.add(Row.of(seg(buff, Theme.ACCENT), List.of()));
 			}
 		}
-
-		if (out.isEmpty() && editor) {
+		divide(out, below);
+		if (out.isEmpty() && HudLayout.editorOpen()) {
 			ability(out, snap); // something to grab while everything is hidden
-		}
-		if (!out.isEmpty() && out.get(0).divider()) {
-			Row top = out.get(0);
-			out.set(0, new Row(top.left(), top.right(), top.fraction(), top.barColor(), false));
 		}
 		return out;
 	}
 
 	private static void ability(List<Row> out, MiningTracker.Snapshot snap) {
-		int readyColor = snap.abilityReady() ? Theme.ACCENT : Theme.MUTED;
-		out.add(Row.of(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), readyColor))
-			.bar(snap.abilityReady() ? 1f : snap.abilityProgress(), snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM));
+		boolean castable = snap.abilityReady();
+		out.add(new Row(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), castable ? Theme.ACCENT : Theme.MUTED),
+			castable ? 1f : snap.abilityProgress(), castable ? Theme.ACCENT : Theme.ACCENT_DIM, false));
 	}
 
-	private static void drawScatha(GuiGraphicsExtractor graphics, Font font) {
-		StrayConfig config = StrayConfig.get();
-		if (!config.scathaOn() || (!ScathaTimer.active() && !HudLayout.editorOpen())) {
-			return;
+	/** A line above this row, if there is one and it isn't the top one. */
+	private static void divide(List<Row> rows, int at) {
+		if (at > 0 && at < rows.size()) {
+			rows.set(at, rows.get(at).divided());
 		}
-		boolean live = ScathaTimer.active();
-		String text = ScathaTimer.label();
-		int color = live && ScathaTimer.secondsLeft() <= 10 ? 0xFFFF5A4A : Theme.ACCENT;
-		float width = scathaWidth(font);
-		float height = scathaHeight();
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.SCATHA, font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(graphics, box);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(box.x(), box.y());
-		float scale = HudLayout.scale(HudLayout.Id.SCATHA);
-		if (scale != 1f) {
-			graphics.pose().scale(scale, scale);
-		}
-		HudChrome.panel(graphics, 0, 0, width, height, 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
-		GuiDraw.small(graphics, font, text, PAD + 1, PAD, color);
-		graphics.pose().popMatrix();
-	}
-
-	private static float heightOf(MiningTracker.Snapshot snap) {
-		return heightOf(rows(snap));
 	}
 
 	private static float heightOf(List<Row> rows) {
@@ -360,16 +270,8 @@ public final class MiningHudRenderer {
 			return Theme.ACCENT;
 		}
 		float t = Math.max(0f, Math.min(1f, commission.fraction()));
-		int rgb;
-		if (t < 0.5f) {
-			rgb = Theme.mix(PROGRESS_LOW, PROGRESS_MID, t / 0.5f);
-		} else {
-			rgb = Theme.mix(PROGRESS_MID, Theme.ACCENT & 0xFFFFFF, (t - 0.5f) / 0.5f);
-		}
-		return 0xFF000000 | rgb;
-	}
-
-	private static String clip(Font font, String value, float max) {
-		return GuiDraw.ellipsize(font, value, max, true);
+		return 0xFF000000 | (t < 0.5f
+			? Theme.mix(PROGRESS_LOW, PROGRESS_MID, t / 0.5f)
+			: Theme.mix(PROGRESS_MID, Theme.ACCENT & 0xFFFFFF, (t - 0.5f) / 0.5f));
 	}
 }

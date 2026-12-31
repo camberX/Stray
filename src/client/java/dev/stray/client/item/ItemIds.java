@@ -9,7 +9,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -33,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 public final class ItemIds {
 	public enum Kind {
@@ -71,19 +71,13 @@ public final class ItemIds {
 			return ItemStack.EMPTY;
 		}
 		ItemStack main = player.getMainHandItem();
-		if (main != null && !main.isEmpty()) {
-			return main;
-		}
-		ItemStack off = player.getOffhandItem();
-		return off == null ? ItemStack.EMPTY : off;
+		return main.isEmpty() ? player.getOffhandItem() : main;
 	}
 
 	public static void rememberInventory(Player player) {
 		if (player == null) {
 			return;
 		}
-		remember(player.getMainHandItem());
-		remember(player.getOffhandItem());
 		Inventory inventory = player.getInventory();
 		int size = inventory.getContainerSize();
 		for (int i = 0; i < size; i++) {
@@ -107,8 +101,8 @@ public final class ItemIds {
 
 	private static final String MISSING = "";
 	private static int nbtTick = Integer.MIN_VALUE;
-	private static final IdentityHashMap<ItemStack, String> UUIDS = new IdentityHashMap<>();
-	private static final IdentityHashMap<ItemStack, String> SKYBLOCK_IDS = new IdentityHashMap<>();
+	private static final Map<ItemStack, String> UUIDS = new IdentityHashMap<>();
+	private static final Map<ItemStack, String> SKYBLOCK_IDS = new IdentityHashMap<>();
 
 	private static void rotateNbtCache() {
 		Minecraft client = Minecraft.getInstance();
@@ -126,77 +120,41 @@ public final class ItemIds {
 			return "";
 		}
 		String skyblock = skyblockId(stack);
-		if (skyblock != null) {
-			return "sb:" + skyblock;
-		}
-		Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
-		return key == null ? "minecraft:air" : key.toString();
+		return skyblock != null ? "sb:" + skyblock : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
 	}
 
 	public static String uuidOf(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return null;
-		}
-		rotateNbtCache();
-		String cached = UUIDS.get(stack);
-		if (cached != null) {
-			return cached.isEmpty() ? null : cached;
-		}
-		String uuid = readUuidDeep(nbt(stack));
-		UUIDS.put(stack, uuid == null ? MISSING : uuid);
-		return uuid;
+		return cached(UUIDS, stack, ItemIds::readUuid);
 	}
 
 	public static String skyblockId(ItemStack stack) {
+		return cached(SKYBLOCK_IDS, stack, ItemIds::readId);
+	}
+
+	/** What {@code read} finds in the item's data, or null; remembered for the rest of the tick. */
+	private static String cached(Map<ItemStack, String> cache, ItemStack stack, Function<CompoundTag, String> read) {
 		if (stack == null || stack.isEmpty()) {
 			return null;
 		}
 		rotateNbtCache();
-		String cached = SKYBLOCK_IDS.get(stack);
+		String cached = cache.get(stack);
 		if (cached != null) {
 			return cached.isEmpty() ? null : cached;
 		}
-		String id = readIdDeep(nbt(stack));
-		SKYBLOCK_IDS.put(stack, id == null ? MISSING : id);
-		return id;
-	}
-
-	private static CompoundTag nbt(ItemStack stack) {
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-		if (data == null || data.isEmpty()) {
-			return null;
+		String value = null;
+		if (data != null && !data.isEmpty()) {
+			CompoundTag tag = data.copyTag();
+			value = read.apply(tag);
+			if (value == null) {
+				value = read.apply(tag.getCompoundOrEmpty("ExtraAttributes"));
+			}
+			if (value == null) {
+				value = read.apply(tag.getCompoundOrEmpty("PublicBukkitValues"));
+			}
 		}
-		return data.copyTag();
-	}
-
-	private static String readIdDeep(CompoundTag tag) {
-		String id = readId(tag);
-		if (id != null) {
-			return id;
-		}
-		if (tag == null) {
-			return null;
-		}
-		id = readId(tag.getCompoundOrEmpty("ExtraAttributes"));
-		if (id != null) {
-			return id;
-		}
-		return readId(tag.getCompoundOrEmpty("PublicBukkitValues"));
-	}
-
-	private static String readUuidDeep(CompoundTag tag) {
-		String uuid = readUuid(tag);
-		if (uuid != null) {
-			return uuid;
-		}
-		if (tag == null) {
-			return null;
-		}
-		uuid = readUuid(tag.getCompoundOrEmpty("ExtraAttributes"));
-		if (uuid != null) {
-			return uuid;
-		}
-		return readUuid(tag.getCompoundOrEmpty("PublicBukkitValues"));
+		cache.put(stack, value == null ? MISSING : value);
+		return value;
 	}
 
 	public static Preview resolve(String query) {
@@ -206,8 +164,7 @@ public final class ItemIds {
 		}
 		String lower = raw.toLowerCase(Locale.ROOT);
 		if (lower.startsWith("sb:") || lower.startsWith("skyblock:")) {
-			String id = raw.substring(lower.startsWith("sb:") ? 3 : 9).trim();
-			return skyblock(id);
+			return skyblock(raw.substring(lower.startsWith("sb:") ? 3 : 9));
 		}
 		if (looksLikeSkyblockId(raw) && SkyblockItems.has(raw)) {
 			return skyblock(raw);
@@ -228,56 +185,37 @@ public final class ItemIds {
 		}
 		String lower = raw.toLowerCase(Locale.ROOT);
 		if (lower.startsWith("sb:") || lower.startsWith("skyblock:")) {
-			String prefix = raw.substring(lower.startsWith("sb:") ? 3 : 9).trim();
-			if (prefix.length() < 1) {
-				return List.of();
-			}
-			List<String> out = new ArrayList<>();
-			for (String id : SkyblockItems.suggest(prefix, limit)) {
-				out.add("sb:" + id);
-			}
-			return out;
+			return suggestSkyblock(raw.substring(lower.startsWith("sb:") ? 3 : 9), limit);
 		}
-		List<String> out = new ArrayList<>();
-		if (!lower.startsWith("minecraft:") && raw.length() >= 2) {
-			for (String id : SkyblockItems.suggest(raw, limit)) {
-				out.add("sb:" + id);
-			}
-		}
-		String path = lower.startsWith("minecraft:") ? lower.substring(10) : lower;
+		boolean vanilla = lower.startsWith("minecraft:");
+		List<String> out = vanilla || raw.length() < 2 ? new ArrayList<>() : suggestSkyblock(raw, limit);
+		String path = vanilla ? lower.substring(10) : lower;
 		if (path.length() >= 2) {
-			List<String> vanilla = new ArrayList<>();
-			for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
-				String full = id.toString();
-				if (full.equals("minecraft:air")) {
-					continue;
-				}
-				if (full.startsWith("minecraft:" + path) || id.getPath().startsWith(path)) {
-					vanilla.add(full);
-				}
-			}
-			vanilla.sort(String::compareTo);
-			for (String id : vanilla) {
-				if (out.size() >= limit) {
-					break;
-				}
-				if (!out.contains(id)) {
-					out.add(id);
-				}
-			}
+			BuiltInRegistries.ITEM.keySet().stream()
+				.filter(id -> id.getPath().startsWith(path))
+				.map(Identifier::toString)
+				.filter(id -> !id.equals("minecraft:air"))
+				.sorted()
+				.limit(limit - out.size())
+				.forEach(out::add);
 		}
-		if (out.size() > limit) {
-			return new ArrayList<>(out.subList(0, limit));
+		return out;
+	}
+
+	private static List<String> suggestSkyblock(String prefix, int limit) {
+		List<String> out = new ArrayList<>();
+		for (String id : SkyblockItems.suggest(prefix, limit)) {
+			out.add("sb:" + id);
 		}
 		return out;
 	}
 
 	private static Preview vanilla(String raw) {
-		String path = raw.trim();
-		if (path.toLowerCase(Locale.ROOT).startsWith("minecraft:")) {
+		String path = raw.toLowerCase(Locale.ROOT);
+		if (path.startsWith("minecraft:")) {
 			path = path.substring(10);
 		}
-		path = path.toLowerCase(Locale.ROOT).replace(' ', '_');
+		path = path.replace(' ', '_');
 		if (path.isEmpty() || path.equals("air")) {
 			return Preview.empty();
 		}
@@ -285,9 +223,8 @@ public final class ItemIds {
 		if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
 			return Preview.unknown("minecraft:" + path);
 		}
-		Item item = BuiltInRegistries.ITEM.getValue(id);
 		try {
-			ItemStack stack = new ItemStack(item);
+			ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(id));
 			return new Preview(stack, id.toString(), Kind.VANILLA, stack.getHoverName().getString());
 		} catch (RuntimeException exception) {
 			return Preview.unknown(id.toString());
@@ -305,34 +242,20 @@ public final class ItemIds {
 			return new Preview(seen.copy(), canonical, Kind.SKYBLOCK, seen.getHoverName().getString());
 		}
 		SkyblockItems.Entry entry = SkyblockItems.get(id);
-		if (entry == null) {
-			return Preview.unknown(canonical);
-		}
-		ItemStack catalog;
-		try {
-			catalog = fromCatalog(entry);
-		} catch (RuntimeException ignored) {
-			return Preview.unknown(canonical);
-		}
-		if (catalog == null || catalog.isEmpty()) {
-			return Preview.unknown(canonical);
-		}
-		return new Preview(catalog, canonical, Kind.SKYBLOCK, entry.name());
+		ItemStack catalog = entry == null ? ItemStack.EMPTY : fromCatalog(entry);
+		return catalog.isEmpty() ? Preview.unknown(canonical) : new Preview(catalog, canonical, Kind.SKYBLOCK, entry.name());
 	}
 
-	/** The item as it looks in game, from the built-in item list. */
+	/** The item as it looks in game, from the built-in item list; empty when that can't be built. */
 	public static ItemStack catalogStack(SkyblockItems.Entry entry) {
 		return fromCatalog(entry);
 	}
 
 	private static ItemStack fromCatalog(SkyblockItems.Entry entry) {
-		Identifier itemId = entry.item();
-		Item item = BuiltInRegistries.ITEM.containsKey(itemId)
-			? BuiltInRegistries.ITEM.getValue(itemId)
-			: BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("paper"));
-		ItemStack stack;
 		try {
-			stack = new ItemStack(item);
+			Identifier itemId = entry.item();
+			ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(
+				BuiltInRegistries.ITEM.containsKey(itemId) ? itemId : Identifier.withDefaultNamespace("paper")));
 			CompoundTag tag = new CompoundTag();
 			tag.putString("id", entry.id());
 			stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
@@ -344,7 +267,7 @@ public final class ItemIds {
 			if (entry.dyeRgb() >= 0) {
 				stack.set(DataComponents.DYED_COLOR, new DyedItemColor(entry.dyeRgb()));
 			}
-			if (entry.model() != null && shouldApplyModel(entry.model())) {
+			if (entry.model() != null && ("minecraft".equals(entry.model().getNamespace()) || SkyblockLocation.onHypixel)) {
 				stack.set(DataComponents.ITEM_MODEL, entry.model());
 			}
 			if (entry.skinHash() != null && !entry.skinHash().isBlank()) {
@@ -354,13 +277,6 @@ public final class ItemIds {
 		} catch (RuntimeException exception) {
 			return ItemStack.EMPTY;
 		}
-	}
-
-	private static boolean shouldApplyModel(Identifier model) {
-		if ("minecraft".equals(model.getNamespace())) {
-			return true;
-		}
-		return SkyblockLocation.onHypixel;
 	}
 
 	public static ItemStack skull(String id, String hash) {
@@ -382,10 +298,7 @@ public final class ItemIds {
 	}
 
 	private static ChatFormatting tierColor(String rarity) {
-		if (rarity == null) {
-			return ChatFormatting.WHITE;
-		}
-		return switch (rarity.toUpperCase(Locale.ROOT)) {
+		return switch (rarity == null ? "" : rarity.toUpperCase(Locale.ROOT)) {
 			case "UNCOMMON" -> ChatFormatting.GREEN;
 			case "RARE" -> ChatFormatting.BLUE;
 			case "EPIC" -> ChatFormatting.DARK_PURPLE;
@@ -399,10 +312,7 @@ public final class ItemIds {
 	}
 
 	private static Rarity vanillaRarity(String rarity) {
-		if (rarity == null) {
-			return Rarity.COMMON;
-		}
-		return switch (rarity.toUpperCase(Locale.ROOT)) {
+		return switch (rarity == null ? "" : rarity.toUpperCase(Locale.ROOT)) {
 			case "UNCOMMON" -> Rarity.UNCOMMON;
 			case "RARE" -> Rarity.RARE;
 			case "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY_SPECIAL", "ULTIMATE" -> Rarity.EPIC;
@@ -411,9 +321,6 @@ public final class ItemIds {
 	}
 
 	private static boolean looksLikeSkyblockId(String raw) {
-		if (raw.contains(":")) {
-			return false;
-		}
 		int letters = 0;
 		int upper = 0;
 		for (int i = 0; i < raw.length(); i++) {
@@ -431,27 +338,11 @@ public final class ItemIds {
 	}
 
 	private static String readId(CompoundTag tag) {
-		if (tag == null || tag.isEmpty()) {
-			return null;
-		}
 		String id = tag.getStringOr("id", "");
-		if (!id.isBlank()) {
-			return id.trim().toUpperCase(Locale.ROOT);
-		}
-		Tag value = tag.get("id");
-		if (value != null) {
-			String text = value.asString().orElse("").trim();
-			if (!text.isEmpty()) {
-				return text.toUpperCase(Locale.ROOT);
-			}
-		}
-		return null;
+		return id.isBlank() ? null : id.trim().toUpperCase(Locale.ROOT);
 	}
 
 	private static String readUuid(CompoundTag tag) {
-		if (tag == null || tag.isEmpty()) {
-			return null;
-		}
 		for (String key : new String[]{"uuid", "UUID", "uid"}) {
 			String value = tag.getStringOr(key, "");
 			if (!value.isBlank()) {

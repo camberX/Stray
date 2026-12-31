@@ -1,8 +1,10 @@
 package dev.stray.client.mining.fx;
 
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.IntStream;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.Vec3;
@@ -25,7 +27,7 @@ public final class GemModels {
 
 	/** Color of each gemstone type. */
 	public static int gemColor(String type) {
-		return switch (type == null ? "" : type.toLowerCase(Locale.ROOT)) {
+		return switch (type.toLowerCase(Locale.ROOT)) {
 			case "ruby" -> 0xE0284A;
 			case "amber" -> 0xF59E1B;
 			case "sapphire" -> 0x2F6BFF;
@@ -50,8 +52,11 @@ public final class GemModels {
 	@SuppressWarnings("unchecked")
 	private static List<Face>[] buildGems() {
 		List<Face>[] g = new List[5];
-		g[ROUGH] = rough();
-		g[FLAWED] = bipyramid(6, 0.75, 0.95);
+		// Rough is a raw, chunky crystal: an uneven octahedron
+		g[ROUGH] = pyramids(new Vec3(0.08, 0.95, -0.05), new Vec3(-0.06, -0.8, 0.07), new Vec3(0.85, 0.1, 0.05),
+				new Vec3(0.1, -0.05, 0.7), new Vec3(-0.75, 0.12, 0.1), new Vec3(-0.05, -0.08, -0.8), new Vec3(0.85, 0.1, 0.05));
+		g[FLAWED] = pyramids(new Vec3(0, 0.95, 0), new Vec3(0, -0.95, 0),
+				IntStream.rangeClosed(0, 6).mapToObj(i -> ring(i, 6, 0.75, 0)).toArray(Vec3[]::new));
 		g[FINE] = brilliant(8, 0.55, 0.32, 0.95);
 		g[FLAWLESS] = brilliant(10, 0.6, 0.3, 1.0);
 		g[PERFECT] = brilliant(12, 0.62, 0.34, 1.05);
@@ -70,28 +75,13 @@ public final class GemModels {
 		return new Face(p, n, shade);
 	}
 
-	/** Raw, chunky crystal: an uneven octahedron. */
-	private static List<Face> rough() {
-		Vec3 top = new Vec3(0.08, 0.95, -0.05), bot = new Vec3(-0.06, -0.8, 0.07);
-		Vec3[] ring = {new Vec3(0.85, 0.1, 0.05), new Vec3(0.1, -0.05, 0.7), new Vec3(-0.75, 0.12, 0.1),
-				new Vec3(-0.05, -0.08, -0.8)};
-		List<Face> f = new ArrayList<>();
-		for (int i = 0; i < 4; i++) {
-			Vec3 a = ring[i], b = ring[(i + 1) % 4];
-			f.add(face(1, top, a, b));
-			f.add(face(0.85, bot, a, b));
-		}
-		return f;
-	}
-
 	/** Two pyramids glued at a ring: a simple pointy crystal. */
-	private static List<Face> bipyramid(int sides, double r, double h) {
-		Vec3 top = new Vec3(0, h, 0), bot = new Vec3(0, -h, 0);
+	/** Two pyramids glued at a ring, which ends where it starts: a simple pointy crystal. */
+	private static List<Face> pyramids(Vec3 top, Vec3 bot, Vec3... ring) {
 		List<Face> f = new ArrayList<>();
-		for (int i = 0; i < sides; i++) {
-			Vec3 a = ring(i, sides, r, 0, 0), b = ring(i + 1, sides, r, 0, 0);
-			f.add(face(1, top, a, b));
-			f.add(face(0.85, bot, a, b));
+		for (int i = 0; i + 1 < ring.length; i++) {
+			f.add(face(1, top, ring[i], ring[i + 1]));
+			f.add(face(0.85, bot, ring[i], ring[i + 1]));
 		}
 		return f;
 	}
@@ -100,11 +90,10 @@ public final class GemModels {
 	private static List<Face> brilliant(int sides, double tableR, double crownH, double pavilionH) {
 		List<Face> f = new ArrayList<>();
 		Vec3 tableC = new Vec3(0, crownH, 0), culet = new Vec3(0, -pavilionH, 0);
-		double half = 0.5;
 		for (int i = 0; i < sides; i++) {
-			Vec3 t0 = ring(i, sides, tableR, crownH, half), t1 = ring(i + 1, sides, tableR, crownH, half);
-			Vec3 g0 = ring(i, sides, 1, 0, 0), g1 = ring(i + 1, sides, 1, 0, 0);
-			Vec3 gm = ring(i + 0.5, sides, 1, 0, 0);
+			Vec3 t0 = ring(i + 0.5, sides, tableR, crownH), t1 = ring(i + 1.5, sides, tableR, crownH);
+			Vec3 g0 = ring(i, sides, 1, 0), g1 = ring(i + 1, sides, 1, 0);
+			Vec3 gm = ring(i + 0.5, sides, 1, 0);
 			f.add(face(1.15, tableC, t0, t1)); // table
 			// crown: a kite between table and girdle, split into two triangles for that sparkly look
 			f.add(face(1.0, t0, g0, gm));
@@ -117,9 +106,9 @@ public final class GemModels {
 		return f;
 	}
 
-	/** Point on a horizontal ring. step may be fractional, offset rotates the ring by that many half steps. */
-	private static Vec3 ring(double step, int sides, double r, double y, double offset) {
-		double a = (step + offset) * Math.PI * 2 / sides;
+	/** Point on a horizontal ring. step may be fractional. */
+	private static Vec3 ring(double step, int sides, double r, double y) {
+		double a = step * Math.PI * 2 / sides;
 		return new Vec3(Math.cos(a) * r, y, Math.sin(a) * r);
 	}
 
@@ -153,15 +142,15 @@ public final class GemModels {
 	public static void drawGem(int tier, Vec3 pos, double size, double yaw, double tip, int rgb, int alpha, Vec3 cam) {
 		List<Face> mesh = GEMS[Math.clamp(tier, 0, 4)];
 		int edge = lerp(rgb, 0xFFFFFF, 0.65);
-		draw(mesh, pos, size, size, yaw, tip, rgb, alpha, cam, (Math.min(255, alpha + 40) << 24) | edge, 0.9f, 28);
+		draw(mesh, pos, size, yaw, tip, rgb, alpha, cam, (Math.min(255, alpha + 40) << 24) | edge, 0.9f, 28);
 	}
 
 	/** Draws a round coin, spinning on its vertical axis. */
 	public static void drawCoin(Vec3 pos, double size, double yaw, double tip, int face, int rim, int alpha, Vec3 cam) {
-		draw(COIN, pos, size, size, yaw, tip, face, alpha, cam, (alpha << 24) | rim, 1.0f, 18);
+		draw(COIN, pos, size, yaw, tip, face, alpha, cam, (alpha << 24) | rim, 1.0f, 18);
 	}
 
-	private static void draw(List<Face> mesh, Vec3 pos, double size, double sy, double yaw, double tip, int rgb,
+	private static void draw(List<Face> mesh, Vec3 pos, double size, double yaw, double tip, int rgb,
 			int alpha, Vec3 cam, int stroke, float strokeW, double shininess) {
 		if (alpha <= 4) return;
 		double cy = Math.cos(yaw), syw = Math.sin(yaw), ct = Math.cos(tip), st = Math.sin(tip);
@@ -171,8 +160,7 @@ public final class GemModels {
 			if (n.dot(view) <= 0.02) continue; // facing away
 			Vec3[] w = new Vec3[4];
 			for (int i = 0; i < f.pts.length; i++) {
-				Vec3 l = f.pts[i];
-				w[i] = pos.add(rotate(new Vec3(l.x * size, l.y * sy, l.z * size), cy, syw, ct, st));
+				w[i] = pos.add(rotate(f.pts[i].scale(size), cy, syw, ct, st));
 			}
 			if (f.pts.length == 3) w[3] = w[2];
 			double diff = Math.max(0, n.dot(LIGHT));
@@ -181,18 +169,14 @@ public final class GemModels {
 			double k = (0.42 + 0.68 * diff) * f.shade;
 			int col = scale(rgb, k);
 			col = lerp(col, 0xFFFFFF, Math.min(1, spec * 0.9));
-			GizmoStyle style = strokeW > 0
-					? GizmoStyle.strokeAndFill(stroke, strokeW, (alpha << 24) | col)
-					: GizmoStyle.fill((alpha << 24) | col);
-			Gizmos.rect(w[0], w[1], w[2], w[3], style);
+			Gizmos.rect(w[0], w[1], w[2], w[3], GizmoStyle.strokeAndFill(stroke, strokeW, (alpha << 24) | col));
 		}
 	}
 
 	/** Tip around X, then yaw around Y. */
 	private static Vec3 rotate(Vec3 v, double cy, double sy, double ct, double st) {
 		double y = v.y * ct - v.z * st, z = v.y * st + v.z * ct;
-		double x = v.x;
-		return new Vec3(x * cy + z * sy, y, -x * sy + z * cy);
+		return new Vec3(v.x * cy + z * sy, y, -v.x * sy + z * cy);
 	}
 
 	static int scale(int rgb, double k) {
@@ -213,8 +197,8 @@ public final class GemModels {
 	/** Shifts a color's hue by degrees. */
 	public static int hueShift(int rgb, int degrees) {
 		if (degrees % 360 == 0) return rgb;
-		float[] hsb = java.awt.Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
+		float[] hsb = Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
 		float h = hsb[0] + degrees / 360f;
-		return java.awt.Color.HSBtoRGB(h - (float) Math.floor(h), hsb[1], hsb[2]) & 0xFFFFFF;
+		return Color.HSBtoRGB(h - (float) Math.floor(h), hsb[1], hsb[2]) & 0xFFFFFF;
 	}
 }

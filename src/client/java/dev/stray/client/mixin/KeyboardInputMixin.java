@@ -1,5 +1,9 @@
 package dev.stray.client.mixin;
 
+import dev.stray.Edition;
+import dev.stray.client.item.AutoHotbar;
+import dev.stray.client.movement.EdgeJump;
+import dev.stray.client.movement.Freecam;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.KeyboardInput;
 import org.spongepowered.asm.mixin.Mixin;
@@ -11,13 +15,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardInputMixin extends ClientInput {
 	@Inject(method = "tick", at = @At("RETURN"))
 	private void stray$replayMove(CallbackInfo ci) {
-		if (dev.stray.client.movement.Freecam.active()) {
-			dev.stray.client.movement.Freecam.applyInput(this);
+		if (Freecam.active()) {
+			Freecam.applyInput(this);
 			return;
 		}
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.movement.EdgeJump.applyInput(this);
-			dev.stray.client.item.AutoHotbar.lockInput(this);
+		if (!Edition.LEGIT) {
+			EdgeJump.applyInput(this);
+			AutoHotbar.lockInput(this);
 		}
 	}
 }

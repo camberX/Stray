@@ -99,11 +99,10 @@ public final class SecretWaypoints {
 		}
 		DungeonRooms.update(client);
 		DungeonRooms.Room now = DungeonRooms.current();
-		if (now == null || !now.rotated() || now.equals(room)) {
-			return;
+		if (now != null && now.rotated() && !now.equals(room)) {
+			room = now;
+			spots = spots(now);
 		}
-		room = now;
-		spots = spots(now);
 	}
 
 	/** The room's secrets in the world. */
@@ -131,11 +130,10 @@ public final class SecretWaypoints {
 			return;
 		}
 		for (Spot spot : spots) {
-			if (!spot.type.on() || TAKEN.contains(spot.pos)
-				|| spot.type == Type.KEY && !client.level.getBlockState(spot.pos).is(Blocks.PLAYER_HEAD)) {
-				continue;
+			if (spot.type.on() && !TAKEN.contains(spot.pos)
+				&& (spot.type != Type.KEY || client.level.getBlockState(spot.pos).is(Blocks.PLAYER_HEAD))) {
+				out.add(box(spot));
 			}
-			out.add(box(spot));
 		}
 	}
 
@@ -143,10 +141,7 @@ public final class SecretWaypoints {
 	private static AABB shape(Spot spot) {
 		Minecraft client = Minecraft.getInstance();
 		if (spot.type == Type.ITEM || spot.type == Type.BAT) {
-			double half = 0.25;
-			double height = spot.type == Type.ITEM ? 0.5 : 0.9;
-			return new AABB(spot.pos.getX() + 0.5 - half, spot.pos.getY(), spot.pos.getZ() + 0.5 - half,
-				spot.pos.getX() + 0.5 + half, spot.pos.getY() + height, spot.pos.getZ() + 0.5 + half);
+			return new AABB(0.25, 0, 0.25, 0.75, spot.type == Type.ITEM ? 0.5 : 0.9, 0.75).move(spot.pos);
 		}
 		if (client.level != null) {
 			VoxelShape shape = client.level.getBlockState(spot.pos).getShape(client.level, spot.pos);
@@ -186,11 +181,10 @@ public final class SecretWaypoints {
 	/** An item entity was picked up or removed. */
 	public static void onItemGone(int id) {
 		Minecraft client = Minecraft.getInstance();
-		if (!active() || client.level == null || client.player == null || !(client.level.getEntity(id) instanceof ItemEntity item)
-			|| item.distanceToSqr(client.player) > 36 || !ITEMS.contains(Text.strip(item.getItem().getHoverName().getString()))) {
-			return;
+		if (active() && client.level != null && client.player != null && client.level.getEntity(id) instanceof ItemEntity item
+			&& item.distanceToSqr(client.player) <= 36 && ITEMS.contains(Text.strip(item.getItem().getHoverName().getString()))) {
+			takeNearest(Type.ITEM, item.blockPosition(), ITEM_REACH);
 		}
-		takeNearest(Type.ITEM, item.blockPosition(), ITEM_REACH);
 	}
 
 	private static void takeNearest(Type type, BlockPos at, double reach) {

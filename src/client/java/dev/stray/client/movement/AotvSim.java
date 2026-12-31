@@ -12,6 +12,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -51,38 +52,22 @@ public final class AotvSim {
 			return true;
 		}
 		LocalPlayer player = client.player;
-		if (player.isShiftKeyDown()) {
-			if (etherwarp(client, player)) {
-				cooldown = 4;
-				//? if >=26.3 {
-				player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
-				//?} else {
-				/*player.swing(InteractionHand.MAIN_HAND);*///?}
-			}
-			return true;
-		}
-		if (transmit(client, player)) {
+		boolean sneaking = player.isShiftKeyDown();
+		boolean warped = sneaking ? etherwarp(client, player) : transmit(client, player);
+		if (warped) {
 			cooldown = 4;
 			//? if >=26.3 {
-			player.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, false);
+			player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
 			//?} else {
 			/*player.swing(InteractionHand.MAIN_HAND);*///?}
-			return true;
 		}
-		return false;
+		return sneaking || warped;
 	}
 
 	private static boolean ready(Minecraft client) {
-		if (client == null || !client.isLocalServer() || client.getSingleplayerServer() == null) {
-			return false;
-		}
-		if (!StrayConfig.get().aotvSimEnabled) {
-			return false;
-		}
-		if (client.player == null || client.level == null || client.gui.screen() != null) {
-			return false;
-		}
-		return client.player.getMainHandItem().getItem() == Items.DIAMOND_SHOVEL;
+		return client.isLocalServer() && client.getSingleplayerServer() != null && StrayConfig.get().aotvSimEnabled
+			&& client.player != null && client.level != null && client.gui.screen() == null
+			&& client.player.getMainHandItem().getItem() == Items.DIAMOND_SHOVEL;
 	}
 
 	private static boolean transmit(Minecraft client, LocalPlayer player) {
@@ -90,9 +75,8 @@ public final class AotvSim {
 		Vec3 eye = player.getEyePosition();
 		Vec3 last = null;
 		for (double dist = STEP; dist <= TRANSMIT + 1.0E-4; dist += STEP) {
-			Vec3 point = eye.add(look.scale(dist));
-			Vec3 feet = standAt(client.level, player, point);
-			if (feet == null || !fits(client.level, player, feet)) {
+			Vec3 feet = standAt(client.level, player, eye.add(look.scale(dist)));
+			if (feet == null) {
 				break;
 			}
 			last = feet;
@@ -100,43 +84,25 @@ public final class AotvSim {
 		if (last == null) {
 			return false;
 		}
-		teleport(client, player, last);
-		client.level.playLocalSound(last.x, last.y, last.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.8f, 1.15f, false);
+		teleport(client, player, last, 0.8f, 1.15f);
 		return true;
 	}
 
 	private static boolean etherwarp(Minecraft client, LocalPlayer player) {
 		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getLookAngle();
-		Vec3 end = eye.add(look.scale(ETHER));
+		Vec3 end = eye.add(player.getLookAngle().scale(ETHER));
 		BlockHitResult hit = client.level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-		if (hit.getType() == HitResult.Type.MISS) {
-			fail(client, player);
-			return false;
-		}
 		BlockPos pos = hit.getBlockPos();
-		if (eye.distanceTo(Vec3.atCenterOf(pos)) > ETHER) {
-			fail(client, player);
-			return false;
-		}
-		double top = topY(client.level, pos);
-		if (Double.isNaN(top)) {
-			fail(client, player);
-			return false;
-		}
+		boolean aimed = hit.getType() != HitResult.Type.MISS && eye.distanceTo(Vec3.atCenterOf(pos)) <= ETHER;
+		double top = aimed ? topY(client.level, pos) : Double.NaN;
 		Vec3 feet = new Vec3(pos.getX() + 0.5, top, pos.getZ() + 0.5);
-		if (!fits(client.level, player, feet)) {
-			fail(client, player);
+		if (Double.isNaN(top) || !fits(client.level, player, feet)) {
+			cooldown = 4;
+			client.level.playLocalSound(player.getX(), player.getY(), player.getZ(), SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 0.7f, 0.6f, false);
 			return false;
 		}
-		teleport(client, player, feet);
-		client.level.playLocalSound(feet.x, feet.y, feet.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 1f, false);
+		teleport(client, player, feet, 1f, 1f);
 		return true;
-	}
-
-	private static void fail(Minecraft client, LocalPlayer player) {
-		cooldown = 4;
-		client.level.playLocalSound(player.getX(), player.getY(), player.getZ(), SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 0.7f, 0.6f, false);
 	}
 
 	private static Vec3 standAt(Level level, Player player, Vec3 point) {
@@ -144,13 +110,9 @@ public final class AotvSim {
 		int z = Mth.floor(point.z);
 		int startY = Mth.floor(point.y);
 		for (int y = startY; y >= startY - 3; y--) {
-			BlockPos pos = new BlockPos(x, y, z);
-			double top = topY(level, pos);
-			if (Double.isNaN(top)) {
-				continue;
-			}
+			double top = topY(level, new BlockPos(x, y, z));
 			Vec3 feet = new Vec3(x + 0.5, top, z + 0.5);
-			if (fits(level, player, feet)) {
+			if (!Double.isNaN(top) && fits(level, player, feet)) {
 				return feet;
 			}
 		}
@@ -161,10 +123,7 @@ public final class AotvSim {
 	private static double topY(Level level, BlockPos pos) {
 		BlockState state = level.getBlockState(pos);
 		VoxelShape shape = state.getCollisionShape(level, pos);
-		if (shape.isEmpty()) {
-			return Double.NaN;
-		}
-		return pos.getY() + shape.max(Direction.Axis.Y);
+		return shape.isEmpty() ? Double.NaN : pos.getY() + shape.max(Direction.Axis.Y);
 	}
 
 	private static boolean fits(Level level, Player player, Vec3 feet) {
@@ -173,23 +132,18 @@ public final class AotvSim {
 		return level.noCollision(player, box);
 	}
 
-	private static void teleport(Minecraft client, LocalPlayer player, Vec3 feet) {
+	private static void teleport(Minecraft client, LocalPlayer player, Vec3 feet, float volume, float pitch) {
 		player.teleportTo(feet.x, feet.y, feet.z);
 		player.setDeltaMovement(Vec3.ZERO);
 		IntegratedServer server = client.getSingleplayerServer();
-		if (server == null) {
-			return;
-		}
 		UUID id = player.getUUID();
-		double x = feet.x;
-		double y = feet.y;
-		double z = feet.z;
 		server.execute(() -> {
 			var sp = server.getPlayerList().getPlayer(id);
 			if (sp != null) {
-				sp.teleportTo(x, y, z);
+				sp.teleportTo(feet.x, feet.y, feet.z);
 				sp.setDeltaMovement(Vec3.ZERO);
 			}
 		});
+		client.level.playLocalSound(feet.x, feet.y, feet.z, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, volume, pitch, false);
 	}
 }

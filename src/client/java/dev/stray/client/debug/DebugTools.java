@@ -20,7 +20,6 @@ import dev.stray.client.dungeon.map.MapUtils;
 import dev.stray.client.dungeon.map.RoomTile;
 import dev.stray.client.dungeon.map.Rooms;
 import dev.stray.client.dungeon.map.Scanner;
-import dev.stray.client.dungeon.map.Tile;
 import dev.stray.client.dungeon.terminal.TerminalSession;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.net.PacketDebug;
@@ -38,9 +37,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * Every debug tool once, with what it does: the debug menu ({@code ui/DebugScreen}) lists them
@@ -93,6 +94,16 @@ public final class DebugTools {
 			return this;
 		}
 
+		/** A switch that can only be flipped: {@code text} is what to say once it is as wanted. */
+		private Tool toggle(BooleanSupplier on, Runnable flip, Function<Boolean, String> text) {
+			return toggle(on, wanted -> {
+				if (on.getAsBoolean() != wanted) {
+					flip.run();
+				}
+				return text.apply(wanted);
+			});
+		}
+
 		private Tool field(String placeholder) {
 			field = placeholder;
 			return this;
@@ -103,24 +114,25 @@ public final class DebugTools {
 			return this;
 		}
 
-		private Tool act(String label, UnaryOperator<String> run) {
-			acts.add(new Act(label, false, false, null, run));
+		private Tool add(String label, boolean closes, boolean confirm, BooleanSupplier picked, UnaryOperator<String> run) {
+			acts.add(new Act(label, closes, confirm, picked, run));
 			return this;
+		}
+
+		private Tool act(String label, UnaryOperator<String> run) {
+			return add(label, false, false, null, run);
 		}
 
 		private Tool closing(String label, UnaryOperator<String> run) {
-			acts.add(new Act(label, true, false, null, run));
-			return this;
+			return add(label, true, false, null, run);
 		}
 
 		private Tool confirmed(String label, UnaryOperator<String> run) {
-			acts.add(new Act(label, false, true, null, run));
-			return this;
+			return add(label, false, true, null, run);
 		}
 
 		private Tool pick(String label, BooleanSupplier picked, UnaryOperator<String> run) {
-			acts.add(new Act(label, false, false, picked, run));
-			return this;
+			return add(label, false, false, picked, run);
 		}
 
 		/** Something of it is running: the switch is on, or a choice that acts as a switch. */
@@ -208,12 +220,7 @@ public final class DebugTools {
 		if (!Edition.LEGIT) {
 			flag("autohotbar", "Auto hotbar", "Says when a chat message matches one of your triggers and what it does, or when one almost matches.");
 			add("i4", LOGS, "Auto I4", "Prints every rod swap, mask swap and leap, with each check it makes on the device.")
-				.toggle(AutoI4::debugOn, on -> {
-					if (AutoI4.debugOn() != on) {
-						AutoI4.toggleDebug();
-					}
-					return "I4 log " + state(on) + (on ? ". " + AutoI4.status() : ".");
-				});
+				.toggle(AutoI4::debugOn, AutoI4::toggleDebug, on -> "I4 log " + state(on) + (on ? ". " + AutoI4.status() : "."));
 		}
 		flag("pest", "Pest cooldown", Edition.LEGIT ? "Says when the pest cooldown jumps by more than 10 seconds."
 			: "Shows the next loadout swap and its timer, and says when the cooldown jumps by more than 10 seconds.");
@@ -298,19 +305,11 @@ public final class DebugTools {
 				return "I4 test " + state(on) + (on ? ": a device only you see, 15 blocks south, lights up block by block. Hold a shortbow and stand still." : ".");
 			});
 		add("terror", AUTO, "I4: Terror armor", "Auto I4 aims as if you wear Terror boots: middle column, up and down only.")
-			.toggle(AutoI4::terrorForced, on -> {
-				if (AutoI4.terrorForced() != on) {
-					AutoI4.toggleTerror();
-				}
-				return "Auto I4 Terror armor " + (on ? "§aforced on§7: middle column, up and down only." : "§coff§7: back to checking your real armor.");
-			});
+			.toggle(AutoI4::terrorForced, AutoI4::toggleTerror, on -> "Auto I4 Terror armor "
+				+ (on ? "§aforced on§7: middle column, up and down only." : "§coff§7: back to checking your real armor."));
 		add("i4cps", AUTO, "I4: 20 cps", "Auto I4 right clicks every tick the whole time it aims, for test servers that fire by click speed.")
-			.server().toggle(AutoI4::cpsOn, on -> {
-				if (AutoI4.cpsOn() != on) {
-					AutoI4.toggleCps();
-				}
-				return "I4 20 cps " + state(on) + (on ? ": right clicks every tick while it aims." : ": one click per shot again.");
-			});
+			.server().toggle(AutoI4::cpsOn, AutoI4::toggleCps, on -> "I4 20 cps " + state(on)
+				+ (on ? ": right clicks every tick while it aims." : ": one click per shot again."));
 		add("aligntest", AUTO, "Align test", "The align triggerbot solves any arrow device within 10 blocks. Build makes one in front of you with commands, which needs cheats or op.")
 			.server().toggle(AlignTriggerbot::testMode, on -> {
 				if (on) {
@@ -450,12 +449,7 @@ public final class DebugTools {
 		}
 		String text = "Map preview " + state(on) + (on ? ": a sample dungeon on the HUD. " : ". ") + "Rooms: " + Rooms.source();
 		if (SkyblockLocation.inDungeon) {
-			int cells = 0;
-			for (Tile tile : Scanner.GRID) {
-				if (tile instanceof RoomTile) {
-					cells++;
-				}
-			}
+			long cells = Stream.of(Scanner.GRID).filter(RoomTile.class::isInstance).count();
 			text += ". Scan: §f" + cells + "§7 room cells, " + (Scanner.hasScanned ? "all loaded" : "still waiting for chunks") + ", calibrated " + MapUtils.calibrated;
 		}
 		return text;
@@ -483,7 +477,7 @@ public final class DebugTools {
 	}
 
 	/** A test turns its feature on when it is off. */
-	private static void enable(Predicate<StrayConfig> on, java.util.function.Consumer<StrayConfig> change) {
+	private static void enable(Predicate<StrayConfig> on, Consumer<StrayConfig> change) {
 		StrayConfig config = StrayConfig.get();
 		if (!on.test(config)) {
 			change.accept(config);

@@ -1,6 +1,7 @@
 package dev.stray.client.visual;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -47,8 +48,8 @@ final class EarsMesh {
 				// One ear cut in two: the upper part folds down over the lower one.
 				boolean[][] ear = outline(12, 13);
 				int fold = 7;
-				boolean[][] low = java.util.Arrays.copyOfRange(ear, fold, ear.length);
-				boolean[][] tip = java.util.Arrays.copyOfRange(ear, 0, fold);
+				boolean[][] low = Arrays.copyOfRange(ear, fold, ear.length);
+				boolean[][] tip = Arrays.copyOfRange(ear, 0, fold);
 				cubes(out, shell(low, 0.8f, false), 0f, 0f, 0f, 0f);
 				cubes(out, flap(tip), 0f, -low.length * CUBE + 0.25f, -0.95f, 146f);
 			}
@@ -84,10 +85,11 @@ final class EarsMesh {
 				boolean inside = edge >= 2;
 				int tuft = Math.round(TUFTS[x % TUFTS.length] * fluff);
 				int up = h - 1 - y;
+				int filling = up < tuft ? FLUFF + 1 : 0;
 				// Layer 0 only holds fluff in front of the ear.
 				cubes[0][y][x] = spill && edge >= 1 && up < tuft - 2 ? FLUFF + 1 : 0;
-				cubes[1][y][x] = inside ? (up < tuft ? FLUFF + 1 : 0) : edge == 0 && up > 0 ? 0 : FUR + 1;
-				cubes[2][y][x] = inside ? (up < tuft ? FLUFF + 1 : 0) : FUR + 1;
+				cubes[1][y][x] = inside ? filling : edge == 0 && up > 0 ? 0 : FUR + 1;
+				cubes[2][y][x] = inside ? filling : FUR + 1;
 				cubes[3][y][x] = (inside ? INNER : FUR) + 1;
 				cubes[4][y][x] = FUR + 1;
 				// The back gets smaller layer by layer, which rounds it off.

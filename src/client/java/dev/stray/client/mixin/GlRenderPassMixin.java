@@ -8,6 +8,7 @@ import com.mojang.renderpearl.backend.opengl.Uniform;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
 import dev.stray.client.visual.CustomFog;
+import dev.stray.client.visual.Monochrome;
 import dev.stray.client.visual.WorldTint;
 import it.unimi.dsi.fastutil.objects.ReferenceList;
 import org.spongepowered.asm.mixin.Mixin;
@@ -45,7 +46,7 @@ public abstract class GlRenderPassMixin {
 		}
 		FocusMode.bind();
 		WorldTint.bind();
-		dev.stray.client.visual.Monochrome.bind();
+		Monochrome.bind();
 		CustomFog.bind();
 		GpuBufferSlice slice = null;
 		int count = Math.min(program.uniformCount(), uniforms.size());

@@ -10,7 +10,6 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 
 public final class ItemAppearance {
@@ -64,24 +63,23 @@ public final class ItemAppearance {
 			return;
 		}
 		String canonical = displayId == null ? "" : displayId.trim();
-		if (canonical.isEmpty() || canonical.equalsIgnoreCase(ItemIds.idOf(real))) {
-			revertModel(player, real);
+		String originalId = ItemIds.idOf(real);
+		if (canonical.isEmpty() || canonical.equalsIgnoreCase(originalId)) {
+			clear(player, real);
 			return;
 		}
 		boolean offhand = isOffhand(player, real);
 		int slot = offhand ? Inventory.SLOT_OFFHAND : player.getInventory().getSelectedSlot();
 		String key = keyOf(real, offhand, slot);
 		Skin existing = byKey(key);
-		boolean changed = existing == null || !canonical.equalsIgnoreCase(existing.displayId);
-		if (!changed) {
-			return;
-		}
 		if (existing == null) {
 			existing = new Skin();
 			SKINS.add(existing);
+		} else if (canonical.equalsIgnoreCase(existing.displayId)) {
+			return;
 		}
 		existing.key = key;
-		existing.originalId = ItemIds.idOf(real);
+		existing.originalId = originalId;
 		existing.displayId = canonical;
 		existing.slot = slot;
 		existing.offhand = offhand;
@@ -97,11 +95,7 @@ public final class ItemAppearance {
 		boolean offhand = player != null && isOffhand(player, real);
 		int slot = player == null ? 0 : (offhand ? Inventory.SLOT_OFFHAND : player.getInventory().getSelectedSlot());
 		String key = keyOf(real, offhand, slot);
-		String uuid = ItemIds.uuidOf(real);
-		boolean removed = SKINS.removeIf(skin ->
-			skin.key.equals(key) || (uuid != null && skin.key.equals("uuid:" + uuid))
-		);
-		if (removed) {
+		if (SKINS.removeIf(skin -> skin.key.equals(key))) {
 			persist();
 			if (player != null) {
 				playSwap(player, offhand);
@@ -130,14 +124,8 @@ public final class ItemAppearance {
 			} catch (RuntimeException ignored) {
 				continue;
 			}
-			ItemStack display;
-			if (preview.kind() == ItemIds.Kind.VANILLA || preview.kind() == ItemIds.Kind.SKYBLOCK) {
-				if (preview.stack() == null || preview.stack().isEmpty()) {
-					continue;
-				}
-				display = preview.stack().copy();
-			} else {
-				continue;
+			if (preview.stack().isEmpty()) {
+				continue; // unknown, or nothing
 			}
 			Skin skin = new Skin();
 			skin.key = entry.key == null ? "" : entry.key;
@@ -145,7 +133,7 @@ public final class ItemAppearance {
 			skin.displayId = preview.canonical();
 			skin.slot = entry.slot;
 			skin.offhand = entry.offhand;
-			skin.display = display;
+			skin.display = preview.stack().copy();
 			SKINS.add(skin);
 		}
 	}
@@ -158,8 +146,12 @@ public final class ItemAppearance {
 		if (SKINS.isEmpty()) {
 			return null;
 		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || !ours(client.player, stack)) {
+		Player player = Minecraft.getInstance().player;
+		if (player == null) {
+			return null;
+		}
+		rotateOurs();
+		if (!OURS.containsKey(stack)) {
 			return null;
 		}
 		String uuid = ItemIds.uuidOf(stack);
@@ -169,7 +161,6 @@ public final class ItemAppearance {
 				return byUuid;
 			}
 		}
-		Player player = client.player;
 		for (Skin skin : SKINS) {
 			ItemStack bound = bound(player, skin);
 			if (bound == stack) {
@@ -180,8 +171,7 @@ public final class ItemAppearance {
 	}
 
 	private static void rotateOurs() {
-		Minecraft client = Minecraft.getInstance();
-		Player player = client.player;
+		Player player = Minecraft.getInstance().player;
 		int tick = player == null ? -2 : player.tickCount;
 		if (tick == oursTick) {
 			return;
@@ -192,6 +182,7 @@ public final class ItemAppearance {
 		if (player == null) {
 			return;
 		}
+		// Armour and offhand are among the inventory's slots.
 		Inventory inventory = player.getInventory();
 		int size = inventory.getContainerSize();
 		for (int i = 0; i < size; i++) {
@@ -200,30 +191,14 @@ public final class ItemAppearance {
 				OURS.put(item, Boolean.TRUE);
 			}
 		}
-		for (EquipmentSlot slot : ARMOR) {
-			ItemStack worn = player.getItemBySlot(slot);
-			if (!worn.isEmpty()) {
-				OURS.put(worn, Boolean.TRUE);
-			}
-		}
-		ItemStack offhand = player.getOffhandItem();
-		if (!offhand.isEmpty()) {
-			OURS.put(offhand, Boolean.TRUE);
-		}
-	}
-
-	private static boolean ours(Player player, ItemStack stack) {
-		rotateOurs();
-		return OURS.containsKey(stack);
 	}
 
 	private static boolean stillValid(ItemStack bound, Skin skin) {
-		if (bound == null || bound.isEmpty()) {
+		if (bound.isEmpty()) {
 			return false;
 		}
 		if (skin.key.startsWith("uuid:")) {
-			String uuid = ItemIds.uuidOf(bound);
-			return uuid != null && skin.key.equals("uuid:" + uuid);
+			return skin.key.equals("uuid:" + ItemIds.uuidOf(bound));
 		}
 		return skin.originalId.isEmpty() || skin.originalId.equalsIgnoreCase(ItemIds.idOf(bound));
 	}
@@ -234,20 +209,14 @@ public final class ItemAppearance {
 
 	private static ItemStack bound(Player player, Skin skin) {
 		Inventory inventory = player.getInventory();
-		ItemStack held;
-		if (skin.offhand) {
-			held = inventory.getItem(Inventory.SLOT_OFFHAND);
-		} else if (skin.slot >= 0 && skin.slot <= 8) {
-			held = inventory.getItem(skin.slot);
-		} else {
-			held = ItemStack.EMPTY;
-		}
-		if (!held.isEmpty() && stillValid(held, skin)) {
+		ItemStack held = skin.offhand ? inventory.getItem(Inventory.SLOT_OFFHAND)
+			: skin.slot >= 0 && skin.slot <= 8 ? inventory.getItem(skin.slot) : ItemStack.EMPTY;
+		if (stillValid(held, skin)) {
 			return held;
 		}
 		for (EquipmentSlot slot : ARMOR) {
 			ItemStack worn = player.getItemBySlot(slot);
-			if (!worn.isEmpty() && stillValid(worn, skin)) {
+			if (stillValid(worn, skin)) {
 				return worn;
 			}
 		}
@@ -283,14 +252,9 @@ public final class ItemAppearance {
 
 	private static void persist() {
 		StrayConfig config = StrayConfig.get();
+		SKINS.removeIf(skin -> skin.displayId == null || skin.displayId.isBlank());
 		List<StrayConfig.ItemSkin> out = new ArrayList<>();
-		Iterator<Skin> iterator = SKINS.iterator();
-		while (iterator.hasNext()) {
-			Skin skin = iterator.next();
-			if (skin.displayId == null || skin.displayId.isBlank()) {
-				iterator.remove();
-				continue;
-			}
+		for (Skin skin : SKINS) {
 			StrayConfig.ItemSkin entry = new StrayConfig.ItemSkin();
 			entry.key = skin.key;
 			entry.displayId = skin.displayId;

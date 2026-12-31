@@ -12,12 +12,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
@@ -38,12 +37,6 @@ public final class MetalDetector {
 	private static final Pattern FOUND = Pattern.compile("You found .*with your .*Metal Detector", Pattern.CASE_INSENSITIVE);
 	private static final Pattern TOOL = Pattern.compile("Scavenged ([A-Za-z ]+?)(?:\\s+with your|$)");
 	private static final String DETECTOR = "DWARVEN_METAL_DETECTOR";
-	private static final String[] TOOLS = {
-		"DWARVEN_LAPIS_SWORD",
-		"DWARVEN_DIAMOND_AXE",
-		"DWARVEN_EMERALD_HAMMER",
-		"DWARVEN_GOLD_HAMMER"
-	};
 	/** Relative offsets from SoopyV2 {@code features/mining/coords.json}. */
 	private static final int[][] CHESTS = {
 		{-7, 26, -2},
@@ -110,8 +103,7 @@ public final class MetalDetector {
 
 	public static void tick(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		boolean here = config.metalDetectorSolver && client.player != null && client.level != null && inDivanNow(client.player);
-		if (!here) {
+		if (!config.metalDetectorSolver || client.player == null || client.level == null || !inDivanNow(client.player)) {
 			if (inDivan) {
 				reset();
 			}
@@ -122,7 +114,7 @@ public final class MetalDetector {
 		still = pos.equals(lastPos) ? still + 1 : 0;
 		lastPos = pos;
 
-		boolean all = config.metalDetectorToolTitle && holdingDetector(client.player) && hasAllTools(client.player);
+		boolean all = config.metalDetectorToolTitle && holdingDetector(client.player) && NucleusAlerts.hasAllTools(client.player);
 		if (all && !allToolsShown) {
 			title(client, "ALL TOOLS", "Take them to the Keepers", 1.0f);
 		}
@@ -275,7 +267,7 @@ public final class MetalDetector {
 					if (stairs[SectionPos.blockToSectionCoord(x) - cx0][SectionPos.blockToSectionCoord(y) - cy0][SectionPos.blockToSectionCoord(z) - cz0]
 						&& level.getBlockState(cursor.set(x, y, z)).is(Blocks.QUARTZ_STAIRS)
 						&& level.getBlockState(cursor.set(x, y + 13, z)).is(Blocks.BARRIER)) {
-						return walkBarrier(level, x, y + 13, z);
+						return walkBarrier(level, new BlockPos(x, y + 13, z));
 					}
 				}
 			}
@@ -283,28 +275,20 @@ public final class MetalDetector {
 		return null;
 	}
 
-	private static BlockPos walkBarrier(ClientLevel level, int x, int y, int z) {
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(x, y, z);
-		if (!level.getBlockState(cursor).is(Blocks.BARRIER)) {
-			return cursor.immutable();
-		}
+	private static BlockPos walkBarrier(ClientLevel level, BlockPos start) {
+		BlockPos pos = start;
 		boolean moving = true;
 		while (moving) {
 			moving = false;
-			if (level.getBlockState(cursor.set(x + 1, y, z)).is(Blocks.BARRIER)) {
-				x++;
-				moving = true;
-			}
-			if (level.getBlockState(cursor.set(x, y - 1, z)).is(Blocks.BARRIER)) {
-				y--;
-				moving = true;
-			}
-			if (level.getBlockState(cursor.set(x, y, z + 1)).is(Blocks.BARRIER)) {
-				z++;
-				moving = true;
+			for (Direction way : new Direction[] {Direction.EAST, Direction.DOWN, Direction.SOUTH}) {
+				BlockPos next = pos.relative(way);
+				if (level.getBlockState(next).is(Blocks.BARRIER)) {
+					pos = next;
+					moving = true;
+				}
 			}
 		}
-		return new BlockPos(x, y, z);
+		return pos;
 	}
 
 	private static boolean inDivanNow(LocalPlayer player) {
@@ -320,33 +304,6 @@ public final class MetalDetector {
 	private static boolean holdingDetector(LocalPlayer player) {
 		return DETECTOR.equals(ItemIds.skyblockId(player.getMainHandItem()))
 			|| DETECTOR.equals(ItemIds.skyblockId(player.getOffhandItem()));
-	}
-
-	private static boolean hasAllTools(LocalPlayer player) {
-		boolean[] have = new boolean[TOOLS.length];
-		Inventory inventory = player.getInventory();
-		int size = inventory.getContainerSize();
-		for (int i = 0; i < size; i++) {
-			markTool(inventory.getItem(i), have);
-		}
-		for (boolean found : have) {
-			if (!found) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static void markTool(ItemStack stack, boolean[] have) {
-		String id = ItemIds.skyblockId(stack);
-		if (id == null) {
-			return;
-		}
-		for (int i = 0; i < TOOLS.length; i++) {
-			if (TOOLS[i].equals(id)) {
-				have[i] = true;
-			}
-		}
 	}
 
 	private static double round1(double value) {

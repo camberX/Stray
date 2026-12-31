@@ -1,8 +1,12 @@
 package dev.stray.client.dungeon.m4;
 
+import dev.stray.Edition;
+import dev.stray.Stray;
 import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.render.BoxWaypoints;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -47,7 +51,7 @@ public final class M4World {
 			try {
 				emit();
 			} catch (RuntimeException exception) {
-				dev.stray.Stray.LOGGER.debug("M4 world render failed", exception);
+				Stray.LOGGER.debug("M4 world render failed", exception);
 			}
 		});
 	}
@@ -102,38 +106,25 @@ public final class M4World {
 
 	private static void highlight(M4Config c) {
 		int style = c.highlightStyle;
-		if (c.highlightSheep) {
-			mobs(Sheep.class, style);
-		}
-		if (c.highlightWolves) {
-			mobs(Wolf.class, style);
-		}
-		if (c.highlightBats) {
-			mobs(Bat.class, style);
-		}
-		if (c.highlightChickens) {
-			mobs(Chicken.class, style);
-		}
-		if (c.highlightRabbits) {
-			mobs(Rabbit.class, style);
-		}
-		if (c.highlightCows) {
-			mobs(Cow.class, style);
-		}
+		mobs(c.highlightSheep, Sheep.class, style);
+		mobs(c.highlightWolves, Wolf.class, style);
+		mobs(c.highlightBats, Bat.class, style);
+		mobs(c.highlightChickens, Chicken.class, style);
+		mobs(c.highlightRabbits, Rabbit.class, style);
+		mobs(c.highlightCows, Cow.class, style);
 		if (c.highlightThorn && M4.thorn != null) {
-			AABB thorn = renderBox(M4.thorn);
-			if (c.highlightThornFlash && M4Features.damaged >= 0) {
-				box(thorn, M4.THORN_DAMAGED_COLOR, style, true);
-			} else {
-				box(thorn, M4.THORN_COLOR, style, true);
-			}
+			boolean flash = c.highlightThornFlash && M4Features.damaged >= 0;
+			box(renderBox(M4.thorn), flash ? M4.THORN_DAMAGED_COLOR : M4.THORN_COLOR, style, true);
 		}
 		if (c.highlightBear && M4.bear != null && !(c.highlightBearOnlyMage && M4.myClass() != DungeonClass.MAGE)) {
 			box(c.highlightBearNoInterpolation ? M4.bear.getBoundingBox() : renderBox(M4.bear), M4.BEAR_COLOR, style, true);
 		}
 	}
 
-	private static void mobs(Class<? extends Entity> type, int style) {
+	private static void mobs(boolean on, Class<? extends Entity> type, int style) {
+		if (!on) {
+			return;
+		}
 		int color = M4.mobColor(type);
 		for (Entity entity : M4.animalsOf(type)) {
 			box(renderBox(entity), color, style, true);
@@ -142,30 +133,22 @@ public final class M4World {
 
 	// ---------------------------------------------------------------- waypoints
 
-	private static boolean onPractice(M4Config c) {
-		return M4.onCgm4 && c.waypointsOnCgm4 || M4.onM4Miku && c.waypointsOnM4Miku;
-	}
-
 	private static void waypoints(M4Config c, boolean boss) {
 		if (!boss && !M4.onCgm4 && !M4.onM4Miku) {
 			return;
 		}
 		M4Waypoints.ensureLoaded();
 		DungeonClass mine = M4.myClass();
+		boolean cgm4 = M4.onCgm4 && c.waypointsOnCgm4;
+		boolean shown = cgm4 || M4.onM4Miku && c.waypointsOnM4Miku;
 		for (M4Waypoints.Waypoint waypoint : M4Waypoints.waypoints) {
 			DungeonClass clazz = M4Waypoints.classFromName(waypoint.clazz);
-			if (clazz == null) {
-				continue;
-			}
-			if (M4.onCgm4 && c.waypointsOnCgm4) {
-				classBox(waypoint.pos.x + 2, waypoint.pos.y + 41, waypoint.pos.z + 2, clazz, c);
-			} else if (M4.onM4Miku && c.waypointsOnM4Miku) {
-				classBox(waypoint.pos.x, waypoint.pos.y, waypoint.pos.z, clazz, c);
-			} else if (boss && clazz == mine && M4Waypoints.shouldRenderNow(waypoint.start, waypoint.end)) {
-				classBox(waypoint.pos.x, waypoint.pos.y, waypoint.pos.z, mine, c);
+			if (clazz != null && (shown || boss && clazz == mine && M4Waypoints.shouldRenderNow(waypoint.start, waypoint.end))) {
+				int across = cgm4 ? 2 : 0;
+				classBox(waypoint.pos.x + across, waypoint.pos.y + (cgm4 ? 41 : 0), waypoint.pos.z + across, clazz, c);
 			}
 		}
-		if (!boss && !onPractice(c)) {
+		if (!boss && !shown) {
 			return;
 		}
 		boolean practice = M4.onCgm4 || M4.onM4Miku;
@@ -183,12 +166,9 @@ public final class M4World {
 			case TANK -> 0xFF55FF55;
 			case BERSERK -> 0xFFAA0000;
 			case ARCHER -> 0xFFFFAA00;
-			case MAGE -> 0xFF5555FF;
-			default -> 0;
+			case MAGE, EMPTY -> 0xFF5555FF;
 		};
-		if (color != 0) {
-			dev.stray.client.render.BoxWaypoints.styled(x + 0.5, y, z + 0.5, color, onTop(c.waypointDepth));
-		}
+		BoxWaypoints.styled(x + 0.5, y, z + 0.5, color, onTop(c.waypointDepth));
 	}
 
 	private static void bearSpawn(M4Config c) {
@@ -200,26 +180,16 @@ public final class M4World {
 		AABB spawn = M4.onCgm4
 			? new AABB(spot.x + 1.7, spot.y, spot.z + 1.7, spot.x + 2.3, spot.y + 1.8, spot.z + 2.3)
 			: new AABB(spot.x - 0.3, spot.y, spot.z - 0.3, spot.x + 0.3, spot.y + 1.8, spot.z + 0.3);
-		int color;
-		if (!c.bearSpawnColors || !M4.spawned() && !M4.spawning()) {
-			color = 0xFF5555FF;
-		} else if (lookingAt(spawn, 3.0)) {
-			color = 0xFFFFAA00;
-		} else if (lookingAt(spawn, 100.0)) {
-			color = 0xFF55FF55;
-		} else {
-			color = 0xFFFF5555;
-		}
+		int color = !c.bearSpawnColors || !M4.spawned() && !M4.spawning() ? 0xFF5555FF
+			: lookingAt(spawn, 3.0) ? 0xFFFFAA00
+			: lookingAt(spawn, 100.0) ? 0xFF55FF55 : 0xFFFF5555;
 		box(spawn, color, c.waypointStyle, c.waypointDepth);
 	}
 
 	private static boolean lookingAt(AABB box, double range) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return false;
-		}
-		Vec3 eye = client.player.getEyePosition(partial);
-		Vec3 end = eye.add(client.player.getViewVector(partial).scale(range));
+		LocalPlayer player = Minecraft.getInstance().player;
+		Vec3 eye = player.getEyePosition(partial);
+		Vec3 end = eye.add(player.getViewVector(partial).scale(range));
 		return box.clip(eye, end).isPresent();
 	}
 
@@ -324,21 +294,14 @@ public final class M4World {
 			return;
 		}
 		int total = predictions.size();
-		double target = Math.max(0.0, Math.min(1.0, (total - remaining) / (double) total));
+		double target = Math.clamp((total - remaining) / (double) total, 0.0, 1.0);
 		long now = System.nanoTime();
 		double dt = lastFrameNanos == 0L ? 0.0 : Math.min(0.1, (now - lastFrameNanos) / 1_000_000_000.0);
 		lastFrameNanos = now;
-		double progress;
-		if (c.bearSmoothLine) {
-			displayedProgress += (target - displayedProgress) * (1 - Math.exp(-12 * dt));
-			progress = displayedProgress;
-		} else {
-			displayedProgress = target;
-			progress = target;
-		}
+		displayedProgress = c.bearSmoothLine ? displayedProgress + (target - displayedProgress) * (1 - Math.exp(-12 * dt)) : target;
 		Vec3 start = predictions.getFirst();
 		Vec3 end = predictions.getLast();
-		Vec3 split = start.add(end.subtract(start).scale(progress));
+		Vec3 split = start.add(end.subtract(start).scale(displayedProgress));
 		line(start, split, 0xFFFF55FF, false, 10f);
 		line(split, end, 0xFFAAAAAA, false, 10f);
 	}
@@ -351,7 +314,13 @@ public final class M4World {
 	}
 
 	private static boolean onTop(boolean depth) {
-		return !depth && !dev.stray.Edition.LEGIT;
+		return !depth && !Edition.LEGIT;
+	}
+
+	private static void place(GizmoProperties gizmo, boolean depth) {
+		if (onTop(depth)) {
+			gizmo.setAlwaysOnTop();
+		}
 	}
 
 	/** Style 0 outline, 1 filled, 2 filled + outline. Fills are see-through. */
@@ -362,24 +331,15 @@ public final class M4World {
 			case 2 -> GizmoStyle.strokeAndFill(argb, LINE_WIDTH, fill);
 			default -> GizmoStyle.stroke(argb, LINE_WIDTH);
 		};
-		GizmoProperties properties = Gizmos.cuboid(box, gizmo);
-		if (onTop(depth)) {
-			properties.setAlwaysOnTop();
-		}
+		place(Gizmos.cuboid(box, gizmo), depth);
 	}
 
 	static void line(Vec3 from, Vec3 to, int argb, boolean depth, float width) {
-		GizmoProperties properties = Gizmos.line(from, to, argb, width);
-		if (onTop(depth)) {
-			properties.setAlwaysOnTop();
-		}
+		place(Gizmos.line(from, to, argb, width), depth);
 	}
 
 	/** Odin's world text: {@code scale} 1 is 0.025 blocks per pixel. */
 	static void text(String text, Vec3 pos, float scale, boolean depth) {
-		GizmoProperties properties = Gizmos.billboardText(text, pos, TextGizmo.Style.whiteAndCentered().withScale(0.4f * scale));
-		if (onTop(depth)) {
-			properties.setAlwaysOnTop();
-		}
+		place(Gizmos.billboardText(text, pos, TextGizmo.Style.whiteAndCentered().withScale(0.4f * scale)), depth);
 	}
 }

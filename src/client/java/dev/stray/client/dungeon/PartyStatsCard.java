@@ -9,6 +9,7 @@ import dev.stray.client.dungeon.PartyFinderStats.Shard;
 import dev.stray.client.dungeon.PartyFinderStats.Stat;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudChrome;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.Minecraft;
@@ -69,13 +70,12 @@ public final class PartyStatsCard {
 
 	public static void extract(GuiGraphicsExtractor graphics) {
 		Minecraft client = Minecraft.getInstance();
-		boolean editing = HudLayout.editorOpen();
 		if (client.player == null || client.gui.hud.isHidden()) {
 			return;
 		}
-		if (editing) {
-			if (HudLayout.enabled(HudLayout.Id.PARTY_STATS)) {
-				HudLayout.apply(graphics, client.font, HudLayout.Id.PARTY_STATS, () -> draw(graphics, client.font, current()));
+		if (HudLayout.editorOpen()) {
+			if (HudLayout.enabled(Id.PARTY_STATS)) {
+				HudLayout.apply(graphics, client.font, Id.PARTY_STATS, () -> draw(graphics, client.font, current()));
 				HudChrome.element(null);
 			}
 			return;
@@ -88,7 +88,7 @@ public final class PartyStatsCard {
 			shownAt = now;
 		}
 		long age = now - shownAt;
-		long stay = QUEUE.size() > 1 ? Math.min(BUSY_MS, StrayConfig.get().partyStatsSeconds * 1000L) : StrayConfig.get().partyStatsSeconds * 1000L;
+		long stay = Math.min(QUEUE.size() > 1 ? BUSY_MS : Long.MAX_VALUE, StrayConfig.get().partyStatsSeconds * 1000L);
 		if (age > stay + OUT_MS) {
 			QUEUE.removeFirst();
 			shownAt = 0L;
@@ -97,7 +97,7 @@ public final class PartyStatsCard {
 		float in = Math.min(1f, age / (float) IN_MS);
 		in = 1f - (1f - in) * (1f - in) * (1f - in);
 		float out = age > stay ? 1f - (age - stay) / (float) OUT_MS : 1f;
-		float alpha = Math.max(0f, Math.min(in, out));
+		float alpha = Math.min(in, out);
 		if (alpha <= 0.01f) {
 			return;
 		}
@@ -106,7 +106,7 @@ public final class PartyStatsCard {
 		float before = GuiDraw.alphaScale;
 		GuiDraw.alphaScale = before * alpha;
 		try {
-			HudLayout.apply(graphics, client.font, HudLayout.Id.PARTY_STATS, () -> {
+			HudLayout.apply(graphics, client.font, Id.PARTY_STATS, () -> {
 				graphics.pose().translate(slide, 0f);
 				draw(graphics, client.font, data);
 			});
@@ -235,20 +235,16 @@ public final class PartyStatsCard {
 		}
 		if (Stat.PETS.on()) {
 			List<List<Run>> runs = new ArrayList<>();
-			if (data.pets() != null) {
-				for (Pet pet : PartyFinderStats.shownPets(data)) {
-					runs.add(List.of(new Run(PartyFinderStats.shortPet(pet.type()), opaque(PartyFinderStats.petRgb(pet.tier()))),
-						new Run(pet.tier().isEmpty() ? " missing" : "", opaque(PartyStatsChat.RED))));
-				}
+			for (Pet pet : data.pets() == null ? List.<Pet>of() : PartyFinderStats.shownPets(data)) {
+				runs.add(List.of(new Run(PartyFinderStats.shortPet(pet.type()), opaque(PartyFinderStats.petRgb(pet.tier()))),
+					new Run(pet.tier().isEmpty() ? " missing" : "", opaque(PartyStatsChat.RED))));
 			}
 			add(rows, font, "Pets", runs, data.pets() == null ? "Hidden" : "None");
 		}
 		if (Stat.SHARDS.on()) {
 			List<List<Run>> runs = new ArrayList<>();
-			if (data.shards() != null) {
-				for (Shard shard : data.shards()) {
-					runs.add(List.of(new Run(shard.name() + " ", opaque(PartyStatsChat.shardColor(shard))), new Run(String.valueOf(shard.level()), shard.level() > 0 ? Theme.TEXT : label())));
-				}
+			for (Shard shard : data.shards() == null ? List.<Shard>of() : data.shards()) {
+				runs.add(List.of(new Run(shard.name() + " ", opaque(PartyStatsChat.shardColor(shard))), new Run(String.valueOf(shard.level()), shard.level() > 0 ? Theme.TEXT : label())));
 			}
 			add(rows, font, "Shards", runs, "Hidden");
 		}

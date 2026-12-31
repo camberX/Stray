@@ -3,6 +3,8 @@ package dev.stray.client.farming;
 import dev.stray.client.util.Text;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.farming.DnaAnalyzerSolver.Color;
+import dev.stray.client.farming.DnaAnalyzerSolver.Solution;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -20,17 +22,15 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Auto-clicks the next SkyHanni DNA analyzer swap in Crop Analyzer menus
@@ -43,16 +43,11 @@ public final class AutoDna {
 	private static final int FIRST_SLOT = 9;
 	private static final int LAST_SLOT = 44;
 	private static final int INFO_SLOT = 4;
-	private static final Pattern MUTATION_DNA = Pattern.compile(
-		".+\\s+DNA\\s*$",
-		Pattern.CASE_INSENSITIVE
-	);
 
 	private static boolean inInventory;
 	private static String packetTitle = "";
 	private static boolean fakeInventory;
-	private static int errorCount;
-	private static DnaAnalyzerSolver.Solution board = DnaAnalyzerSolver.Solution.none();
+	private static Solution board = Solution.none();
 	private static String boardKey = "";
 	private static int pendingA = -1;
 	private static int pendingB = -1;
@@ -65,21 +60,23 @@ public final class AutoDna {
 
 	public static void init() {
 		ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-			if (!(screen instanceof AbstractContainerScreen<?>)) {
-				return;
+			if (screen instanceof AbstractContainerScreen<?> container) {
+				ScreenEvents.afterExtract(screen).register((opened, graphics, mouseX, mouseY, tickDelta) ->
+					afterRender(container, graphics)
+				);
 			}
-			ScreenEvents.afterExtract(screen).register((opened, graphics, mouseX, mouseY, tickDelta) ->
-				afterRender(opened, graphics)
-			);
 		});
 	}
 
 	public static void reset() {
 		inInventory = false;
 		packetTitle = "";
+		resetBoard();
+	}
+
+	private static void resetBoard() {
 		fakeInventory = false;
-		errorCount = 0;
-		board = DnaAnalyzerSolver.Solution.none();
+		board = Solution.none();
 		boardKey = "";
 		clearPending();
 	}
@@ -90,11 +87,7 @@ public final class AutoDna {
 			return;
 		}
 		inInventory = isDnaInventory(screen);
-		fakeInventory = false;
-		errorCount = 0;
-		board = DnaAnalyzerSolver.Solution.none();
-		boardKey = "";
-		clearPending();
+		resetBoard();
 		if (inInventory) {
 			Minecraft.getInstance().execute(AutoDna::readBoard);
 		}
@@ -104,15 +97,8 @@ public final class AutoDna {
 		if (packet instanceof ClientboundOpenScreenPacket open) {
 			packetTitle = plain(open.getTitle());
 			inInventory = isDnaTitle(packetTitle);
-			fakeInventory = false;
-			errorCount = 0;
-			board = DnaAnalyzerSolver.Solution.none();
-			boardKey = "";
-			clearPending();
-			Minecraft.getInstance().execute(AutoDna::readBoard);
-			return;
-		}
-		if (!(packet instanceof ClientboundContainerSetSlotPacket
+			resetBoard();
+		} else if (!(packet instanceof ClientboundContainerSetSlotPacket
 			|| packet instanceof ClientboundContainerSetContentPacket)) {
 			return;
 		}
@@ -130,26 +116,15 @@ public final class AutoDna {
 		if (!inInventory || waitingForUpdate) {
 			readBoard();
 		}
-		if (!enabled()) {
+		if (!enabled() || waitingForUpdate || pendingA < 0 || pendingB < 0) {
 			return;
 		}
-		if (waitingForUpdate || pendingA < 0 || pendingB < 0 || pendingA == pendingB) {
-			return;
+		if (clickedFirst || screen.getMenu().getCarried().isEmpty()) {
+			clickIfReady(screen);
 		}
-		if (!screen.getMenu().getCarried().isEmpty()) {
-			if (clickedFirst) {
-				clickIfReady(screen, pendingB, true);
-			}
-			return;
-		}
-		if (!clickedFirst) {
-			clickIfReady(screen, pendingA, false);
-			return;
-		}
-		clickIfReady(screen, pendingB, true);
 	}
 
-	private static void clickIfReady(AbstractContainerScreen<?> screen, int slot, boolean lastOfPair) {
+	private static void clickIfReady(AbstractContainerScreen<?> screen) {
 		long now = System.currentTimeMillis();
 		if (now - lastClick < delay()) {
 			return;
@@ -157,16 +132,14 @@ public final class AutoDna {
 		ContainerInput type = StrayConfig.get().autoDnaMiddleClick
 			? ContainerInput.CLONE
 			: ContainerInput.PICKUP;
-		OdinClicks.guiClick(screen.getMenu().containerId, slot, 0, type);
+		OdinClicks.guiClick(screen.getMenu().containerId, clickedFirst ? pendingB : pendingA, 0, type);
 		lastClick = now;
-		if (lastOfPair) {
-			clickedFirst = false;
+		if (clickedFirst) {
 			pendingA = -1;
 			pendingB = -1;
 			waitingForUpdate = true;
-		} else {
-			clickedFirst = true;
 		}
+		clickedFirst = !clickedFirst;
 	}
 
 	private static void readBoard() {
@@ -181,55 +154,42 @@ public final class AutoDna {
 			return;
 		}
 		inInventory = true;
-		if (pendingA >= 0 && pendingB >= 0 && !waitingForUpdate) {
-			return;
-		}
 		List<Slot> slots = screen.getMenu().slots;
-		if (slots.size() <= LAST_SLOT) {
-			return;
-		}
-		if (!screen.getMenu().getCarried().isEmpty()) {
+		if (pendingA >= 0 && pendingB >= 0 && !waitingForUpdate
+			|| slots.size() <= LAST_SLOT
+			|| !screen.getMenu().getCarried().isEmpty()) {
 			return;
 		}
 
-		DnaAnalyzerSolver.Color[][] columns = new DnaAnalyzerSolver.Color[DnaAnalyzerSolver.COLUMNS][DnaAnalyzerSolver.ROWS];
+		Color[][] columns = new Color[DnaAnalyzerSolver.COLUMNS][DnaAnalyzerSolver.ROWS];
 		boolean empty = false;
 		boolean unknown = false;
 		for (int slotId = FIRST_SLOT; slotId <= LAST_SLOT; slotId++) {
-			int row = (slotId / 9) - 1;
-			int column = slotId % 9;
 			ItemStack stack = slots.get(slotId).getItem();
 			if (stack == null || stack.isEmpty()) {
 				empty = true;
 				continue;
 			}
-			DnaAnalyzerSolver.Color color = colorOf(stack);
-			if (color == null) {
-				unknown = true;
-				continue;
-			}
-			columns[column][row] = color;
+			Color color = colorOf(stack);
+			unknown |= color == null;
+			columns[slotId % 9][slotId / 9 - 1] = color;
 		}
 		if (empty) {
 			return;
 		}
+		fakeInventory = unknown;
 		if (unknown) {
-			fakeInventory = true;
-			board = DnaAnalyzerSolver.Solution.none();
+			board = Solution.none();
 			clearPending();
 			return;
 		}
-		fakeInventory = false;
 
-		for (DnaAnalyzerSolver.Color[] column : columns) {
-			Set<DnaAnalyzerSolver.Color> unique = new HashSet<>(List.of(column));
-			if (unique.size() != column.length) {
-				errorCount++;
+		for (Color[] column : columns) {
+			if (new HashSet<>(List.of(column)).size() != column.length) {
 				return;
 			}
 		}
-		errorCount = 0;
-		String key = fingerprint(columns);
+		String key = Arrays.deepToString(columns);
 		if (waitingForUpdate && key.equals(boardKey)) {
 			return;
 		}
@@ -243,53 +203,27 @@ public final class AutoDna {
 		pendingA = -1;
 		pendingB = -1;
 		clickedFirst = false;
-		if (!board.reachable() || board.swaps().isEmpty()) {
-			return;
+		if (board.reachable() && !board.swaps().isEmpty()) {
+			DnaAnalyzerSolver.Swap next = board.swaps().getLast();
+			pendingA = next.a().slot();
+			pendingB = next.b().slot();
 		}
-		List<DnaAnalyzerSolver.Swap> swaps = board.swaps();
-		DnaAnalyzerSolver.Swap next = swaps.get(swaps.size() - 1);
-		int a = next.a().slot();
-		int b = next.b().slot();
-		if (a == b) {
-			return;
-		}
-		pendingA = a;
-		pendingB = b;
 	}
 
-	private static String fingerprint(DnaAnalyzerSolver.Color[][] columns) {
-		StringBuilder out = new StringBuilder(DnaAnalyzerSolver.COLUMNS * DnaAnalyzerSolver.ROWS);
-		for (DnaAnalyzerSolver.Color[] column : columns) {
-			for (DnaAnalyzerSolver.Color color : column) {
-				out.append(color == null ? '?' : color.name().charAt(0));
-			}
+	private static void afterRender(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics) {
+		if (enabled()) {
+			highlight(graphics, screen, pendingA);
+			highlight(graphics, screen, pendingB);
 		}
-		return out.toString();
 	}
 
-	private static void afterRender(Screen screen, GuiGraphicsExtractor graphics) {
-		if (!enabled()) {
-			return;
-		}
-		if (!(screen instanceof AbstractContainerScreen<?> container)) {
-			return;
-		}
-		if (pendingA < 0 || pendingB < 0) {
-			return;
-		}
-		int left = ((AbstractContainerScreenAccessor) container).stray$leftPos();
-		int top = ((AbstractContainerScreenAccessor) container).stray$topPos();
-		highlight(graphics, container, left, top, pendingA);
-		highlight(graphics, container, left, top, pendingB);
-	}
-
-	private static void highlight(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen, int left, int top, int slotId) {
+	private static void highlight(GuiGraphicsExtractor graphics, AbstractContainerScreen<?> screen, int slotId) {
 		if (slotId < 0 || slotId >= screen.getMenu().slots.size()) {
 			return;
 		}
 		Slot slot = screen.getMenu().getSlot(slotId);
-		int x = left + slot.x;
-		int y = top + slot.y;
+		int x = ((AbstractContainerScreenAccessor) screen).stray$leftPos() + slot.x;
+		int y = ((AbstractContainerScreenAccessor) screen).stray$topPos() + slot.y;
 		graphics.fill(x, y, x + 16, y + 16, HIGHLIGHT);
 	}
 
@@ -313,157 +247,78 @@ public final class AutoDna {
 		return (long) config.autoDnaClickDelay + extra;
 	}
 
-	static boolean isDnaInventory(Screen screen) {
-		if (screen == null) {
-			return false;
-		}
-		if (isDnaTitle(screen.getTitle()) || isDnaTitle(packetTitle)) {
+	private static boolean isDnaInventory(Screen screen) {
+		if (isDnaTitle(plain(screen.getTitle())) || isDnaTitle(packetTitle)) {
 			return true;
 		}
-		if (!(screen instanceof AbstractContainerScreen<?> container)) {
-			return false;
-		}
-		List<Slot> slots = container.getMenu().slots;
-		if (slots.size() <= INFO_SLOT) {
-			return false;
-		}
-		ItemStack info = slots.get(INFO_SLOT).getItem();
-		if (info == null || info.isEmpty()) {
+		if (!(screen instanceof AbstractContainerScreen<?> container) || container.getMenu().slots.size() <= INFO_SLOT) {
 			return false;
 		}
 		boolean prior = ItemAppearance.suppress();
 		try {
-			return isDnaTitle(info.getHoverName());
+			return isDnaTitle(plain(container.getMenu().slots.get(INFO_SLOT).getItem().getHoverName()));
 		} finally {
 			ItemAppearance.resume(prior);
 		}
 	}
 
-	static boolean isDnaTitle(Component title) {
-		return isDnaTitle(plain(title));
-	}
-
-	static boolean isDnaTitle(String plain) {
-		if (plain == null || plain.isEmpty()) {
-			return false;
-		}
+	private static boolean isDnaTitle(String plain) {
 		String folded = plain.toLowerCase(Locale.ROOT);
-		if (folded.contains("shard") || folded.contains("ultimate")) {
-			return false;
-		}
-		if (MUTATION_DNA.matcher(plain).find()) {
-			return true;
-		}
-		return folded.endsWith(" dna") && folded.length() > 4;
+		return folded.endsWith(" dna") && folded.length() > 4
+			&& !folded.contains("shard") && !folded.contains("ultimate");
 	}
 
-	static DnaAnalyzerSolver.Color colorOf(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return null;
-		}
+	private static Color colorOf(ItemStack stack) {
 		boolean prior = ItemAppearance.suppress();
 		try {
 			Component hover = stack.getHoverName();
+			Color color = colorOfName(hover, stack);
 			Component custom = stack.get(DataComponents.CUSTOM_NAME);
-			DnaAnalyzerSolver.Color fromHover = colorOfName(hover, stack);
-			if (fromHover != null) {
-				return fromHover;
-			}
-			if (custom != null && custom != hover) {
-				return colorOfName(custom, stack);
-			}
-			return null;
+			return color == null && custom != hover ? colorOfName(custom, stack) : color;
 		} finally {
 			ItemAppearance.resume(prior);
 		}
 	}
 
-	private static DnaAnalyzerSolver.Color colorOfName(Component hover, ItemStack stack) {
+	private static Color colorOfName(Component hover, ItemStack stack) {
 		if (hover == null) {
 			return null;
 		}
-		String legacy = stripLeadingWhite(toLegacy(hover));
-		if (legacy.startsWith("§cDNA") || legacy.startsWith("§4DNA")) {
-			return DnaAnalyzerSolver.Color.RED;
-		}
-		if (legacy.startsWith("§eDNA") || legacy.startsWith("§6DNA")) {
-			return DnaAnalyzerSolver.Color.YELLOW;
-		}
-		if (legacy.startsWith("§9DNA") || legacy.startsWith("§1DNA")
-			|| legacy.startsWith("§bDNA") || legacy.startsWith("§3DNA")) {
-			return DnaAnalyzerSolver.Color.BLUE;
-		}
-		if (legacy.startsWith("§aDNA") || legacy.startsWith("§2DNA")) {
-			return DnaAnalyzerSolver.Color.GREEN;
-		}
 		String name = plain(hover);
-		DnaAnalyzerSolver.Color fromCode = firstLegacyColor(legacy);
-		if (fromCode != null && (isDnaItemName(name) || inInventory)) {
-			return fromCode;
+		boolean dna = inInventory || name.toUpperCase(Locale.ROOT).contains("DNA");
+		if (dna) {
+			Color fromCode = firstLegacyColor(toLegacy(hover));
+			Color styled = fromCode != null ? fromCode : firstColor(hover);
+			if (styled != null) {
+				return styled;
+			}
 		}
-		DnaAnalyzerSolver.Color styled = firstColor(hover);
-		if (styled != null && (isDnaItemName(name) || inInventory)) {
-			return styled;
-		}
-		DnaAnalyzerSolver.Color named = colorWord(name);
-		if (named != null) {
-			return named;
-		}
-		return inInventory || isDnaItemName(name) ? fromItem(stack) : null;
+		Color named = colorWord(name);
+		return named == null && dna
+			? colorWord(BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath())
+			: named;
 	}
 
-	private static DnaAnalyzerSolver.Color colorWord(String plain) {
-		String folded = plain == null ? "" : plain.toLowerCase(Locale.ROOT);
+	private static Color colorWord(String plain) {
+		String folded = plain.toLowerCase(Locale.ROOT);
 		if (folded.contains("red")) {
-			return DnaAnalyzerSolver.Color.RED;
+			return Color.RED;
 		}
 		if (folded.contains("yellow") || folded.contains("gold") || folded.contains("orange")) {
-			return DnaAnalyzerSolver.Color.YELLOW;
+			return Color.YELLOW;
 		}
 		if (folded.contains("blue") || folded.contains("cyan") || folded.contains("aqua")) {
-			return DnaAnalyzerSolver.Color.BLUE;
+			return Color.BLUE;
 		}
-		if (folded.contains("green") || folded.contains("lime")) {
-			return DnaAnalyzerSolver.Color.GREEN;
-		}
-		return null;
-	}
-
-	private static boolean isDnaItemName(String plain) {
-		if (plain == null || plain.isEmpty()) {
-			return false;
-		}
-		String folded = plain.toUpperCase(Locale.ROOT);
-		return folded.equals("DNA") || folded.startsWith("DNA") || folded.endsWith(" DNA") || folded.contains("DNA");
-	}
-
-	private static DnaAnalyzerSolver.Color fromItem(ItemStack stack) {
-		Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
-		String path = id.getPath();
-		if (path.contains("red")) {
-			return DnaAnalyzerSolver.Color.RED;
-		}
-		if (path.contains("yellow") || path.contains("gold") || path.contains("orange")) {
-			return DnaAnalyzerSolver.Color.YELLOW;
-		}
-		if (path.contains("blue") || path.contains("cyan") || path.contains("light_blue")) {
-			return DnaAnalyzerSolver.Color.BLUE;
-		}
-		if (path.contains("green") || path.contains("lime")) {
-			return DnaAnalyzerSolver.Color.GREEN;
-		}
-		return null;
+		return folded.contains("green") || folded.contains("lime") ? Color.GREEN : null;
 	}
 
 	private static String toLegacy(Component component) {
 		StringBuilder out = new StringBuilder();
 		component.visit((style, text) -> {
-			if (text.isEmpty()) {
-				return Optional.empty();
-			}
-			ChatFormatting formatting = formattingOf(style);
+			ChatFormatting formatting = text.isEmpty() ? null : formattingOf(style);
 			if (formatting != null) {
-				out.append('\u00A7').append(legacyCode(formatting));
+				out.append(formatting);
 			}
 			out.append(text);
 			return Optional.empty();
@@ -471,26 +326,21 @@ public final class AutoDna {
 		return out.toString().replaceAll("§r(§[0-9a-f])", "$1");
 	}
 
-	private static DnaAnalyzerSolver.Color firstColor(Component component) {
-		DnaAnalyzerSolver.Color[] found = {null};
-		component.visit((style, text) -> {
-			if (text.isEmpty() || found[0] != null) {
-				return Optional.empty();
-			}
-			found[0] = colorOf(formattingOf(style));
-			return Optional.empty();
-		}, Style.EMPTY);
-		return found[0];
+	private static Color firstColor(Component component) {
+		return component.visit(
+			(style, text) -> text.isEmpty() ? Optional.empty() : Optional.ofNullable(colorOf(formattingOf(style))),
+			Style.EMPTY
+		).orElse(null);
 	}
 
-	private static DnaAnalyzerSolver.Color firstLegacyColor(String legacy) {
-		String rest = stripLeadingWhite(legacy);
+	private static Color firstLegacyColor(String legacy) {
+		String rest = legacy.replaceFirst("^(?:§[fFrR7])+", "");
 		while (rest.length() >= 2 && rest.charAt(0) == '\u00A7') {
-			DnaAnalyzerSolver.Color color = colorOf(ChatFormatting.getByCode(Character.toLowerCase(rest.charAt(1))));
+			char code = Character.toLowerCase(rest.charAt(1));
+			Color color = colorOf(ChatFormatting.getByCode(code));
 			if (color != null) {
 				return color;
 			}
-			char code = Character.toLowerCase(rest.charAt(1));
 			if ("klmnor".indexOf(code) < 0) {
 				break;
 			}
@@ -505,17 +355,7 @@ public final class AutoDna {
 			return null;
 		}
 		ChatFormatting named = namedColor(color.serialize());
-		if (named != null) {
-			return named;
-		}
-		int rgb = color.getValue();
-		for (ChatFormatting formatting : ChatFormatting.values()) {
-			Integer value = legacyRgb(formatting);
-			if (value != null && value == rgb) {
-				return formatting;
-			}
-		}
-		return nearestNamed(rgb);
+		return named != null ? named : nearestNamed(color.getValue());
 	}
 
 	private static ChatFormatting namedColor(String serialized) {
@@ -531,24 +371,15 @@ public final class AutoDna {
 		return null;
 	}
 
-	private static char legacyCode(ChatFormatting formatting) {
-		String text = formatting.toString();
-		return text.isEmpty() ? 'r' : text.charAt(text.length() - 1);
-	}
-
-	private static Integer legacyRgb(ChatFormatting formatting) {
-		TextColor color = TextColor.fromLegacyFormat(formatting);
-		return color == null ? null : color.getValue();
-	}
-
 	private static ChatFormatting nearestNamed(int rgb) {
 		int best = Integer.MAX_VALUE;
 		ChatFormatting found = null;
 		for (ChatFormatting formatting : ChatFormatting.values()) {
-			Integer value = legacyRgb(formatting);
-			if (value == null) {
+			TextColor color = TextColor.fromLegacyFormat(formatting);
+			if (color == null) {
 				continue;
 			}
+			int value = color.getValue();
 			int dr = ((rgb >> 16) & 0xFF) - ((value >> 16) & 0xFF);
 			int dg = ((rgb >> 8) & 0xFF) - ((value >> 8) & 0xFF);
 			int db = (rgb & 0xFF) - (value & 0xFF);
@@ -561,15 +392,15 @@ public final class AutoDna {
 		return best <= 48 * 48 * 3 ? found : null;
 	}
 
-	private static DnaAnalyzerSolver.Color colorOf(ChatFormatting formatting) {
+	private static Color colorOf(ChatFormatting formatting) {
 		if (formatting == null) {
 			return null;
 		}
 		return switch (formatting) {
-			case RED, DARK_RED -> DnaAnalyzerSolver.Color.RED;
-			case YELLOW, GOLD -> DnaAnalyzerSolver.Color.YELLOW;
-			case BLUE, DARK_BLUE, AQUA, DARK_AQUA -> DnaAnalyzerSolver.Color.BLUE;
-			case GREEN, DARK_GREEN -> DnaAnalyzerSolver.Color.GREEN;
+			case RED, DARK_RED -> Color.RED;
+			case YELLOW, GOLD -> Color.YELLOW;
+			case BLUE, DARK_BLUE, AQUA, DARK_AQUA -> Color.BLUE;
+			case GREEN, DARK_GREEN -> Color.GREEN;
 			default -> null;
 		};
 	}
@@ -585,13 +416,10 @@ public final class AutoDna {
 		}, Style.EMPTY);
 		String fromVisit = plain(visited.toString());
 		String fromGet = plain(component.getString());
-		if (fromVisit.toLowerCase(Locale.ROOT).contains("dna")) {
-			return fromVisit;
-		}
-		if (fromGet.toLowerCase(Locale.ROOT).contains("dna")) {
-			return fromGet;
-		}
-		return fromVisit.isEmpty() ? fromGet : fromVisit;
+		return fromVisit.isEmpty()
+			|| !fromVisit.toLowerCase(Locale.ROOT).contains("dna") && fromGet.toLowerCase(Locale.ROOT).contains("dna")
+			? fromGet
+			: fromVisit;
 	}
 
 	private static String plain(String value) {
@@ -606,17 +434,5 @@ public final class AutoDna {
 			.replace('\u00A0', ' ')
 			.replace('\u202F', ' '))
 			.trim();
-	}
-
-	private static String stripLeadingWhite(String value) {
-		String out = value;
-		while (out.length() >= 2 && out.charAt(0) == '\u00A7') {
-			char code = Character.toLowerCase(out.charAt(1));
-			if (code != 'f' && code != 'r' && code != '7') {
-				break;
-			}
-			out = out.substring(2);
-		}
-		return out;
 	}
 }

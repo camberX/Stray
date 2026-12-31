@@ -1,19 +1,28 @@
 package dev.stray.client.visual;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -49,7 +58,7 @@ public final class OtherNames {
 	private static final int MAX_CUT = 4;
 	private static final int MIN_CUT = 10;
 	/** Where each name was learned, for /stray debug dev othername why. */
-	private static final Map<String, String> source = new java.util.concurrent.ConcurrentHashMap<>();
+	private static final Map<String, String> source = new ConcurrentHashMap<>();
 	private static final Map<String, String> assigned = new HashMap<>();
 	private static final Set<String> used = new HashSet<>();
 	private static long nextRefresh;
@@ -104,8 +113,8 @@ public final class OtherNames {
 	 * its tab list columns use other versions, and their "names" are things like room and
 	 * dragon names. Off Hypixel (offline test servers) every player counts.
 	 */
-	private static boolean realAccount(java.util.UUID id) {
-		return id != null && (id.version() == 4 || !dev.stray.client.location.SkyblockLocation.onHypixel);
+	private static boolean realAccount(UUID id) {
+		return id != null && (id.version() == 4 || !SkyblockLocation.onHypixel);
 	}
 
 	private static void publish(Map<String, String> next) {
@@ -133,10 +142,27 @@ public final class OtherNames {
 	/** Set while a scoreboard line is rewritten: only there can a name be cut off. */
 	private static final ThreadLocal<Boolean> CUT = ThreadLocal.withInitial(() -> false);
 
-	/** The fake name for a whole word: an exact name, or (scoreboard) a cut-off one. */
-	private static String lookup(String word) {
+	/** The fake name for the whole word from {@code from} to {@code end}: an exact name, or (scoreboard) a cut-off one. */
+	private static String lookup(String text, int from, int end) {
+		if (end - from < 3 || end - from > 16) {
+			return null;
+		}
+		String word = text.substring(from, end);
 		String fake = names.get(word);
 		return fake != null || !CUT.get() ? fake : prefixes.get(word);
+	}
+
+	private static boolean startsWord(String text, int i) {
+		return NickHider.nameChar(text.charAt(i)) && (i == 0 || !NickHider.nameChar(text.charAt(i - 1)));
+	}
+
+	/** Where the word at {@code from} ends; one that is too long for a name is cut at 17 letters. */
+	private static int wordEnd(String text, int from) {
+		int end = from;
+		while (end < text.length() && NickHider.nameChar(text.charAt(end)) && end - from <= 16) {
+			end++;
+		}
+		return end;
 	}
 
 	/** A scoreboard line: also swaps names the scoreboard cut short ("UltraCharge0"). */
@@ -160,8 +186,8 @@ public final class OtherNames {
 	private static Component wholeLine(Component line) {
 		// Visible letters with their style; colour codes ride along before the letter after them.
 		StringBuilder visible = new StringBuilder();
-		java.util.ArrayList<Style> styles = new java.util.ArrayList<>();
-		java.util.ArrayList<String> codes = new java.util.ArrayList<>();
+		List<Style> styles = new ArrayList<>();
+		List<String> codes = new ArrayList<>();
 		StringBuilder pending = new StringBuilder();
 		line.visit((style, piece) -> {
 			for (int k = 0; k < piece.length(); k++) {
@@ -181,44 +207,22 @@ public final class OtherNames {
 		if (rewrite(text) == text) {
 			return line;
 		}
-		MutableComponent out = Component.empty();
-		StringBuilder run = new StringBuilder();
-		Style[] runStyle = {null};
-		java.util.function.BiConsumer<String, Style> emit = (piece, style) -> {
-			if (runStyle[0] != null && !style.equals(runStyle[0])) {
-				out.append(Component.literal(run.toString()).setStyle(runStyle[0]));
-				run.setLength(0);
-			}
-			runStyle[0] = style;
-			run.append(piece);
-		};
-		int n = text.length();
+		StyledText out = new StyledText(text.length() + 16);
 		int i = 0;
-		while (i < n) {
-			char c = text.charAt(i);
-			if (nameChar(c) && (i == 0 || !nameChar(text.charAt(i - 1)))) {
-				int j = i;
-				while (j < n && nameChar(text.charAt(j)) && j - i <= 16) {
-					j++;
-				}
-				String fake = j - i >= 3 && j - i <= 16 && (j >= n || !nameChar(text.charAt(j))) ? lookup(text.substring(i, j)) : null;
-				if (fake != null) {
-					// The colour codes inside the name are dropped; the one before it is kept.
-					emit.accept(codes.get(i) + fake, styles.get(i));
-					i = j;
-					continue;
-				}
+		while (i < text.length()) {
+			int end = startsWord(text, i) ? wordEnd(text, i) : i;
+			String fake = lookup(text, i, end);
+			if (fake != null) {
+				// The colour codes inside the name are dropped; the one before it is kept.
+				out.add(codes.get(i) + fake, styles.get(i));
+				i = end;
+			} else {
+				out.add(codes.get(i) + text.charAt(i), styles.get(i));
+				i++;
 			}
-			emit.accept(codes.get(i) + c, styles.get(i));
-			i++;
 		}
-		if (pending.length() > 0) {
-			emit.accept(pending.toString(), runStyle[0] == null ? Style.EMPTY : runStyle[0]);
-		}
-		if (run.length() > 0) {
-			out.append(Component.literal(run.toString()).setStyle(runStyle[0]));
-		}
-		return out;
+		out.add(pending.toString(), out.styles[out.len - 1]);
+		return out.component();
 	}
 
 	private static final String RANKS = "(?:\\[[^\\]]{1,24}\\] )*";
@@ -246,29 +250,23 @@ public final class OtherNames {
 		if (!StrayConfig.get().hideOtherNames || message == null) {
 			return;
 		}
-		String plain = net.minecraft.util.StringUtil.stripColor(message.getString()).trim();
+		String plain = StringUtil.stripColor(message.getString()).trim();
 		if (plain.isEmpty() || plain.startsWith("[NPC]") || plain.startsWith("[BOSS]") || plain.startsWith("[SKULL]")
 			|| plain.startsWith("[STATUE]") || plain.startsWith("[CROWD]")) {
 			return;
 		}
-		java.util.List<String> found = new java.util.ArrayList<>(4);
+		List<String> found = new ArrayList<>(4);
 		for (Pattern pattern : CHAT_NAMES) {
-			java.util.regex.Matcher m = pattern.matcher(plain);
-			if (m.find()) {
-				found.add(m.group(1));
-			}
+			addName(found, pattern, plain);
 		}
 		if (PARTY_LIST.matcher(plain).find()) {
-			java.util.regex.Matcher m = PARTY_ENTRY.matcher(plain);
+			Matcher m = PARTY_ENTRY.matcher(plain);
 			while (m.find()) {
 				found.add(m.group(1));
 			}
 		}
 		if (found.isEmpty()) {
-			java.util.regex.Matcher m = PUBLIC.matcher(plain);
-			if (m.find()) {
-				found.add(m.group(1));
-			}
+			addName(found, PUBLIC, plain);
 		}
 		if (found.isEmpty()) {
 			return;
@@ -284,6 +282,13 @@ public final class OtherNames {
 		}
 	}
 
+	private static void addName(List<String> found, Pattern pattern, String line) {
+		Matcher m = pattern.matcher(line);
+		if (m.find()) {
+			found.add(m.group(1));
+		}
+	}
+
 	/**
 	 * /stray debug dev othername check: what the nearest other player's nametag holds, with
 	 * zero-width spaces between the letters so the names themselves are not swapped on screen.
@@ -292,18 +297,8 @@ public final class OtherNames {
 		if (client.level == null || client.player == null) {
 			return "No world.";
 		}
-		Player nearest = null;
-		double best = Double.MAX_VALUE;
-		for (Player player : client.level.players()) {
-			if (player == client.player) {
-				continue;
-			}
-			double d = player.distanceToSqr(client.player);
-			if (d < best) {
-				best = d;
-				nearest = player;
-			}
-		}
+		Player nearest = client.level.players().stream().filter(player -> player != client.player)
+			.min(Comparator.comparingDouble(player -> player.distanceToSqr(client.player))).orElse(null);
 		if (nearest == null) {
 			return "No other player loaded.";
 		}
@@ -359,8 +354,8 @@ public final class OtherNames {
 		if (known != null) {
 			return known;
 		}
-		int h = name.toLowerCase(java.util.Locale.ROOT).hashCode() & 0x7fffffff;
-		String fake = null;
+		int h = name.toLowerCase(Locale.ROOT).hashCode() & 0x7fffffff;
+		String fake = "Player" + (used.size() + 1);
 		for (int bump = 0; bump < 64; bump++) {
 			int v = h + bump * 7919;
 			String candidate = FIRST[v % FIRST.length] + SECOND[(v / FIRST.length) % SECOND.length] + (v / 1024 % 100);
@@ -369,19 +364,12 @@ public final class OtherNames {
 				break;
 			}
 		}
-		if (fake == null) {
-			fake = "Player" + (used.size() + 1);
-		}
 		used.add(fake);
 		assigned.put(name, fake);
 		return fake;
 	}
 
 	// ------------------------------------------------------------------ rewriting
-
-	private static boolean nameChar(int c) {
-		return Character.isLetterOrDigit(c) || c == '_';
-	}
 
 	/** Every whole-word name in a string replaced; the same string back when there are none. */
 	public static String rewrite(String text) {
@@ -399,28 +387,22 @@ public final class OtherNames {
 				i += 2;
 				continue;
 			}
-			if (!nameChar(c) || i > 0 && nameChar(text.charAt(i - 1)) && !afterFormatCode(text, i)) {
+			if (!NickHider.nameChar(c) || !startsWord(text, i) && !afterFormatCode(text, i)) {
 				i++;
 				continue;
 			}
-			int j = i;
-			while (j < n && nameChar(text.charAt(j)) && j - i <= 16) {
-				j++;
-			}
-			String fake = j - i >= 3 && j - i <= 16 ? lookup(text.substring(i, j)) : null;
-			if (fake != null && (j >= n || !nameChar(text.charAt(j)))) {
+			int end = wordEnd(text, i);
+			String fake = lookup(text, i, end);
+			if (fake != null) {
 				if (out == null) {
 					out = new StringBuilder(n + 16);
 				}
 				out.append(text, last, i).append(fake);
-				last = j;
+				last = end;
 			}
-			i = j;
+			i = end;
 		}
-		if (out == null) {
-			return text;
-		}
-		return out.append(text, last, n).toString();
+		return out == null ? text : out.append(text, last, n).toString();
 	}
 
 	/** "§aName": the letter after § is a format code, so the name starts right after it. */
@@ -445,8 +427,7 @@ public final class OtherNames {
 	}
 
 	private static final ThreadLocal<StringBuilder> SEQ_TEXT = ThreadLocal.withInitial(StringBuilder::new);
-	private static final ThreadLocal<java.util.ArrayList<Style>> SEQ_STYLES = ThreadLocal.withInitial(java.util.ArrayList::new);
-	private static final ThreadLocal<it.unimi.dsi.fastutil.ints.IntArrayList> SEQ_CPS = ThreadLocal.withInitial(it.unimi.dsi.fastutil.ints.IntArrayList::new);
+	private static final ThreadLocal<StyledText> SEQ = ThreadLocal.withInitial(() -> new StyledText(128));
 
 	/** The char sequence path, over the whole line (names split across components still match). */
 	public static FormattedCharSequence rewrite(FormattedCharSequence sequence) {
@@ -454,68 +435,32 @@ public final class OtherNames {
 			return sequence;
 		}
 		StringBuilder text = SEQ_TEXT.get();
-		java.util.ArrayList<Style> styles = SEQ_STYLES.get();
-		it.unimi.dsi.fastutil.ints.IntArrayList orig = SEQ_CPS.get();
+		StyledText in = SEQ.get();
 		text.setLength(0);
-		styles.clear();
-		orig.clear();
-		sequence.accept((index, style, cp) -> {
-			orig.add(cp);
+		in.len = 0;
+		sequence.accept(in);
+		for (int k = 0; k < in.len; k++) {
 			// One char per entry keeps text and styles aligned; supplementary chars are rare here.
-			if (Character.isBmpCodePoint(cp)) {
-				text.append((char) cp);
-			} else {
-				text.append('�');
-			}
-			styles.add(style);
-			return true;
-		});
+			text.append(Character.isBmpCodePoint(in.cps[k]) ? (char) in.cps[k] : '\uFFFD');
+		}
 		String plain = text.toString();
-		String replaced = rewrite(plain);
-		if (replaced == plain) {
+		if (rewrite(plain) == plain) {
 			return sequence;
 		}
-		// Rebuild with the same styles: walk the original and replaced strings together.
-		java.util.ArrayList<int[]> outCps = new java.util.ArrayList<>();
-		java.util.ArrayList<Style> outStyles = new java.util.ArrayList<>();
-		int n = plain.length();
+		// Rebuild with the same styles: walk the line again, now with the styles at hand.
+		StyledText out = new StyledText(in.len + 16);
 		int i = 0;
-		while (i < n) {
-			boolean start = nameChar(plain.charAt(i)) && (i == 0 || !nameChar(plain.charAt(i - 1)));
-			if (start) {
-				int j = i;
-				while (j < n && nameChar(plain.charAt(j)) && j - i <= 16) {
-					j++;
-				}
-				String fake = j - i >= 3 && j - i <= 16 && (j >= n || !nameChar(plain.charAt(j))) ? lookup(plain.substring(i, j)) : null;
-				if (fake != null) {
-					Style style = styles.get(i);
-					for (int k = 0; k < fake.length(); k++) {
-						outCps.add(new int[]{fake.charAt(k)});
-						outStyles.add(style);
-					}
-					i = j;
-					continue;
-				}
+		while (i < in.len) {
+			int end = startsWord(plain, i) ? wordEnd(plain, i) : i;
+			String fake = lookup(plain, i, end);
+			if (fake != null) {
+				out.add(fake, in.styles[i]);
+				i = end;
+			} else {
+				out.add(in.cps[i], in.styles[i]);
+				i++;
 			}
-			outCps.add(new int[]{orig.getInt(i)});
-			outStyles.add(styles.get(i));
-			i++;
 		}
-		int count = outCps.size();
-		int[] cps = new int[count];
-		Style[] st = new Style[count];
-		for (int k = 0; k < count; k++) {
-			cps[k] = outCps.get(k)[0];
-			st[k] = outStyles.get(k);
-		}
-		return sink -> {
-			for (int k = 0; k < count; k++) {
-				if (!sink.accept(k, st[k], cps[k])) {
-					return false;
-				}
-			}
-			return true;
-		};
+		return out;
 	}
 }

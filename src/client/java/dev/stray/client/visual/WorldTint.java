@@ -35,10 +35,7 @@ public final class WorldTint {
 
 	public static boolean lightmapTintActive() {
 		StrayConfig config = StrayConfig.get();
-		if (!config.worldTintEnabled) {
-			return false;
-		}
-		return config.worldTintUsesLightmap() || !sodiumLoaded();
+		return config.worldTintEnabled && (config.worldTintUsesLightmap() || !sodiumLoaded());
 	}
 
 	public static boolean shouldRefreshLightmap() {
@@ -48,32 +45,20 @@ public final class WorldTint {
 		return active || leaving;
 	}
 
-	public static int shaderRgb() {
-		return StrayConfig.get().worldTintRgb;
-	}
-
 	public static void bind() {
-		int rgb = shaderRgb();
-		StrayUniforms.tint(
-			((rgb >> 16) & 0xFF) / 255f,
-			((rgb >> 8) & 0xFF) / 255f,
-			(rgb & 0xFF) / 255f,
-			shaderStrength()
-		);
+		int rgb = StrayConfig.get().worldTintRgb;
+		float strength = shaderTintActive() ? Mth.clamp(StrayConfig.get().worldTintStrength, 0f, 1f) : 0f;
+		StrayUniforms.tint(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0), strength);
 	}
 
-	public static float shaderStrength() {
-		if (!shaderTintActive()) {
-			return 0f;
-		}
-		return Mth.clamp(StrayConfig.get().worldTintStrength, 0f, 1f);
+	/** A channel of a colour as 0 to 1; {@code shift} 16 red, 8 green, 0 blue. */
+	static float channel(int rgb, int shift) {
+		return ((rgb >> shift) & 0xFF) / 255f;
 	}
 
 	public static String injectTerrainFragmentSource(String src) {
-		if (src == null || src.contains("mix(color.rgb, u_WorldTint.rgb, u_WorldTint.a)")) {
-			return src;
-		}
-		if (!src.contains("u_BlockTex") || !src.contains("color *= v_Color;")) {
+		if (src == null || src.contains("mix(color.rgb, u_WorldTint.rgb, u_WorldTint.a)")
+			|| !src.contains("u_BlockTex") || !src.contains("color *= v_Color;")) {
 			return src;
 		}
 		return StrayUniforms.insertBlock(src).replace(
@@ -94,36 +79,31 @@ public final class WorldTint {
 		}
 		int rgb = skyRgb(config);
 		float t = Mth.clamp(config.skyTintStrength, 0f, 1f);
-		float r = original.x() * (1f - t) + ((rgb >> 16) & 0xFF) / 255f * t;
-		float g = original.y() * (1f - t) + ((rgb >> 8) & 0xFF) / 255f * t;
-		float b = original.z() * (1f - t) + (rgb & 0xFF) / 255f * t;
+		float r = original.x() * (1f - t) + channel(rgb, 16) * t;
+		float g = original.y() * (1f - t) + channel(rgb, 8) * t;
+		float b = original.z() * (1f - t) + channel(rgb, 0) * t;
 		return new Vector4f(r, g, b, original.w());
 	}
 
 	public static int tintSky(int skyColor) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.skyTintEnabled) {
-			return skyColor;
-		}
-		return mixArgb(skyColor, skyRgb(config), config.skyTintStrength);
+		return config.skyTintEnabled ? mixArgb(skyColor, skyRgb(config), config.skyTintStrength) : skyColor;
 	}
 
 	public static Vector3fc tintSky(Vector3fc skyColor) {
-		StrayConfig config = StrayConfig.get();
-		if (!config.skyTintEnabled || skyColor == null) {
+		if (!StrayConfig.get().skyTintEnabled || skyColor == null) {
 			return skyColor;
 		}
-		int mixed = mixArgb(packRgb(skyColor.x(), skyColor.y(), skyColor.z()), skyRgb(config), config.skyTintStrength);
-		return new Vector3f(((mixed >> 16) & 0xFF) / 255f, ((mixed >> 8) & 0xFF) / 255f, (mixed & 0xFF) / 255f);
+		int mixed = tintSky(packRgb(skyColor.x(), skyColor.y(), skyColor.z()));
+		return new Vector3f(channel(mixed, 16), channel(mixed, 8), channel(mixed, 0));
 	}
 
 	public static Vector4fc tintSky(Vector4fc skyColor) {
-		StrayConfig config = StrayConfig.get();
-		if (!config.skyTintEnabled || skyColor == null) {
+		if (!StrayConfig.get().skyTintEnabled || skyColor == null) {
 			return skyColor;
 		}
-		int mixed = mixArgb(packRgb(skyColor.x(), skyColor.y(), skyColor.z()), skyRgb(config), config.skyTintStrength);
-		return new Vector4f(((mixed >> 16) & 0xFF) / 255f, ((mixed >> 8) & 0xFF) / 255f, (mixed & 0xFF) / 255f, skyColor.w());
+		int mixed = tintSky(packRgb(skyColor.x(), skyColor.y(), skyColor.z()));
+		return new Vector4f(channel(mixed, 16), channel(mixed, 8), channel(mixed, 0), skyColor.w());
 	}
 
 	private static int packRgb(float r, float g, float b) {
@@ -151,13 +131,10 @@ public final class WorldTint {
 	}
 
 	public static void tintQuad(QuadInstance quad) {
-		if (sodiumLoaded() || !lightmapTintActive()) {
+		if (sodiumLoaded() || !lightmapTintActive() || quad == null) {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
-		if (quad == null) {
-			return;
-		}
 		float strength = config.worldTintStrength;
 		int tint = config.worldTintRgb;
 		for (int i = 0; i < 4; i++) {
@@ -174,10 +151,7 @@ public final class WorldTint {
 			return;
 		}
 		lastMeshKey = key;
-		if (sodiumLoaded()) {
-			return;
-		}
-		if (client != null && client.levelRenderer != null) {
+		if (!sodiumLoaded() && client != null && client.levelRenderer != null) {
 			client.levelExtractor.allChanged();
 		}
 	}
@@ -193,9 +167,9 @@ public final class WorldTint {
 
 	private static Vector3f apply(Vector3fc original, int rgb, float strength) {
 		float t = Mth.clamp(strength, 0f, 1f);
-		float tr = ((rgb >> 16) & 0xFF) / 255f;
-		float tg = ((rgb >> 8) & 0xFF) / 255f;
-		float tb = (rgb & 0xFF) / 255f;
+		float tr = channel(rgb, 16);
+		float tg = channel(rgb, 8);
+		float tb = channel(rgb, 0);
 		if (original == null) {
 			return new Vector3f(tr, tg, tb);
 		}
@@ -219,36 +193,30 @@ public final class WorldTint {
 		float p = value * (1f - sat);
 		float q = value * (1f - f * sat);
 		float t = value * (1f - (1f - f) * sat);
-		float r;
-		float g;
-		float b;
-		switch (i) {
-			case 0 -> { r = value; g = t; b = p; }
-			case 1 -> { r = q; g = value; b = p; }
-			case 2 -> { r = p; g = value; b = t; }
-			case 3 -> { r = p; g = q; b = value; }
-			case 4 -> { r = t; g = p; b = value; }
-			default -> { r = value; g = p; b = q; }
-		}
+		return switch (i) {
+			case 0 -> pack(value, t, p);
+			case 1 -> pack(q, value, p);
+			case 2 -> pack(p, value, t);
+			case 3 -> pack(p, q, value);
+			case 4 -> pack(t, p, value);
+			default -> pack(value, p, q);
+		};
+	}
+
+	private static int pack(float r, float g, float b) {
 		return ((Math.round(r * 255) & 0xFF) << 16) | ((Math.round(g * 255) & 0xFF) << 8) | (Math.round(b * 255) & 0xFF);
 	}
 
 	public static float[] rgbToHsv(int rgb) {
-		float r = ((rgb >> 16) & 0xFF) / 255f;
-		float g = ((rgb >> 8) & 0xFF) / 255f;
-		float b = (rgb & 0xFF) / 255f;
+		float r = channel(rgb, 16);
+		float g = channel(rgb, 8);
+		float b = channel(rgb, 0);
 		float max = Math.max(r, Math.max(g, b));
 		float min = Math.min(r, Math.min(g, b));
 		float delta = max - min;
 		float hue = 0f;
 		if (delta > 1.0e-5f) {
-			if (max == r) {
-				hue = 60f * (((g - b) / delta) % 6f);
-			} else if (max == g) {
-				hue = 60f * ((b - r) / delta + 2f);
-			} else {
-				hue = 60f * ((r - g) / delta + 4f);
-			}
+			hue = 60f * (max == r ? (g - b) / delta % 6f : max == g ? (b - r) / delta + 2f : (r - g) / delta + 4f);
 		}
 		if (hue < 0f) {
 			hue += 360f;

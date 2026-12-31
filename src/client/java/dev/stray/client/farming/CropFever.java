@@ -1,5 +1,6 @@
 package dev.stray.client.farming;
 
+import dev.stray.client.util.Text;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
@@ -33,21 +34,10 @@ public final class CropFever {
 			return;
 		}
 		Matcher start = START.matcher(plain);
-		if (!start.find()) {
-			return;
+		if (start.find()) {
+			long seconds = Text.count(start.group(1));
+			endMs = System.currentTimeMillis() + (seconds < 1 || seconds > 600 ? DEFAULT_SECONDS : seconds) * 1000L;
 		}
-		int seconds = DEFAULT_SECONDS;
-		if (start.group(1) != null) {
-			try {
-				seconds = Integer.parseInt(start.group(1));
-			} catch (NumberFormatException ignored) {
-				seconds = DEFAULT_SECONDS;
-			}
-		}
-		if (seconds < 1 || seconds > 600) {
-			seconds = DEFAULT_SECONDS;
-		}
-		endMs = System.currentTimeMillis() + seconds * 1000L;
 	}
 
 	public static void reset() {
@@ -59,11 +49,7 @@ public final class CropFever {
 	}
 
 	public static int secondsLeft() {
-		long left = endMs - System.currentTimeMillis();
-		if (left <= 0L) {
-			return 0;
-		}
-		return (int) ((left + 999L) / 1000L);
+		return (int) (Math.max(0L, endMs - System.currentTimeMillis() + 999L) / 1000L);
 	}
 
 	public static String label() {

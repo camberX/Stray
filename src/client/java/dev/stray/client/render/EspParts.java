@@ -3,12 +3,14 @@ package dev.stray.client.render;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
@@ -51,14 +53,16 @@ final class EspParts {
 
 	/** The boxes ({min x, y, z, max x, y, z} inside the block) of a cube of blocks around your eye. */
 	record Scan(int x, int y, int z, int size, double[][][] boxes) {
+		boolean has(int bx, int by, int bz) {
+			return bx >= x && by >= y && bz >= z && bx < x + size && by < y + size && bz < z + size;
+		}
+
+		private int index(int bx, int by, int bz) {
+			return ((bx - x) * size + by - y) * size + bz - z;
+		}
+
 		double[][] at(int bx, int by, int bz) {
-			int dx = bx - x;
-			int dy = by - y;
-			int dz = bz - z;
-			if (dx < 0 || dy < 0 || dz < 0 || dx >= size || dy >= size || dz >= size) {
-				return NO_BOXES;
-			}
-			double[][] found = boxes[(dx * size + dy) * size + dz];
+			double[][] found = has(bx, by, bz) ? boxes[index(bx, by, bz)] : null;
 			return found == null ? NO_BOXES : found;
 		}
 	}
@@ -84,8 +88,7 @@ final class EspParts {
 	/** Render thread only. */
 	static void onBlockChanged(BlockPos pos) {
 		Scan scan = kept;
-		if (scan != null && pos.getX() >= scan.x && pos.getY() >= scan.y && pos.getZ() >= scan.z
-			&& pos.getX() < scan.x + scan.size && pos.getY() < scan.y + scan.size && pos.getZ() < scan.z + scan.size) {
+		if (scan != null && scan.has(pos.getX(), pos.getY(), pos.getZ())) {
 			CHANGED.add(pos.asLong());
 		}
 	}
@@ -119,10 +122,10 @@ final class EspParts {
 		for (int x = x0; x < x0 + size; x++) {
 			for (int y = y0; y < y0 + size; y++) {
 				for (int z = z0; z < z0 + size; z++, i++) {
-					if (old != null && x >= old.x && y >= old.y && z >= old.z && x < old.x + size && y < old.y + size && z < old.z + size
+					if (old != null && old.has(x, y, z)
 						&& (CHANGED.isEmpty() || !CHANGED.contains(BlockPos.asLong(x, y, z)))
 						&& (LOADED.isEmpty() || !LOADED.contains(chunk(x >> 4, z >> 4)))) {
-						boxes[i] = old.boxes[((x - old.x) * size + y - old.y) * size + z - old.z];
+						boxes[i] = old.boxes[old.index(x, y, z)];
 						continue;
 					}
 					BlockState state = level.getBlockState(pos.set(x, y, z));
@@ -154,13 +157,17 @@ final class EspParts {
 		}
 		double[][] known = BOXES.get(shape);
 		if (known == null) {
-			known = shape.toAabbs().stream().map(b -> new double[] {b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ}).toArray(double[][]::new);
+			known = shape.toAabbs().stream().map(EspParts::array).toArray(double[][]::new);
 			if (BOXES.size() >= MAX_BOXES) {
 				BOXES.clear();
 			}
 			BOXES.put(shape, known);
 		}
 		return known;
+	}
+
+	private static double[] array(AABB b) {
+		return new double[] {b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ};
 	}
 
 	/** Boxes of the mobs and players that take your clicks (dying ones do too); render thread only. */
@@ -194,11 +201,9 @@ final class EspParts {
 	 * whether a block behind others of its vein is in the open; safe to call from any thread.
 	 */
 	static Result find(Vec3 eye, List<BlockPos> blocks, LongOpenHashSet vein, Scan scan, List<AABB> mobs, double reach, boolean solid, boolean walls,
-		java.util.function.Predicate<BlockPos> seen) {
-		Cutter cutter = new Cutter(new double[] {eye.x, eye.y, eye.z}, vein, scan, reach, solid, walls, seen);
-		for (AABB mob : mobs) {
-			cutter.mobs.add(new double[] {mob.minX, mob.minY, mob.minZ, mob.maxX, mob.maxY, mob.maxZ});
-		}
+		Predicate<BlockPos> seen) {
+		Cutter cutter = new Cutter(new double[] {eye.x, eye.y, eye.z}, vein, scan, reach, solid, walls, seen, mobs.stream().map(EspParts::array).toList(),
+			new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>());
 		Long2ByteOpenHashMap states = new Long2ByteOpenHashMap();
 		for (BlockPos pos : blocks) {
 			double distance = pos.distToCenterSqr(eye);
@@ -222,31 +227,21 @@ final class EspParts {
 	private record Side(Plane plane, double at, double distance, double[] box, List<List<Point>> surface) {
 	}
 
-	private static final class Cutter {
-		final double[] eye;
-		final LongOpenHashSet vein;
-		final Scan scan;
-		final double reach;
-		final boolean solid;
-		final boolean walls;
-		final java.util.function.Predicate<BlockPos> seen;
-		final List<double[]> mobs = new ArrayList<>();
-		final Map<Plane, List<List<Point>>> reached = new HashMap<>();
-		final Map<Plane, List<List<Point>>> open = new HashMap<>();
-		final Map<Plane, List<List<Point>>> covered = new HashMap<>();
-		/** Sides of blocks that are not cut: no line where a piece goes on into them. */
-		final Map<Plane, List<List<Point>>> whole = new HashMap<>();
-
-		Cutter(double[] eye, LongOpenHashSet vein, Scan scan, double reach, boolean solid, boolean walls, java.util.function.Predicate<BlockPos> seen) {
-			this.eye = eye;
-			this.vein = vein;
-			this.scan = scan;
-			this.reach = reach;
-			this.solid = solid;
-			this.walls = walls;
-			this.seen = seen;
-		}
-
+	/** {@code whole}: sides of blocks that are not cut, so no line where a piece goes on into them. */
+	private record Cutter(
+		double[] eye,
+		LongOpenHashSet vein,
+		Scan scan,
+		double reach,
+		boolean solid,
+		boolean walls,
+		Predicate<BlockPos> seen,
+		List<double[]> mobs,
+		Map<Plane, List<List<Point>>> reached,
+		Map<Plane, List<List<Point>>> open,
+		Map<Plane, List<List<Point>>> covered,
+		Map<Plane, List<List<Point>>> whole
+	) {
 		List<Side> faces(BlockPos pos) {
 			double[][] own = scan.at(pos.getX(), pos.getY(), pos.getZ());
 			List<Side> sides = new ArrayList<>();
@@ -255,11 +250,7 @@ final class EspParts {
 				for (int axis = 0; axis < 3; axis++) {
 					for (int sign = -1; sign <= 1; sign += 2) {
 						double plane = sign > 0 ? box[axis + 3] : box[axis];
-						int u = (axis + 1) % 3;
-						int v = (axis + 2) % 3;
-						List<Point> square = List.of(new Point(box[u], box[v]), new Point(box[u + 3], box[v]),
-							new Point(box[u + 3], box[v + 3]), new Point(box[u], box[v + 3]));
-						List<List<Point>> surface = surface(square, box, local, own, pos, vein, scan, axis, sign, plane);
+						List<List<Point>> surface = surface(square(box, axis), local, own, pos, axis, sign, plane);
 						if (!surface.isEmpty()) {
 							sides.add(new Side(new Plane(axis, sign, Math.round(plane * 4096.0)), plane, sign * (eye[axis] - plane), box, surface));
 						}
@@ -287,12 +278,10 @@ final class EspParts {
 				if (side.distance > EPSILON) {
 					parts = side.surface;
 					if (walls) {
-						int axis = side.plane.axis;
-						int sign = side.plane.sign;
 						for (double[] mob : mobs) {
-							parts = subtract(parts, shadow(mob, eye, axis, sign, side.at, side.distance, side.box));
+							parts = subtract(parts, shadow(mob, side));
 						}
-						parts = cutBlocks(parts, eye, pos, vein, solid, scan, axis, sign, side.at, side.distance, side.box);
+						parts = cutBlocks(parts, pos, side);
 						rest = side.surface;
 						for (List<Point> part : parts) {
 							rest = subtract(rest, part);
@@ -384,6 +373,96 @@ final class EspParts {
 			}
 			return List.of(in, out);
 		}
+
+		/** The face without what touches it of the block's own other boxes and of the vein's next block. */
+		private List<List<Point>> surface(List<Point> square, double[] local, double[][] own, BlockPos pos, int axis, int sign, double plane) {
+			List<List<Point>> parts = List.of(square);
+			for (double[] other : own) {
+				if (other != local) {
+					parts = touching(parts, moved(other, pos.getX(), pos.getY(), pos.getZ()), axis, sign, plane);
+				}
+			}
+			int nx = pos.getX() + (axis == 0 ? sign : 0);
+			int ny = pos.getY() + (axis == 1 ? sign : 0);
+			int nz = pos.getZ() + (axis == 2 ? sign : 0);
+			if (vein.contains(BlockPos.asLong(nx, ny, nz))) {
+				for (double[] other : scan.at(nx, ny, nz)) {
+					parts = touching(parts, moved(other, nx, ny, nz), axis, sign, plane);
+				}
+			}
+			return parts;
+		}
+
+		/** Cuts away what the blocks between the eye and the face hide, nearest to the face first. */
+		private List<List<Point>> cutBlocks(List<List<Point>> parts, BlockPos pos, Side side) {
+			int axis = side.plane.axis;
+			int sign = side.plane.sign;
+			int[] at = {pos.getX(), pos.getY(), pos.getZ()};
+			int[] eyeAt = {(int) Math.floor(eye[0]), (int) Math.floor(eye[1]), (int) Math.floor(eye[2])};
+			int u = (axis + 1) % 3;
+			int v = (axis + 2) % 3;
+			int stepU = eyeAt[u] >= at[u] ? 1 : -1;
+			int stepV = eyeAt[v] >= at[v] ? 1 : -1;
+			int[] cell = new int[3];
+			for (int w = at[axis]; sign * (eyeAt[axis] - w) >= 0; w += sign) {
+				for (int cu = at[u]; stepU * (eyeAt[u] - cu) >= 0; cu += stepU) {
+					for (int cv = at[v]; stepV * (eyeAt[v] - cv) >= 0; cv += stepV) {
+						cell[axis] = w;
+						cell[u] = cu;
+						cell[v] = cv;
+						double[][] boxes = scan.at(cell[0], cell[1], cell[2]);
+						if (boxes.length == 0 || vein.contains(BlockPos.asLong(cell[0], cell[1], cell[2])) && (!solid || touches(pos, cell[0], cell[1], cell[2])) || w == at[axis] && cu == at[u] && cv == at[v]) {
+							continue;
+						}
+						for (double[] local : boxes) {
+							double[] other = moved(local, cell[0], cell[1], cell[2]);
+							if (eye[0] >= other[0] && eye[0] <= other[3] && eye[1] >= other[1] && eye[1] <= other[4] && eye[2] >= other[2] && eye[2] <= other[5]) {
+								continue; // your head is in it: it would hide everything
+							}
+							parts = subtract(parts, shadow(other, side));
+							if (parts.isEmpty()) {
+								return parts;
+							}
+						}
+					}
+				}
+			}
+			return parts;
+		}
+
+		/** What a box hides of the face's plane as seen from the eye, or null if nothing near the face. */
+		private List<Point> shadow(double[] other, Side side) {
+			int axis = side.plane.axis;
+			double distance = side.distance;
+			double[] face = side.box;
+			double a = side.plane.sign * (other[axis] - side.at);
+			double b = side.plane.sign * (other[axis + 3] - side.at);
+			double low = Math.max(Math.min(a, b), 0);
+			double high = Math.min(Math.max(a, b), distance - EPSILON);
+			if (high - low <= EPSILON) {
+				return null;
+			}
+			int u = (axis + 1) % 3;
+			int v = (axis + 2) % 3;
+			// Every line from the eye to the face stays between the two.
+			if (other[u + 3] <= Math.min(eye[u], face[u]) || other[u] >= Math.max(eye[u], face[u + 3])
+				|| other[v + 3] <= Math.min(eye[v], face[v]) || other[v] >= Math.max(eye[v], face[v + 3])) {
+				return null;
+			}
+			List<Point> corners = new ArrayList<>(8);
+			for (double height : new double[] {low, high}) {
+				double scale = distance / (distance - height);
+				double u0 = eye[u] + (other[u] - eye[u]) * scale;
+				double u1 = eye[u] + (other[u + 3] - eye[u]) * scale;
+				double v0 = eye[v] + (other[v] - eye[v]) * scale;
+				double v1 = eye[v] + (other[v + 3] - eye[v]) * scale;
+				corners.add(new Point(u0, v0));
+				corners.add(new Point(u0, v1));
+				corners.add(new Point(u1, v0));
+				corners.add(new Point(u1, v1));
+			}
+			return hull(corners);
+		}
 	}
 
 	private static List<Point> circle(double u, double v, double radius) {
@@ -401,72 +480,21 @@ final class EspParts {
 		}
 	}
 
-	/** The face without what touches it of the block's own other boxes and of the vein's next block. */
-	private static List<List<Point>> surface(List<Point> square, double[] box, double[] local, double[][] own, BlockPos pos,
-		LongOpenHashSet vein, Scan scan, int axis, int sign, double plane) {
-		List<List<Point>> parts = List.of(square);
-		for (double[] other : own) {
-			if (other != local) {
-				parts = touching(parts, moved(other, pos.getX(), pos.getY(), pos.getZ()), axis, sign, plane);
-			}
-		}
-		int nx = pos.getX() + (axis == 0 ? sign : 0);
-		int ny = pos.getY() + (axis == 1 ? sign : 0);
-		int nz = pos.getZ() + (axis == 2 ? sign : 0);
-		if (vein.contains(BlockPos.asLong(nx, ny, nz))) {
-			for (double[] other : scan.at(nx, ny, nz)) {
-				parts = touching(parts, moved(other, nx, ny, nz), axis, sign, plane);
-			}
-		}
-		return parts;
-	}
-
 	private static List<List<Point>> touching(List<List<Point>> parts, double[] box, int axis, int sign, double plane) {
 		double near = sign > 0 ? box[axis] : box[axis + 3];
 		double far = sign > 0 ? box[axis + 3] : box[axis];
 		if (sign * (near - plane) > EPSILON || sign * (far - plane) <= EPSILON) {
 			return parts;
 		}
-		int u = (axis + 1) % 3;
-		int v = (axis + 2) % 3;
-		return subtract(parts, List.of(new Point(box[u], box[v]), new Point(box[u + 3], box[v]),
-			new Point(box[u + 3], box[v + 3]), new Point(box[u], box[v + 3])));
+		return subtract(parts, square(box, axis));
 	}
 
-	/** Cuts away what the blocks between the eye and the face hide, nearest to the face first. */
-	private static List<List<Point>> cutBlocks(List<List<Point>> parts, double[] eye, BlockPos pos, LongOpenHashSet vein, boolean solid, Scan scan,
-		int axis, int sign, double plane, double distance, double[] box) {
-		int[] at = {pos.getX(), pos.getY(), pos.getZ()};
-		int[] eyeAt = {(int) Math.floor(eye[0]), (int) Math.floor(eye[1]), (int) Math.floor(eye[2])};
+	/** A box's side across {@code axis}. */
+	private static List<Point> square(double[] box, int axis) {
 		int u = (axis + 1) % 3;
 		int v = (axis + 2) % 3;
-		int stepU = eyeAt[u] >= at[u] ? 1 : -1;
-		int stepV = eyeAt[v] >= at[v] ? 1 : -1;
-		int[] cell = new int[3];
-		for (int w = at[axis]; sign * (eyeAt[axis] - w) >= 0; w += sign) {
-			for (int cu = at[u]; stepU * (eyeAt[u] - cu) >= 0; cu += stepU) {
-				for (int cv = at[v]; stepV * (eyeAt[v] - cv) >= 0; cv += stepV) {
-					cell[axis] = w;
-					cell[u] = cu;
-					cell[v] = cv;
-					double[][] boxes = scan.at(cell[0], cell[1], cell[2]);
-					if (boxes.length == 0 || vein.contains(BlockPos.asLong(cell[0], cell[1], cell[2])) && (!solid || touches(pos, cell[0], cell[1], cell[2])) || w == at[axis] && cu == at[u] && cv == at[v]) {
-						continue;
-					}
-					for (double[] local : boxes) {
-						double[] other = moved(local, cell[0], cell[1], cell[2]);
-						if (eye[0] >= other[0] && eye[0] <= other[3] && eye[1] >= other[1] && eye[1] <= other[4] && eye[2] >= other[2] && eye[2] <= other[5]) {
-							continue; // your head is in it: it would hide everything
-						}
-						parts = subtract(parts, shadow(other, eye, axis, sign, plane, distance, box));
-						if (parts.isEmpty()) {
-							return parts;
-						}
-					}
-				}
-			}
-		}
-		return parts;
+		return List.of(new Point(box[u], box[v]), new Point(box[u + 3], box[v]),
+			new Point(box[u + 3], box[v + 3]), new Point(box[u], box[v + 3]));
 	}
 
 	/** Whether a block is next to this one, corners included. */
@@ -476,37 +504,6 @@ final class EspParts {
 
 	private static double[] moved(double[] box, int x, int y, int z) {
 		return new double[] {box[0] + x, box[1] + y, box[2] + z, box[3] + x, box[4] + y, box[5] + z};
-	}
-
-	/** What a box hides of the face's plane as seen from the eye, or null if nothing near the face. */
-	private static List<Point> shadow(double[] other, double[] eye, int axis, int sign, double plane, double distance, double[] face) {
-		double a = sign * (other[axis] - plane);
-		double b = sign * (other[axis + 3] - plane);
-		double low = Math.max(Math.min(a, b), 0);
-		double high = Math.min(Math.max(a, b), distance - EPSILON);
-		if (high - low <= EPSILON) {
-			return null;
-		}
-		int u = (axis + 1) % 3;
-		int v = (axis + 2) % 3;
-		// Every line from the eye to the face stays between the two.
-		if (other[u + 3] <= Math.min(eye[u], face[u]) || other[u] >= Math.max(eye[u], face[u + 3])
-			|| other[v + 3] <= Math.min(eye[v], face[v]) || other[v] >= Math.max(eye[v], face[v + 3])) {
-			return null;
-		}
-		List<Point> corners = new ArrayList<>(8);
-		for (double height : new double[] {low, high}) {
-			double scale = distance / (distance - height);
-			double u0 = eye[u] + (other[u] - eye[u]) * scale;
-			double u1 = eye[u] + (other[u + 3] - eye[u]) * scale;
-			double v0 = eye[v] + (other[v] - eye[v]) * scale;
-			double v1 = eye[v] + (other[v + 3] - eye[v]) * scale;
-			corners.add(new Point(u0, v0));
-			corners.add(new Point(u0, v1));
-			corners.add(new Point(u1, v0));
-			corners.add(new Point(u1, v1));
-		}
-		return hull(corners);
 	}
 
 	// ------------------------------------------------------------------ convex shapes, counterclockwise
@@ -520,8 +517,7 @@ final class EspParts {
 		Point[] out = new Point[points.size() * 2];
 		int n = 0;
 		for (int pass = 0, floor = 0; pass < 2; pass++, floor = n) {
-			for (int i = 0; i < points.size(); i++) {
-				Point p = points.get(pass == 0 ? i : points.size() - 1 - i);
+			for (Point p : pass == 0 ? points : points.reversed()) {
 				while (n >= floor + 2 && cross(out[n - 2], out[n - 1], p) <= 0) {
 					n--;
 				}
@@ -529,7 +525,7 @@ final class EspParts {
 			}
 			n--; // the other pass starts with it
 		}
-		return List.of(java.util.Arrays.copyOf(out, n));
+		return List.of(Arrays.copyOf(out, n));
 	}
 
 	private static List<List<Point>> subtract(List<List<Point>> parts, List<Point> hole) {

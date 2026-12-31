@@ -4,23 +4,39 @@ import dev.stray.client.config.LeapPreset;
 import dev.stray.client.config.LeapTargetConfig;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.DungeonParty.Member;
 import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.dungeon.PositionAlerts;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.BossHealthOverlayAccessor;
-import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.LerpingBossEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.AABB;
 
+import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.ARCHER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.BERSERK;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.HEALER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.MAGE;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.TANK;
+import static dev.stray.client.dungeon.autoleap.F7Phase.Phase.P1;
+import static dev.stray.client.dungeon.autoleap.F7Phase.Phase.P2;
+import static dev.stray.client.dungeon.autoleap.F7Phase.Phase.P3;
+import static dev.stray.client.dungeon.autoleap.F7Phase.Phase.P4;
+import static dev.stray.client.dungeon.autoleap.F7Phase.Phase.P5;
+import static dev.stray.client.dungeon.autoleap.F7Phase.inPhase;
+import static dev.stray.client.dungeon.autoleap.F7Phase.inPhaseAt;
 
 /**
  * Auto Leap and Fast Leap, ported from quoi's autoleap module (jcnlk/quoi, used with
@@ -73,34 +89,35 @@ public final class AutoLeap {
 			targets = List.of(
 				new Target("door", "Door opener", "Leap when a teammate opens a Wither or Blood door.", "Leap to the last Wither or Blood door opener during clear.", true, true, () -> true),
 				new Target("crystal", "Crystal", "Leap when you pick up an Energy Crystal.", "Leap from either P1 crystal platform.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P1) && (at(CRYSTAL_A) || at(CRYSTAL_B))),
+					() -> inPhase(P1) && at(CRYSTAL_A, CRYSTAL_B)),
 				new Target("p1", "P1", "Leap on the second Energy Laser charge in P1.", "Leap from P1 (Crystal takes priority on the platforms).", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P1) && F7Phase.inPhaseAt(F7Phase.Phase.P1) && !(crystalOn() && at(CRYSTAL_A, CRYSTAL_B))),
-				new Target("crush1", "First crush", "Leap after Storm's first crush.", "", true, false, () -> F7Phase.inPhase(F7Phase.Phase.P2)),
-				new Target("crush2", "Second crush", "Leap after Storm's second crush.", "", true, false, () -> F7Phase.inPhase(F7Phase.Phase.P2)),
-				new Target("enrage", "Storm enrage", "Leap when Storm is enraged.", "", true, false, () -> F7Phase.inPhase(F7Phase.Phase.P2)),
+					() -> inPhase(P1) && inPhaseAt(P1) && !(enabled("crystal", autoMode) && at(CRYSTAL_A, CRYSTAL_B))),
+				new Target("crush1", "First crush", "Leap after Storm's first crush.", "", true, false, () -> inPhase(P2)),
+				new Target("crush2", "Second crush", "Leap after Storm's second crush.", "", true, false, () -> inPhase(P2)),
+				new Target("enrage", "Storm enrage", "Leap when Storm is enraged.", "", true, false, () -> inPhase(P2)),
 				new Target("stormdeath", "Storm death", "Leap on Storm's death line.", "Leap from P2 outside the pads and the area between them.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P2) && (autoMode || F7Phase.inPhaseAt(F7Phase.Phase.P2) && !at(YELLOW) && !at(PURPLE) && !at(BETWEEN))),
-				new Target("yellow", "Yellow pad", "", "Leap from the yellow pad.", false, true, () -> F7Phase.inPhase(F7Phase.Phase.P2) && at(YELLOW)),
-				new Target("purple", "Purple pad", "", "Leap from the purple pad.", false, true, () -> F7Phase.inPhase(F7Phase.Phase.P2) && at(PURPLE)),
-				new Target("between", "Between pads", "", "Leap from between the purple and yellow pads.", false, true, () -> F7Phase.inPhase(F7Phase.Phase.P2) && at(BETWEEN)),
+					() -> inPhase(P2) && (autoMode || inPhaseAt(P2) && !at(YELLOW, PURPLE, BETWEEN))),
+				new Target("yellow", "Yellow pad", "", "Leap from the yellow pad.", false, true, () -> inPhase(P2) && at(YELLOW)),
+				new Target("purple", "Purple pad", "", "Leap from the purple pad.", false, true, () -> inPhase(P2) && at(PURPLE)),
+				new Target("between", "Between pads", "", "Leap from between the purple and yellow pads.", false, true, () -> inPhase(P2) && at(BETWEEN)),
 				new Target("predev", "Predev", "Leap on Storm's lightning line while you are in P3.", "Leap from P3 while Maxor or Storm is still up.", true, true,
-					() -> F7Phase.inPhaseAt(F7Phase.Phase.P3) && F7Phase.inPhase(F7Phase.Phase.P1, F7Phase.Phase.P2)),
+					() -> inPhaseAt(P3) && inPhase(P1, P2)),
 				new Target("i4", "I4", "Leap after you finish I4 in section 1 or 2.", "Leap from the I4 device.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P3) && at(I4)),
-				new Target("s1", "Section 1", "Leaving or finishing section 1.", "Your P3 section is 1.", true, true, () -> F7Phase.inPhase(F7Phase.Phase.P3)),
-				new Target("s2", "Section 2", "Leaving or finishing section 2.", "Your P3 section is 2.", true, true, () -> F7Phase.inPhase(F7Phase.Phase.P3)),
-				new Target("s3", "Section 3", "Leaving or finishing section 3.", "Your P3 section is 3.", true, true, () -> F7Phase.inPhase(F7Phase.Phase.P3)),
-				new Target("s4", "Section 4", "Leaving or finishing section 4.", "Your P3 section is 4.", true, true, () -> F7Phase.inPhase(F7Phase.Phase.P3)),
+					() -> inPhase(P3) && at(I4)),
+				section(1), section(2), section(3), section(4),
 				new Target("middle", "Middle", "Leap on Necron's 'Goodbye.' while outside the middle in P4.", "Leap from P4 outside the middle platform.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P4) && F7Phase.inPhaseAt(F7Phase.Phase.P4) && !at(MIDDLE)),
+					() -> inPhase(P4) && inPhaseAt(P4) && !at(MIDDLE)),
 				new Target("p4", "P4", "Leap once at about 5% Necron health.", "Leap from the P4 middle platform.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P4) && F7Phase.inPhaseAt(F7Phase.Phase.P4) && (autoMode || at(MIDDLE))),
+					() -> inPhase(P4) && inPhaseAt(P4) && (autoMode || at(MIDDLE))),
 				new Target("relic", "Relic", "Leap once after you pick up a relic in M7 P5.", "Leap during M7 P5.", true, true,
-					() -> F7Phase.inPhase(F7Phase.Phase.P5) && F7Phase.inPhaseAt(F7Phase.Phase.P5))
+					() -> inPhase(P5) && inPhaseAt(P5))
 			);
 		}
 		return targets;
+	}
+
+	private static Target section(int n) {
+		return new Target("s" + n, "Section " + n, "Leaving or finishing section " + n + ".", "Your P3 section is " + n + ".", true, true, () -> inPhase(P3));
 	}
 
 	/** Set while a target condition is checked for Auto Leap (some conditions differ). */
@@ -113,10 +130,7 @@ public final class AutoLeap {
 		listening = true;
 		F7Phase.listen((stage, full) -> {
 			StrayConfig config = StrayConfig.get();
-			if (!config.autoLeap || !config.autoLeapP3 || config.autoLeapOnlyGate != full) {
-				return;
-			}
-			if (F7Phase.inPhaseAt(F7Phase.Phase.P3) && !matches("i4", true)) {
+			if (config.autoLeap && config.autoLeapP3 && config.autoLeapOnlyGate == full && inPhaseAt(P3) && !matches("i4", true)) {
 				leapToSection(stage, true);
 			}
 		});
@@ -124,13 +138,9 @@ public final class AutoLeap {
 
 	// ------------------------------------------------------------------ config access
 
-	private static Map<String, LeapTargetConfig> map(boolean auto) {
-		StrayConfig config = StrayConfig.get();
-		return auto ? config.autoLeapTargets : config.fastLeapTargets;
-	}
-
 	public static LeapTargetConfig config(String id, boolean auto) {
-		return map(auto).computeIfAbsent(id, k -> new LeapTargetConfig());
+		StrayConfig config = StrayConfig.get();
+		return (auto ? config.autoLeapTargets : config.fastLeapTargets).computeIfAbsent(id, k -> new LeapTargetConfig());
 	}
 
 	private static Target target(String id) {
@@ -140,10 +150,6 @@ public final class AutoLeap {
 			}
 		}
 		return null;
-	}
-
-	private static boolean sectionTarget(String id) {
-		return id.length() == 2 && id.charAt(0) == 's' && Character.isDigit(id.charAt(1));
 	}
 
 	/**
@@ -156,15 +162,16 @@ public final class AutoLeap {
 		if ("door".equals(id)) {
 			return target.on;
 		}
-		boolean set = config.leapMode == 1 ? target.name != null && !target.name.isBlank() : target.clazz >= 0 && target.clazz < CLASSES.length;
-		if (sectionTarget(id)) {
-			return set && (auto ? config.autoLeapP3 : config.fastLeapP3);
-		}
-		return set;
+		return isSet(target) && (!isSection(id) || (auto ? config.autoLeapP3 : config.fastLeapP3));
+	}
+
+	/** Has someone to leap to: a name in name mode, else a class. */
+	private static boolean isSet(LeapTargetConfig target) {
+		return StrayConfig.get().leapMode == 1 ? target.name != null && !target.name.isBlank() : classAt(target.clazz) != null;
 	}
 
 	public static boolean isSection(String id) {
-		return sectionTarget(id);
+		return id.length() == 2 && id.charAt(0) == 's' && Character.isDigit(id.charAt(1));
 	}
 
 	private static boolean matches(String id, boolean auto) {
@@ -181,10 +188,6 @@ public final class AutoLeap {
 		}
 	}
 
-	private static boolean crystalOn() {
-		return enabled("crystal", autoMode);
-	}
-
 	/** Leaps to this target's class or name when it is on and its condition holds. */
 	private static boolean leap(String id, boolean auto) {
 		if (!enabled(id, auto) || !matches(id, auto)) {
@@ -192,26 +195,28 @@ public final class AutoLeap {
 		}
 		StrayConfig config = StrayConfig.get();
 		if ("i4".equals(id) && melodyTarget != null && (auto ? config.autoLeapMelody : config.fastLeapMelody)) {
-			LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-			LeapRunner.leapToName(melodyTarget);
+			LeapRunner.leapAs(source(auto), melodyTarget);
 			return true;
 		}
-		LeapTargetConfig target = config(id, auto);
-		if (config.leapMode == 1) {
-			if (target.name == null || target.name.isBlank()) {
-				return false;
-			}
-			LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-			LeapRunner.leapToName(target.name.trim());
-			return true;
-		}
-		DungeonParty.DungeonClass clazz = classAt(target.clazz);
-		if (clazz == null) {
+		return leap(config(id, auto), auto);
+	}
+
+	/** Leaps to a target's class or name; false when none is set. */
+	private static boolean leap(LeapTargetConfig target, boolean auto) {
+		if (!isSet(target)) {
 			return false;
 		}
-		LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-		LeapRunner.leapToClass(clazz);
+		if (StrayConfig.get().leapMode == 1) {
+			LeapRunner.leapAs(source(auto), target.name.trim());
+		} else {
+			LeapRunner.source = source(auto);
+			LeapRunner.leapToClass(classAt(target.clazz));
+		}
 		return true;
+	}
+
+	private static String source(boolean auto) {
+		return auto ? "Auto leap" : "Fast leap";
 	}
 
 	/**
@@ -222,40 +227,18 @@ public final class AutoLeap {
 		if (target(id) == null) {
 			return "unknown target";
 		}
-		StrayConfig config = StrayConfig.get();
-		LeapTargetConfig target = config(id, auto);
 		LeapRunner.setLoose();
-		if (config.leapMode == 1) {
-			if (target.name == null || target.name.isBlank()) {
-				return "no player name set for it (" + (auto ? "Auto" : "Fast") + " Leap settings)";
-			}
-			LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-			LeapRunner.leapToName(target.name.trim());
-			return null;
-		}
-		DungeonParty.DungeonClass clazz = classAt(target.clazz);
-		if (clazz == null) {
-			return "no class set for it (" + (auto ? "Auto" : "Fast") + " Leap settings)";
-		}
-		LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-		LeapRunner.leapToClass(clazz);
-		return null;
+		return leap(config(id, auto), auto) ? null
+			: "no " + (StrayConfig.get().leapMode == 1 ? "player name" : "class") + " set for it (" + (auto ? "Auto" : "Fast") + " Leap settings)";
 	}
 
 	public static List<String> targetIds() {
-		List<String> ids = new java.util.ArrayList<>();
-		for (Target target : targets()) {
-			ids.add(target.id());
-		}
-		return ids;
+		return targets().stream().map(Target::id).toList();
 	}
 
-	public static final DungeonParty.DungeonClass[] CLASSES = {
-		DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.BERSERK, DungeonParty.DungeonClass.HEALER,
-		DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.TANK
-	};
+	public static final DungeonClass[] CLASSES = {ARCHER, BERSERK, HEALER, MAGE, TANK};
 
-	public static DungeonParty.DungeonClass classAt(int index) {
+	public static DungeonClass classAt(int index) {
 		return index >= 0 && index < CLASSES.length ? CLASSES[index] : null;
 	}
 
@@ -281,9 +264,9 @@ public final class AutoLeap {
 	private static long waitUntil;
 
 	/** The teammate a section leap would go to, if loaded near you. */
-	private static DungeonParty.Member waitTarget(String id) {
+	private static Member waitTarget(String id) {
 		LeapTargetConfig target = config(id, true);
-		for (DungeonParty.Member member : DungeonParty.others()) {
+		for (Member member : DungeonParty.others()) {
 			if (StrayConfig.get().leapMode == 1 ? member.name.equalsIgnoreCase(target.name == null ? "" : target.name.trim())
 				: member.clazz == classAt(target.clazz)) {
 				return member;
@@ -296,13 +279,13 @@ public final class AutoLeap {
 		if (waitId == null) {
 			return;
 		}
-		if (System.currentTimeMillis() > waitUntil || !F7Phase.inPhase(F7Phase.Phase.P3)) {
+		if (System.currentTimeMillis() > waitUntil || !inPhase(P3)) {
 			waitId = null;
 			return;
 		}
-		DungeonParty.Member member = waitTarget(waitId);
+		Member member = waitTarget(waitId);
 		if (member != null && member.entity != null && !member.dead
-			&& dev.stray.client.dungeon.PositionAlerts.isIn(waitArea, member.entity.position())) {
+			&& PositionAlerts.isIn(waitArea, member.entity.position())) {
 			String id = waitId;
 			waitId = null;
 			leap(id, true);
@@ -317,8 +300,7 @@ public final class AutoLeap {
 			|| bloodOpen && (auto ? config.autoLeapDoorAfterBlood : config.fastLeapDoorAfterBlood)) {
 			return false;
 		}
-		LeapRunner.source = auto ? "Auto leap" : "Fast leap";
-		LeapRunner.leapToName(name);
+		LeapRunner.leapAs(source(auto), name);
 		return true;
 	}
 
@@ -353,27 +335,31 @@ public final class AutoLeap {
 			return;
 		}
 		tickWait();
+		var bossBars = ((BossHealthOverlayAccessor) client.gui.hud.getBossOverlay()).stray$events().values();
 		// P4: once at about 5% Necron health.
 		if (!p4Leaped && enabled("p4", true) && matches("p4", true)) {
-			for (LerpingBossEvent event : ((BossHealthOverlayAccessor) client.gui.hud.getBossOverlay()).stray$events().values()) {
+			for (LerpingBossEvent event : bossBars) {
 				float progress = event.getProgress();
-				if (progress >= 0.001f && progress <= 0.051f && event.getName().getString().toLowerCase(java.util.Locale.ROOT).contains("necron")) {
+				if (progress >= 0.001f && progress <= 0.051f && event.getName().getString().toLowerCase(Locale.ROOT).contains("necron")) {
 					p4Leaped = true;
 					leap("p4", true);
 					break;
 				}
 			}
 		}
-		for (LerpingBossEvent event : ((BossHealthOverlayAccessor) client.gui.hud.getBossOverlay()).stray$events().values()) {
+		for (LerpingBossEvent event : bossBars) {
 			F7Phase.onBossBar(event.getName().getString());
 		}
 		// Relic: once, when one is in the last hotbar slot.
-		if (!relicLeaped && enabled("relic", true) && matches("relic", true)) {
-			String id = ItemIds.skyblockId(client.player.getInventory().getItem(8));
-			if (id != null && RELICS.contains(id)) {
-				relicLeaped = leap("relic", true);
-			}
+		if (!relicLeaped && enabled("relic", true) && matches("relic", true) && hasRelic(client.player)) {
+			relicLeaped = leap("relic", true);
 		}
+	}
+
+	/** An M7 relic is in the last hotbar slot. */
+	static boolean hasRelic(LocalPlayer player) {
+		String id = ItemIds.skyblockId(player.getInventory().getItem(8));
+		return id != null && RELICS.contains(id);
 	}
 
 	private static void reset() {
@@ -393,16 +379,8 @@ public final class AutoLeap {
 		}
 		StrayConfig config = StrayConfig.get();
 		Matcher party = PARTY.matcher(plain);
-		if (party.matches()) {
-			String content = party.group(2);
-			if (!content.endsWith(")")) {
-				for (String progress : MELODY) {
-					if (content.contains(progress)) {
-						melodyTarget = party.group(1);
-						break;
-					}
-				}
-			}
+		if (party.matches() && !party.group(2).endsWith(")") && MELODY.stream().anyMatch(party.group(2)::contains)) {
+			melodyTarget = party.group(1);
 		}
 		if ("The BLOOD DOOR has been opened!".equals(plain)) {
 			bloodOpen = true;
@@ -421,11 +399,8 @@ public final class AutoLeap {
 		String self = client.player == null ? "" : client.player.getGameProfile().name();
 		switch (plain) {
 			case "[BOSS] Storm: Oof", "[BOSS] Storm: Ouch, that hurt!" -> {
-				crushCount++;
-				if (crushCount == 1) {
-					leap("crush1", true);
-				} else if (crushCount == 2) {
-					leap("crush2", true);
+				if (++crushCount <= 2) {
+					leap("crush" + crushCount, true);
 				}
 			}
 			case "The Energy Laser is charging up!" -> {
@@ -447,11 +422,6 @@ public final class AutoLeap {
 		}
 	}
 
-	/**
-	 * Fast Leap, at tick start: a left click while holding the Spirit Leap becomes a leap to
-	 * the target for where you stand. The click itself is dropped (it would do nothing with
-	 * the leap anyway).
-	 */
 	/** A left click Fast Leap took from the mouse, waiting for the next tick start. */
 	private static boolean fastClick;
 
@@ -460,35 +430,35 @@ public final class AutoLeap {
 	 * hand in a dungeon, a left click is Fast Leap's and the game never gets it, like quoi.
 	 */
 	public static boolean takeLeftClick(int button) {
-		Minecraft client = Minecraft.getInstance();
-		if (button != 0 || !StrayConfig.get().fastLeap || client.player == null || client.gui.screen() != null || !inDungeon()
-			|| !LeapRunner.isLeap(client.player.getMainHandItem())) {
-			return false;
-		}
-		fastClick = true;
-		return true;
+		boolean take = button == 0 && fastReady(Minecraft.getInstance());
+		fastClick |= take;
+		return take;
 	}
 
+	/** Fast Leap could take a click now: in a dungeon, no menu open, a Spirit Leap in hand. */
+	private static boolean fastReady(Minecraft client) {
+		return StrayConfig.get().fastLeap && client.player != null && client.gui.screen() == null && inDungeon()
+			&& LeapRunner.isLeap(client.player.getMainHandItem());
+	}
+
+	/**
+	 * Fast Leap, at tick start: a left click while holding the Spirit Leap becomes a leap to
+	 * the target for where you stand. The click itself is dropped (it would do nothing with
+	 * the leap anyway).
+	 */
 	public static void beforeKeybinds(Minecraft client) {
-		StrayConfig config = StrayConfig.get();
 		boolean clicked = fastClick;
 		fastClick = false;
-		if (!config.fastLeap || client.player == null || client.gui.screen() != null || !inDungeon()) {
-			return;
-		}
-		if (!LeapRunner.isLeap(client.player.getMainHandItem())) {
+		if (!fastReady(client)) {
 			return;
 		}
 		// Attack bound to a key instead of the mouse: the same click, taken here.
 		while (client.options.keyAttack.consumeClick()) {
 			clicked = true;
 		}
-		if (!clicked) {
-			return;
-		}
 		// No extra wait between clicks, as in quoi: clicks in one tick count once, and a click
 		// while a leap runs is queued by LeapRunner.
-		if (!attemptFastLeap() && config.fastLeapP3 && F7Phase.inF7Boss()) {
+		if (clicked && !attemptFastLeap() && StrayConfig.get().fastLeapP3 && F7Phase.inF7Boss()) {
 			leapToSection(F7Phase.stageAt(client.player), false);
 		}
 	}
@@ -497,7 +467,7 @@ public final class AutoLeap {
 
 	private static boolean attemptFastLeap() {
 		if (!SkyblockLocation.inBoss && !DevMode.on()) {
-			DungeonParty.Member opener = DungeonParty.lastDoorOpener();
+			Member opener = DungeonParty.lastDoorOpener();
 			String name = opener != null ? opener.name : lastDoorOpener;
 			return leapToDoorOpener(name, false);
 		}
@@ -520,42 +490,29 @@ public final class AutoLeap {
 		if (!config.leapClassProfiles || !inDungeon() || !(config.autoLeap || config.fastLeap)) {
 			return;
 		}
-		DungeonParty.Member self = DungeonParty.self();
-		if (self == null || self.clazz == null || self.clazz == DungeonParty.DungeonClass.EMPTY) {
-			return;
-		}
-		if (!self.clazz.label.equals(config.leapClassActive)) {
+		Member self = DungeonParty.self();
+		if (self != null && self.clazz != null && self.clazz != DungeonClass.EMPTY && !self.clazz.label.equals(config.leapClassActive)) {
 			switchClassProfile(self.clazz, true);
 		}
 	}
 
 	/** The class whose leap settings are live, or null before any. */
-	public static DungeonParty.DungeonClass activeClassProfile() {
-		String active = StrayConfig.get().leapClassActive;
-		if (active == null || active.isEmpty()) {
-			return null;
-		}
-		DungeonParty.DungeonClass clazz = DungeonParty.DungeonClass.fromName(active);
-		return clazz == DungeonParty.DungeonClass.EMPTY ? null : clazz;
+	public static DungeonClass activeClassProfile() {
+		DungeonClass clazz = DungeonClass.fromName(StrayConfig.get().leapClassActive);
+		return clazz == DungeonClass.EMPTY ? null : clazz;
 	}
 
 	/** Menu: edit the next class's profile (Archer, Berserk, Healer, Mage, Tank, round). */
 	public static void cycleClassProfile() {
-		DungeonParty.DungeonClass current = activeClassProfile();
-		int i = -1;
-		for (int k = 0; k < CLASSES.length; k++) {
-			if (CLASSES[k] == current) {
-				i = k;
-			}
-		}
-		switchClassProfile(CLASSES[(i + 1) % CLASSES.length], false);
+		int current = Arrays.asList(CLASSES).indexOf(activeClassProfile());
+		switchClassProfile(CLASSES[(current + 1) % CLASSES.length], false);
 	}
 
 	/**
 	 * Keeps the live settings as the profile of the class they belonged to, then loads this
 	 * class's profile. A class with no profile yet starts from the live settings.
 	 */
-	private static void switchClassProfile(DungeonParty.DungeonClass clazz, boolean announce) {
+	private static void switchClassProfile(DungeonClass clazz, boolean announce) {
 		StrayConfig config = StrayConfig.get();
 		String from = config.leapClassActive == null ? "" : config.leapClassActive;
 		if (!from.isEmpty()) {
@@ -570,7 +527,7 @@ public final class AutoLeap {
 		config.leapClassActive = clazz.label;
 		config.save();
 		if (announce) {
-			message("§aLeap settings switched to your §f" + clazz.label + " §aprofile.");
+			LeapRunner.tell("§aLeap settings switched to your §f" + clazz.label + " §aprofile.");
 		}
 	}
 
@@ -609,51 +566,47 @@ public final class AutoLeap {
 	// ------------------------------------------------------------------ presets
 
 	public static void savePreset(String rawName) {
-		String name = rawName == null ? "" : rawName.trim();
-		if (name.isEmpty()) {
-			message("§cEnter a preset name first.");
-			return;
-		}
 		StrayConfig config = StrayConfig.get();
-		String key = existingKey(name);
-		config.leapPresets.put(key, snapshot(config));
-		config.leapPresetName = key;
-		config.save();
-		message("§aSaved leap preset §f" + key + "§a.");
+		String key = presetKey(rawName);
+		if (key != null) {
+			config.leapPresets.put(key, snapshot(config));
+			usePreset(key, "Saved");
+		}
 	}
 
 	public static void loadPreset(String rawName) {
-		String name = rawName == null ? "" : rawName.trim();
-		if (name.isEmpty()) {
-			message("§cEnter a preset name first.");
+		StrayConfig config = StrayConfig.get();
+		String key = presetKey(rawName);
+		if (key == null) {
 			return;
 		}
-		StrayConfig config = StrayConfig.get();
-		String key = existingKey(name);
 		LeapPreset preset = config.leapPresets.get(key);
 		if (preset == null) {
-			message("§cLeap preset §f" + name + " §cdoesn't exist.");
+			LeapRunner.tell("§cLeap preset §f" + rawName.trim() + " §cdoesn't exist.");
 			return;
 		}
 		apply(config, preset);
-		config.leapPresetName = key;
-		config.save();
-		message("§aLoaded leap preset §f" + key + "§a.");
+		usePreset(key, "Loaded");
 	}
 
-	private static String existingKey(String name) {
+	private static void usePreset(String key, String done) {
+		StrayConfig.get().leapPresetName = key;
+		StrayConfig.get().save();
+		LeapRunner.tell("§a" + done + " leap preset §f" + key + "§a.");
+	}
+
+	/** The key of the preset with that name in any case, else the name; null without a name. */
+	private static String presetKey(String rawName) {
+		String name = rawName == null ? "" : rawName.trim();
+		if (name.isEmpty()) {
+			LeapRunner.tell("§cEnter a preset name first.");
+			return null;
+		}
 		for (String key : StrayConfig.get().leapPresets.keySet()) {
 			if (key.equalsIgnoreCase(name)) {
 				return key;
 			}
 		}
 		return name;
-	}
-
-	private static void message(String text) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player != null) {
-			client.player.sendSystemMessage(Chat.line(text));
-		}
 	}
 }

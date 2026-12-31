@@ -1,95 +1,88 @@
 package dev.stray.client.ui;
 
 import dev.stray.client.item.ChatTrigger;
-import dev.stray.client.render.GuiDraw;
-import dev.stray.client.util.TextFit;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Setup for swaps on a chat message (Auto pet, Auto loadout), laid out like Auto hotbar's:
- * triggers (a name and the exact chat message) on the left and what the selected one swaps to
- * on the right.
- */
-abstract class ChatTriggerScreen extends TriggerScreen {
-	protected static final int COLS = 9;
-	protected static final float CELL = 20f;
-	protected static final float CELL_GAP = 2f;
-	/** Side by side when the screen is wide enough. */
-	private static final float WIDE = 500f;
-
-	/** The trigger being edited; null for a new one. */
-	protected ChatTrigger selected;
+/** Setup for swaps on a chat message (Auto pet, Auto loadout): what the trigger swaps to is on the right. */
+abstract class ChatTriggerScreen extends TriggerScreen<ChatTrigger> {
 	/** What's picked for the trigger being edited. */
 	protected String pick = "";
 
-	ChatTriggerScreen(String title, String key, Screen parent) {
-		super(title, key, "Maxor start", parent);
-		if (!triggers().isEmpty()) {
-			select(triggers().getFirst());
+	/** Shown on a trigger with nothing picked yet. */
+	private final String nothingPicked;
+
+	ChatTriggerScreen(String kind, Screen parent) {
+		super("Auto " + kind, "auto-" + kind, "Maxor start", 6f, parent);
+		nothingPicked = "No " + kind + " picked";
+		if (!setup().isEmpty()) {
+			select(setup().getFirst());
 		}
 	}
 
-	protected abstract List<ChatTrigger> triggers();
+	/** The saved triggers. */
+	protected abstract List<ChatTrigger> setup();
 
 	protected abstract ItemStack icon(String pick);
 
-	/** Shown on a trigger with nothing picked yet. */
-	protected abstract String nothingPicked();
-
-	/** The right side, at most {@code rows} rows of slots; returns the next y. */
-	protected abstract float picker(float x, float y, float w, int rows);
-
 	@Override
-	protected float body(float x, float y, float w) {
-		float gridW = CELL * COLS + CELL_GAP * (COLS - 1);
-		if (w >= WIDE - PAD * 2) {
-			float gap = 18f;
-			float leftW = w - gridW - gap - 6f;
-			float left = left(x, y, leftW);
-			GuiDraw.fill(graphics, x + leftW + gap * 0.5f, y, GuiDraw.pixel(), Math.max(left, y + 160f) - y, SignatureLook.LINE);
-			return Math.max(left, picker(x + leftW + gap, y, gridW, 7));
-		}
-		float top = left(x, y, w);
-		return picker(x + (w - gridW) * 0.5f, divider(x, top + 2f, w), gridW, 3);
+	protected List<ChatTrigger> triggers() {
+		return new ArrayList<>(setup());
 	}
 
-	private float left(float x, float y, float w) {
-		if (presetsOpen()) {
-			return presets(x, y, w);
+	@Override
+	protected boolean enabled(ChatTrigger trigger) {
+		return trigger.enabled;
+	}
+
+	@Override
+	protected void toggle(ChatTrigger trigger) {
+		trigger.enabled = !trigger.enabled;
+	}
+
+	@Override
+	protected void remove(ChatTrigger trigger) {
+		setup().remove(trigger);
+	}
+
+	@Override
+	protected void drawTrigger(ChatTrigger trigger, int nameColor, float x, float y, float right) {
+		ItemStack icon = icon(trigger.pick);
+		if (!icon.isEmpty()) {
+			graphics.item(icon, Math.round(x + 6f), Math.round(y + 5f));
 		}
-		List<ChatTrigger> rows = new ArrayList<>(triggers());
-		y = section("Triggers", x, y);
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + CLASS_ROW + GAP + BUTTON;
-		y = list("triggers", rows.size(), 26f, x, y, w, listHeight(y, after, 26f, Math.min(rows.size(), 5), 2), "No triggers yet: add one below", (i, rx, ry, rw, rh, hot) -> {
-			ChatTrigger trigger = rows.get(i);
-			card(rx, ry, rw, rh, hot, trigger == selected);
-			float right = rowDelete(rx + rw - 4f, ry, rh, () -> delete(trigger)) - 6f;
-			right = rowToggle(right, ry, rh, trigger.enabled, () -> {
-				trigger.enabled = !trigger.enabled;
-				save();
-			}) - 8f;
-			ItemStack icon = icon(trigger.pick);
-			if (!icon.isEmpty()) {
-				graphics.item(icon, Math.round(rx + 6f), Math.round(ry + 5f));
+		float tx = x + 28f;
+		boolean none = trigger.pick.isEmpty();
+		rowTitle(trigger.name, right - tx, tx, y, nameColor);
+		smallFit(none ? nothingPicked : details(trigger.classes, trigger.message), right - tx, tx, y + 11f, none ? DANGER : FAINT);
+	}
+
+	/** Draws one cell of {@link #grid}. */
+	@FunctionalInterface
+	protected interface CellDrawer {
+		void draw(int index, float x, float y, boolean hot);
+	}
+
+	/** A scrolling grid at most {@code rows} high, with room for what goes under it; returns the next y. */
+	protected float grid(String id, int count, int perRow, float cellW, float cellH, int rows, float x, float y, float w, CellDrawer cell) {
+		float step = cellH + CELL_GAP;
+		int lines = (count + perRow - 1) / perRow;
+		int fits = Math.max(2, (int) ((room(y, 8f + 12f + 12f + 4f + BUTTON) + CELL_GAP) / step));
+		float h = Math.min(lines, Math.min(rows, fits)) * step - CELL_GAP;
+		scrollArea(id, x, y, lines * step - CELL_GAP > h ? w + 6f : w, h, (ax, ay, aw) -> {
+			for (int i = 0; i < count; i++) {
+				float cx = ax + (i % perRow) * (cellW + CELL_GAP);
+				float cy = ay + (i / perRow) * step;
+				if (cy + cellH >= y && cy <= y + h) {
+					cell.draw(i, cx, cy, mouseY >= y && mouseY < y + h && hovered(cx, cy, cellW, cellH));
+				}
 			}
-			float tx = rx + 28f;
-			boolean none = trigger.pick.isEmpty();
-			GuiDraw.text(graphics, font, MenuFont.shadow(fit(trigger.name, right - tx)), tx, ry + 5f, trigger.enabled ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, TextFit.small(font, none ? nothingPicked() : details(trigger.classes, trigger.message), (int) (right - tx)), tx, ry + 11f, none ? DANGER : FAINT);
-			hit(rx, ry, right - rx, rh, () -> select(trigger));
+			return ay + lines * step - CELL_GAP;
 		});
-		y += 4f + GAP;
-		float labelW = labelColumn("Name", "Message");
-		y = field(name, "Name", labelW, x, y, w) + GAP;
-		y = field(message, "Message", labelW, x, y, w) + GAP + 2f;
-		y = classRow(x, y, w) + 12f;
-		return buttons(x, y, w,
-			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
+		return y + h + 8f;
 	}
 
 	protected void pick(String value) {
@@ -108,49 +101,29 @@ abstract class ChatTriggerScreen extends TriggerScreen {
 		}
 	}
 
-	private void select(ChatTrigger trigger) {
-		selected = trigger;
-		name.set(trigger.name);
-		message.set(trigger.message);
-		message.focus();
+	@Override
+	protected void select(ChatTrigger trigger) {
+		edit(trigger, trigger.name, trigger.message, trigger.classes);
 		pick = trigger.pick;
-		setClasses(trigger.classes);
-	}
-
-	private void newTrigger() {
-		selected = null;
-		name.set("");
-		message.set("");
-		name.focus();
-		pick = "";
-		setClasses(null);
 	}
 
 	@Override
-	protected void submit() {
-		String newName = name.get().trim();
-		String newMessage = message.get().trim();
-		if (newName.isEmpty() || newMessage.isEmpty()) {
-			return;
-		}
+	protected void newTrigger() {
+		super.newTrigger();
+		pick = "";
+	}
+
+	@Override
+	protected ChatTrigger store(String name, String message) {
 		ChatTrigger trigger = selected;
 		if (trigger == null) {
 			trigger = new ChatTrigger();
-			triggers().add(trigger);
+			setup().add(trigger);
 		}
-		trigger.name = newName;
-		trigger.message = newMessage;
+		trigger.name = name;
+		trigger.message = message;
 		trigger.pick = pick;
 		trigger.classes = new ArrayList<>(classes);
-		save();
-		select(trigger);
-	}
-
-	private void delete(ChatTrigger trigger) {
-		triggers().remove(trigger);
-		save();
-		if (trigger == selected) {
-			newTrigger();
-		}
+		return trigger;
 	}
 }

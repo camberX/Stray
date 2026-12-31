@@ -71,11 +71,11 @@ public final class OwnerApi {
 		body.addProperty("challenge", challenge);
 		body.addProperty("password", password);
 		Result result = send("POST", "/api/owner/login", body, null);
-		if (result.ok() && !DevTag.admin()) {
-			// Switched accounts while it was logging in.
-			return new Result(null, "The account changed. Try again.");
-		}
 		if (result.ok()) {
+			if (!DevTag.admin()) {
+				// Switched accounts while it was logging in.
+				return new Result(null, "The account changed. Try again.");
+			}
 			expires = result.body.get("expires").getAsLong();
 			token = result.body.get("token").getAsString();
 		}
@@ -89,10 +89,8 @@ public final class OwnerApi {
 
 	/** {@code player}: the player a cape call is about, sent as a header like the desk does. */
 	public static void call(String method, String path, JsonObject body, String player, Consumer<Result> done) {
-		POOL.execute(() -> {
-			Result result = unlocked() ? send(method, path, body, player) : new Result(null, "Locked. Enter the password again.");
-			finish(done, result);
-		});
+		POOL.execute(() -> finish(done, unlocked() ? send(method, path, body, player)
+			: new Result(null, "Locked. Enter the password again.")));
 	}
 
 	private static void finish(Consumer<Result> done, Result result) {

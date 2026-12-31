@@ -54,10 +54,7 @@ public class SubmitNodeCollectionMixin {
 		/*ModelFeatureRenderer.CrumblingOverlay crumbling,*///?}
 		CallbackInfo ci
 	) {
-		if (this.stray$submittingMask) {
-			return;
-		}
-		RenderType mask = HeldItemShader.modelMask(renderType);
+		RenderType mask = this.stray$submittingMask ? null : HeldItemShader.modelMask(renderType);
 		if (mask == null) {
 			return;
 		}

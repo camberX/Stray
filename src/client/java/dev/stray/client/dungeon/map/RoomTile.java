@@ -16,11 +16,8 @@ public final class RoomTile extends Tile {
 	public void setState(RoomState next) {
 		RoomState old = state;
 		state = next;
-		if (old == next || uniqueRoom == null || uniqueRoom.mainRoom != this || data.isUnknown()) {
-			return;
-		}
-		if (next == RoomState.GREEN) {
-			uniqueRoom.setFoundSecrets(uniqueRoom.data.secrets());
+		if (next == RoomState.GREEN && old != next && uniqueRoom != null && uniqueRoom.mainRoom == this && !data.isUnknown()) {
+			uniqueRoom.foundSecrets = uniqueRoom.data.secrets();
 		}
 	}
 
@@ -44,14 +41,13 @@ public final class RoomTile extends Tile {
 
 	/** Adds this tile to the room called {@code name} (making that room when it's the first tile). */
 	public void addToUnique(int row, int column, String name) {
-		UniqueRoom unique = Scanner.UNIQUE_ROOMS.get(name);
-		if (unique == null) {
-			unique = new UniqueRoom(column, row, this);
-			Scanner.UNIQUE_ROOMS.put(data.name(), unique);
+		uniqueRoom = Scanner.UNIQUE_ROOMS.get(name);
+		if (uniqueRoom == null) {
+			uniqueRoom = new UniqueRoom(column, row, this);
+			Scanner.UNIQUE_ROOMS.put(data.name(), uniqueRoom);
 		} else {
-			unique.addTile(column, row, this);
+			uniqueRoom.addTile(column, row, this);
 		}
-		uniqueRoom = unique;
 	}
 
 	public void addToUnique(int row, int column) {

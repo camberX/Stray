@@ -13,7 +13,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.ItemLore;
@@ -66,11 +65,7 @@ public final class AuctionTotal {
 
 	private static boolean applies(AbstractContainerScreen<?> screen) {
 		return StrayConfig.get().auctionTotal && SkyblockLocation.inSkyblock && screen instanceof ContainerScreen
-			&& TITLE.matcher(plain(screen.getTitle().getString())).matches();
-	}
-
-	private static String plain(String text) {
-		return text.replaceAll("\u00A7.", "").trim();
+			&& TITLE.matcher(ContainerValue.plain(screen.getTitle().getString())).matches();
 	}
 
 	/** Reads one auction from its plain lore lines, or null when the item isn't an auction (a menu button). */
@@ -139,14 +134,7 @@ public final class AuctionTotal {
 		List<Auction> auctions = new ArrayList<>();
 		for (Slot slot : screen.getMenu().slots) {
 			ItemLore lore = slot.container instanceof Inventory ? null : slot.getItem().get(DataComponents.LORE);
-			if (lore == null) {
-				continue;
-			}
-			List<String> lines = new ArrayList<>();
-			for (Component line : lore.lines()) {
-				lines.add(plain(line.getString()));
-			}
-			Auction auction = read(lines);
+			Auction auction = lore == null ? null : read(lore.lines().stream().map(line -> ContainerValue.plain(line.getString())).toList());
 			if (auction != null) {
 				auctions.add(auction);
 			}
@@ -224,11 +212,9 @@ public final class AuctionTotal {
 		w = Math.min(WIDTH, room);
 		h = 36 + rows.size() * ROW + (notes.isEmpty() ? 0 : 3 + notes.size() * 10) + 3;
 		int inner = w - PAD * 2;
-		GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		String count = String.valueOf(now.count);
-		int countW = GuiDraw.smallWidth(font, count);
-		GuiDraw.small(graphics, font, ContainerValue.fit(font, "If everything sells", inner - countW - 4), x + PAD, y + 5, Theme.ACCENT);
-		GuiDraw.small(graphics, font, count, x + PAD + inner - countW, y + 5, Theme.MUTED);
+		ContainerValue.line(graphics, font, "If everything sells", Theme.ACCENT, count, Theme.MUTED, x + PAD, y + 5, inner);
 		String exact = String.format(Locale.ROOT, "%,d coins", Math.round(now.claim));
 		if (GuiDraw.smallWidth(font, exact) > inner) {
 			exact = ContainerValue.coins(now.claim) + " coins";
@@ -237,9 +223,7 @@ public final class AuctionTotal {
 		GuiDraw.fill(graphics, x + PAD, y + 30, inner, 0.5f, Theme.HUD_LINE);
 		float rowY = y + 35;
 		for (String[] row : rows) {
-			int valueW = GuiDraw.smallWidth(font, row[1]);
-			GuiDraw.small(graphics, font, ContainerValue.fit(font, row[0], inner - valueW - 4), x + PAD, rowY, Theme.MUTED);
-			GuiDraw.small(graphics, font, row[1], x + PAD + inner - valueW, rowY, Theme.TEXT);
+			ContainerValue.line(graphics, font, row[0], Theme.MUTED, row[1], Theme.TEXT, x + PAD, rowY, inner);
 			rowY += ROW;
 		}
 		rowY += 2;
@@ -251,7 +235,7 @@ public final class AuctionTotal {
 
 	/** The panel lies outside the menu: without this, a click on it would throw the held item. */
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
-		pressed = w > 0 && screen == shown && applies(screen) && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+		pressed = w > 0 && screen == shown && applies(screen) && StorageOverlay.in(mouseX, mouseY, x, y, w, h);
 		return pressed;
 	}
 

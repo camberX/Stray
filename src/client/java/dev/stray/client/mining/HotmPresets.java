@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.input.MouseButtons;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.TextKeys;
@@ -12,16 +13,14 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -60,15 +59,11 @@ public final class HotmPresets {
 	}
 
 	/** One perk as the menu shows it. */
-	record Perk(String name, Slot slot, boolean unlocked, int level, Boolean enabled, boolean upgradable,
-				int toggleButton, boolean ability, boolean canUnlock) {
-		String saved() {
-			return (unlocked ? level : -1) + ":" + (enabled == null ? "?" : enabled ? "1" : "0");
-		}
+	private record Perk(String name, Slot slot, String saved) {
 	}
 
 	public static boolean handles(AbstractContainerScreen<?> screen) {
-		return StrayConfig.get().hotmHelper && screen != null
+		return StrayConfig.get().hotmHelper
 			&& Text.strip(screen.getTitle().getString()).trim().equals(TITLE);
 	}
 
@@ -96,59 +91,36 @@ public final class HotmPresets {
 			|| name.startsWith("Scroll ") || name.equals("Go Back") || name.equals("Close")) {
 			return null;
 		}
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore == null || lore.lines().isEmpty()) {
+		List<String> lines = Commissions.lore(stack);
+		if (lines.isEmpty()) {
 			return null;
 		}
-		List<String> lines = new ArrayList<>();
-		for (Component line : lore.lines()) {
-			lines.add(Text.strip(line.getString()).trim());
-		}
+		boolean locked = LOCKED.matcher(lines.getLast()).matches();
 		int level = -1;
+		String enabled = null;
 		for (String line : lines) {
 			Matcher matcher = LEVEL.matcher(line);
-			if (matcher.find()) {
+			if (level < 0 && matcher.find()) {
 				level = Integer.parseInt(matcher.group(1));
-				break;
 			}
-		}
-		String last = lines.get(lines.size() - 1);
-		boolean locked = LOCKED.matcher(last).matches();
-		Boolean enabled = null;
-		int toggle = 1;
-		boolean ability = false;
-		boolean cost = false;
-		for (String line : lines) {
-			String key = line.toUpperCase(java.util.Locale.ROOT);
-			if (key.equals("ENABLED") || key.equals("SELECTED")) {
-				enabled = true;
-				ability |= key.equals("SELECTED");
-			} else if (key.equals("DISABLED")) {
-				enabled = false;
-			} else if (key.equals("CLICK TO SELECT!")) {
-				enabled = false;
-				ability = true;
-				toggle = 0;
+			switch (line.toUpperCase(Locale.ROOT)) {
+				case "ENABLED", "SELECTED" -> enabled = "1";
+				case "DISABLED", "CLICK TO SELECT!" -> enabled = "0";
+				default -> {
+				}
 			}
-			if (key.contains("TO ENABLE") || key.contains("TO DISABLE")) {
-				toggle = key.startsWith("RIGHT") ? 1 : 0;
-			}
-			if (key.equals("COST")) {
-				cost = true;
-			}
-		}
-		if (level < 0 && !locked && enabled == null) {
-			return null; // not a perk
 		}
 		if (locked) {
-			// Only "Click to unlock!" can be unlocked now; "Requires <perk>" needs that perk first.
-			return new Perk(name, slot, false, 0, null, false, toggle, ability, last.equals("Click to unlock!"));
+			return new Perk(name, slot, "-1:?");
 		}
-		return new Perk(name, slot, true, Math.max(level, 0), enabled, cost, toggle, ability, false);
+		if (level < 0 && enabled == null) {
+			return null; // not a perk
+		}
+		return new Perk(name, slot, Math.max(level, 0) + ":" + (enabled == null ? "?" : enabled));
 	}
 
 	/** What a perk needs to match the preset, or null when it already does. */
-	private record Todo(String name, String text, int color) {
+	private record Todo(String text, int color) {
 	}
 
 	private static Todo todo(String name, String have, String want) {
@@ -158,21 +130,21 @@ public final class HotmPresets {
 		int wantLevel = level(want);
 		Boolean wantOn = enabled(want);
 		if (have == null) {
-			return new Todo(name, name + ": not seen yet (scroll to it)", Theme.MUTED);
+			return new Todo(name + ": not seen yet (scroll to it)", Theme.MUTED);
 		}
 		int haveLevel = level(have);
 		Boolean haveOn = enabled(have);
 		if (wantLevel >= 0 && haveLevel < 0) {
-			return new Todo(name, "Unlock " + name + (wantLevel > 1 ? " \u2192 " + wantLevel : ""), UNLOCK);
+			return new Todo("Unlock " + name + (wantLevel > 1 ? " \u2192 " + wantLevel : ""), UNLOCK);
 		}
 		if (wantLevel > haveLevel) {
-			return new Todo(name, name + " " + haveLevel + " \u2192 " + wantLevel, UPGRADE);
+			return new Todo(name + " " + haveLevel + " \u2192 " + wantLevel, UPGRADE);
 		}
 		if (wantLevel < haveLevel) {
-			return new Todo(name, name + " is " + haveLevel + ", preset has " + (wantLevel < 0 ? "locked" : String.valueOf(wantLevel)), OVER);
+			return new Todo(name + " is " + haveLevel + ", preset has " + (wantLevel < 0 ? "locked" : String.valueOf(wantLevel)), OVER);
 		}
 		if (wantOn != null && haveOn != null && !wantOn.equals(haveOn)) {
-			return new Todo(name, (wantOn ? "Enable " : "Disable ") + name, TOGGLE);
+			return new Todo((wantOn ? "Enable " : "Disable ") + name, TOGGLE);
 		}
 		return null;
 	}
@@ -255,9 +227,7 @@ public final class HotmPresets {
 		BUTTONS.clear();
 		panelAt = null;
 		if (!handles(screen)) {
-			if (naming) {
-				endNaming(false);
-			}
+			endNaming(false);
 			return;
 		}
 		// Read the page on screen: the to-do list and any recording use it.
@@ -272,10 +242,9 @@ public final class HotmPresets {
 		if (preset != null && !HotmPlan.handles(screen)) { // the optimizer's numbers go on the same perks
 			markSlots(screen, graphics, font, preset);
 		}
-		int[] at = panel(screen);
-		panelAt = at;
-		float x = at[0];
-		float y = at[1];
+		panelAt = panel(screen);
+		float x = panelAt[0];
+		float y = panelAt[1];
 		float rw = PANEL_W - 12;
 		Map<String, Map<String, String>> presets = StrayConfig.get().hotmPresets;
 		List<Todo> todos = new ArrayList<>();
@@ -287,15 +256,10 @@ public final class HotmPresets {
 				}
 			}
 		}
-		int lines;
-		if (recording != null) {
-			lines = 3;
-		} else {
-			lines = 1 + presets.size() + (presets.isEmpty() ? 0 : 1);
-		}
+		int lines = recording != null ? 3 : 1 + presets.size() + (presets.isEmpty() ? 0 : 1);
 		int todoLines = preset == null ? 0 : 1 + Math.min(todos.size(), TODO_ROWS) + (todos.size() > TODO_ROWS ? 1 : 0);
 		float h = 18 + lines * (ROW + 2) + todoLines * 10 + 6;
-		GuiDraw.panel(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, PANEL_W, h, 5, Theme.HUD_WINDOW);
 		GuiDraw.small(graphics, font, "HOTM helper", x + 6, y + 5, Theme.ACCENT);
 		boolean overTitle = mouseX >= x && mouseX < x + PANEL_W && mouseY >= y && mouseY < y + 15;
 		GuiDraw.small(graphics, font, "\u2725", x + PANEL_W - 12, y + 5, grab != null || overTitle ? Theme.ACCENT : Theme.MUTED);
@@ -306,8 +270,8 @@ public final class HotmPresets {
 			GuiDraw.small(graphics, font, fit(font, RECORDED.size() + " perks seen \u00b7 scroll the whole tree", (int) rw), x + 6, ry + 1, Theme.MUTED);
 			ry += ROW + 2;
 			float half = (rw - 4) / 2f;
-			button(graphics, font, x + 6, ry, half, "Done", mouseX, mouseY, () -> finishRecording(true));
-			button(graphics, font, x + 6 + half + 4, ry, half, "Cancel", mouseX, mouseY, () -> finishRecording(false));
+			button(graphics, font, x + 6, ry, half, "Done", mouseX, mouseY, () -> finishRecording(true), null);
+			button(graphics, font, x + 6 + half + 4, ry, half, "Cancel", mouseX, mouseY, () -> finishRecording(false), null);
 			return;
 		}
 		if (!presets.isEmpty()) {
@@ -325,11 +289,11 @@ public final class HotmPresets {
 					config.hotmHelperPreset = null;
 				}
 				config.save();
-			});
+			}, null);
 			ry += ROW + 2;
 		}
 		if (naming) {
-			GuiDraw.panel(graphics, x + 6, ry, rw, ROW, 3, Theme.HUD_CARD, Theme.ACCENT);
+			GuiDraw.roundedFine(graphics, x + 6, ry, rw, ROW, 3, Theme.HUD_CARD);
 			TextKeys.mark(graphics, NAME_FIELD.key(), x + 8, ry + 1, rw - 4, ROW - 2);
 			String shown = TextKeys.shown(NAME_FIELD.key(), draft, true);
 			if (draft.isEmpty()) {
@@ -337,7 +301,7 @@ public final class HotmPresets {
 			}
 			GuiDraw.small(graphics, font, fit(font, shown, (int) rw - 6), x + 9, ry + 3, Theme.TEXT);
 		} else {
-			button(graphics, font, x + 6, ry, rw, "+ Record a preset", mouseX, mouseY, HotmPresets::startNaming);
+			button(graphics, font, x + 6, ry, rw, "+ Record a preset", mouseX, mouseY, HotmPresets::startNaming, null);
 		}
 		ry += ROW + 4;
 		if (preset != null) {
@@ -404,15 +368,11 @@ public final class HotmPresets {
 		RECORDED.clear();
 	}
 
-	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action) {
-		button(graphics, font, x, y, w, label, mouseX, mouseY, action, null);
-	}
-
 	private static void button(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, int mouseX, int mouseY, Runnable action, Runnable right) {
 		Button button = new Button(x, y, w, ROW, action, right);
 		BUTTONS.add(button);
 		boolean over = button.over(mouseX, mouseY);
-		GuiDraw.panel(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
+		GuiDraw.roundedFine(graphics, x, y, w, ROW, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD);
 		String shown = fit(font, label, (int) w - 6);
 		GuiDraw.small(graphics, font, shown, x + (w - GuiDraw.smallWidth(font, shown)) / 2f, y + 3, Theme.TEXT);
 	}
@@ -434,24 +394,18 @@ public final class HotmPresets {
 		}
 		if (panelAt != null && event.x() >= panelAt[0] && event.x() < panelAt[0] + PANEL_W
 			&& event.y() >= panelAt[1] && event.y() < panelAt[1] + 15) {
-			if (naming) {
-				endNaming(true);
-			}
+			endNaming(true);
 			grab = new double[] {event.x() - panelAt[0], event.y() - panelAt[1]};
 			return true;
 		}
 		for (Button button : List.copyOf(BUTTONS)) {
 			if (button.over(event.x(), event.y())) {
-				if (naming) {
-					endNaming(false);
-				}
-				(button.right != null && dev.stray.client.input.MouseButtons.right(event) ? button.right : button.action).run();
+				endNaming(false);
+				(button.right != null && MouseButtons.right(event) ? button.right : button.action).run();
 				return true;
 			}
 		}
-		if (naming) {
-			endNaming(true);
-		}
+		endNaming(true);
 		return false;
 	}
 

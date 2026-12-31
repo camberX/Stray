@@ -1,15 +1,18 @@
 package dev.stray.client.ui;
 
-import com.google.gson.JsonObject;
 import dev.stray.client.admin.OwnerApi;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.util.Json;
 import dev.stray.client.visual.DevTag;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.function.IntConsumer;
 
 /**
@@ -32,8 +35,6 @@ public final class DevTagScreen extends SubScreen {
 	private final Input left = input("devtag-left", 8, "Nothing");
 	private final Input right = input("devtag-right", 8, "Nothing");
 	private DevTag.Look look;
-	private String status = "";
-	private boolean failed;
 	private boolean saving;
 
 	public DevTagScreen(Screen parent) {
@@ -65,12 +66,9 @@ public final class DevTagScreen extends SubScreen {
 		y += PREVIEW_H + GAP;
 		float h = Math.max(90f, Math.min(AREA_H, room(y, BUTTON + 6f + 14f + GAP)));
 		y = scrollArea("devtag", x, y, w, h, this::settings) + GAP;
-		y = buttons(x, y, w, new Object[][] {
-			{"Standard tag", Style.SECONDARY, (Runnable) () -> load(new DevTag.Look())}
-		}, new Object[][] {
-			{"Undo", Style.SECONDARY, changed() ? (Runnable) () -> load(DevTag.saved().copy()) : null},
-			{saving ? "Saving…" : "Save", Style.PRIMARY, saving || !changed() || look.text.isBlank() ? null : (Runnable) this::send}
-		});
+		y = buttons(x, y, w, List.of(secondary("Standard tag", () -> load(new DevTag.Look()))),
+			secondary("Undo", changed() ? () -> load(DevTag.saved().copy()) : null),
+			primary(saving ? "Saving…" : "Save", saving || !changed() || look.text.isBlank() ? null : this::send));
 		String line = !status.isEmpty() ? status : look.text.isBlank() ? "The tag needs some text." : changed() ? "Not saved yet." : "This is what everyone with Stray sees.";
 		return hint(line, x, y + 6f, w, failed);
 	}
@@ -134,7 +132,7 @@ public final class DevTagScreen extends SubScreen {
 		}
 		if (look.colors.size() < DevTag.MAX_COLORS) {
 			chip("+ Colour", x, y, false, () -> {
-				look.colors.add(look.colors.get(look.colors.size() - 1));
+				look.colors.add(look.colors.getLast());
 				writeColors();
 			});
 			y += 18f;
@@ -145,7 +143,7 @@ public final class DevTagScreen extends SubScreen {
 	}
 
 	/** Kept, not made anew every frame: dragging goes on with the same setter. */
-	private final java.util.function.DoubleConsumer speed = t -> look.speed = Math.round((0.25f + (float) t * 2.75f) * 20f) / 20f;
+	private final DoubleConsumer speed = t -> look.speed = Math.round((0.25f + (float) t * 2.75f) * 20f) / 20f;
 
 	private float side(String title, String id, Input own, String value, int rgb, float x, float y, float w, Consumer<String> set, IntConsumer setRgb) {
 		y = section(title, x, y);
@@ -158,23 +156,17 @@ public final class DevTagScreen extends SubScreen {
 		if (value.isEmpty()) {
 			return y;
 		}
-		y = toggleRow("Own colour", rgb != DevTag.SAME, x + 4f, y, w - 8f, on -> setRgb.accept(on ? look.colors.get(0) : DevTag.SAME));
+		y = toggleRow("Own colour", rgb != DevTag.SAME, x + 4f, y, w - 8f, on -> setRgb.accept(on ? look.colors.getFirst() : DevTag.SAME));
 		return rgb == DevTag.SAME ? y : colorPicker(id, "Colour", rgb, 255, x + 4f, y, w - 8f, setRgb, null);
 	}
 
 	/** Chips for each choice, wrapping to the next line. */
 	private float choices(Map<String, String> all, String picked, float x, float y, float w, Consumer<String> set) {
-		float cx = x;
+		startChips(x, y, w);
 		for (Map.Entry<String, String> choice : all.entrySet()) {
-			float cw = chipWidth(choice.getValue());
-			if (cx > x && cx + cw > x + w) {
-				cx = x;
-				y += 18f + 3f;
-			}
-			chip(choice.getValue(), cx, y, choice.getKey().equals(picked), () -> set.accept(choice.getKey()));
-			cx += cw + 3f;
+			flowChip(choice.getValue(), choice.getKey().equals(picked), () -> set.accept(choice.getKey()));
 		}
-		return y + 18f;
+		return chipY + CHIP;
 	}
 
 	/** Small buttons with a symbol or a :named: icon each. */
@@ -186,7 +178,7 @@ public final class DevTagScreen extends SubScreen {
 			float cy = y + i / columns * (CELL + 2f);
 			boolean on = symbol.equals(picked);
 			boolean hot = hovered(cx, cy, CELL, CELL);
-			SignatureLook.control(graphics, cx, cy, CELL, CELL, hot, on);
+			card(cx, cy, CELL, CELL, hot, on);
 			String icon = DevTag.iconOf(symbol);
 			int color = on || hot ? TEXT : MUTED;
 			if (icon != null) {
@@ -212,7 +204,7 @@ public final class DevTagScreen extends SubScreen {
 		} else if (input == right) {
 			look.right = right.get().trim();
 		} else if (input == colors) {
-			java.util.List<Integer> typed = new java.util.ArrayList<>();
+			List<Integer> typed = new ArrayList<>();
 			for (String part : colors.get().split("[,;\\s]+")) {
 				int rgb = DevTag.rgb(part);
 				if (rgb != DevTag.SAME && typed.size() < DevTag.MAX_COLORS) {
@@ -240,19 +232,16 @@ public final class DevTagScreen extends SubScreen {
 			return;
 		}
 		saving = true;
-		status = "";
-		failed = false;
+		say("", false);
 		OwnerApi.call("PUT", "/api/devtag", look.write(), result -> {
 			saving = false;
-			failed = !result.ok();
-			if (failed) {
-				status = result.error();
+			if (!result.ok()) {
+				say(result.error(), true);
 				return;
 			}
-			JsonObject now = result.body().has("devTag") && result.body().get("devTag").isJsonObject() ? result.body().getAsJsonObject("devTag") : null;
-			DevTag.set(now);
+			DevTag.set(Json.object(result.body(), "devTag"));
 			load(DevTag.saved().copy());
-			status = "Saved. Everyone with this Stray version sees it now.";
+			say("Saved. Everyone with this Stray version sees it now.", false);
 		});
 	}
 

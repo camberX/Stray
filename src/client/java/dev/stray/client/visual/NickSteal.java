@@ -29,6 +29,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -175,16 +176,10 @@ public final class NickSteal {
 			String value = "";
 			String signature = "";
 			JsonObject session = getJson(SESSION + compact + "?unsigned=false");
-			JsonArray properties = session == null || !session.has("properties") || !session.get("properties").isJsonArray()
-				? null
-				: session.getAsJsonArray("properties");
+			JsonArray properties = Json.array(session, "properties");
 			if (properties != null) {
 				for (JsonElement element : properties) {
-					if (element == null || !element.isJsonObject()) {
-						continue;
-					}
-					JsonObject property = element.getAsJsonObject();
-					if ("textures".equalsIgnoreCase(Json.string(property, "name"))) {
+					if (element instanceof JsonObject property && "textures".equalsIgnoreCase(Json.string(property, "name"))) {
 						value = Json.string(property, "value");
 						signature = Json.string(property, "signature");
 						break;
@@ -196,34 +191,23 @@ public final class NickSteal {
 			}
 			JsonObject soopy = getJson(SOOPY_PLAYER + compact);
 			JsonObject stats = Json.object(Json.object(soopy, "data"), "stats");
-			String prefix = Json.string(stats, "prefixCalculated").trim();
-			if (prefix.contains("undefined")) {
-				prefix = "";
-			}
+			String prefix = rankPrefix(stats, "prefixCalculated");
 			if (prefix.isEmpty()) {
-				prefix = Json.string(stats, "prefix").trim();
-			}
-			if (prefix.contains("undefined")) {
-				prefix = "";
+				prefix = rankPrefix(stats, "prefix");
 			}
 			int level = skyblockLevel(compact);
 			if (gen != generation) {
 				return;
 			}
-			String rankPlain = prefix.isEmpty() ? "" : Text.strip(prefix).trim();
-			char rankColor = '7';
 			Matcher color = COLOR.matcher(prefix);
-			if (color.find()) {
-				rankColor = color.group(1).charAt(0);
-			}
-			Stolen next = new Stolen(named, uuid, value, signature, prefix, rankPlain, rankColor, level);
+			char rankColor = color.find() ? color.group(1).charAt(0) : '7';
+			Stolen next = new Stolen(named, uuid, value, signature, prefix, Text.strip(prefix).trim(), rankColor, level);
 			Minecraft.getInstance().execute(() -> {
-				if (gen != generation) {
-					return;
+				if (gen == generation) {
+					stolen = next;
+					status = Status.READY;
+					error = "";
 				}
-				stolen = next;
-				status = Status.READY;
-				error = "";
 			});
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Nick steal lookup failed", exception);
@@ -231,18 +215,22 @@ public final class NickSteal {
 		}
 	}
 
+	private static String rankPrefix(JsonObject stats, String key) {
+		String prefix = Json.string(stats, key).trim();
+		return prefix.contains("undefined") ? "" : prefix;
+	}
+
 	private static int skyblockLevel(String compact) {
-		JsonObject root = getJson(PROFILE + compact);
-		if (root == null || !root.has("profiles") || !root.get("profiles").isJsonArray()) {
+		JsonArray profiles = Json.array(getJson(PROFILE + compact), "profiles");
+		if (profiles == null) {
 			return 0;
 		}
 		int best = 0;
 		int selected = -1;
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			if (element == null || !element.isJsonObject()) {
+		for (JsonElement element : profiles) {
+			if (!(element instanceof JsonObject profile)) {
 				continue;
 			}
-			JsonObject profile = element.getAsJsonObject();
 			JsonObject members = Json.object(profile, "members");
 			JsonObject member = null;
 			if (members != null) {
@@ -258,8 +246,7 @@ public final class NickSteal {
 			}
 			double xp = Json.num(Json.object(member, "leveling"), "experience");
 			int level = (int) Math.floor(xp / 100d);
-			boolean chosen = profile.has("selected") && profile.get("selected").isJsonPrimitive() && profile.get("selected").getAsBoolean();
-			if (chosen) {
+			if (Json.bool(profile, "selected")) {
 				selected = level;
 			}
 			best = Math.max(best, level);
@@ -277,10 +264,7 @@ public final class NickSteal {
 			skinLookup = lookupFor(current);
 			skinLookupFor = current;
 		}
-		if (skinLookup == null) {
-			return original;
-		}
-		PlayerSkin skin = skinLookup.get();
+		PlayerSkin skin = skinLookup == null ? null : skinLookup.get();
 		return skin == null ? original : skin;
 	}
 
@@ -329,15 +313,11 @@ public final class NickSteal {
 			}
 			out.append(legacy, cursor, matcher.start());
 			if (levelTag != null) {
-				if (current.level > 0) {
-					out.append("§8[").append(ProfileViewer.levelColor(current.level)).append(current.level).append("§8] ");
-				} else {
-					out.append(levelTag);
-				}
+				out.append(current.level > 0 ? "§8[" + ProfileViewer.levelColor(current.level) + current.level + "§8] " : levelTag);
 			}
 			if (rankTag != null) {
 				out.append(current.prefix.isEmpty() ? "§7" : current.prefix + " ");
-			} else if (colorOnly != null || levelTag != null) {
+			} else {
 				out.append('§').append(current.rankColor);
 			}
 			out.append(current.name);
@@ -382,12 +362,11 @@ public final class NickSteal {
 	public static String toLegacy(Component component) {
 		StringBuilder out = new StringBuilder();
 		component.visit((style, text) -> {
-			if (text.isEmpty()) {
-				return java.util.Optional.empty();
+			if (!text.isEmpty()) {
+				appendStyle(out, style);
+				out.append(text);
 			}
-			appendStyle(out, style);
-			out.append(text);
-			return java.util.Optional.empty();
+			return Optional.empty();
 		}, Style.EMPTY);
 		// A color code already resets formatting in legacy text, so the
 		// leading §r is noise that would break the tag patterns.
@@ -403,21 +382,11 @@ public final class NickSteal {
 				out.append('§').append(legacyCode(named));
 			}
 		}
-		if (style.isBold()) {
-			out.append("§l");
-		}
-		if (style.isItalic()) {
-			out.append("§o");
-		}
-		if (style.isUnderlined()) {
-			out.append("§n");
-		}
-		if (style.isStrikethrough()) {
-			out.append("§m");
-		}
-		if (style.isObfuscated()) {
-			out.append("§k");
-		}
+		out.append(style.isBold() ? "§l" : "")
+			.append(style.isItalic() ? "§o" : "")
+			.append(style.isUnderlined() ? "§n" : "")
+			.append(style.isStrikethrough() ? "§m" : "")
+			.append(style.isObfuscated() ? "§k" : "");
 	}
 
 	private static ChatFormatting namedColor(String serialized) {
@@ -440,12 +409,11 @@ public final class NickSteal {
 
 	private static void fail(int gen, String message) {
 		Minecraft.getInstance().execute(() -> {
-			if (gen != generation) {
-				return;
+			if (gen == generation) {
+				stolen = null;
+				status = Status.ERROR;
+				error = message;
 			}
-			stolen = null;
-			status = Status.ERROR;
-			error = message;
 		});
 	}
 
@@ -454,14 +422,10 @@ public final class NickSteal {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(Duration.ofSeconds(15))
 				.header("User-Agent", "Stray/" + Stray.MOD_ID)
-				.GET()
 				.build();
 			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			if (response.statusCode() < 200 || response.statusCode() >= 300) {
-				return null;
-			}
-			JsonElement element = JsonParser.parseString(response.body());
-			return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
+			boolean ok = response.statusCode() >= 200 && response.statusCode() < 300;
+			return ok && JsonParser.parseString(response.body()) instanceof JsonObject json ? json : null;
 		} catch (Exception ignored) {
 			return null;
 		}
@@ -472,9 +436,6 @@ public final class NickSteal {
 	}
 
 	private static UUID uuidOf(String raw) {
-		if (raw == null) {
-			return null;
-		}
 		String compact = raw.replace("-", "").trim().toLowerCase(Locale.ROOT);
 		if (compact.length() != 32) {
 			return null;
@@ -490,14 +451,8 @@ public final class NickSteal {
 	}
 
 	private record Stolen(
-		String name,
-		UUID uuid,
-		String skinValue,
-		String skinSignature,
-		String prefix,
-		String rankPlain,
-		char rankColor,
-		int level
+		String name, UUID uuid, String skinValue, String skinSignature,
+		String prefix, String rankPlain, char rankColor, int level
 	) {
 	}
 }

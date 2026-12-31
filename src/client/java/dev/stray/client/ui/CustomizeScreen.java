@@ -1,5 +1,7 @@
 package dev.stray.client.ui;
 
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.input.MouseButtons;
 import dev.stray.client.item.custom.CustomItems;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.util.Chat;
@@ -7,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -42,6 +45,8 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static final int ROW = 22;
 	private static final int SIDE = 128;
 	private static final int ITEM_H = 14;
+	private static final int LIST_W = W - SIDE - 12;
+	private static final int FIELD_W = LIST_W - 48;
 	private static final String[] COLOR_MODES = {"None", "Hex", "Gradient", "Dye", "Animated", "Armor"};
 	private static final String[] SKIN_MODES = {"None", "Skins", "SkyBlock", "Texture"};
 
@@ -76,7 +81,6 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private float listScroll;
 	private int listX;
 	private int listY;
-	private int listW;
 	private int listH;
 
 	public CustomizeScreen(ItemStack stack) {
@@ -194,21 +198,20 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		top = (height - H) / 2;
 		int x = left + SIDE;
 		int fieldX = x + 48;
-		int fieldW = W - SIDE - 12 - 48;
 		int y = top + 26;
 
-		nameBox = box(fieldX, y, fieldW, "Name", "Use & for colors", data.name == null ? "" : data.name);
+		nameBox = box(fieldX, y, FIELD_W, "Name", "Use & for colors", data.name == null ? "" : data.name);
 		nameBox.setResponder(value -> data.name = value.isBlank() ? null : value);
 		y += ROW;
 
-		modelBox = box(fieldX, y, fieldW, "Model", "Minecraft id, e.g. diamond_sword", data.model == null ? "" : data.model);
+		modelBox = box(fieldX, y, FIELD_W, "Model", "Minecraft id, e.g. diamond_sword", data.model == null ? "" : data.model);
 		modelBox.setResponder(value -> {
 			data.model = CustomItems.item(value) != null ? value.trim().toLowerCase(Locale.ROOT) : null;
 			showList(ListKind.MODEL, value);
 		});
 		y += ROW;
 
-		addRenderableWidget(Button.builder(Component.literal(COLOR_MODES[colorMode]), button -> {
+		button(COLOR_MODES[colorMode], fieldX, y, 70, button -> {
 			// Copying an armor color only goes with armor.
 			colorMode = (colorMode + 1) % (dyeable ? COLOR_MODES.length : COLOR_MODES.length - 1);
 			button.setMessage(Component.literal(COLOR_MODES[colorMode]));
@@ -217,48 +220,46 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			colorBox.setHint(Component.literal(colorHint()));
 			showList(colorList(), "");
 			layoutColor();
-		}).bounds(fieldX, y, 70, 18).build());
-		colorBox = box(fieldX + 74, y, fieldW - 74, colorName(), colorHint(), colorText());
+		});
+		colorBox = box(fieldX + 74, y, FIELD_W - 74, colorName(), colorHint(), colorText());
 		colorBox.setResponder(value -> {
 			applyColor(value);
 			if (colorList() != ListKind.NONE) {
 				showList(colorList(), value);
 			}
 		});
-		setButton = addRenderableWidget(Button.builder(Component.literal("Whole set"), button -> {
+		setButton = button("Whole set", fieldX + FIELD_W - 62, y, 62, button -> {
 			int pieces = color() == null || !color().fromArmor() ? 0 : CustomItems.applyArmorSet(stack, slot, color().id);
 			button.setMessage(Component.literal(pieces == 1 ? "1 piece" : pieces + " pieces"));
-		}).bounds(fieldX + fieldW - 62, y, 62, 18)
-			.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-				"Gives every piece of this set you wear or carry the matching piece's color.")))
-			.build());
+		});
+		setButton.setTooltip(Tooltip.create(Component.literal("Gives every piece of this set you wear or carry the matching piece's color.")));
 		layoutColor();
 		y += ROW;
 
 		if (trimmable) {
-			int half = (fieldW - 4) / 2;
-			addRenderableWidget(Button.builder(Component.literal(patternLabel()), button -> {
+			int half = (FIELD_W - 4) / 2;
+			button(patternLabel(), fieldX, y, half, button -> {
 				patternIndex = (patternIndex + 1) % (patterns.size() + 1);
 				button.setMessage(Component.literal(patternLabel()));
 				applyTrim();
-			}).bounds(fieldX, y, half, 18).build());
-			addRenderableWidget(Button.builder(Component.literal(materialLabel()), button -> {
+			});
+			button(materialLabel(), fieldX + half + 4, y, half, button -> {
 				materialIndex = materials.isEmpty() ? 0 : (materialIndex + 1) % materials.size();
 				button.setMessage(Component.literal(materialLabel()));
 				applyTrim();
-			}).bounds(fieldX + half + 4, y, half, 18).build());
+			});
 			y += ROW;
 		}
 
 		if (head) {
-			addRenderableWidget(Button.builder(Component.literal(SKIN_MODES[skinMode]), button -> {
+			button(SKIN_MODES[skinMode], fieldX, y, 70, button -> {
 				skinMode = (skinMode + 1) % SKIN_MODES.length;
 				button.setMessage(Component.literal(SKIN_MODES[skinMode]));
 				skinBox.setValue("");
 				applySkin("");
 				showList(skinMode == 1 ? ListKind.SKULL : ListKind.NONE, "");
-			}).bounds(fieldX, y, 70, 18).build());
-			skinBox = box(fieldX + 74, y, fieldW - 74, "Skin", "Search skulls", data.skin == null || data.skin.value == null ? "" : data.skin.value);
+			});
+			skinBox = box(fieldX + 74, y, FIELD_W - 74, "Skin", "Search skulls", data.skin == null || data.skin.value == null ? "" : data.skin.value);
 			skinBox.setMaxLength(32767);
 			skinBox.setResponder(value -> {
 				applySkin(value);
@@ -269,35 +270,30 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			y += ROW;
 		}
 
-		addRenderableWidget(Button.builder(Component.literal(glintLabel()), button -> {
+		button(glintLabel(), fieldX, y, 70, button -> {
 			data.glint = data.glint == null ? Boolean.TRUE : data.glint ? Boolean.FALSE : null;
 			button.setMessage(Component.literal(glintLabel()));
-		}).bounds(fieldX, y, 70, 18).build());
+		});
 		y += ROW + 4;
 
 		listX = x;
 		listY = y;
-		listW = W - SIDE - 12;
 		listH = top + H - 32 - y;
 
 		int bottom = top + H - 26;
-		addRenderableWidget(Button.builder(Component.literal("Reset all"), button -> {
+		button("Reset all", left + 12, bottom, 96, button -> {
 			CustomItems.reset(stack);
 			onClose();
-		}).bounds(left + 12, bottom, 96, 18).build());
-		addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
-			.bounds(left + W - 12 - 96, bottom, 96, 18).build());
+		});
+		button("Done", left + W - 12 - 96, bottom, 96, button -> onClose());
 		// Dyes and head skins of the armor you wear, for every Stray user to see.
 		int shareW = Math.max(60, W - 24 - 96 * 2 - 12);
-		addRenderableWidget(Button.builder(Component.literal(shareLabel()), button -> {
-			dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		button(shareLabel(), left + W / 2 - shareW / 2, bottom, shareW, button -> {
+			StrayConfig config = StrayConfig.get();
 			config.customizeShare = !config.customizeShare;
 			config.save();
 			button.setMessage(Component.literal(shareLabel()));
-		}).bounds(left + W / 2 - shareW / 2, bottom, shareW, 18)
-			.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-				"Other Stray users see the dyes and head skins of the armor you wear.")))
-			.build());
+		}).setTooltip(Tooltip.create(Component.literal("Other Stray users see the dyes and head skins of the armor you wear.")));
 
 		if (listKind == ListKind.NONE) {
 			if (colorList() != ListKind.NONE) {
@@ -320,10 +316,13 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 
 	/** The search box makes room for "Whole set", which only goes with armor colors. */
 	private void layoutColor() {
-		int fieldW = W - SIDE - 12 - 48;
 		setButton.visible = colorMode == 5;
 		setButton.setMessage(Component.literal("Whole set"));
-		colorBox.setWidth(fieldW - 74 - (setButton.visible ? 66 : 0));
+		colorBox.setWidth(FIELD_W - 74 - (setButton.visible ? 66 : 0));
+	}
+
+	private Button button(String label, int x, int y, int w, Button.OnPress press) {
+		return addRenderableWidget(Button.builder(Component.literal(label), press).bounds(x, y, w, 18).build());
 	}
 
 	private EditBox box(int x, int y, int w, String name, String hint, String value) {
@@ -338,7 +337,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	// ------------------------------------------------------------ applying
 
 	private void applyColor(String raw) {
-		String value = raw == null ? "" : raw.trim();
+		String value = raw.trim();
 		switch (colorMode) {
 			case 1 -> {
 				Integer rgb = CustomItems.hex(value);
@@ -370,10 +369,6 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		}
 	}
 
-	private void pickDye(String id, boolean animated) {
-		color(CustomItems.ColorSpec.dye(id, animated));
-	}
-
 	private void applyTrim() {
 		if (patternIndex == 0 || materials.isEmpty()) {
 			data.trimPattern = null;
@@ -385,7 +380,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	}
 
 	private void applySkin(String raw) {
-		String value = raw == null ? "" : raw.trim();
+		String value = raw.trim();
 		switch (skinMode) {
 			case 2 -> data.skin = value.isEmpty() ? null : CustomItems.SkinSpec.of("skyblock", value.toUpperCase(Locale.ROOT));
 			case 3 -> data.skin = value.isEmpty() ? null : CustomItems.SkinSpec.of("texture", value);
@@ -437,7 +432,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			case MODEL -> CustomItems.itemIds();
 			default -> List.of();
 		};
-		String needle = typed == null ? "" : typed.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
+		String needle = typed.trim().toLowerCase(Locale.ROOT).replace(' ', '_');
 		if (kind == ListKind.MODEL && (needle.isEmpty() || CustomItems.item(needle) != null && pool.contains(withNamespace(needle)))) {
 			listKind = needle.isEmpty() ? ListKind.NONE : listKind;
 		}
@@ -464,6 +459,14 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		return listKind == ListKind.MODEL || listKind == ListKind.SKULL || listKind == ListKind.ARMOR_COLOR ? 2 : 3;
 	}
 
+	private static int cellW(int columns) {
+		return (LIST_W - (columns - 1) * 3) / columns;
+	}
+
+	private boolean inList(double x, double y) {
+		return x >= listX && x < listX + LIST_W && y >= listY && y < listY + listH;
+	}
+
 	private boolean selected(String id) {
 		return switch (listKind) {
 			case DYE -> color() != null && "dye".equals(color().type) && id.equals(color().id);
@@ -477,8 +480,8 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 
 	private void pick(String id) {
 		switch (listKind) {
-			case DYE -> pickDye(id, false);
-			case ANIMATED_DYE -> pickDye(id, true);
+			case DYE -> color(CustomItems.ColorSpec.dye(id, false));
+			case ANIMATED_DYE -> color(CustomItems.ColorSpec.dye(id, true));
 			case ARMOR_COLOR -> {
 				color(CustomItems.ColorSpec.armor(CustomItems.armorColor(id)));
 				setButton.setMessage(Component.literal("Whole set"));
@@ -498,18 +501,16 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			return;
 		}
 		int cols = columns();
-		int cellW = (listW - (cols - 1) * 3) / cols;
+		int cellW = cellW(cols);
 		int rows = (listItems.size() + cols - 1) / cols;
 		float content = rows * (ITEM_H + 2f);
 		listScroll = Math.max(0f, Math.min(listScroll, Math.max(0f, content - listH)));
-		SignatureLook.control(graphics, listX - 3, listY - 3, listW + 6, listH + 6, false, false);
+		SignatureLook.control(graphics, listX - 3, listY - 3, LIST_W + 6, listH + 6, false, false);
 		if (listItems.isEmpty()) {
 			label(graphics, "No matches", listX + 4, listY + 3, Theme.MUTED);
 			return;
 		}
-		boolean clip = GuiDraw.scissor(graphics, listX - 2, listY - 2, listW + 4, listH + 4);
-		int ink = Theme.TEXT;
-		int accent = Theme.ACCENT;
+		boolean clip = GuiDraw.scissor(graphics, listX - 2, listY - 2, LIST_W + 4, listH + 4);
 		for (int i = 0; i < listItems.size(); i++) {
 			int col = i % cols;
 			int row = i / cols;
@@ -523,9 +524,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			boolean hot = mouseX >= cx && mouseX < cx + cellW && mouseY >= cy && mouseY < cy + ITEM_H
 				&& mouseY >= listY && mouseY < listY + listH;
 			if (on || hot) {
-				GuiDraw.rounded(graphics, cx, cy, cellW, ITEM_H, SignatureLook.CONTROL_R, on
-					? (Theme.withAlpha(Theme.ACCENT, 90))
-					: (Theme.CARD_HOVER));
+				GuiDraw.rounded(graphics, cx, cy, cellW, ITEM_H, SignatureLook.CONTROL_R, on ? Theme.withAlpha(Theme.ACCENT, 90) : Theme.CARD_HOVER);
 			}
 			float tx = cx + 4;
 			switch (listKind) {
@@ -536,18 +535,14 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 				}
 				case SKULL, MODEL -> {
 					ItemStack icon = icons.computeIfAbsent(listKind + id, k -> listKind == ListKind.SKULL ? CustomItems.skullIcon(id) : iconFor(id));
-					graphics.pose().pushMatrix();
-					graphics.pose().translate(cx + 2, cy + 1);
-					graphics.pose().scale(0.75f, 0.75f);
-					graphics.item(icon, 0, 0);
-					graphics.pose().popMatrix();
+					item(graphics, icon, cx + 2, cy + 1, 0.75f);
 					tx = cx + 17;
 				}
 				default -> {
 				}
 			}
 			String name = listKind == ListKind.MODEL ? shortId(id) : listKind == ListKind.ARMOR_COLOR ? armorLabel(CustomItems.armorColor(id)) : CustomItems.displayName(id);
-			label(graphics, fit(name, (int) (cx + cellW - tx - 2)), (int) tx, (int) (cy + 3), on ? accent : ink);
+			label(graphics, fit(name, (int) (cx + cellW - tx - 2)), (int) tx, (int) (cy + 3), on ? Theme.ACCENT : Theme.TEXT);
 		}
 		if (clip) {
 			GuiDraw.disableScissor(graphics);
@@ -585,10 +580,9 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-		if (dev.stray.client.input.MouseButtons.left(event) && listKind != ListKind.NONE
-			&& event.x() >= listX && event.x() < listX + listW && event.y() >= listY && event.y() < listY + listH) {
+		if (MouseButtons.left(event) && listKind != ListKind.NONE && inList(event.x(), event.y())) {
 			int cols = columns();
-			int cellW = (listW - (cols - 1) * 3) / cols;
+			int cellW = cellW(cols);
 			int col = (int) ((event.x() - listX) / (cellW + 3));
 			int row = (int) ((event.y() - listY + listScroll) / (ITEM_H + 2f));
 			int index = row * cols + Math.min(cols - 1, col);
@@ -602,7 +596,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		if (listKind != ListKind.NONE && mouseX >= listX && mouseX < listX + listW && mouseY >= listY && mouseY < listY + listH) {
+		if (listKind != ListKind.NONE && inList(mouseX, mouseY)) {
 			listScroll = Math.max(0f, listScroll - (float) scrollY * (ITEM_H + 2f) * 2f);
 			return true;
 		}
@@ -632,7 +626,6 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		Theme.refresh();
 		SignatureLook.window(graphics, left, top, W, H, 1f);
-		int ink = Theme.TEXT;
 		int muted = Theme.MUTED;
 		label(graphics, "Customize", left + 12, top + 9, Theme.TEXT);
 
@@ -651,13 +644,9 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 				Math.round((px + pw) * k), Math.round((py + ph - 4) * k), Math.round(46 * k), 0.0625f, mouseX * k, mouseY * k, stand);
 			graphics.pose().popMatrix();
 		} else {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(px + (pw - 64) / 2f, py + (ph - 64) / 2f);
-			graphics.pose().scale(4f, 4f);
-			graphics.item(stack, 0, 0);
-			graphics.pose().popMatrix();
+			item(graphics, stack, px + (pw - 64) / 2f, py + (ph - 64) / 2f, 4f);
 		}
-		graphics.text(font, Component.literal(fit(stack.getStyledHoverName().getString(), pw)).withStyle(stack.getStyledHoverName().getStyle()), px, py + ph + 6, ink, true);
+		graphics.text(font, Component.literal(fit(stack.getStyledHoverName().getString(), pw)).withStyle(stack.getStyledHoverName().getStyle()), px, py + ph + 6, Theme.TEXT, true);
 		if (shared) {
 			label(graphics, "Applies to every", px, py + ph + 20, muted);
 			label(graphics, "item with this id", px, py + ph + 30, muted);
@@ -688,8 +677,16 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		super.extractRenderState(graphics, mouseX, mouseY, delta);
 	}
 
+	private static void item(GuiGraphicsExtractor graphics, ItemStack stack, float x, float y, float scale) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale, scale);
+		graphics.item(stack, 0, 0);
+		graphics.pose().popMatrix();
+	}
+
 	private static String shareLabel() {
-		return "Share: " + (dev.stray.client.config.StrayConfig.get().customizeShare ? "On" : "Off");
+		return "Share: " + (StrayConfig.get().customizeShare ? "On" : "Off");
 	}
 
 	private void label(GuiGraphicsExtractor graphics, String text, int x, int y, int color) {

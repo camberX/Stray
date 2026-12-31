@@ -1,8 +1,18 @@
 package dev.stray.client.render;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.F7Titles;
+import dev.stray.client.dungeon.P3StartTimer;
+import dev.stray.client.dungeon.PartyStatsCard;
+import dev.stray.client.dungeon.RunSplits;
+import dev.stray.client.dungeon.m4.M4Hud;
+import dev.stray.client.dungeon.map.MapRenderer;
+import dev.stray.client.item.AutoHotbar;
+import dev.stray.client.mining.CorpseProfit;
 import dev.stray.client.mining.CrystalHollowsMap;
 import dev.stray.client.mining.ScathaTimer;
+import dev.stray.client.mining.fx.ProcTracker;
 import dev.stray.client.ui.HudEditorScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -127,22 +137,18 @@ public final class HudLayout {
 	}
 
 	public static boolean retired(Id id) {
-		return id == Id.HOTBAR
-			|| id == Id.HEALTH
-			|| id == Id.HUNGER
-			|| id == Id.ARMOR
-			|| id == Id.AIR
-			|| id == Id.EXPERIENCE
-			|| id == Id.MOUNT;
+		return switch (id) {
+			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> true;
+			default -> false;
+		};
 	}
 
 	public static List<Box> boxes(Font font, int guiW, int guiH) {
 		List<Box> out = new ArrayList<>();
 		for (Id id : Id.values()) {
-			if (retired(id)) {
-				continue;
+			if (!retired(id)) {
+				out.add(box(id, font, guiW, guiH));
 			}
-			out.add(box(id, font, guiW, guiH));
 		}
 		return out;
 	}
@@ -179,10 +185,6 @@ public final class HudLayout {
 	}
 
 	public static Box box(Id id, Font font, int guiW, int guiH) {
-		return targetBox(id, font, guiW, guiH);
-	}
-
-	private static Box targetBox(Id id, Font font, int guiW, int guiH) {
 		Minecraft client = Minecraft.getInstance();
 		int tick = client.player == null ? -1 : client.player.tickCount;
 		if (tick == boxTick && guiW == boxGuiW && guiH == boxGuiH) {
@@ -206,74 +208,16 @@ public final class HudLayout {
 		float h = height(id, font);
 		float x;
 		float y;
-		StrayConfig config = StrayConfig.get();
-		StrayConfig.HudSlot slot = slot(id);
-		if (slot != null && placed(slot.x) && placed(slot.y)) {
+		if (moved(id)) {
+			StrayConfig.HudSlot slot = slot(id);
 			adopt(id, slot, w, h, guiW, guiH);
 			x = slotX(slot, centred(id), w, guiW);
 			y = slotY(slot, h, guiH);
 		} else {
-			switch (id) {
-				case WATERMARK -> {
-					x = placed(config.hudWatermarkX) ? config.hudWatermarkX : MARGIN;
-					y = placed(config.hudWatermarkY) ? config.hudWatermarkY : MARGIN;
-				}
-				case INVENTORY -> {
-					if (placed(config.hudInventoryX) && placed(config.hudInventoryY)) {
-						x = config.hudInventoryX;
-						y = config.hudInventoryY;
-					} else {
-						x = InventoryHudRenderer.defaultX(guiW, w, config.inventoryHudAnchor);
-						y = InventoryHudRenderer.defaultY(guiH, h, config.inventoryHudAnchor);
-					}
-				}
-				case MUSIC -> {
-					x = placed(config.hudMusicX) ? config.hudMusicX : MARGIN;
-					y = placed(config.hudMusicY) ? config.hudMusicY : Math.max(MARGIN, guiH - h - 40);
-				}
-				case PIP -> {
-					x = placed(config.hudPipX) ? config.hudPipX : Math.max(MARGIN, guiW - w - MARGIN);
-					y = placed(config.hudPipY) ? config.hudPipY : Math.max(MARGIN, guiH - h - 48);
-				}
-				case RAWMATS -> {
-					x = placed(config.hudRawmatsX) ? config.hudRawmatsX : Math.max(MARGIN, guiW - w - MARGIN);
-					y = placed(config.hudRawmatsY) ? config.hudRawmatsY : MARGIN;
-				}
-				case MINING -> {
-					x = placed(config.hudMiningX) ? config.hudMiningX : MARGIN;
-					float below = WatermarkRenderer.occupiedHeight();
-					y = placed(config.hudMiningY) ? config.hudMiningY : MARGIN + below;
-				}
-				case SCATHA -> {
-					x = MARGIN;
-					float below = WatermarkRenderer.occupiedHeight();
-					if (config.miningHudOn()) {
-						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
-					}
-					y = MARGIN + below;
-				}
-				case CRYSTAL_MAP -> {
-					x = placed(config.hudCrystalMapX) ? config.hudCrystalMapX : Math.max(MARGIN, guiW - w - MARGIN);
-					y = placed(config.hudCrystalMapY) ? config.hudCrystalMapY : MARGIN;
-				}
-				case COMPOSTER -> {
-					x = placed(config.hudComposterX) ? config.hudComposterX : MARGIN;
-					float below = WatermarkRenderer.occupiedHeight();
-					if (config.miningHudOn()) {
-						below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
-					}
-					below += scathaOffset(font);
-					y = placed(config.hudComposterY) ? config.hudComposterY : MARGIN + below;
-				}
-				case PEST_COOLDOWN, CROP_FEVER -> {
-					x = MARGIN;
-					y = gardenDefaultY(id, config);
-				}
-				default -> {
-					x = defaultX(id, font, guiW, w);
-					y = defaultY(id, font, guiH, h);
-				}
-			}
+			x = saved(id, true);
+			y = saved(id, false);
+			x = placed(x) ? x : defaultX(id, guiW, w);
+			y = placed(y) ? y : defaultY(id, font, guiH, h);
 		}
 		x = Mth.clamp(x, 0f, Math.max(0f, guiW - w));
 		// A long array list runs off the bottom rather than being pushed up over the scoreboard.
@@ -281,21 +225,52 @@ public final class HudLayout {
 		return new Box(id, x, y, w, h);
 	}
 
-	public static void apply(GuiGraphicsExtractor graphics, Font font, Id id, Runnable draw) {
+	/** Where an element without a {@link #slot} was dragged to; below 0 while it wasn't. */
+	private static float saved(Id id, boolean across) {
+		StrayConfig config = StrayConfig.get();
+		return switch (id) {
+			case WATERMARK -> across ? config.hudWatermarkX : config.hudWatermarkY;
+			case INVENTORY -> !placed(config.hudInventoryX) || !placed(config.hudInventoryY) ? -1f : across ? config.hudInventoryX : config.hudInventoryY;
+			case MUSIC -> across ? config.hudMusicX : config.hudMusicY;
+			case PIP -> across ? config.hudPipX : config.hudPipY;
+			case RAWMATS -> across ? config.hudRawmatsX : config.hudRawmatsY;
+			case MINING -> across ? config.hudMiningX : config.hudMiningY;
+			case CRYSTAL_MAP -> across ? config.hudCrystalMapX : config.hudCrystalMapY;
+			case COMPOSTER -> across ? config.hudComposterX : config.hudComposterY;
+			default -> -1f;
+		};
+	}
+
+	/** No player yet, or the HUD is hidden (F1). */
+	static boolean hudOff() {
+		Minecraft client = Minecraft.getInstance();
+		return client.player == null || client.gui.hud.isHidden();
+	}
+
+	/** From here to {@link #end}, drawing is at the element's place and scale, with its glow behind it. */
+	static Box begin(GuiGraphicsExtractor graphics, Font font, Id id) {
 		Box box = box(id, font, graphics.guiWidth(), graphics.guiHeight());
 		float scale = scale(id);
-		HudGlow.draw(graphics, box);
+		HudChrome.element(graphics, box);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(box.x(), box.y());
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
-		HudChrome.element(id);
+		return box;
+	}
+
+	static void end(GuiGraphicsExtractor graphics) {
+		HudChrome.element(null);
+		graphics.pose().popMatrix();
+	}
+
+	public static void apply(GuiGraphicsExtractor graphics, Font font, Id id, Runnable draw) {
+		begin(graphics, font, id);
 		try {
 			draw.run();
 		} finally {
-			HudChrome.element(null);
-			graphics.pose().popMatrix();
+			end(graphics);
 		}
 	}
 
@@ -354,20 +329,17 @@ public final class HudLayout {
 	public static float scale(Id id) {
 		StrayConfig config = StrayConfig.get();
 		StrayConfig.HudSlot slot = slot(id);
-		if (slot != null) {
-			return StrayConfig.clampHudScale(slot.scale);
-		}
-		return switch (id) {
-			case WATERMARK -> StrayConfig.clampHudScale(config.hudWatermarkScale);
-			case INVENTORY -> StrayConfig.clampHudScale(config.inventoryHudScale);
-			case MUSIC -> StrayConfig.clampHudScale(config.hudMusicScale);
-			case PIP -> StrayConfig.clampHudScale(config.hudPipScale);
-			case RAWMATS -> StrayConfig.clampHudScale(config.hudRawmatsScale);
-			case MINING -> StrayConfig.clampHudScale(config.hudMiningScale);
-			case CRYSTAL_MAP -> StrayConfig.clampHudScale(config.hudCrystalMapScale);
-			case COMPOSTER -> StrayConfig.clampHudScale(config.hudComposterScale);
+		return StrayConfig.clampHudScale(slot != null ? slot.scale : switch (id) {
+			case WATERMARK -> config.hudWatermarkScale;
+			case INVENTORY -> config.inventoryHudScale;
+			case MUSIC -> config.hudMusicScale;
+			case PIP -> config.hudPipScale;
+			case RAWMATS -> config.hudRawmatsScale;
+			case MINING -> config.hudMiningScale;
+			case CRYSTAL_MAP -> config.hudCrystalMapScale;
+			case COMPOSTER -> config.hudComposterScale;
 			default -> 1.0f;
-		};
+		});
 	}
 
 	public static void setScale(Id id, float scale) {
@@ -421,10 +393,10 @@ public final class HudLayout {
 			case POWDER_MINING -> config.powderHudOn();
 			case PROC_TRACKER -> config.miningFx.trackerHud;
 			case COLLECTION -> config.collectionHud;
-			case CORPSE_PROFIT -> dev.stray.client.mining.CorpseProfit.hudOn();
+			case CORPSE_PROFIT -> CorpseProfit.hudOn();
 			case PICKAXE_ABILITY -> config.pickaxeAbilityOn();
-			case AUTO_HOTBAR -> !dev.stray.Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
-			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.enabled(id);
+			case AUTO_HOTBAR -> !Edition.LEGIT && config.autoHotbar && config.autoHotbarHud;
+			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> M4Hud.enabled(id);
 			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> false;
 			case SCOREBOARD -> config.hudScoreboard && config.scoreboardStyle != 1;
 			case SCOREBOARD_STRIP -> config.hudScoreboard && config.scoreboardStyle == 1;
@@ -440,56 +412,50 @@ public final class HudLayout {
 		if (free) {
 			return new Snap(x, y, null, null);
 		}
-		List<Guide> vertical = new ArrayList<>();
-		List<Guide> horizontal = new ArrayList<>();
-		addV(vertical, MARGIN, MARGIN);
-		addV(vertical, guiW - w - MARGIN, guiW - MARGIN);
-		addV(vertical, (guiW - w) * 0.5f, guiW * 0.5f);
-		addH(horizontal, MARGIN, MARGIN);
-		addH(horizontal, guiH - h - MARGIN, guiH - MARGIN);
-		addH(horizontal, (guiH - h) * 0.5f, guiH * 0.5f);
+		List<Guide> vertical = screenGuides(w, guiW);
+		List<Guide> horizontal = screenGuides(h, guiH);
 		for (Box other : others) {
-			if (other.id() == moving) {
-				continue;
+			if (other.id() != moving) {
+				addGuides(vertical, w, other.x(), other.cx(), other.right());
+				addGuides(horizontal, h, other.y(), other.cy(), other.bottom());
 			}
-			addV(vertical, other.x(), other.x());
-			addV(vertical, other.right() - w, other.right());
-			addV(vertical, other.cx() - w * 0.5f, other.cx());
-			addV(vertical, other.right(), other.right());
-			addV(vertical, other.x() - w, other.x());
-			addH(horizontal, other.y(), other.y());
-			addH(horizontal, other.bottom() - h, other.bottom());
-			addH(horizontal, other.cy() - h * 0.5f, other.cy());
-			addH(horizontal, other.bottom(), other.bottom());
-			addH(horizontal, other.y() - h, other.y());
 		}
 		Float vLine = null;
 		Float hLine = null;
 		Guide bestV = nearest(vertical, x);
 		if (bestV != null) {
-			x = bestV.value;
+			x = Mth.clamp(bestV.value, 0f, Math.max(0f, guiW - w));
 			vLine = bestV.line;
 		}
 		Guide bestH = nearest(horizontal, y);
 		if (bestH != null) {
-			y = bestH.value;
+			y = Mth.clamp(bestH.value, 0f, Math.max(0f, guiH - h));
 			hLine = bestH.line;
 		}
-		x = Mth.clamp(x, 0f, Math.max(0f, guiW - w));
-		y = Mth.clamp(y, 0f, Math.max(0f, guiH - h));
 		return new Snap(x, y, vLine, hLine);
+	}
+
+	/** Both margins and the middle of the screen, for an element {@code size} long. */
+	private static List<Guide> screenGuides(float size, int gui) {
+		List<Guide> out = new ArrayList<>();
+		out.add(new Guide(MARGIN, MARGIN));
+		out.add(new Guide(gui - size - MARGIN, gui - MARGIN));
+		out.add(new Guide((gui - size) * 0.5f, gui * 0.5f));
+		return out;
+	}
+
+	/** Lined up with another element's edges and middle, or right next to it. */
+	private static void addGuides(List<Guide> out, float size, float start, float middle, float end) {
+		out.add(new Guide(start, start));
+		out.add(new Guide(end - size, end));
+		out.add(new Guide(middle - size * 0.5f, middle));
+		out.add(new Guide(end, end));
+		out.add(new Guide(start - size, start));
 	}
 
 	private static StrayConfig.HudSlot slot(Id id) {
 		StrayConfig config = StrayConfig.get();
 		return switch (id) {
-			case HOTBAR -> config.slotHotbar;
-			case HEALTH -> config.slotHealth;
-			case HUNGER -> config.slotHunger;
-			case ARMOR -> config.slotArmor;
-			case AIR -> config.slotAir;
-			case EXPERIENCE -> config.slotExperience;
-			case MOUNT -> config.slotMount;
 			case SCOREBOARD -> config.slotScoreboard;
 			case SCOREBOARD_STRIP -> config.slotScoreboardStrip;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.slot(id);
@@ -534,58 +500,42 @@ public final class HudLayout {
 		};
 	}
 
-	private static float gardenDefaultY(Id id, StrayConfig config) {
-		float below = WatermarkRenderer.occupiedHeight();
-		if (config.miningHudOn()) {
-			below += MiningHudRenderer.drawHeight() * scale(Id.MINING) + 4;
-		}
-		below += scathaOffset(null);
-		if (config.composterHudEnabled) {
-			below += ComposterHudRenderer.drawHeight() * scale(Id.COMPOSTER) + 4;
-		}
-		Id[] order = {Id.PEST_COOLDOWN, Id.CROP_FEVER};
-		boolean[] on = {
-			config.pestCooldownHudEnabled,
-			config.cropFeverHudEnabled
-		};
-		for (int i = 0; i < order.length; i++) {
-			if (order[i] == id) {
+	/** The left column under the watermark, and the slayer elements on the right, top to bottom. */
+	private static final Id[] LEFT_COLUMN = {Id.MINING, Id.SCATHA, Id.COMPOSTER, Id.PEST_COOLDOWN, Id.CROP_FEVER};
+	private static final Id[] SLAYER_COLUMN = {Id.SLAYER, Id.SLAYER_LEVEL, Id.SLAYER_RNG, Id.SLAYER_KILLS, Id.SLAYER_PROFIT};
+	private static final Id[] BLAZE_COLUMN = {Id.SLAYER_DAGGER, Id.SLAYER_PILLAR};
+
+	/** Where {@code id} goes in a column that starts at {@code y}: under the ones before it that are on. */
+	private static float stacked(Id id, Id[] column, float y, Font font) {
+		for (Id above : column) {
+			if (above == id) {
 				break;
 			}
-			if (on[i]) {
-				below += height(order[i], null) + 4;
+			if (enabled(above) && (above != Id.SCATHA || ScathaTimer.active() || editorOpen())) {
+				y += height(above, font) + 4f;
 			}
 		}
-		return MARGIN + below;
+		return y;
 	}
 
-	private static float defaultX(Id id, Font font, int guiW, float w) {
+	private static float defaultX(Id id, int guiW, float w) {
 		return switch (id) {
-			case HOTBAR, SCOREBOARD_STRIP -> (guiW - w) * 0.5f;
+			case INVENTORY -> InventoryHudRenderer.defaultX(guiW, w, StrayConfig.get().inventoryHudAnchor);
+			case PIP, RAWMATS, CRYSTAL_MAP -> Math.max(MARGIN, guiW - w - MARGIN);
+			case SCOREBOARD_STRIP, F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED, AUTO_HOTBAR, P3_START, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> (guiW - w) * 0.5f;
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultX(id, guiW, w);
-			case HEALTH, ARMOR -> guiW * 0.5f - 91;
-			case HUNGER, AIR, MOUNT -> guiW * 0.5f + 91 - w;
-			case EXPERIENCE -> (guiW - w) * 0.5f;
-			case SCOREBOARD, DUNGEON_MAP, RUN_SPLITS -> guiW - w - MARGIN;
-			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED, AUTO_HOTBAR, P3_START -> (guiW - w) * 0.5f;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_LEVEL -> guiW - w - MARGIN;
-			case PARTY_STATS -> MARGIN;
-			case SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY -> (guiW - w) * 0.5f;
-			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultX(id, guiW, w);
+			case SCOREBOARD, DUNGEON_MAP, RUN_SPLITS, SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_LEVEL -> guiW - w - MARGIN;
+			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> M4Hud.defaultX(id, guiW, w);
 			default -> MARGIN;
 		};
 	}
 
 	private static float defaultY(Id id, Font font, int guiH, float h) {
-		float hotbar = guiH - HotbarHudRenderer.HEIGHT - 3;
-		float xp = hotbar - 1 - StatusHudRenderer.XP_BOX_H * scale(Id.EXPERIENCE);
-		float status = xp - 4 - StatusHudRenderer.BAR_H * scale(Id.HEALTH);
 		return switch (id) {
-			case HOTBAR -> hotbar;
-			case EXPERIENCE -> xp;
-			case HEALTH, HUNGER, MOUNT -> status;
-			case ARMOR, AIR -> status - 3 - h;
-			case SCOREBOARD -> MARGIN;
+			case INVENTORY -> InventoryHudRenderer.defaultY(guiH, h, StrayConfig.get().inventoryHudAnchor);
+			case MUSIC -> Math.max(MARGIN, guiH - h - 40);
+			case PIP -> Math.max(MARGIN, guiH - h - 48);
+			case MINING, SCATHA, COMPOSTER, PEST_COOLDOWN, CROP_FEVER -> MARGIN + stacked(id, LEFT_COLUMN, WatermarkRenderer.occupiedHeight(), font);
 			case SCOREBOARD_STRIP -> ScoreboardStrip.defaultY(guiH);
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultY(id, guiH, h);
 			case DUNGEON_MAP -> guiH * 0.5f - h * 0.5f;
@@ -601,39 +551,17 @@ public final class HudLayout {
 			case CORPSE_PROFIT -> guiH * 0.36f;
 			case PICKAXE_ABILITY -> guiH * 0.40f;
 			case AUTO_HOTBAR -> guiH * 0.5f + 30f;
-			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.defaultY(id, guiH);
+			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> M4Hud.defaultY(id, guiH);
 			case F7_TITLE -> guiH * 0.5f - Math.round(guiH * 0.056f) - 2f;
 			case F7_LIGHTNING -> guiH * 0.5f - guiH / 13f - 2f;
 			case F7_TERMINAL -> guiH * 0.5f + 30f;
 			case F7_LEAPED -> guiH * 0.5f + 56f;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_LEVEL -> slayerDefaultY(id, font, guiH);
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_LEVEL -> stacked(id, SLAYER_COLUMN, guiH * 0.22f, font);
 			case PARTY_STATS -> (guiH - h) * 0.22f;
-			case SLAYER_DAGGER -> guiH * 0.5f + 18f;
+			case SLAYER_DAGGER, SLAYER_PILLAR -> stacked(id, BLAZE_COLUMN, guiH * 0.5f + 18f, font);
 			case SLAYER_FRENZY -> guiH * 0.5f + 62f;
-			case SLAYER_PILLAR -> guiH * 0.5f + 18f + (enabled(Id.SLAYER_DAGGER) ? height(Id.SLAYER_DAGGER, font) + 4f : 0f);
 			default -> MARGIN;
 		};
-	}
-
-	private static float slayerDefaultY(Id id, Font font, int guiH) {
-		float y = guiH * 0.22f;
-		for (Id other : new Id[] {Id.SLAYER, Id.SLAYER_LEVEL, Id.SLAYER_RNG, Id.SLAYER_KILLS, Id.SLAYER_PROFIT}) {
-			if (other == id) {
-				break;
-			}
-			if (enabled(other)) {
-				y += height(other, font) + 4f;
-			}
-		}
-		return y;
-	}
-
-	private static void addV(List<Guide> list, float value, float line) {
-		list.add(new Guide(value, line));
-	}
-
-	private static void addH(List<Guide> list, float value, float line) {
-		list.add(new Guide(value, line));
 	}
 
 	private static Guide nearest(List<Guide> guides, float current) {
@@ -653,89 +581,86 @@ public final class HudLayout {
 		// Also asked for outside the HUD pass (the HUD editor): measured in the HUD's font all the same.
 		boolean before = HudChrome.measure(true);
 		try {
-			return measuredWidth(id, font);
+			return unscaledWidth(id, font) * scale(id);
 		} finally {
 			HudChrome.measure(before);
 		}
 	}
 
-	private static float measuredWidth(Id id, Font font) {
-		float scale = scale(id);
+	private static float unscaledWidth(Id id, Font font) {
 		return switch (id) {
-			case WATERMARK -> WatermarkRenderer.width(font) * scale;
-			case INVENTORY -> InventoryHudRenderer.drawWidth() * scale;
-			case MUSIC -> MusicHudRenderer.drawWidth() * scale;
-			case PIP -> PipHudRenderer.drawWidth() * scale;
-			case RAWMATS -> RawmatsHudRenderer.drawWidth() * scale;
-			case MINING -> MiningHudRenderer.drawWidth() * scale;
-			case SCATHA -> MiningHudRenderer.scathaWidth(font) * scale;
-			case CRYSTAL_MAP -> CrystalHollowsMap.drawWidth() * scale;
-			case COMPOSTER -> ComposterHudRenderer.drawWidth() * scale;
-			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownWidth(font) * scale;
-			case CROP_FEVER -> GardenHudRenderer.cropFeverWidth(font) * scale;
-			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.SIZE * scale;
-			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxWidth(id) * scale;
-			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.width(font) * scale;
-			case P3_START -> dev.stray.client.dungeon.P3StartTimer.width(font) * scale;
-			case FORGE_CRAFT -> ForgeCraftHud.drawWidth() * scale;
-			case FUEL -> FuelHud.width() * scale;
-			case CRYSTALS -> CrystalHud.width() * scale;
-			case POWDERS -> PowderHud.width() * scale;
-			case POWDER_MINING -> PowderMiningHud.width() * scale;
-			case PROC_TRACKER -> dev.stray.client.mining.fx.ProcTracker.size(editorOpen())[0] * scale;
-			case COLLECTION -> CollectionHud.width() * scale;
-			case CORPSE_PROFIT -> CorpseProfitHud.width() * scale;
-			case PICKAXE_ABILITY -> PickaxeAbilityHud.width() * scale;
-			case AUTO_HOTBAR -> dev.stray.Edition.LEGIT ? 0f : dev.stray.client.item.AutoHotbar.width(font) * scale;
-			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.width(id, font) * scale;
-			case HOTBAR -> HotbarHudRenderer.drawWidth() * scale;
-			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_W * scale;
-			case EXPERIENCE -> StatusHudRenderer.xpWidth() * scale;
-			case SCOREBOARD -> ScoreboardHudRenderer.drawWidth(font) * scale;
-			case SCOREBOARD_STRIP -> ScoreboardStrip.width(font) * scale;
-			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.width(id, font) * scale;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.width(id, font) * scale;
-			case PARTY_STATS -> dev.stray.client.dungeon.PartyStatsCard.WIDTH * scale;
+			case WATERMARK -> WatermarkRenderer.width(font);
+			case INVENTORY -> InventoryHudRenderer.drawWidth();
+			case MUSIC -> MusicHudRenderer.drawWidth();
+			case PIP -> PipHudRenderer.drawWidth();
+			case RAWMATS -> RawmatsHudRenderer.WIDTH;
+			case MINING -> MiningHudRenderer.WIDTH;
+			case SCATHA -> MiningHudRenderer.scathaWidth(font);
+			case CRYSTAL_MAP -> CrystalHollowsMap.drawWidth();
+			case COMPOSTER -> ComposterHudRenderer.WIDTH;
+			case PEST_COOLDOWN -> GardenHudRenderer.cooldownWidth(font);
+			case CROP_FEVER -> GardenHudRenderer.cropFeverWidth(font);
+			case DUNGEON_MAP -> MapRenderer.SIZE;
+			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> F7Titles.boxWidth(id);
+			case RUN_SPLITS -> RunSplits.width(font);
+			case P3_START -> P3StartTimer.width(font);
+			case FORGE_CRAFT -> ForgeCraftHud.WIDTH;
+			case FUEL -> FuelHud.WIDTH;
+			case CRYSTALS -> CrystalHud.WIDTH;
+			case POWDERS -> PowderHud.WIDTH;
+			case POWDER_MINING -> PowderMiningHud.WIDTH;
+			case PROC_TRACKER -> ProcTracker.size(editorOpen())[0];
+			case COLLECTION -> CollectionHud.width();
+			case CORPSE_PROFIT -> CorpseProfitHud.width();
+			case PICKAXE_ABILITY -> PickaxeAbilityHud.width();
+			case AUTO_HOTBAR -> Edition.LEGIT ? 0f : AutoHotbar.width(font);
+			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> M4Hud.width(id, font);
+			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> 0f;
+			case SCOREBOARD -> ScoreboardHudRenderer.drawWidth(font);
+			case SCOREBOARD_STRIP -> ScoreboardStrip.width(font);
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.width(id, font);
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.width(id, font);
+			case PARTY_STATS -> PartyStatsCard.WIDTH;
 		};
 	}
 
 	private static float height(Id id, Font font) {
-		float scale = scale(id);
+		return unscaledHeight(id, font) * scale(id);
+	}
+
+	private static float unscaledHeight(Id id, Font font) {
 		return switch (id) {
-			case WATERMARK -> WatermarkRenderer.height() * scale;
-			case INVENTORY -> InventoryHudRenderer.drawHeight() * scale;
-			case MUSIC -> MusicHudRenderer.drawHeight() * scale;
-			case PIP -> PipHudRenderer.drawHeight() * scale;
-			case RAWMATS -> RawmatsHudRenderer.drawHeight() * scale;
-			case MINING -> MiningHudRenderer.drawHeight() * scale;
-			case SCATHA -> MiningHudRenderer.scathaHeight() * scale;
-			case CRYSTAL_MAP -> CrystalHollowsMap.drawHeight() * scale;
-			case COMPOSTER -> ComposterHudRenderer.drawHeight() * scale;
-			case PEST_COOLDOWN -> GardenHudRenderer.pestCooldownHeight() * scale;
-			case CROP_FEVER -> GardenHudRenderer.cropFeverHeight() * scale;
-			case DUNGEON_MAP -> dev.stray.client.dungeon.map.MapRenderer.height() * scale;
-			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> dev.stray.client.dungeon.F7Titles.boxHeight(id) * scale;
-			case RUN_SPLITS -> dev.stray.client.dungeon.RunSplits.height() * scale;
-			case P3_START -> dev.stray.client.dungeon.P3StartTimer.height() * scale;
-			case FORGE_CRAFT -> ForgeCraftHud.drawHeight() * scale;
-			case FUEL -> FuelHud.height() * scale;
-			case CRYSTALS -> CrystalHud.height() * scale;
-			case POWDERS -> PowderHud.height() * scale;
-			case POWDER_MINING -> PowderMiningHud.height() * scale;
-			case PROC_TRACKER -> dev.stray.client.mining.fx.ProcTracker.size(editorOpen())[1] * scale;
-			case COLLECTION -> CollectionHud.height() * scale;
-			case CORPSE_PROFIT -> CorpseProfitHud.height() * scale;
-			case PICKAXE_ABILITY -> PickaxeAbilityHud.height() * scale;
-			case AUTO_HOTBAR -> 9f * scale;
-			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> dev.stray.client.dungeon.m4.M4Hud.height(id) * scale;
-			case HOTBAR -> HotbarHudRenderer.HEIGHT * scale;
-			case HEALTH, HUNGER, ARMOR, AIR, MOUNT -> StatusHudRenderer.BAR_H * scale;
-			case EXPERIENCE -> StatusHudRenderer.XP_BOX_H * scale;
-			case SCOREBOARD -> ScoreboardHudRenderer.drawHeight(font) * scale;
-			case SCOREBOARD_STRIP -> ScoreboardStrip.height(font) * scale;
-			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.height(id) * scale;
-			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.height(id) * scale;
-			case PARTY_STATS -> dev.stray.client.dungeon.PartyStatsCard.height(font) * scale;
+			case WATERMARK -> WatermarkRenderer.HEIGHT;
+			case INVENTORY -> InventoryHudRenderer.drawHeight();
+			case MUSIC -> MusicHudRenderer.drawHeight();
+			case PIP -> PipHudRenderer.drawHeight();
+			case RAWMATS -> RawmatsHudRenderer.drawHeight();
+			case MINING -> MiningHudRenderer.drawHeight();
+			case SCATHA -> MiningHudRenderer.SCATHA_HEIGHT;
+			case CRYSTAL_MAP -> CrystalHollowsMap.drawHeight();
+			case COMPOSTER -> ComposterHudRenderer.HEIGHT;
+			case PEST_COOLDOWN, CROP_FEVER -> GardenHudRenderer.HEIGHT;
+			case DUNGEON_MAP -> MapRenderer.height();
+			case F7_TITLE, F7_LIGHTNING, F7_TERMINAL, F7_LEAPED -> F7Titles.boxHeight(id);
+			case RUN_SPLITS -> RunSplits.height();
+			case P3_START -> P3StartTimer.height();
+			case FORGE_CRAFT -> ForgeCraftHud.drawHeight();
+			case FUEL -> FuelHud.HEIGHT;
+			case CRYSTALS -> CrystalHud.HEIGHT;
+			case POWDERS -> PowderHud.HEIGHT;
+			case POWDER_MINING -> PowderMiningHud.HEIGHT;
+			case PROC_TRACKER -> ProcTracker.size(editorOpen())[1];
+			case COLLECTION -> CollectionHud.height();
+			case CORPSE_PROFIT -> CorpseProfitHud.height();
+			case PICKAXE_ABILITY -> PickaxeAbilityHud.height();
+			case AUTO_HOTBAR -> 9f;
+			case M4_TIMER, M4_BEAR, M4_SPLITS, M4_STUN, M4_TAC, M4_RABBITS, M4_OVERKILL, M4_MOBS -> M4Hud.height(id);
+			case HOTBAR, HEALTH, HUNGER, ARMOR, AIR, EXPERIENCE, MOUNT -> 0f;
+			case SCOREBOARD -> ScoreboardHudRenderer.drawHeight(font);
+			case SCOREBOARD_STRIP -> ScoreboardStrip.height(font);
+			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.height(id);
+			case SLAYER, SLAYER_PROFIT, SLAYER_RNG, SLAYER_KILLS, SLAYER_DAGGER, SLAYER_PILLAR, SLAYER_FRENZY, SLAYER_LEVEL -> SlayerHudRenderer.height(id);
+			case PARTY_STATS -> PartyStatsCard.height(font);
 		};
 	}
 
@@ -814,17 +739,6 @@ public final class HudLayout {
 
 	private static boolean placed(float value) {
 		return value >= 0f;
-	}
-
-	private static boolean scathaInColumn() {
-		return StrayConfig.get().scathaOn() && (ScathaTimer.active() || editorOpen());
-	}
-
-	private static float scathaOffset(Font font) {
-		if (!scathaInColumn()) {
-			return 0f;
-		}
-		return height(Id.SCATHA, font) + 4f;
 	}
 
 	private record Guide(float value, float line) {

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.SafeFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
@@ -30,16 +31,10 @@ public final class IslandSaves {
 	public static String key() {
 		if (SkyblockLocation.inSkyblock) {
 			String area = SkyblockLocation.area == null ? "" : SkyblockLocation.area.trim();
-			if (!area.isEmpty()) {
-				return area.toLowerCase(Locale.ROOT);
-			}
-			return "skyblock";
+			return area.isEmpty() ? "skyblock" : area.toLowerCase(Locale.ROOT);
 		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.level != null) {
-			return client.level.dimension().identifier().toString();
-		}
-		return "unknown";
+		return client.level == null ? "unknown" : client.level.dimension().identifier().toString();
 	}
 
 	public static String label() {
@@ -47,10 +42,7 @@ public final class IslandSaves {
 		if (key.contains(":")) {
 			key = key.substring(key.indexOf(':') + 1).replace('_', ' ');
 		}
-		if (key.isEmpty()) {
-			return "Unknown";
-		}
-		return Character.toUpperCase(key.charAt(0)) + key.substring(1);
+		return key.isEmpty() ? "Unknown" : Character.toUpperCase(key.charAt(0)) + key.substring(1);
 	}
 
 	public static JsonObject readIslands(Path file) {
@@ -58,12 +50,11 @@ public final class IslandSaves {
 			return new JsonObject();
 		}
 		try (Reader reader = Files.newBufferedReader(file)) {
-			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-			JsonObject islands = root.getAsJsonObject("islands");
+			JsonObject islands = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("islands");
 			return islands == null ? new JsonObject() : islands;
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not read {} (the old file is kept as .bad)", file.getFileName(), exception);
-			dev.stray.client.util.SafeFiles.keepBroken(file);
+			SafeFiles.keepBroken(file);
 			return new JsonObject();
 		}
 	}
@@ -72,7 +63,7 @@ public final class IslandSaves {
 		JsonObject root = new JsonObject();
 		root.add("islands", islands);
 		try {
-			dev.stray.client.util.SafeFiles.write(file, GSON.toJson(root));
+			SafeFiles.write(file, GSON.toJson(root));
 			return true;
 		} catch (IOException exception) {
 			Stray.LOGGER.warn("Could not write {}", file.getFileName(), exception);

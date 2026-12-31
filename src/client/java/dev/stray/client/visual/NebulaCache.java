@@ -1,9 +1,6 @@
 package dev.stray.client.visual;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -17,99 +14,61 @@ import net.minecraft.resources.Identifier;
  */
 final class NebulaCache {
 	static final Identifier TEXTURE = Stray.id("space_nebula");
-	private static final int W = 1536;
-	private static final int H = 1536;
-
-	private static volatile int[] pixels;
-	private static boolean started;
-	private static boolean uploaded;
+	private static final int SIZE = 1536;
+	private static final SpaceTexture CACHE = new SpaceTexture(TEXTURE, "nebula", SIZE, NebulaCache::build, "nebula", "nebula", "the sky stays live");
 
 	private NebulaCache() {
 	}
 
 	/** True once the texture is on the GPU; starts building it on first call. */
 	static boolean ready() {
-		if (uploaded) {
-			return true;
-		}
-		if (!started) {
-			started = true;
-			Thread thread = new Thread(NebulaCache::build, "Stray space nebula");
-			thread.setDaemon(true);
-			thread.setPriority(Thread.MIN_PRIORITY);
-			thread.start();
-		}
-		int[] done = pixels;
-		if (done == null) {
-			return false;
-		}
-		try {
-			NativeImage image = new NativeImage(W, H, false);
-			for (int y = 0; y < H; y++) {
-				for (int x = 0; x < W; x++) {
-					image.setPixel(x, y, done[y * W + x]);
-				}
-			}
-			DynamicTexture texture = new DynamicTexture(() -> "stray-space-nebula", image);
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
-			texture.upload();
-			uploaded = true;
-			pixels = null;
-		} catch (RuntimeException e) {
-			Stray.LOGGER.warn("Space roof: nebula texture failed, the sky stays live", e);
-			pixels = null;
-		}
-		return uploaded;
+		return CACHE.ready();
 	}
 
-	private static void build() {
-		try {
-			int[] out = new int[W * H];
-			float bx = 0.35f;
-			float by = 0.15f;
-			float bz = 1.0f;
-			float bl = (float) Math.sqrt(bx * bx + by * by + bz * bz);
-			bx /= bl;
-			by /= bl;
-			bz /= bl;
-			for (int y = 0; y < H; y++) {
-				float py = (y + 0.5f) / H * 2f - 1f;
-				for (int x = 0; x < W; x++) {
-					// Octahedral: the square back to a direction (as octUv in space_roof.fsh, reversed;
-					// world y is the octahedron's up).
-					float px = (x + 0.5f) / W * 2f - 1f;
-					float ox = px;
-					float oy = py;
-					float oz = 1f - Math.abs(px) - Math.abs(py);
-					if (oz < 0f) {
-						ox = (1f - Math.abs(py)) * (px >= 0f ? 1f : -1f);
-						oy = (1f - Math.abs(px)) * (py >= 0f ? 1f : -1f);
-					}
-					float len = (float) Math.sqrt(ox * ox + oy * oy + oz * oz);
-					float dx = ox / len;
-					float dz = oy / len;
-					float dy = oz / len;
-					// As spaceColor in space_roof.fsh, at time 0.
-					float b = dx * bx + dy * by + dz * bz;
-					float band = (float) Math.exp(-Math.pow(b * 3.2f, 2.0));
-					float qx = dx * 2.1f;
-					float qy = dy * 2.1f;
-					float qz = dz * 2.1f;
-					float warp = fbm(qx * 1.6f + 4f, qy * 1.6f + 4f, qz * 1.6f + 4f, 3);
-					float n = fbm(qx + warp * 0.9f, qy + warp * 0.9f, qz + warp * 0.9f, 4);
-					float m = fbm(qx * 2.7f + 11f - warp * 0.5f, qy * 2.7f + 11f - warp * 0.5f, qz * 2.7f + 11f - warp * 0.5f, 3);
-					float main = (float) Math.pow(n, 2.6) * (0.9f + 1.1f * band);
-					float second = (float) Math.pow(m, 4.0) * 0.8f;
-					int r = Math.round(Math.clamp(main / 2f, 0f, 1f) * 255f);
-					int g = Math.round(Math.clamp(second / 0.8f, 0f, 1f) * 255f);
-					int bl8 = Math.round(Math.clamp(band, 0f, 1f) * 255f);
-					out[y * W + x] = 0xFF000000 | r << 16 | g << 8 | bl8;
+	private static int[] build() {
+		int[] out = new int[SIZE * SIZE];
+		float bx = 0.35f;
+		float by = 0.15f;
+		float bz = 1.0f;
+		float bl = (float) Math.sqrt(bx * bx + by * by + bz * bz);
+		bx /= bl;
+		by /= bl;
+		bz /= bl;
+		for (int y = 0; y < SIZE; y++) {
+			float py = (y + 0.5f) / SIZE * 2f - 1f;
+			for (int x = 0; x < SIZE; x++) {
+				// Octahedral: the square back to a direction (as octUv in space_roof.fsh, reversed;
+				// world y is the octahedron's up).
+				float px = (x + 0.5f) / SIZE * 2f - 1f;
+				float ox = px;
+				float oy = py;
+				float oz = 1f - Math.abs(px) - Math.abs(py);
+				if (oz < 0f) {
+					ox = (1f - Math.abs(py)) * (px >= 0f ? 1f : -1f);
+					oy = (1f - Math.abs(px)) * (py >= 0f ? 1f : -1f);
 				}
+				float len = (float) Math.sqrt(ox * ox + oy * oy + oz * oz);
+				float dx = ox / len;
+				float dz = oy / len;
+				float dy = oz / len;
+				// As spaceColor in space_roof.fsh, at time 0.
+				float b = dx * bx + dy * by + dz * bz;
+				float band = (float) Math.exp(-Math.pow(b * 3.2f, 2.0));
+				float qx = dx * 2.1f;
+				float qy = dy * 2.1f;
+				float qz = dz * 2.1f;
+				float warp = fbm(qx * 1.6f + 4f, qy * 1.6f + 4f, qz * 1.6f + 4f, 3);
+				float n = fbm(qx + warp * 0.9f, qy + warp * 0.9f, qz + warp * 0.9f, 4);
+				float m = fbm(qx * 2.7f + 11f - warp * 0.5f, qy * 2.7f + 11f - warp * 0.5f, qz * 2.7f + 11f - warp * 0.5f, 3);
+				float main = (float) Math.pow(n, 2.6) * (0.9f + 1.1f * band);
+				float second = (float) Math.pow(m, 4.0) * 0.8f;
+				int r = SpaceTexture.channel(main / 2f);
+				int g = SpaceTexture.channel(second / 0.8f);
+				int bl8 = SpaceTexture.channel(band);
+				out[y * SIZE + x] = 0xFF000000 | r << 16 | g << 8 | bl8;
 			}
-			pixels = out;
-		} catch (RuntimeException e) {
-			Stray.LOGGER.warn("Space roof: building the nebula failed, the sky stays live", e);
 		}
+		return out;
 	}
 
 	// The shader's noise, in Java (same constants and order).

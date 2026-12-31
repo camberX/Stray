@@ -5,6 +5,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionResult;
@@ -12,11 +13,19 @@ import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IntSummaryStatistics;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
 
 /**
  * Align triggerbot for the F7 arrow align device (the 5x5 wall of item frames with
@@ -64,8 +73,7 @@ public final class AlignTriggerbot {
 	private static int heldIndex = -1;
 	/** Goldor's first line has been seen this run: nothing is held back any more. */
 	private static boolean goldorStarted;
-	private static net.minecraft.client.multiplayer.ClientLevel runLevel;
-	private static final String GOLDOR = "[BOSS] Goldor: Who dares trespass into my domain?";
+	private static ClientLevel runLevel;
 
 	private AlignTriggerbot() {
 	}
@@ -93,7 +101,7 @@ public final class AlignTriggerbot {
 
 	/** Goldor's first line: stop holding a frame back, so it gets finished too. */
 	public static void onChat(String plain) {
-		if (GOLDOR.equals(plain)) {
+		if (TerminalHighlight.GOLDOR.equals(plain)) {
 			goldorStarted = true;
 			heldIndex = -1;
 		}
@@ -131,14 +139,10 @@ public final class AlignTriggerbot {
 	 * wall behind). Only an item frame with an arrow on the device is ever clicked.
 	 */
 	public static void beforeKeybinds(Minecraft client) {
-		if (!active(client) || testMode && !gridKnown) {
+		if (!active(client) || testMode && !gridKnown || client.gui.screen() != null || client.player.isSpectator()) {
 			return;
 		}
-		if (client.gui.screen() != null || client.player.isSpectator()) {
-			return;
-		}
-		HitResult hit = client.hitResult;
-		if (!(hit instanceof EntityHitResult entityHit) || !(entityHit.getEntity() instanceof ItemFrame frame)
+		if (!(client.hitResult instanceof EntityHitResult entityHit) || !(entityHit.getEntity() instanceof ItemFrame frame)
 			|| !frame.getItem().is(Items.ARROW)) {
 			return;
 		}
@@ -176,9 +180,11 @@ public final class AlignTriggerbot {
 	private static long gap() {
 		StrayConfig config = StrayConfig.get();
 		long delay = Math.max(10, config.alignTriggerbotDelay);
-		if (!config.alignTriggerbotRandom) {
-			return delay;
-		}
+		return config.alignTriggerbotRandom ? vary(delay) : delay;
+	}
+
+	/** A delay with a random spread: up to an eighth shorter, up to a quarter longer. */
+	public static long vary(long delay) {
 		long spread = Math.max(2, delay / 4);
 		return delay + ThreadLocalRandom.current().nextLong(-spread / 2, spread + 1);
 	}
@@ -195,16 +201,11 @@ public final class AlignTriggerbot {
 	}
 
 	private static void solve() {
-		solution = null;
-		java.util.Arrays.fill(REMAINING, 0);
-		int[] candidate = matching(ROTATIONS);
-		if (candidate == null) {
-			return;
-		}
-		solution = candidate;
-		for (int i = 0; i < 25; i++) {
+		Arrays.fill(REMAINING, 0);
+		solution = matching(ROTATIONS);
+		for (int i = 0; i < 25 && solution != null; i++) {
 			if (ROTATIONS[i] != -1) {
-				REMAINING[i] = clicks(ROTATIONS[i], candidate[i]);
+				REMAINING[i] = clicks(ROTATIONS[i], solution[i]);
 			}
 		}
 	}
@@ -278,28 +279,19 @@ public final class AlignTriggerbot {
 			return false;
 		}
 		// The wall with the most arrows on it.
-		java.util.Map<String, java.util.List<ItemFrame>> walls = new java.util.HashMap<>();
+		Map<String, List<ItemFrame>> walls = new HashMap<>();
 		for (ItemFrame frame : frames) {
-			walls.computeIfAbsent(frame.getDirection() + ":" + planeOf(frame.blockPosition(), frame.getDirection()), k -> new java.util.ArrayList<>()).add(frame);
+			walls.computeIfAbsent(frame.getDirection() + ":" + planeOf(frame.blockPosition(), frame.getDirection()), k -> new ArrayList<>()).add(frame);
 		}
-		java.util.List<ItemFrame> wall = java.util.Collections.max(walls.values(), java.util.Comparator.comparingInt(java.util.List::size));
+		List<ItemFrame> wall = Collections.max(walls.values(), Comparator.comparingInt(List::size));
 		Direction face = wall.get(0).getDirection();
-		int minU = Integer.MAX_VALUE, maxU = Integer.MIN_VALUE, minV = Integer.MAX_VALUE, maxV = Integer.MIN_VALUE;
-		for (ItemFrame frame : wall) {
-			int u = alongOf(frame.blockPosition(), face);
-			int v = frame.blockPosition().getY();
-			minU = Math.min(minU, u);
-			maxU = Math.max(maxU, u);
-			minV = Math.min(minV, v);
-			maxV = Math.max(maxV, v);
-		}
-		if (maxU - minU > 4 || maxV - minV > 4) {
-			return false;
-		}
+		IntSummaryStatistics us = wall.stream().mapToInt(frame -> alongOf(frame.blockPosition(), face)).summaryStatistics();
+		IntSummaryStatistics vs = wall.stream().mapToInt(frame -> frame.blockPosition().getY()).summaryStatistics();
+		// Too wide or too high for a 5x5 grid: the loops below find nothing to try.
 		int[] rotations = new int[25];
-		for (int u0 = maxU - 4; u0 <= minU; u0++) {
-			for (int v0 = maxV - 4; v0 <= minV; v0++) {
-				java.util.Arrays.fill(rotations, -1);
+		for (int u0 = us.getMax() - 4; u0 <= us.getMin(); u0++) {
+			for (int v0 = vs.getMax() - 4; v0 <= vs.getMin(); v0++) {
+				Arrays.fill(rotations, -1);
 				for (ItemFrame frame : wall) {
 					rotations[(frame.blockPosition().getY() - v0) + (alongOf(frame.blockPosition(), face) - u0) * 5] = frame.getRotation();
 				}
@@ -332,10 +324,7 @@ public final class AlignTriggerbot {
 	}
 
 	private static int clicks(int current, int target) {
-		if (target == -1) {
-			return 0;
-		}
-		return (8 - current + target) % 8;
+		return target == -1 ? 0 : (8 - current + target) % 8;
 	}
 
 	public static boolean testMode() {
@@ -372,7 +361,7 @@ public final class AlignTriggerbot {
 		int x = feet.getX() - 2;
 		int y = feet.getY();
 		int z = feet.getZ() - 2;
-		java.util.List<String> commands = new java.util.ArrayList<>();
+		List<String> commands = new ArrayList<>();
 		commands.add(String.format("kill @e[type=item_frame,x=%d,y=%d,z=%d,dx=1,dy=5,dz=5]", x, y, z));
 		commands.add(String.format("fill %d %d %d %d %d %d stone", x - 1, y - 1, z - 1, x - 1, y + 5, z + 5));
 		commands.add(String.format("fill %d %d %d %d %d %d air", x, y - 1, z - 1, x + 5, y + 5, z + 5));
@@ -388,7 +377,7 @@ public final class AlignTriggerbot {
 				x, y + i % 5, z + i / 5, random.nextInt(8)
 			));
 		}
-		commands.add(String.format(java.util.Locale.ROOT, "tp @s %.1f %d %.1f 90 0", x + 1.5, y + 1, z + 2.5));
+		commands.add(String.format(Locale.ROOT, "tp @s %.1f %d %.1f 90 0", x + 1.5, y + 1, z + 2.5));
 		for (String command : commands) {
 			client.player.connection.sendCommand(command);
 		}
@@ -396,22 +385,22 @@ public final class AlignTriggerbot {
 	}
 
 	private static void reset() {
-		java.util.Arrays.fill(ROTATIONS, -1);
-		java.util.Arrays.fill(CLICKED_AT, 0L);
-		java.util.Arrays.fill(REMAINING, 0);
+		Arrays.fill(ROTATIONS, -1);
+		Arrays.fill(CLICKED_AT, 0L);
+		Arrays.fill(REMAINING, 0);
 		solution = null;
 	}
 
-	/** Every known arrow layout, from NoammAddons; -1 = no arrow in that frame. */
-	private static final int[][] SOLUTIONS = {
-		{7, 7, -1, -1, -1, 1, -1, -1, -1, -1, 1, 3, 3, 3, 3, -1, -1, -1, -1, 1, -1, -1, -1, 7, 1},
-		{-1, -1, 7, 7, 5, -1, 7, 1, -1, 5, -1, -1, -1, -1, -1, -1, 7, 5, -1, 1, -1, -1, 7, 7, 1},
-		{7, 7, -1, -1, -1, 1, -1, -1, -1, -1, 1, 3, -1, 7, 5, -1, -1, -1, -1, 5, -1, -1, -1, 3, 3},
-		{5, 3, 3, 3, -1, 5, -1, -1, -1, -1, 7, 7, -1, -1, -1, 1, -1, -1, -1, -1, 1, 3, 3, 3, -1},
-		{5, 3, 3, 3, 3, 5, -1, -1, -1, 1, 7, 7, -1, -1, 1, -1, -1, -1, -1, 1, -1, 7, 7, 7, 1},
-		{7, 7, 7, 7, -1, 1, -1, -1, -1, -1, 1, 3, 3, 3, 3, -1, -1, -1, -1, 1, -1, 7, 7, 7, 1},
-		{-1, -1, -1, -1, -1, 1, -1, 1, -1, 1, 1, -1, 1, -1, 1, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1},
-		{-1, -1, -1, -1, -1, 1, 3, 3, 3, 3, -1, -1, -1, -1, 1, 7, 7, 7, 7, 1, -1, -1, -1, -1, -1},
-		{-1, -1, -1, -1, -1, -1, 1, -1, 1, -1, 7, 1, 7, 1, 3, 1, -1, 1, -1, 1, -1, -1, -1, -1, -1}
-	};
+	/** Every known arrow layout, from NoammAddons: the turn of each frame's arrow, a dot (-1) for no arrow. */
+	private static final int[][] SOLUTIONS = Stream.of(
+		"77...1....13333....1...71",
+		"..775.71.5......75.1..771",
+		"77...1....13.75....5...33",
+		"5333.5....77...1....1333.",
+		"533335...177..1....1.7771",
+		"7777.1....13333....1.7771",
+		".....1.1.11.1.11.1.1.....",
+		".....13333....177771.....",
+		"......1.1.717131.1.1....."
+	).map(layout -> layout.chars().map(c -> c == '.' ? -1 : c - '0').toArray()).toArray(int[][]::new);
 }

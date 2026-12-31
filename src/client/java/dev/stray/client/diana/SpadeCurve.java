@@ -53,20 +53,16 @@ final class SpadeCurve {
 	SpadeCurve(Vec3 p0, Vec3 look) {
 		this.p0 = p0;
 		this.p1 = p0.add(look.scale(4.0)).add(0.0, 3.0, 0.0);
-		Weights last = null;
-		for (int i = 0; i <= PIECES; i++) {
-			Weights w = weigh(i * PIECE_T);
-			if (last != null) {
-				pieceX[i - 1] = w.x - last.x;
-				pieceY[i - 1] = w.y - last.y;
-				pieceZ[i - 1] = w.z - last.z;
-				pieceEnd[i - 1] = w.end - last.end;
-			}
-			last = w;
-		}
+		Weights last = weigh(0.0);
 		double endSum = 0;
-		for (double e : pieceEnd) {
-			endSum += e;
+		for (int i = 0; i < PIECES; i++) {
+			Weights w = weigh((i + 1) * PIECE_T);
+			pieceX[i] = w.x - last.x;
+			pieceY[i] = w.y - last.y;
+			pieceZ[i] = w.z - last.z;
+			pieceEnd[i] = w.end - last.end;
+			endSum += pieceEnd[i];
+			last = w;
 		}
 		distanceToSteps = endSum / STEP_LENGTH;
 		lengthBoundSlack = withinBoundRange(p0.x, p0.y, p0.z) && withinBoundRange(p1.x, p1.y, p1.z)

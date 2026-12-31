@@ -60,20 +60,9 @@ public final class TitaniumTracker {
 		if (filterChanged || tick % 12 == 0) {
 			scan(level, origin, radius);
 		}
-		int radiusSq = radius * radius;
-		blocks.entrySet().removeIf(entry -> {
-			BlockPos pos = entry.getValue();
-			if (!filter.allows(pos)) {
-				return true;
-			}
-			if (origin.distSqr(pos) > (long) radiusSq * 4L) {
-				return true;
-			}
-			if (!level.hasChunkAt(pos)) {
-				return false;
-			}
-			return !isTitanium(level.getBlockState(pos));
-		});
+		blocks.values().removeIf(pos -> !filter.allows(pos)
+			|| origin.distSqr(pos) > radius * radius * 4L
+			|| level.hasChunkAt(pos) && !isTitanium(level.getBlockState(pos)));
 		rebuildView();
 	}
 
@@ -88,19 +77,13 @@ public final class TitaniumTracker {
 	}
 
 	public static MiningAreas.TitaniumFilter filter() {
-		StrayConfig config = StrayConfig.get();
-		if (config.titaniumEspAll) {
-			return MiningAreas.TitaniumFilter.ALL;
-		}
-		return MiningTracker.titaniumFilter();
+		return StrayConfig.get().titaniumEspAll ? MiningAreas.TitaniumFilter.ALL : MiningTracker.titaniumFilter();
 	}
 
 	public static boolean active() {
 		StrayConfig config = StrayConfig.get();
-		if (!config.titaniumEsp || !MiningTracker.inMiningIsland()) {
-			return false;
-		}
-		return config.titaniumEspAll || MiningTracker.hasTitaniumCommission();
+		return config.titaniumEsp && MiningTracker.inMiningIsland()
+			&& (config.titaniumEspAll || MiningTracker.hasTitaniumCommission());
 	}
 
 	private void rebuildView() {
@@ -112,81 +95,44 @@ public final class TitaniumTracker {
 		}
 	}
 
-	public static boolean isTitanium(BlockState state) {
-		return state != null && state.is(Blocks.POLISHED_DIORITE);
+	private static boolean isTitanium(BlockState state) {
+		return state.is(Blocks.POLISHED_DIORITE);
 	}
 
 	private void scan(ClientLevel level, BlockPos origin, int radius) {
-		int minX = origin.getX() - radius;
-		int maxX = origin.getX() + radius;
-		int minY = Math.max(level.getMinY(), origin.getY() - radius);
-		int maxY = Math.min(level.getMaxY(), origin.getY() + radius);
-		int minZ = origin.getZ() - radius;
-		int maxZ = origin.getZ() + radius;
-		int radiusSq = radius * radius;
-		int minChunkX = minX >> 4;
-		int maxChunkX = maxX >> 4;
-		int minChunkZ = minZ >> 4;
-		int maxChunkZ = maxZ >> 4;
-		for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
-			for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
-				if (!level.hasChunk(chunkX, chunkZ)) {
-					continue;
+		for (int chunkX = (origin.getX() - radius) >> 4; chunkX <= (origin.getX() + radius) >> 4; chunkX++) {
+			for (int chunkZ = (origin.getZ() - radius) >> 4; chunkZ <= (origin.getZ() + radius) >> 4; chunkZ++) {
+				if (level.hasChunk(chunkX, chunkZ)) {
+					scanChunk(level.getChunk(chunkX, chunkZ), origin, radius);
 				}
-				scanChunk(level.getChunk(chunkX, chunkZ), origin, radiusSq, minX, maxX, minY, maxY, minZ, maxZ);
 			}
 		}
 	}
 
-	private void scanChunk(
-		LevelChunk chunk,
-		BlockPos origin,
-		int radiusSq,
-		int minX,
-		int maxX,
-		int minY,
-		int maxY,
-		int minZ,
-		int maxZ
-	) {
+	private void scanChunk(LevelChunk chunk, BlockPos origin, int radius) {
 		LevelChunkSection[] sections = chunk.getSections();
-		int minSectionY = chunk.getMinSectionY();
+		int baseX = chunk.getPos().getMinBlockX();
+		int baseZ = chunk.getPos().getMinBlockZ();
 		for (int index = 0; index < sections.length; index++) {
 			LevelChunkSection section = sections[index];
-			if (section == null || section.hasOnlyAir() || !section.maybeHas(TitaniumTracker::isTitanium)) {
+			int baseY = (chunk.getMinSectionY() + index) << 4;
+			if (section == null || section.hasOnlyAir()
+				|| baseY + 15 < origin.getY() - radius || baseY > origin.getY() + radius
+				|| !section.maybeHas(TitaniumTracker::isTitanium)) {
 				continue;
 			}
-			int baseY = (minSectionY + index) << 4;
-			if (baseY + 15 < minY || baseY > maxY) {
-				continue;
-			}
-			int baseX = chunk.getPos().getMinBlockX();
-			int baseZ = chunk.getPos().getMinBlockZ();
 			for (int ly = 0; ly < 16; ly++) {
-				int y = baseY + ly;
-				if (y < minY || y > maxY) {
-					continue;
-				}
 				for (int lx = 0; lx < 16; lx++) {
-					int x = baseX + lx;
-					if (x < minX || x > maxX) {
-						continue;
-					}
 					for (int lz = 0; lz < 16; lz++) {
+						int x = baseX + lx;
+						int y = baseY + ly;
 						int z = baseZ + lz;
-						if (z < minZ || z > maxZ) {
-							continue;
-						}
 						long dx = x - origin.getX();
 						long dy = y - origin.getY();
 						long dz = z - origin.getZ();
-						if (dx * dx + dy * dy + dz * dz > radiusSq) {
-							continue;
-						}
-						if (!filter.allows(x, y, z)) {
-							continue;
-						}
-						if (isTitanium(section.getBlockState(lx, ly, lz))) {
+						if (dx * dx + dy * dy + dz * dz <= radius * radius
+							&& isTitanium(section.getBlockState(lx, ly, lz))
+							&& filter.allows(x, y, z)) {
 							BlockPos pos = new BlockPos(x, y, z);
 							blocks.put(pos.asLong(), pos);
 						}
@@ -195,5 +141,4 @@ public final class TitaniumTracker {
 			}
 		}
 	}
-
 }

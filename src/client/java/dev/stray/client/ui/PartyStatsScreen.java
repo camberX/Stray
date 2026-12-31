@@ -14,10 +14,6 @@ public final class PartyStatsScreen extends SubScreen {
 	// Kept, not made anew every frame: dragging goes on with the same setter.
 	private final DoubleConsumer seconds = t -> config.partyStatsSeconds = 3 + (int) Math.round(t * 27);
 
-	/** Where the next chip goes. */
-	private float chipX;
-	private float chipY;
-
 	public PartyStatsScreen(Screen parent) {
 		super("Party stats", parent, 420);
 		if (config.partyStatsHidden == null) {
@@ -39,63 +35,44 @@ public final class PartyStatsScreen extends SubScreen {
 		y = divider(x, y, w);
 		float h = Math.max(100f, Math.min(290f, room(y, GAP + BUTTON + 18f)));
 		y = scrollArea("party-stats", x, y, w, h, this::settings) + GAP;
-		y = buttons(x, y, w, new Object[][] {}, new Object[][] {
-			{"Preview", Style.SECONDARY, (Runnable) () -> {
-				onClose();
-				minecraft.gui.setScreen(null);
-				PartyFinderStats.present(PartyFinderStats.sample());
-			}},
-			{"Done", Style.PRIMARY, (Runnable) this::onClose}
-		});
+		y = buttons(x, y, w, List.of(), secondary("Preview", () -> {
+			onClose();
+			minecraft.gui.setScreen(null);
+			PartyFinderStats.present(PartyFinderStats.sample());
+		}), primary("Done", this::onClose));
 		return hint("Look anyone up with /stray pf <name>. Move the card in the HUD editor.", x, y + 6f, w, false);
 	}
 
 	private float settings(float x, float y, float w) {
 		y = section("Show as", x, y);
-		start(x, y);
+		startChips(x, y, w);
 		for (int i = 0; i < PartyFinderStats.MODES.length; i++) {
 			int mode = i;
-			flow(PartyFinderStats.MODES[i], x, w, config.partyStatsMode == i, () -> config.partyStatsMode = mode);
+			flowChip(PartyFinderStats.MODES[i], config.partyStatsMode == i, () -> config.partyStatsMode = mode);
 		}
-		y = chipY + 18f + GAP;
+		y = chipY + CHIP + GAP;
 		if (config.partyStatsMode != 1) {
 			y = slider("Card stays", config.partyStatsSeconds + " s", (config.partyStatsSeconds - 3) / 27f, x, y, w, seconds) + GAP;
 		}
 
 		y = section("Stats", x, y + 2f);
-		start(x, y);
+		startChips(x, y, w);
 		for (PartyFinderStats.Stat stat : PartyFinderStats.Stat.values()) {
-			flow(stat.label, x, w, stat.on(), () -> flip(config.partyStatsHidden, stat.name()));
+			flowChip(stat.label, stat.on(), () -> flip(config.partyStatsHidden, stat.name()));
 		}
-		y = chipY + 18f + GAP;
+		y = chipY + CHIP + GAP;
 
 		if (PartyFinderStats.Stat.PETS.on()) {
 			y = section("Important pets", x, y + 2f);
 			y = hint("Always listed, in red when they don't have it.", x, y - 2f, w, false) + 3f;
-			start(x, y);
+			startChips(x, y, w);
 			for (String type : PartyFinderStats.DUNGEON_PETS) {
-				flow(PartyFinderStats.shortPet(type), x, w, config.partyStatsPets.contains(type), () -> flip(config.partyStatsPets, type));
+				flowChip(PartyFinderStats.shortPet(type), config.partyStatsPets.contains(type), () -> flip(config.partyStatsPets, type));
 			}
-			y = chipY + 18f + GAP;
+			y = chipY + CHIP + GAP;
 			y = toggleRow("Also list their other dungeon pets", config.partyStatsOtherPets, x, y, w, on -> config.partyStatsOtherPets = on);
 		}
 		return y;
-	}
-
-	private void start(float x, float y) {
-		chipX = x;
-		chipY = y;
-	}
-
-	/** A chip after the last one, on the next line when it doesn't fit. */
-	private void flow(String label, float x, float w, boolean on, Runnable click) {
-		float cw = chipWidth(label);
-		if (chipX > x && chipX + cw > x + w) {
-			chipX = x;
-			chipY += 21f;
-		}
-		chip(label, chipX, chipY, on, click);
-		chipX += cw + 3f;
 	}
 
 	private static void flip(List<String> list, String value) {

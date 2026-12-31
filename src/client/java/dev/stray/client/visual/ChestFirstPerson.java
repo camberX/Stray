@@ -5,10 +5,17 @@ import com.mojang.math.Axis;
 import dev.stray.client.config.StrayConfig;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.phys.Vec3;
 
@@ -28,21 +35,21 @@ public final class ChestFirstPerson {
 	 * The torso (skin and jacket layer) under the chest, so it sits on something. Drawn later than
 	 * submitted, so the body's pose of this frame is kept and put back around the draw.
 	 */
-	private static void torso(PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector, net.minecraft.client.model.EntityModel<?> model, AvatarRenderState state) {
-		if (!(model instanceof net.minecraft.client.model.HumanoidModel<?> humanoid) || state.skin == null) {
+	private static void torso(PoseStack pose, SubmitNodeCollector collector, EntityModel<?> model, AvatarRenderState state) {
+		if (!(model instanceof HumanoidModel<?> humanoid) || state.skin == null) {
 			return;
 		}
-		net.minecraft.client.model.geom.ModelPart body = humanoid.body;
-		net.minecraft.client.model.geom.PartPose now = body.storePose();
+		ModelPart body = humanoid.body;
+		PartPose now = body.storePose();
 		int light = state.lightCoords;
-		collector.submitCustomGeometry(pose, net.minecraft.client.renderer.rendertype.RenderTypes.entityTranslucent(state.skin.body().texturePath()), (last, consumer) -> {
-			net.minecraft.client.model.geom.PartPose was = body.storePose();
+		collector.submitCustomGeometry(pose, RenderTypes.entityTranslucent(state.skin.body().texturePath()), (last, consumer) -> {
+			PartPose was = body.storePose();
 			boolean visible = body.visible;
 			body.loadPose(now);
 			body.visible = true;
 			PoseStack stack = new PoseStack();
 			stack.last().set(last);
-			body.render(stack, consumer, light, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+			body.render(stack, consumer, light, OverlayTexture.NO_OVERLAY);
 			body.loadPose(was);
 			body.visible = visible;
 		});
@@ -50,19 +57,18 @@ public final class ChestFirstPerson {
 
 	public static void init() {
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-			if (context.poseStack() == null) {
-				return;
+			if (context.poseStack() != null) {
+				draw(context.poseStack(), context.submitNodeCollector(), context.levelState().cameraRenderState.pos);
 			}
-			draw(context.poseStack(), context.submitNodeCollector(), context.levelState().cameraRenderState.pos);
 		});
 	}
 
 	@SuppressWarnings({"unchecked", "rawtypes"})
-	private static void draw(PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector, Vec3 camera) {
+	private static void draw(PoseStack pose, SubmitNodeCollector collector, Vec3 camera) {
 		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
-		if (config == null || !config.chestFirstPerson || player == null || !client.options.getCameraType().isFirstPerson()
+		if (!config.chestFirstPerson || player == null || !client.options.getCameraType().isFirstPerson()
 			|| player.isSpectator() || player.isInvisible() || player.getPose() != Pose.STANDING && player.getPose() != Pose.CROUCHING) {
 			return;
 		}

@@ -4,14 +4,13 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
 /** Reads Valve VPK v2 packages (pak01_dir.vpk plus pak01_NNN.vpk archives). Read only. */
-public final class Vpk implements AutoCloseable {
+public final class Vpk {
 	public record Entry(String path, int archive, int offset, int length, byte[] preload) {
 	}
 
@@ -20,8 +19,8 @@ public final class Vpk implements AutoCloseable {
 	private final String prefix;
 	private final Map<String, Entry> entries = new HashMap<>();
 	private final Map<Integer, RandomAccessFile> archives = new HashMap<>();
-	private byte[] dirFile;
-	private int dataStart;
+	private final byte[] dirFile;
+	private final int dataStart;
 
 	public Vpk(Path dirVpk) throws IOException {
 		this.dir = dirVpk.getParent();
@@ -36,28 +35,16 @@ public final class Vpk implements AutoCloseable {
 		int treeSize = b.getInt();
 		int header = 12;
 		if (version == 2) {
-			b.getInt();
-			b.getInt();
-			b.getInt();
-			b.getInt();
 			header = 28;
+			b.position(header);
 		}
 		dataStart = header + treeSize;
-		while (true) {
-			String ext = cstr(b);
-			if (ext.isEmpty()) {
-				break;
-			}
-			while (true) {
-				String folder = cstr(b);
-				if (folder.isEmpty()) {
-					break;
-				}
-				while (true) {
-					String file = cstr(b);
-					if (file.isEmpty()) {
-						break;
-					}
+		String ext;
+		while (!(ext = Kv3.cstr(b)).isEmpty()) {
+			String folder;
+			while (!(folder = Kv3.cstr(b)).isEmpty()) {
+				String file;
+				while (!(file = Kv3.cstr(b)).isEmpty()) {
 					b.getInt(); // crc
 					int preload = b.getShort() & 0xFFFF;
 					int archive = b.getShort() & 0xFFFF;
@@ -73,13 +60,6 @@ public final class Vpk implements AutoCloseable {
 		}
 	}
 
-	private static String cstr(ByteBuffer b) {
-		int start = b.position();
-		while (b.get() != 0) {
-		}
-		return new String(b.array(), start, b.position() - start - 1, StandardCharsets.UTF_8);
-	}
-
 	public Map<String, Entry> entries() {
 		return entries;
 	}
@@ -93,7 +73,7 @@ public final class Vpk implements AutoCloseable {
 		return e == null ? null : read(e);
 	}
 
-	public synchronized byte[] read(Entry e) throws IOException {
+	private synchronized byte[] read(Entry e) throws IOException {
 		byte[] out = new byte[e.preload.length + e.length];
 		System.arraycopy(e.preload, 0, out, 0, e.preload.length);
 		if (e.length > 0) {
@@ -110,13 +90,5 @@ public final class Vpk implements AutoCloseable {
 			}
 		}
 		return out;
-	}
-
-	@Override
-	public synchronized void close() throws IOException {
-		for (RandomAccessFile raf : archives.values()) {
-			raf.close();
-		}
-		archives.clear();
 	}
 }

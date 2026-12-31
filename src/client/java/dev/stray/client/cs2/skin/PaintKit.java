@@ -1,5 +1,6 @@
 package dev.stray.client.cs2.skin;
 
+import dev.stray.client.cs2.s2.Kv3;
 import dev.stray.client.cs2.s2.Resource;
 
 import java.util.HashMap;
@@ -8,57 +9,41 @@ import java.util.Map;
 
 /** One finish: the paint material's parameters plus the seed ranges from its composite material. */
 public final class PaintKit {
-	public final String name;
 	public final int style;
-	public final Map<String, Float> floats = new HashMap<>();
-	public final Map<String, Integer> ints = new HashMap<>();
-	public final Map<String, float[]> vectors = new HashMap<>();
+	private final Map<String, Float> floats = new HashMap<>();
+	private final Map<String, Integer> ints = new HashMap<>();
+	private final Map<String, float[]> vectors = new HashMap<>();
 	public final Map<String, String> textures = new HashMap<>();
 	/** Seed-rolled variables: name -> {minX, maxX, minY, maxY}; missing means the paint's fixed value. */
-	public final Map<String, float[]> ranges = new HashMap<>();
-	public float wearMin = 0f;
-	public float wearMax = 1f;
+	private final Map<String, float[]> ranges = new HashMap<>();
 
-	@SuppressWarnings("unchecked")
-	public PaintKit(String name, Map<String, Object> vmat, Map<String, Object> vcompmat) {
-		this.name = name;
-		for (Object o : (List<Object>) vmat.getOrDefault("m_intParams", List.of())) {
-			Map<String, Object> m = (Map<String, Object>) o;
+	private PaintKit(Map<String, Object> vmat, Map<String, Object> vcompmat) {
+		for (Map<String, Object> m : Kv3.maps(vmat, "m_intParams")) {
 			ints.put((String) m.get("m_name"), ((Number) m.get("m_nValue")).intValue());
 		}
-		for (Object o : (List<Object>) vmat.getOrDefault("m_floatParams", List.of())) {
-			Map<String, Object> m = (Map<String, Object>) o;
+		for (Map<String, Object> m : Kv3.maps(vmat, "m_floatParams")) {
 			floats.put((String) m.get("m_name"), ((Number) m.get("m_flValue")).floatValue());
 		}
-		for (Object o : (List<Object>) vmat.getOrDefault("m_vectorParams", List.of())) {
-			Map<String, Object> m = (Map<String, Object>) o;
-			vectors.put((String) m.get("m_name"), toFloats(m.get("m_value")));
+		for (Map<String, Object> m : Kv3.maps(vmat, "m_vectorParams")) {
+			float[] v = Kv3.floats(m.get("m_value"));
+			vectors.put((String) m.get("m_name"), v == null ? new float[4] : v);
 		}
-		for (Object o : (List<Object>) vmat.getOrDefault("m_textureParams", List.of())) {
-			Map<String, Object> m = (Map<String, Object>) o;
-			textures.put((String) m.get("m_name"), String.valueOf(m.get("m_pValue")));
-		}
+		KnifeMaterial.textures(vmat, textures);
 		style = ints.getOrDefault("F_PAINT_STYLE", 0);
-		if (vcompmat != null) {
-			collectRanges(vcompmat);
-		}
+		collectRanges(vcompmat);
 	}
 
-	@SuppressWarnings("unchecked")
 	private void collectRanges(Object node) {
 		if (node instanceof Map<?, ?> map) {
-			Object vars = map.get("m_vecLooseVariables");
-			if (vars instanceof List<?> list) {
+			if (map.get("m_vecLooseVariables") instanceof List<?> list) {
 				for (Object v : list) {
-					Map<String, Object> var = (Map<String, Object>) v;
-					if (!Boolean.TRUE.equals(var.get("m_bHasFloatBounds"))) {
-						continue;
+					Map<?, ?> var = (Map<?, ?>) v;
+					if (Boolean.TRUE.equals(var.get("m_bHasFloatBounds"))) {
+						ranges.put((String) var.get("m_strName"), new float[]{
+							f(var.get("m_flValueFloatX_Min")), f(var.get("m_flValueFloatX_Max")),
+							f(var.get("m_flValueFloatY_Min")), f(var.get("m_flValueFloatY_Max"))
+						});
 					}
-					String n = (String) var.get("m_strName");
-					ranges.put(n, new float[]{
-						f(var.get("m_flValueFloatX_Min")), f(var.get("m_flValueFloatX_Max")),
-						f(var.get("m_flValueFloatY_Min")), f(var.get("m_flValueFloatY_Max"))
-					});
 				}
 			}
 			for (Object v : map.values()) {
@@ -75,25 +60,8 @@ public final class PaintKit {
 		return o instanceof Number n ? n.floatValue() : 0f;
 	}
 
-	static float[] toFloats(Object o) {
-		if (o instanceof float[] f) {
-			return f;
-		}
-		if (o instanceof double[] d) {
-			float[] f = new float[d.length];
-			for (int i = 0; i < d.length; i++) {
-				f[i] = (float) d[i];
-			}
-			return f;
-		}
-		if (o instanceof List<?> l) {
-			float[] f = new float[l.size()];
-			for (int i = 0; i < f.length; i++) {
-				f[i] = ((Number) l.get(i)).floatValue();
-			}
-			return f;
-		}
-		return new float[4];
+	public int in(String key) {
+		return ints.getOrDefault(key, 0);
 	}
 
 	public float fl(String key, float def) {
@@ -101,8 +69,7 @@ public final class PaintKit {
 	}
 
 	public float[] vec(String key) {
-		float[] v = vectors.get(key);
-		return v == null ? new float[]{0, 0, 0, 0} : v;
+		return vectors.getOrDefault(key, new float[4]);
 	}
 
 	public static PaintKit load(Assets assets, String name) {
@@ -110,46 +77,33 @@ public final class PaintKit {
 		if (vmat == null) {
 			return null;
 		}
-		@SuppressWarnings("unchecked")
-		Map<String, Object> vm = (Map<String, Object>) vmat.kv3("DATA");
 		Resource comp = assets.resource("weapons/paints/legacy/" + name + ".vcompmat");
-		@SuppressWarnings("unchecked")
-		Map<String, Object> cm = comp == null ? null : (Map<String, Object>) comp.kv3("DATA");
-		return new PaintKit(name, vm, cm);
+		return new PaintKit(vmat.kv3("DATA"), comp == null ? null : comp.kv3("DATA"));
 	}
 
 	/** Seed-rolled values in CS2's order (same as CS:GO): pattern offset XY, pattern rotation, then wear and grunge transforms. */
-	public static final class Roll {
-		public float patternOffsetX;
-		public float patternOffsetY;
-		public float patternRotation;
-		public float wearScale;
-		public float wearOffsetX;
-		public float wearOffsetY;
-		public float wearRotation;
-		public float grungeScale;
-		public float grungeOffsetX;
-		public float grungeOffsetY;
-		public float grungeRotation;
+	public record Roll(Placement pattern, Placement wear, Placement grunge) {
+	}
+
+	/** How a texture is laid on the knife; {@code scale} is rolled first and the rotation last. */
+	public record Placement(float scale, float offsetX, float offsetY, float rotation) {
 	}
 
 	public Roll roll(int seed) {
 		ValveRandom r = new ValveRandom(seed);
-		Roll o = new Roll();
 		float[] off = vec("g_vPatternTexCoordOffset");
 		float[] po = ranges.get("g_vPatternTexCoordOffset");
-		o.patternOffsetX = draw(r, po, 0, off[0]);
-		o.patternOffsetY = draw(r, po, 2, off[1]);
-		o.patternRotation = draw(r, ranges.get("g_flPatternTexCoordRotation"), 0, fl("g_flPatternTexCoordRotation", 0f));
-		o.wearScale = r.nextFloat(1.6f, 1.8f);
-		o.wearOffsetX = r.nextFloat(0f, 1f);
-		o.wearOffsetY = r.nextFloat(0f, 1f);
-		o.wearRotation = r.nextFloat(0f, 360f);
-		o.grungeScale = r.nextFloat(1.6f, 1.8f);
-		o.grungeOffsetX = r.nextFloat(0f, 1f);
-		o.grungeOffsetY = r.nextFloat(0f, 1f);
-		o.grungeRotation = r.nextFloat(0f, 360f);
-		return o;
+		// Arguments are evaluated in order, so this is also the order of the draws.
+		return new Roll(
+			new Placement(1f, draw(r, po, 0, off[0]), draw(r, po, 2, off[1]),
+				draw(r, ranges.get("g_flPatternTexCoordRotation"), 0, fl("g_flPatternTexCoordRotation", 0f))),
+			placement(r),
+			placement(r)
+		);
+	}
+
+	private static Placement placement(ValveRandom r) {
+		return new Placement(r.nextFloat(1.6f, 1.8f), r.nextFloat(0f, 1f), r.nextFloat(0f, 1f), r.nextFloat(0f, 360f));
 	}
 
 	/** Always consumes one draw so later values line up with the game, rolled or not. */

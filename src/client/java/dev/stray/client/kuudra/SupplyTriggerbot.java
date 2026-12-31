@@ -34,12 +34,8 @@ public final class SupplyTriggerbot {
 	public static void beforeKeybinds(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
 		LocalPlayer player = client.player;
-		if (!config.kuudraSupplyTriggerbot || player == null || client.level == null) {
-			recastAtMs = 0;
-			return;
-		}
-		if (client.gui.screen() != null || player.isSpectator()
-			|| Kuudra.phase != Kuudra.Phase.SUPPLIES || !Kuudra.inKuudra() || !holdingRod(player)) {
+		if (!config.kuudraSupplyTriggerbot || player == null || client.level == null || client.gui.screen() != null || player.isSpectator()
+			|| Kuudra.phase != Kuudra.Phase.SUPPLIES || !Kuudra.inKuudra() || !player.getMainHandItem().is(Items.FISHING_ROD)) {
 			recastAtMs = 0;
 			return;
 		}
@@ -63,11 +59,6 @@ public final class SupplyTriggerbot {
 		nextReelMs = recastAtMs + 150;
 	}
 
-	private static boolean holdingRod(LocalPlayer player) {
-		ItemStack held = player.getMainHandItem();
-		return held.is(Items.FISHING_ROD);
-	}
-
 	private static boolean inPullCircle(Minecraft client, Vec3 hook) {
 		for (Giant giant : client.level.getEntitiesOfClass(Giant.class, client.player.getBoundingBox().inflate(64.0), SupplyTriggerbot::carriesCrate)) {
 			double angle = Math.toRadians(giant.getYRot() + ANGLE_OFFSET);
@@ -75,11 +66,8 @@ public final class SupplyTriggerbot {
 			double crateZ = giant.getZ() + CRATE_OFFSET * Math.sin(angle);
 			double dx = hook.x - (crateX + 0.5);
 			double dz = hook.z - (crateZ + 1.5);
-			if (dx * dx + dz * dz > PULL_RADIUS * PULL_RADIUS) {
-				continue;
-			}
 			// IQ's vertical window: up to 2 above the circle, down to 4 below the crate's bottom.
-			if (hook.y <= CRATE_Y + 2.0 && hook.y >= CRATE_Y - 1.0 - 4.0) {
+			if (dx * dx + dz * dz <= PULL_RADIUS * PULL_RADIUS && hook.y <= CRATE_Y + 2.0 && hook.y >= CRATE_Y - 1.0 - 4.0) {
 				return true;
 			}
 		}

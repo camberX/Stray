@@ -18,6 +18,15 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public final class BlockOutlineGlow {
 	private static final Identifier WHITE = Identifier.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png");
+	/** The corners of a box's six sides; bits 0, 1 and 2 are the far side of x, y and z. */
+	private static final int[] FACES = {
+		0, 1, 5, 4,
+		2, 6, 7, 3,
+		0, 2, 3, 1,
+		4, 5, 7, 6,
+		0, 4, 6, 2,
+		1, 3, 7, 5
+	};
 	private static volatile boolean cheapBlur;
 
 	private BlockOutlineGlow() {
@@ -25,24 +34,20 @@ public final class BlockOutlineGlow {
 
 	public static void init() {
 		LevelRenderEvents.AFTER_BLOCK_OUTLINE_EXTRACTION.register((context, hit) -> {
-			if (dev.stray.client.render.PovCapture.capturing()) {
+			if (PovCapture.capturing()) {
 				return;
 			}
-			if (active(context.levelState().blockOutlineRenderState)) {
-				cheapBlur = !context.levelState().shouldShowEntityOutlines;
+			boolean active = active(context.levelState().blockOutlineRenderState);
+			cheapBlur = active && !context.levelState().shouldShowEntityOutlines;
+			if (active) {
 				context.levelState().shouldShowEntityOutlines = true;
 				MobGlowRenderer.outlined(-1);
-			} else {
-				cheapBlur = false;
 			}
 		});
-		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !dev.stray.client.render.PovCapture.capturing() && !active(outline));
+		LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !PovCapture.capturing() && !active(outline));
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-			if (dev.stray.client.render.PovCapture.capturing()) {
-				return;
-			}
 			BlockOutlineRenderState outline = context.levelState().blockOutlineRenderState;
-			if (!active(outline) || context.poseStack() == null) {
+			if (PovCapture.capturing() || !active(outline) || context.poseStack() == null) {
 				return;
 			}
 			Vec3 camera = context.levelState().cameraRenderState.pos;
@@ -82,12 +87,10 @@ public final class BlockOutlineGlow {
 
 	public static int color() {
 		StrayConfig config = StrayConfig.get();
-		float opacity = StrayConfig.clamp(config.blockOutlineOpacity, 0.15f, 0.90f);
-		int alpha = Math.round(opacity * 255f);
-		return (alpha << 24) | (config.blockOutlineRgb & 0xFFFFFF);
+		return RenderCompat.argb(config.blockOutlineRgb, StrayConfig.clamp(config.blockOutlineOpacity, 0.15f, 0.90f));
 	}
 
-	private static void emitBox(
+	public static void emitBox(
 		VertexConsumer consumer,
 		PoseStack.Pose pose,
 		int color,
@@ -98,38 +101,12 @@ public final class BlockOutlineGlow {
 		float y1,
 		float z1
 	) {
-		quad(consumer, pose, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-		quad(consumer, pose, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
-		quad(consumer, pose, color, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0);
-		quad(consumer, pose, color, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-		quad(consumer, pose, color, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-		quad(consumer, pose, color, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1);
-	}
-
-	private static void quad(
-		VertexConsumer consumer,
-		PoseStack.Pose pose,
-		int color,
-		float x0,
-		float y0,
-		float z0,
-		float x1,
-		float y1,
-		float z1,
-		float x2,
-		float y2,
-		float z2,
-		float x3,
-		float y3,
-		float z3
-	) {
-		vertex(consumer, pose, color, x0, y0, z0, 0f, 0f);
-		vertex(consumer, pose, color, x1, y1, z1, 1f, 0f);
-		vertex(consumer, pose, color, x2, y2, z2, 1f, 1f);
-		vertex(consumer, pose, color, x3, y3, z3, 0f, 1f);
-	}
-
-	private static void vertex(VertexConsumer consumer, PoseStack.Pose pose, int color, float x, float y, float z, float u, float v) {
-		consumer.addVertex(pose, x, y, z).setUv(u, v).setColor(color);
+		for (int i = 0; i < FACES.length; i++) {
+			int corner = FACES[i];
+			int at = i & 3;
+			consumer.addVertex(pose, (corner & 1) == 0 ? x0 : x1, (corner & 2) == 0 ? y0 : y1, (corner & 4) == 0 ? z0 : z1)
+				.setUv(at == 1 || at == 2 ? 1f : 0f, at >= 2 ? 1f : 0f)
+				.setColor(color);
+		}
 	}
 }

@@ -3,19 +3,25 @@ package dev.stray.client.editor;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.input.MouseButtons;
+import dev.stray.client.mixin.CameraAccessor;
+import dev.stray.client.mixin.ProjectionAccessor;
 import dev.stray.client.movement.Freecam;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Camera;
-import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gizmos.GizmoProperties;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -23,6 +29,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -30,11 +37,14 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import org.joml.Vector3fc;
 
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * World editor: a Blender-style workspace around a free-flying camera. Everything it does goes
@@ -50,21 +60,48 @@ import java.util.Locale;
  */
 public final class WorldEditor {
 	public enum Tool {
-		BUILD("Build", "B", InputConstants.KEY_B),
-		SWAP("Replace", "E", InputConstants.KEY_E),
-		SELECT("Select", "V", InputConstants.KEY_V),
-		WAND("Magic wand", "M", InputConstants.KEY_M),
-		PAINT("Paint", "P", InputConstants.KEY_P),
-		REPLACE("Replace all", "G", InputConstants.KEY_G);
+		BUILD("Build", "B", InputConstants.KEY_B,
+			"LMB place · Ctrl LMB remove · MMB pick · RMB look · WASD fly · Ctrl Z undo",
+			null,
+			"Place", "LMB", "Remove", "Ctrl LMB", "Delete hovered", "X", "Pick block", "MMB"),
+		SWAP("Replace", "E", InputConstants.KEY_E,
+			"LMB replace hovered block · Ctrl LMB show the real block · hold to drag · MMB pick",
+			"The block under the cursor becomes the palette block. Hold to drag across blocks.",
+			"Replace block", "LMB", "Show real block", "Ctrl LMB", "Pick block", "MMB"),
+		SELECT("Select", "V", InputConstants.KEY_V,
+			"LMB drag select · F fill · R replace · X delete · Alt X restore · C deselect",
+			null,
+			"Drag a box", "LMB", "Extend", "Shift LMB", "Deselect", "C"),
+		WAND("Magic wand", "M", InputConstants.KEY_M,
+			"LMB connected blocks · Ctrl LMB every block of that type · Shift adds · F fill · R replace · X delete",
+			"Selects blocks of the clicked type. Then Fill, Replace or Delete them.",
+			"Connected", "LMB", "Every one", "Ctrl LMB", "Add to it", "Shift LMB"),
+		PAINT("Paint", "P", InputConstants.KEY_P,
+			"LMB paint · Ctrl LMB erase · [ ] brush · RMB look · WASD fly",
+			null,
+			"Paint", "LMB", "Erase", "Ctrl LMB", "Size", "[ ]"),
+		REPLACE("Replace all", "G", InputConstants.KEY_G,
+			"LMB replace every block of that type · Ctrl LMB undo it · RMB look",
+			"Every block of the clicked type becomes the palette block, also in chunks that load later.",
+			"Replace type", "LMB", "Undo a rule", "Ctrl LMB");
 
-		public final String label;
-		public final String keyLabel;
+		final String label;
+		final String keyLabel;
 		final int key;
+		/** The status bar line. */
+		final String hint;
+		/** What the tool does, shown under its keys, or null when they say enough. */
+		final String help;
+		/** Pairs of an action and its key or button. */
+		final String[] keys;
 
-		Tool(String label, String keyLabel, int key) {
+		Tool(String label, String keyLabel, int key, String hint, String help, String... keys) {
 			this.label = label;
 			this.keyLabel = keyLabel;
 			this.key = key;
+			this.hint = hint;
+			this.help = help;
+			this.keys = keys;
 		}
 	}
 
@@ -74,6 +111,7 @@ public final class WorldEditor {
 	public static final int MAX_BRUSH = 8;
 	private static final double REACH = 192.0;
 	private static final int HISTORY = 64;
+	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 	private static final String[] DEFAULT_PALETTE = {
 		"minecraft:stone", "minecraft:stone_bricks", "minecraft:oak_planks", "minecraft:glass", "minecraft:white_concrete",
 		"minecraft:black_concrete", "minecraft:grass_block", "minecraft:sea_lantern", "minecraft:air"
@@ -88,7 +126,6 @@ public final class WorldEditor {
 	private static BlockPos cornerB;
 	/** Magic wand selection: exact positions (instead of the box). */
 	private static LongOpenHashSet mask;
-	private static BlockPos maskMin;
 	/** The wand selection's outline: joined outside faces and edges. */
 	private static SelectionMesh maskMesh = new SelectionMesh();
 	private static BlockHitResult hover;
@@ -97,7 +134,6 @@ public final class WorldEditor {
 	/** The edit a held mouse button is adding to, so a whole stroke undoes at once. */
 	private static Op stroke;
 	private static int holdTicks;
-	private static boolean registered;
 	private static String status = "";
 	private static long statusUntil;
 
@@ -107,49 +143,37 @@ public final class WorldEditor {
 	private static boolean leftHeld;
 	private static boolean leftCtrl;
 	private static boolean selectDragging;
-	/** Cursor position in the viewport as 0..1 of the window, or NaN when it isn't over the viewport. */
-	private static double cursorX = Double.NaN;
+	private static boolean overViewport;
 
 	private WorldEditor() {
 	}
 
 	public static void init() {
-		if (registered) {
-			return;
-		}
-		registered = true;
 		LevelRenderEvents.BEFORE_GIZMOS.register(context -> emitGizmos());
 		// Survival bits (hotbar, hearts, xp, effects, scoreboard...) would poke out between the
 		// workspace windows; hidden while editing.
-		for (var id : List.of(
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HOTBAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.ARMOR_BAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HEALTH_BAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.FOOD_BAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.AIR_BAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.MOUNT_HEALTH,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.INFO_BAR,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.EXPERIENCE_LEVEL,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.HELD_ITEM_TOOLTIP,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.MOB_EFFECTS,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.SCOREBOARD,
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.OVERLAY_MESSAGE
+		for (Identifier id : List.of(
+			VanillaHudElements.HOTBAR,
+			VanillaHudElements.ARMOR_BAR,
+			VanillaHudElements.HEALTH_BAR,
+			VanillaHudElements.FOOD_BAR,
+			VanillaHudElements.AIR_BAR,
+			VanillaHudElements.MOUNT_HEALTH,
+			VanillaHudElements.INFO_BAR,
+			VanillaHudElements.EXPERIENCE_LEVEL,
+			VanillaHudElements.HELD_ITEM_TOOLTIP,
+			VanillaHudElements.MOB_EFFECTS,
+			VanillaHudElements.SCOREBOARD,
+			VanillaHudElements.OVERLAY_MESSAGE,
+			VanillaHudElements.CROSSHAIR
 		)) {
-			net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(id, original -> (graphics, delta) -> {
-				if (!active) {
+			HudElementRegistry.replaceElement(id, original -> (graphics, delta) -> {
+				// The cursor aims in the workspace; the crosshair only matters while looking around.
+				if (!active || looking && id == VanillaHudElements.CROSSHAIR) {
 					original.extractRenderState(graphics, delta);
 				}
 			});
 		}
-		// The cursor aims in the workspace; the crosshair only matters while looking around.
-		net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.replaceElement(
-			net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements.CROSSHAIR,
-			original -> (graphics, delta) -> {
-				if (!active || looking) {
-					original.extractRenderState(graphics, delta);
-				}
-			}
-		);
 	}
 
 	public static boolean active() {
@@ -174,16 +198,11 @@ public final class WorldEditor {
 			return;
 		}
 		loadPalette();
-		if (!Freecam.active()) {
-			Freecam.enable();
-		}
+		Freecam.enable();
 		if (!Freecam.active()) {
 			return;
 		}
 		active = true;
-		looking = false;
-		leftHeld = false;
-		stroke = null;
 		openWorkspace();
 		say(GhostBlocks.ready() ? "Hold right mouse to look around · WASD to fly" : "Finding out where you are...");
 	}
@@ -202,9 +221,7 @@ public final class WorldEditor {
 		if (client.gui.screen() instanceof EditorScreen) {
 			client.gui.setScreen(null);
 		}
-		if (Freecam.active()) {
-			Freecam.disable();
-		}
+		Freecam.disable();
 	}
 
 	private static void openWorkspace() {
@@ -216,9 +233,9 @@ public final class WorldEditor {
 
 	// ------------------------------------------------------------------ input from the workspace
 
-	/** The cursor moved over the workspace: where it is over the viewport (or NaN for "not over it"). */
-	public static void cursor(double nx, double ny) {
-		cursorX = nx;
+	/** Whether the cursor is over the viewport, set whenever it moved. */
+	public static void overViewport(boolean over) {
+		overViewport = over;
 	}
 
 	/** A mouse button went down over the viewport. */
@@ -230,41 +247,44 @@ public final class WorldEditor {
 			beginLook();
 			return;
 		}
-		GhostBlocks.visible(() -> {
-			updateHover(Minecraft.getInstance(), 1.0f);
-			if (which == 2) {
-				pick();
-				return;
-			}
-			if (!GhostBlocks.ready()) {
-				say("Still finding out where you are...");
-				return;
-			}
-			leftHeld = true;
-			leftCtrl = ctrl;
-			holdTicks = 0;
-			finishStroke();
-			switch (tool) {
-				case BUILD -> build();
-				case SWAP -> swap();
-				case PAINT -> paint();
-				case REPLACE -> replaceAll();
-				case WAND -> wand(ctrl, shift);
-				case SELECT -> {
-					if (hover == null) {
-						return;
-					}
-					mask = null;
-					if (shift && cornerA != null) {
-						cornerB = hover.getBlockPos();
-					} else {
-						cornerA = hover.getBlockPos();
-						cornerB = cornerA;
-					}
-					selectDragging = true;
+		updateHover(Minecraft.getInstance(), 1.0f);
+		if (which == 2) {
+			pick();
+			return;
+		}
+		if (!ready()) {
+			return;
+		}
+		leftHeld = true;
+		leftCtrl = ctrl;
+		holdTicks = 0;
+		finishStroke();
+		if (hover == null) {
+			return;
+		}
+		switch (tool) {
+			case BUILD -> build();
+			case SWAP -> swap();
+			case PAINT -> paint();
+			case REPLACE -> replaceAll();
+			case WAND -> wand(shift);
+			case SELECT -> {
+				mask = null;
+				cornerB = hover.getBlockPos();
+				if (!shift || cornerA == null) {
+					cornerA = cornerB;
 				}
+				selectDragging = true;
 			}
-		});
+		}
+	}
+
+	/** False, with a message, while the place isn't known yet. */
+	private static boolean ready() {
+		if (!GhostBlocks.ready()) {
+			say("Still finding out where you are...");
+		}
+		return GhostBlocks.ready();
 	}
 
 	/**
@@ -273,10 +293,9 @@ public final class WorldEditor {
 	 * follows the crosshair). Anything else lets go.
 	 */
 	public static void viewportPause() {
-		if (selectDragging && leftHeld) {
-			return;
+		if (!selectDragging || !leftHeld) {
+			viewportRelease();
 		}
-		viewportRelease();
 	}
 
 	public static void viewportRelease() {
@@ -295,18 +314,14 @@ public final class WorldEditor {
 
 	/** Hold right mouse: grab the mouse so it turns the camera, until the button is let go. */
 	private static void beginLook() {
-		Minecraft client = Minecraft.getInstance();
 		looking = true;
 		viewportPause();
-		client.mouseHandler.grabMouse();
+		Minecraft.getInstance().mouseHandler.grabMouse();
 	}
 
 	/** Every frame while the editor is on. */
 	public static void frame(Minecraft client) {
-		if (!active) {
-			return;
-		}
-		if (looking && !MouseButtons.down(InputConstants.MOUSE_BUTTON_RIGHT)) {
+		if (active && looking && !MouseButtons.down(InputConstants.MOUSE_BUTTON_RIGHT)) {
 			looking = false;
 			if (client.gui.screen() == null) {
 				openWorkspace();
@@ -314,110 +329,73 @@ public final class WorldEditor {
 		}
 	}
 
-	/** Mouse clicks and hotbar keys vanilla would handle while looking around: kept from it. */
-	public static void onInput(Minecraft client, int attacks, int uses, int picks, boolean attackHeld, boolean useHeld, int[] slots) {
-		if (!active) {
-			return;
-		}
-		var options = client.options;
-		drain(options.keyInventory);
-		drain(options.keyDrop);
-		drain(options.keySwapOffhand);
-		drain(options.keySocialInteractions);
-		drain(options.keySaveHotbarActivator);
-		drain(options.keyLoadHotbarActivator);
-		for (int i = 0; i < slots.length && i < SLOTS; i++) {
-			if (slots[i] > 0) {
+	/** Inventory and hotbar keys vanilla would handle while looking around: kept from it. */
+	public static void onInput(Options options) {
+		Freecam.swallow(options.keyInventory);
+		Freecam.swallow(options.keyDrop);
+		Freecam.swallow(options.keySwapOffhand);
+		Freecam.swallow(options.keySocialInteractions);
+		Freecam.swallow(options.keySaveHotbarActivator);
+		Freecam.swallow(options.keyLoadHotbarActivator);
+		for (int i = 0; i < options.keyHotbarSlots.length; i++) {
+			if (Freecam.drain(options.keyHotbarSlots[i]) > 0) {
 				slot = i;
 			}
 		}
 	}
 
-	private static int drain(KeyMapping key) {
-		int count = 0;
-		while (key.consumeClick()) {
-			count++;
+	/** A key pressed in the workspace (not in a text field). */
+	public static void key(int key, boolean ctrl, boolean shift, boolean alt) {
+		if (ctrl) {
+			if (key == InputConstants.KEY_Y || key == InputConstants.KEY_Z && shift) {
+				redo();
+			} else if (key == InputConstants.KEY_Z) {
+				undo();
+			}
+			return;
 		}
-		key.setDown(false);
-		return count;
-	}
-
-	/** A key pressed in the workspace (not in a text field). Returns true when the editor used it. */
-	public static boolean key(int key, boolean ctrl, boolean shift, boolean alt) {
+		for (Tool each : Tool.values()) {
+			if (key == each.key) {
+				setTool(each);
+				return;
+			}
+		}
+		if (key >= InputConstants.KEY_1 && key <= InputConstants.KEY_9) {
+			slot = key - InputConstants.KEY_1;
+			return;
+		}
 		Minecraft client = Minecraft.getInstance();
-		boolean[] used = {true};
-		GhostBlocks.visible(() -> {
-			if (ctrl) {
-				if (key == InputConstants.KEY_Z) {
-					if (shift) {
-						redo();
-					} else {
-						undo();
-					}
-				} else if (key == InputConstants.KEY_Y) {
-					redo();
-				} else {
-					used[0] = false;
-				}
-				return;
-			}
-			for (Tool each : Tool.values()) {
-				if (key == each.key) {
-					setTool(each);
-					return;
-				}
-			}
-			int digit = digit(key);
-			if (digit >= 0) {
-				slot = digit;
-				return;
-			}
-			if (key == InputConstants.KEY_LBRACKET) {
-				brush(-1);
-			} else if (key == InputConstants.KEY_RBRACKET) {
-				brush(1);
-			} else if (key == InputConstants.KEY_H) {
+		switch (key) {
+			case InputConstants.KEY_LBRACKET -> brush(-1);
+			case InputConstants.KEY_RBRACKET -> brush(1);
+			case InputConstants.KEY_H -> {
 				GhostBlocks.setShown(!StrayConfig.get().editorShowEdits);
 				say(StrayConfig.get().editorShowEdits ? "Edits shown" : "Edits hidden");
-			} else if (key == InputConstants.KEY_T) {
-				client.gui.openChatScreen(ChatComponent.ChatMethod.MESSAGE);
-			} else if (key == InputConstants.KEY_SLASH) {
-				client.gui.openChatScreen(ChatComponent.ChatMethod.COMMAND);
-			} else if (key == InputConstants.KEY_F) {
-				fillSelection(palette());
-			} else if (key == InputConstants.KEY_R) {
-				replaceInSelection();
-			} else if (key == InputConstants.KEY_X || key == InputConstants.KEY_DELETE) {
+			}
+			case InputConstants.KEY_T -> client.gui.openChatScreen(ChatComponent.ChatMethod.MESSAGE);
+			case InputConstants.KEY_SLASH -> client.gui.openChatScreen(ChatComponent.ChatMethod.COMMAND);
+			case InputConstants.KEY_F -> fillSelection(palette());
+			case InputConstants.KEY_R -> replaceInSelection();
+			case InputConstants.KEY_X, InputConstants.KEY_DELETE -> {
 				if (alt) {
-					restoreSelection();
+					fillSelection(null);
 				} else if (tool == Tool.SELECT || hasSelection() && tool != Tool.BUILD) {
-					fillSelection(Blocks.AIR.defaultBlockState());
+					fillSelection(AIR);
 				} else if (hover != null && GhostBlocks.ready()) {
 					finishStroke();
-					edit(hover.getBlockPos(), Blocks.AIR.defaultBlockState(), true);
+					apply(strokeOp(), hover.getBlockPos(), AIR);
 					finishStroke();
 				}
-			} else if (key == InputConstants.KEY_C || alt && key == InputConstants.KEY_A) {
-				clearSelection();
-				say("Deselected");
-			} else {
-				used[0] = false;
 			}
-		});
-		return used[0];
-	}
-
-	private static int digit(int key) {
-		int[] keys = {
-			InputConstants.KEY_1, InputConstants.KEY_2, InputConstants.KEY_3, InputConstants.KEY_4, InputConstants.KEY_5,
-			InputConstants.KEY_6, InputConstants.KEY_7, InputConstants.KEY_8, InputConstants.KEY_9
-		};
-		for (int i = 0; i < keys.length; i++) {
-			if (keys[i] == key) {
-				return i;
+			case InputConstants.KEY_A, InputConstants.KEY_C -> {
+				if (alt || key == InputConstants.KEY_C) {
+					clearSelection();
+					say("Deselected");
+				}
+			}
+			default -> {
 			}
 		}
-		return -1;
 	}
 
 	/** End of client tick: keeps the workspace open, repeats held clicks. */
@@ -436,19 +414,17 @@ public final class WorldEditor {
 		if (leftHeld && !MouseButtons.down(InputConstants.MOUSE_BUTTON_LEFT)) {
 			viewportRelease();
 		}
-		if (leftHeld && client.gui.screen() instanceof EditorScreen) {
-			holdTicks++;
-			if (holdTicks > 5 && holdTicks % 2 == 0) {
-				GhostBlocks.visible(() -> {
-					updateHover(client, 1.0f);
-					if (tool == Tool.BUILD) {
-						build();
-					} else if (tool == Tool.SWAP) {
-						swap();
-					} else if (tool == Tool.PAINT) {
-						paint();
-					}
-				});
+		if (leftHeld && client.gui.screen() instanceof EditorScreen && ++holdTicks > 5 && holdTicks % 2 == 0) {
+			updateHover(client, 1.0f);
+			if (hover == null) {
+				return;
+			}
+			switch (tool) {
+				case BUILD -> build();
+				case SWAP -> swap();
+				case PAINT -> paint();
+				default -> {
+				}
 			}
 		}
 	}
@@ -459,8 +435,7 @@ public final class WorldEditor {
 			brush(amount > 0 ? 1 : -1);
 			return;
 		}
-		Vec3 step = Freecam.look().scale(Math.signum(amount) * Math.max(1.0, Freecam.speed() * 3.0));
-		Freecam.glide(step);
+		Freecam.glide(Freecam.look().scale(Math.signum(amount) * Math.max(1.0, Freecam.speed() * 3.0)));
 	}
 
 	/** Scroll while looking around (no workspace): palette slot. */
@@ -474,22 +449,21 @@ public final class WorldEditor {
 
 	/** Removes the replace rule for {@code from} (undoable). */
 	public static void removeRule(Block from) {
-		List<GhostBlocks.Rule> before = new ArrayList<>(GhostBlocks.rules());
+		List<GhostBlocks.Rule> before = List.copyOf(GhostBlocks.rules());
 		GhostBlocks.removeRule(from);
-		push(Op.rules(before, new ArrayList<>(GhostBlocks.rules())));
+		push(new Op().rules(before));
 	}
 
 	// ------------------------------------------------------------------ sharing
 
 	/** Reads a build in the background (block configs can be tens of megabytes), then adds it to this place. */
-	public static void importBuild(java.util.function.Supplier<GhostBlocks.Build> read, String from) {
-		if (!GhostBlocks.ready()) {
-			say("Still finding out where you are...");
+	public static void importBuild(Supplier<GhostBlocks.Build> read, String from) {
+		if (!ready()) {
 			return;
 		}
 		String area = GhostBlocks.areaKey();
 		say("Reading " + from + "...");
-		java.util.concurrent.CompletableFuture.supplyAsync(read).whenCompleteAsync((build, error) -> {
+		CompletableFuture.supplyAsync(read).whenCompleteAsync((build, error) -> {
 			if (!area.equals(GhostBlocks.areaKey())) {
 				say("You changed places, nothing was imported");
 				return;
@@ -504,41 +478,36 @@ public final class WorldEditor {
 			say("That isn't a Stray build or a block config");
 			return;
 		}
-		if (!GhostBlocks.ready()) {
-			say("Still finding out where you are...");
+		if (!ready()) {
 			return;
 		}
 		finishStroke();
 		Op op = new Op();
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 		GhostBlocks.bulk(() -> {
 			for (var entry : build.placed().long2ObjectEntrySet()) {
-				apply(op, cursor.set(entry.getLongKey()).immutable(), entry.getValue());
+				apply(op, BlockPos.of(entry.getLongKey()), entry.getValue());
 			}
 		});
-		if (!build.rules().isEmpty()) {
-			List<GhostBlocks.Rule> before = new ArrayList<>(GhostBlocks.rules());
-			boolean changed = false;
-			for (GhostBlocks.Rule rule : build.rules()) {
-				GhostBlocks.Rule current = GhostBlocks.ruleFor(rule.from);
-				if (current == null || current.to != rule.to) {
-					changed |= GhostBlocks.addRule(rule.from, rule.to);
-				}
-			}
-			if (changed) {
-				op.rulesBefore = before;
-				op.rulesAfter = new ArrayList<>(GhostBlocks.rules());
+		List<GhostBlocks.Rule> before = List.copyOf(GhostBlocks.rules());
+		boolean changed = false;
+		for (GhostBlocks.Rule rule : build.rules()) {
+			GhostBlocks.Rule current = GhostBlocks.ruleFor(rule.from);
+			if (current == null || current.to != rule.to) {
+				changed |= GhostBlocks.addRule(rule.from, rule.to);
 			}
 		}
+		if (changed) {
+			op.rules(before);
+		}
 		push(op);
-		String origin = build.area() == null || build.area().isEmpty() || build.area().equals(GhostBlocks.areaKey())
+		String origin = build.area().isEmpty() || build.area().equals(GhostBlocks.areaKey())
 			? "" : " (made in " + EditArea.label(build.area()) + ")";
 		say("Imported " + build.placed().size() + " blocks, " + build.rules().size() + " rules" + (from == null ? "" : " from " + from) + origin
 			+ (build.skipped() == 0 ? "" : ", skipped " + build.skipped() + " unknown"));
 	}
 
 	public static void exportBuild() {
-		java.nio.file.Path file = GhostBlocks.exportFile();
+		Path file = GhostBlocks.exportFile();
 		if (file == null) {
 			say("Nothing to export here yet");
 			return;
@@ -546,31 +515,22 @@ public final class WorldEditor {
 		String code = GhostBlocks.shareCode();
 		if (code != null) {
 			Minecraft.getInstance().keyboardHandler.setClipboard(code);
-			say("Saved " + file.getFileName() + " · share code copied");
-		} else {
-			say("Saved " + file.getFileName() + " (too big for a share code)");
 		}
+		say("Saved " + file.getFileName() + (code != null ? " · share code copied" : " (too big for a share code)"));
 	}
 
 	// ------------------------------------------------------------------ tools
 
 	private static void build() {
-		if (hover == null) {
-			return;
-		}
 		if (leftCtrl) {
-			apply(strokeOp(), hover.getBlockPos(), Blocks.AIR.defaultBlockState());
+			apply(strokeOp(), hover.getBlockPos(), AIR);
 		} else {
-			BlockPos at = hover.getBlockPos().relative(hover.getDirection());
-			apply(strokeOp(), at, orient(palette(), hover));
+			apply(strokeOp(), hover.getBlockPos().relative(hover.getDirection()), orient(palette(), hover));
 		}
 	}
 
 	/** Replace: the hovered block becomes the palette block (Ctrl: shows the real block again). */
 	private static void swap() {
-		if (hover == null) {
-			return;
-		}
 		BlockPos pos = hover.getBlockPos();
 		if (leftCtrl) {
 			if (GhostBlocks.placedAt(pos) != null) {
@@ -580,17 +540,12 @@ public final class WorldEditor {
 		}
 		BlockState shown = GhostBlocks.shown(pos);
 		BlockState paint = palette();
-		if (shown == paint) {
-			return;
+		if (shown != paint) {
+			apply(strokeOp(), pos, GhostBlocks.reshape(shown, paint));
 		}
-		apply(strokeOp(), pos, GhostBlocks.reshape(shown, paint));
 	}
 
 	private static void paint() {
-		if (hover == null) {
-			return;
-		}
-		boolean erase = leftCtrl;
 		BlockState paint = palette();
 		int r = brushSize();
 		BlockPos center = hover.getBlockPos();
@@ -603,13 +558,8 @@ public final class WorldEditor {
 					}
 					BlockPos pos = center.offset(dx, dy, dz);
 					BlockState shown = GhostBlocks.shown(pos);
-					if (shown.isAir()) {
-						continue;
-					}
-					if (erase) {
-						apply(op, pos, Blocks.AIR.defaultBlockState());
-					} else if (shown != paint) {
-						apply(op, pos, GhostBlocks.reshape(shown, paint));
+					if (!shown.isAir() && (leftCtrl || shown != paint)) {
+						apply(op, pos, leftCtrl ? AIR : GhostBlocks.reshape(shown, paint));
 					}
 				}
 			}
@@ -617,9 +567,6 @@ public final class WorldEditor {
 	}
 
 	private static void replaceAll() {
-		if (hover == null) {
-			return;
-		}
 		BlockState looked = GhostBlocks.shown(hover.getBlockPos());
 		if (looked.isAir()) {
 			return;
@@ -632,14 +579,14 @@ public final class WorldEditor {
 				break;
 			}
 		}
-		List<GhostBlocks.Rule> before = new ArrayList<>(GhostBlocks.rules());
+		List<GhostBlocks.Rule> before = List.copyOf(GhostBlocks.rules());
 		if (leftCtrl) {
 			if (GhostBlocks.ruleFor(from) == null) {
 				say("No replace rule for " + name(from.defaultBlockState()));
 				return;
 			}
 			GhostBlocks.removeRule(from);
-			push(Op.rules(before, new ArrayList<>(GhostBlocks.rules())));
+			push(new Op().rules(before));
 			say(name(from.defaultBlockState()) + " is back to normal");
 			return;
 		}
@@ -652,26 +599,29 @@ public final class WorldEditor {
 			say("That's the most replace rules one place can have");
 			return;
 		}
-		push(Op.rules(before, new ArrayList<>(GhostBlocks.rules())));
+		push(new Op().rules(before));
 		say("Every " + name(from.defaultBlockState()) + " is now " + name(to));
 	}
 
 	// ------------------------------------------------------------------ selection actions
 
 	public static boolean hasSelection() {
-		return mask != null && !mask.isEmpty() || cornerA != null && cornerB != null;
+		return mask != null || cornerA != null;
 	}
 
 	public static long selectionVolume() {
-		if (!hasSelection()) {
-			return 0;
-		}
 		if (mask != null) {
 			return mask.size();
 		}
-		return (long) (Math.abs(cornerA.getX() - cornerB.getX()) + 1)
-			* (Math.abs(cornerA.getY() - cornerB.getY()) + 1)
-			* (Math.abs(cornerA.getZ() - cornerB.getZ()) + 1);
+		if (cornerA == null) {
+			return 0;
+		}
+		BoundingBox box = selectionBox();
+		return (long) box.getXSpan() * box.getYSpan() * box.getZSpan();
+	}
+
+	private static BoundingBox selectionBox() {
+		return BoundingBox.fromCorners(cornerA, cornerB);
 	}
 
 	public static void clearSelection() {
@@ -683,15 +633,12 @@ public final class WorldEditor {
 	// ------------------------------------------------------------------ magic wand
 
 	/** Selects the clicked block's connected blocks of the same type (Ctrl: every one around). Shift adds. */
-	private static void wand(boolean everywhere, boolean add) {
-		if (hover == null) {
-			return;
-		}
+	private static void wand(boolean add) {
 		Block target = GhostBlocks.shown(hover.getBlockPos()).getBlock();
 		if (target == Blocks.AIR) {
 			return;
 		}
-		LongOpenHashSet found = everywhere ? allOfType(target) : connected(hover.getBlockPos(), target);
+		LongOpenHashSet found = leftCtrl ? allOfType(target) : connected(hover.getBlockPos(), target);
 		boolean capped = found.size() >= MAX_OP;
 		if (add && mask != null) {
 			mask.addAll(found);
@@ -700,14 +647,17 @@ public final class WorldEditor {
 		}
 		cornerA = null;
 		cornerB = null;
-		maskBounds();
-		say((everywhere ? "Selected every " : "Selected ") + found.size() + " " + name(target.defaultBlockState())
+		maskMesh = SelectionMesh.build(mask);
+		if (mask.isEmpty()) {
+			mask = null;
+		}
+		say((leftCtrl ? "Selected every " : "Selected ") + found.size() + " " + name(target.defaultBlockState())
 			+ (capped ? " (limit reached)" : "") + (add ? " · " + mask.size() + " in total" : ""));
 	}
 
 	private static LongOpenHashSet connected(BlockPos start, Block target) {
 		LongOpenHashSet seen = new LongOpenHashSet();
-		it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue queue = new it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue();
+		LongArrayFIFOQueue queue = new LongArrayFIFOQueue();
 		seen.add(start.asLong());
 		queue.enqueue(start.asLong());
 		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
@@ -716,11 +666,7 @@ public final class WorldEditor {
 			long pos = queue.dequeueLong();
 			for (Direction direction : directions) {
 				long next = BlockPos.offset(pos, direction);
-				if (seen.contains(next)) {
-					continue;
-				}
-				cursor.set(next);
-				if (GhostBlocks.shown(cursor).getBlock() == target) {
+				if (!seen.contains(next) && GhostBlocks.shown(cursor.set(next)).getBlock() == target) {
 					seen.add(next);
 					queue.enqueue(next);
 					if (seen.size() >= MAX_OP) {
@@ -773,26 +719,7 @@ public final class WorldEditor {
 		return out;
 	}
 
-	private static void maskBounds() {
-		if (mask == null || mask.isEmpty()) {
-			mask = null;
-			maskMin = null;
-			maskMesh = new SelectionMesh();
-			return;
-		}
-		int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
-		for (long pos : mask) {
-			int x = BlockPos.getX(pos);
-			int y = BlockPos.getY(pos);
-			int z = BlockPos.getZ(pos);
-			x0 = Math.min(x0, x);
-			y0 = Math.min(y0, y);
-			z0 = Math.min(z0, z);
-		}
-		maskMin = new BlockPos(x0, y0, z0);
-		maskMesh = SelectionMesh.build(mask);
-	}
-
+	/** Every block of the selection becomes {@code state}; null brings the server's blocks back. */
 	public static void fillSelection(BlockState state) {
 		if (!checkSelection()) {
 			return;
@@ -800,7 +727,7 @@ public final class WorldEditor {
 		Op op = new Op();
 		forSelection(pos -> apply(op, pos, state));
 		push(op);
-		say((state.isAir() ? "Cleared " : "Filled ") + op.size() + " blocks");
+		say((state == null ? "Restored " : state.isAir() ? "Cleared " : "Filled ") + op.size() + " blocks");
 	}
 
 	/** In the selection, the looked-at block's type (or every solid block) becomes the palette block. */
@@ -814,33 +741,16 @@ public final class WorldEditor {
 		Op op = new Op();
 		forSelection(pos -> {
 			BlockState shown = GhostBlocks.shown(pos);
-			if (shown.isAir() || target != null && shown.getBlock() != target || shown == paint) {
-				return;
+			if (!shown.isAir() && (target == null || shown.getBlock() == target) && shown != paint) {
+				apply(op, pos, GhostBlocks.reshape(shown, paint));
 			}
-			apply(op, pos, GhostBlocks.reshape(shown, paint));
 		});
 		push(op);
 		say("Replaced " + op.size() + (target == null ? " blocks" : " " + name(target.defaultBlockState())));
 	}
 
-	/** Undoes every edit inside the selection: the server's blocks come back. */
-	public static void restoreSelection() {
-		if (!checkSelection()) {
-			return;
-		}
-		Op op = new Op();
-		forSelection(pos -> {
-			if (GhostBlocks.placedAt(pos) != null) {
-				apply(op, pos, null);
-			}
-		});
-		push(op);
-		say("Restored " + op.size() + " blocks");
-	}
-
 	private static boolean checkSelection() {
-		if (!GhostBlocks.ready()) {
-			say("Still finding out where you are...");
+		if (!ready()) {
 			return false;
 		}
 		if (!hasSelection()) {
@@ -854,22 +764,17 @@ public final class WorldEditor {
 		return true;
 	}
 
-	private static void forSelection(java.util.function.Consumer<BlockPos> action) {
+	private static void forSelection(Consumer<BlockPos> action) {
 		if (mask != null) {
 			for (long pos : mask.toLongArray()) {
 				action.accept(BlockPos.of(pos));
 			}
 			return;
 		}
-		int x0 = Math.min(cornerA.getX(), cornerB.getX());
-		int y0 = Math.min(cornerA.getY(), cornerB.getY());
-		int z0 = Math.min(cornerA.getZ(), cornerB.getZ());
-		int x1 = Math.max(cornerA.getX(), cornerB.getX());
-		int y1 = Math.max(cornerA.getY(), cornerB.getY());
-		int z1 = Math.max(cornerA.getZ(), cornerB.getZ());
-		for (int y = y0; y <= y1; y++) {
-			for (int z = z0; z <= z1; z++) {
-				for (int x = x0; x <= x1; x++) {
+		BoundingBox box = selectionBox();
+		for (int y = box.minY(); y <= box.maxY(); y++) {
+			for (int z = box.minZ(); z <= box.maxZ(); z++) {
+				for (int x = box.minX(); x <= box.maxX(); x++) {
 					action.accept(new BlockPos(x, y, z));
 				}
 			}
@@ -877,13 +782,6 @@ public final class WorldEditor {
 	}
 
 	// ------------------------------------------------------------------ edits and history
-
-	private static void edit(BlockPos pos, BlockState state, boolean fresh) {
-		if (fresh) {
-			finishStroke();
-		}
-		apply(strokeOp(), pos, state);
-	}
 
 	private static Op strokeOp() {
 		if (stroke == null) {
@@ -912,7 +810,7 @@ public final class WorldEditor {
 	}
 
 	private static void push(Op op) {
-		if (op == null || op.empty()) {
+		if (op.empty()) {
 			return;
 		}
 		UNDO.push(op);
@@ -924,25 +822,22 @@ public final class WorldEditor {
 
 	public static void undo() {
 		finishStroke();
-		Op op = UNDO.poll();
-		if (op == null) {
-			say("Nothing to undo");
-			return;
-		}
-		GhostBlocks.bulk(op::revert);
-		REDO.push(op);
-		say("Undid " + op.describe());
+		step(UNDO, REDO, false);
 	}
 
 	public static void redo() {
-		Op op = REDO.poll();
+		step(REDO, UNDO, true);
+	}
+
+	private static void step(Deque<Op> from, Deque<Op> to, boolean redo) {
+		Op op = from.poll();
 		if (op == null) {
-			say("Nothing to redo");
+			say(redo ? "Nothing to redo" : "Nothing to undo");
 			return;
 		}
-		GhostBlocks.bulk(op::replay);
-		UNDO.push(op);
-		say("Redid " + op.describe());
+		GhostBlocks.bulk(() -> op.show(redo));
+		to.push(op);
+		say((redo ? "Redid " : "Undid ") + op.describe());
 	}
 
 	public static boolean canUndo() {
@@ -966,20 +861,15 @@ public final class WorldEditor {
 		private List<GhostBlocks.Rule> rulesBefore;
 		private List<GhostBlocks.Rule> rulesAfter;
 
-		static Op rules(List<GhostBlocks.Rule> before, List<GhostBlocks.Rule> after) {
-			Op op = new Op();
-			op.rulesBefore = before;
-			op.rulesAfter = after;
-			return op;
+		/** Adds the rule change since {@code before}. */
+		Op rules(List<GhostBlocks.Rule> before) {
+			rulesBefore = before;
+			rulesAfter = List.copyOf(GhostBlocks.rules());
+			return this;
 		}
 
 		void record(long pos, BlockState before, BlockState after) {
-			BlockState[] entry = blocks.get(pos);
-			if (entry == null) {
-				blocks.put(pos, new BlockState[] {before, after});
-			} else {
-				entry[1] = after;
-			}
+			blocks.computeIfAbsent(pos, k -> new BlockState[] {before, after})[1] = after;
 		}
 
 		int size() {
@@ -990,23 +880,14 @@ public final class WorldEditor {
 			return blocks.isEmpty() && rulesBefore == null;
 		}
 
-		void revert() {
-			if (rulesBefore != null) {
-				GhostBlocks.replaceRules(rulesBefore);
+		/** Puts the state before or after this step back. */
+		void show(boolean after) {
+			List<GhostBlocks.Rule> rules = after ? rulesAfter : rulesBefore;
+			if (rules != null) {
+				GhostBlocks.replaceRules(rules);
 			}
-			BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 			for (var entry : blocks.long2ObjectEntrySet()) {
-				GhostBlocks.set(cursor.set(entry.getLongKey()).immutable(), entry.getValue()[0]);
-			}
-		}
-
-		void replay() {
-			if (rulesAfter != null) {
-				GhostBlocks.replaceRules(rulesAfter);
-			}
-			BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-			for (var entry : blocks.long2ObjectEntrySet()) {
-				GhostBlocks.set(cursor.set(entry.getLongKey()).immutable(), entry.getValue()[1]);
+				GhostBlocks.set(BlockPos.of(entry.getLongKey()), entry.getValue()[after ? 1 : 0]);
 			}
 		}
 
@@ -1027,10 +908,7 @@ public final class WorldEditor {
 		paletteLoaded = true;
 		List<String> saved = StrayConfig.get().editorPalette;
 		for (int i = 0; i < SLOTS; i++) {
-			BlockState state = null;
-			if (saved != null && i < saved.size()) {
-				state = GhostBlocks.parseState(saved.get(i));
-			}
+			BlockState state = saved != null && i < saved.size() ? GhostBlocks.parseState(saved.get(i)) : null;
 			if (state == null) {
 				state = GhostBlocks.parseState(DEFAULT_PALETTE[i]);
 			}
@@ -1038,19 +916,8 @@ public final class WorldEditor {
 		}
 	}
 
-	private static void savePalette() {
-		StrayConfig config = StrayConfig.get();
-		List<String> out = new ArrayList<>();
-		for (BlockState state : PALETTE) {
-			out.add(GhostBlocks.describe(state));
-		}
-		config.editorPalette = out;
-		config.save();
-	}
-
 	public static BlockState palette() {
-		loadPalette();
-		return PALETTE[slot];
+		return paletteAt(slot);
 	}
 
 	public static BlockState paletteAt(int index) {
@@ -1060,11 +927,14 @@ public final class WorldEditor {
 
 	public static void setPalette(int index, BlockState state) {
 		loadPalette();
-		if (state == null) {
-			return;
-		}
 		PALETTE[Math.floorMod(index, SLOTS)] = state;
-		savePalette();
+		StrayConfig config = StrayConfig.get();
+		List<String> out = new ArrayList<>();
+		for (BlockState each : PALETTE) {
+			out.add(GhostBlocks.describe(each));
+		}
+		config.editorPalette = out;
+		config.save();
 	}
 
 	public static int slot() {
@@ -1092,7 +962,7 @@ public final class WorldEditor {
 	}
 
 	public static void setTool(Tool next) {
-		if (next == null || next == tool) {
+		if (next == tool) {
 			return;
 		}
 		finishStroke();
@@ -1114,47 +984,42 @@ public final class WorldEditor {
 	// ------------------------------------------------------------------ orienting placed blocks
 
 	private static BlockState orient(BlockState state, BlockHitResult hit) {
-		BlockState out = state;
 		Direction face = hit.getDirection();
-		if (out.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
-			out = out.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.fromYRot(Freecam.yaw()).getOpposite());
-		} else if (out.hasProperty(BlockStateProperties.FACING)) {
-			out = out.setValue(BlockStateProperties.FACING, face);
+		if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
+			state = state.setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.fromYRot(Freecam.yaw()).getOpposite());
+		} else if (state.hasProperty(BlockStateProperties.FACING)) {
+			state = state.setValue(BlockStateProperties.FACING, face);
 		}
-		if (out.hasProperty(BlockStateProperties.AXIS)) {
-			out = out.setValue(BlockStateProperties.AXIS, face.getAxis());
+		if (state.hasProperty(BlockStateProperties.AXIS)) {
+			state = state.setValue(BlockStateProperties.AXIS, face.getAxis());
 		}
 		boolean top = face == Direction.DOWN || face != Direction.UP && hit.getLocation().y - hit.getBlockPos().getY() > 0.5;
-		if (out.hasProperty(BlockStateProperties.SLAB_TYPE) && out.getValue(BlockStateProperties.SLAB_TYPE) != SlabType.DOUBLE) {
-			out = out.setValue(BlockStateProperties.SLAB_TYPE, top ? SlabType.TOP : SlabType.BOTTOM);
+		if (state.hasProperty(BlockStateProperties.SLAB_TYPE) && state.getValue(BlockStateProperties.SLAB_TYPE) != SlabType.DOUBLE) {
+			state = state.setValue(BlockStateProperties.SLAB_TYPE, top ? SlabType.TOP : SlabType.BOTTOM);
 		}
-		if (out.hasProperty(BlockStateProperties.HALF)) {
-			out = out.setValue(BlockStateProperties.HALF, top ? Half.TOP : Half.BOTTOM);
+		if (state.hasProperty(BlockStateProperties.HALF)) {
+			state = state.setValue(BlockStateProperties.HALF, top ? Half.TOP : Half.BOTTOM);
 		}
-		return out;
+		return state;
 	}
 
 	// ------------------------------------------------------------------ aiming and drawing
 
 	/** Ray from the camera through the cursor (or the middle of the screen while looking around). */
 	private static void updateHover(Minecraft client, float partial) {
-		if (client.level == null) {
-			hover = null;
+		hover = null;
+		if (client.level == null || !looking && !(overViewport && client.gui.screen() instanceof EditorScreen)) {
 			return;
 		}
 		Camera camera = client.gameRenderer.mainCamera();
 		Vec3 from = Freecam.position(partial);
 		Vec3 dir = Freecam.look();
 		if (!looking) {
-			if (Double.isNaN(cursorX) || !(client.gui.screen() instanceof EditorScreen)) {
-				hover = null;
-				return;
-			}
 			Vector3fc f = camera.forwardVector();
 			Vector3fc u = camera.upVector();
 			Vector3fc l = camera.leftVector();
 			// The projection the world is really drawn with (Stray's aspect ratio option changes it).
-			var projection = (dev.stray.client.mixin.ProjectionAccessor) ((dev.stray.client.mixin.CameraAccessor) camera).stray$projection();
+			var projection = (ProjectionAccessor) ((CameraAccessor) camera).stray$projection();
 			var window = client.getWindow();
 			double fov = projection.stray$fov() > 0 ? projection.stray$fov() : camera.getFov();
 			double aspect = projection.stray$height() > 0
@@ -1174,42 +1039,31 @@ public final class WorldEditor {
 		}
 		Vec3 to = from.add(dir.scale(REACH));
 		BlockHitResult hit = new GhostView(client.level).clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
-		hover = hit.getType() == HitResult.Type.BLOCK ? hit.withPosition(hit.getBlockPos().immutable()) : null;
-		if (selectDragging && leftHeld && hover != null) {
-			cornerB = hover.getBlockPos();
+		if (hit.getType() == HitResult.Type.BLOCK) {
+			hover = hit.withPosition(hit.getBlockPos().immutable());
+			if (selectDragging && leftHeld) {
+				cornerB = hover.getBlockPos();
+			}
 		}
 	}
 
 	private static void emitGizmos() {
-		if (!active) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
+		if (!active || client.level == null) {
 			return;
 		}
-		GhostBlocks.visible(() -> updateHover(client, client.getDeltaTracker().getGameTimeDeltaPartialTick(false)));
-		if (mask != null && maskMin != null) {
-			int quads = 0;
-			for (SelectionMesh.Quad quad : maskMesh.quads) {
-				if (++quads > 40_000) {
-					break;
-				}
-				GizmoProperties face = Gizmos.rect(quad.a(), quad.b(), quad.c(), quad.d(), GizmoStyle.fill(0x2EF0A030));
-				face.setAlwaysOnTop();
+		updateHover(client, client.getDeltaTracker().getGameTimeDeltaPartialTick(false));
+		if (mask != null) {
+			for (int i = 0; i < Math.min(40_000, maskMesh.quads.size()); i++) {
+				SelectionMesh.Quad quad = maskMesh.quads.get(i);
+				Gizmos.rect(quad.a(), quad.b(), quad.c(), quad.d(), GizmoStyle.fill(0x2EF0A030)).setAlwaysOnTop();
 			}
-			int lines = 0;
-			for (SelectionMesh.Line line : maskMesh.lines) {
-				if (++lines > 40_000) {
-					break;
-				}
-				GizmoProperties edge = Gizmos.line(line.from(), line.to(), 0xFFF0A030, 2.0f);
-				edge.setAlwaysOnTop();
+			for (int i = 0; i < Math.min(40_000, maskMesh.lines.size()); i++) {
+				SelectionMesh.Line line = maskMesh.lines.get(i);
+				Gizmos.line(line.from(), line.to(), 0xFFF0A030, 2.0f).setAlwaysOnTop();
 			}
 		} else if (hasSelection()) {
-			AABB box = new AABB(Vec3.atLowerCornerOf(min(cornerA, cornerB)), Vec3.atLowerCornerOf(max(cornerA, cornerB)).add(1, 1, 1)).inflate(0.02);
-			GizmoProperties sel = Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFFF0A030, 2.4f, 0x18F0A030));
-			sel.setAlwaysOnTop();
+			box(AABB.of(selectionBox()).inflate(0.02), 0xFFF0A030, 2.4f, 0x18F0A030);
 			cube(cornerA, 0xFFFFFFFF, 0x30FFFFFF);
 			cube(cornerB, 0xFFFFD27A, 0x30FFD27A);
 		}
@@ -1228,11 +1082,8 @@ public final class WorldEditor {
 				}
 			}
 			case PAINT -> {
-				int r = brushSize();
 				int color = ctrl ? 0xFFFF5A5A : 0xFFFFC857;
-				AABB box = new AABB(Vec3.atLowerCornerOf(at.offset(-r, -r, -r)), Vec3.atLowerCornerOf(at.offset(r + 1, r + 1, r + 1)));
-				GizmoProperties brush = Gizmos.cuboid(box, GizmoStyle.strokeAndFill(color, 1.8f, (color & 0xFFFFFF) | 0x14000000));
-				brush.setAlwaysOnTop();
+				box(new AABB(at).inflate(brushSize()), color, 1.8f, (color & 0xFFFFFF) | 0x14000000);
 			}
 			case REPLACE -> cube(at, ctrl ? 0xFFFF5A5A : 0xFFE070FF, ctrl ? 0x30FF5A5A : 0x30E070FF);
 			case SELECT -> cube(at, 0xC0FFFFFF, 0x14FFFFFF);
@@ -1242,16 +1093,11 @@ public final class WorldEditor {
 	}
 
 	private static void cube(BlockPos pos, int line, int fill) {
-		GizmoProperties box = Gizmos.cuboid(new AABB(pos).inflate(0.01), GizmoStyle.strokeAndFill(line, 2.0f, fill));
-		box.setAlwaysOnTop();
+		box(new AABB(pos).inflate(0.01), line, 2.0f, fill);
 	}
 
-	private static BlockPos min(BlockPos a, BlockPos b) {
-		return new BlockPos(Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()));
-	}
-
-	private static BlockPos max(BlockPos a, BlockPos b) {
-		return new BlockPos(Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ()));
+	private static void box(AABB box, int line, float width, int fill) {
+		Gizmos.cuboid(box, GizmoStyle.strokeAndFill(line, width, fill)).setAlwaysOnTop();
 	}
 
 	public static BlockHitResult hover() {
@@ -1269,33 +1115,23 @@ public final class WorldEditor {
 		statusUntil = System.currentTimeMillis() + 2600;
 	}
 
-	private static String selectionSize() {
-		if (!hasSelection()) {
-			return "";
-		}
-		int dx = Math.abs(cornerA.getX() - cornerB.getX()) + 1;
-		int dy = Math.abs(cornerA.getY() - cornerB.getY()) + 1;
-		int dz = Math.abs(cornerA.getZ() - cornerB.getZ()) + 1;
-		return " · " + dx + "×" + dy + "×" + dz;
-	}
-
 	public static String selectionText() {
 		if (mask != null) {
 			return mask.size() + " blocks";
 		}
-		return hasSelection() ? selectionSize().substring(3) + " (" + selectionVolume() + ")" : "none";
+		if (cornerA == null) {
+			return "none";
+		}
+		BoundingBox box = selectionBox();
+		return box.getXSpan() + "×" + box.getYSpan() + "×" + box.getZSpan() + " (" + selectionVolume() + ")";
 	}
 
 	public static String name(BlockState state) {
-		if (state == null) {
-			return "";
-		}
 		return state.getBlock().getName().getString();
 	}
 
 	/** Lowercase id path, e.g. "oak_planks". */
 	public static String id(Block block) {
-		return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath().toLowerCase(Locale.ROOT);
+		return BuiltInRegistries.BLOCK.getKey(block).getPath();
 	}
-
 }

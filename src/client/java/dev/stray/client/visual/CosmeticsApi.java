@@ -5,12 +5,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.casino.CasinoApi;
-import net.minecraft.client.Minecraft;
+import dev.stray.client.util.Json;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -75,27 +76,30 @@ public final class CosmeticsApi {
 		status = mine == null ? "Logging in…" : status;
 		POOL.execute(() -> {
 			try {
-				HttpResponse<String> response = authed("GET", "/api/cosmetics", null, null);
-				if (response == null) {
-					status = "Could not log in to stray.gay.";
-					return;
-				}
-				if (response.statusCode() == 200) {
-					accept(response.body());
-					status = "";
-				} else {
-					status = error(response);
-				}
+				call("GET", "/api/cosmetics", null, null, "");
 			} finally {
 				loading = false;
 			}
 		});
 	}
 
+	/** Sends a request; its answer is the new state, {@code done} the status text when it worked. */
+	private static void call(String method, String path, byte[] body, String type, String done) {
+		HttpResponse<String> response = authed(method, path, body, type);
+		if (response == null) {
+			status = "Could not log in to stray.gay.";
+		} else if (response.statusCode() == 200) {
+			accept(response.body());
+			status = done;
+		} else {
+			status = error(response);
+		}
+	}
+
 	/** One setting changed, e.g. change("chest", "size", 1.2): applied now, sent shortly. */
 	public static void change(String part, String key, JsonElement value) {
 		synchronized (LOCK) {
-			JsonObject group = pending.has(part) ? pending.getAsJsonObject(part) : new JsonObject();
+			JsonObject group = unsent(part);
 			group.add(key, value);
 			pending.add(part, group);
 			applyLocal();
@@ -105,42 +109,29 @@ public final class CosmeticsApi {
 	}
 
 	public static void uploadSkin(byte[] png, boolean slim) {
-		UUID self = self();
+		UUID self = ShopCape.selfUuid();
 		if (self != null) {
 			ShopSkin.setLocal(self, png, "local" + System.nanoTime(), slim);
 		}
 		status = "Uploading skin…";
-		POOL.execute(() -> {
-			HttpResponse<String> response = authed("PUT", "/api/skin?slim=" + (slim ? "1" : "0"), png, "image/png");
-			if (response == null) {
-				status = "Could not log in to stray.gay.";
-			} else if (response.statusCode() == 200) {
-				accept(response.body());
-				status = "Skin is live for everyone with Stray.";
-			} else {
-				status = error(response);
-			}
-		});
+		POOL.execute(() -> call("PUT", "/api/skin?slim=" + (slim ? "1" : "0"), png, "image/png", "Skin is live for everyone with Stray."));
 	}
 
 	public static void removeSkin() {
-		UUID self = self();
+		UUID self = ShopCape.selfUuid();
 		if (self != null) {
 			ShopSkin.set(self, "", false);
 		}
 		status = "Removing skin…";
-		POOL.execute(() -> {
-			HttpResponse<String> response = authed("DELETE", "/api/skin", null, null);
-			if (response != null && response.statusCode() == 200) {
-				accept(response.body());
-				status = "Skin removed.";
-			} else {
-				status = response == null ? "Could not log in to stray.gay." : error(response);
-			}
-		});
+		POOL.execute(() -> call("DELETE", "/api/skin", null, null, "Skin removed."));
 	}
 
 	// ------------------------------------------------------------------ sending
+
+	/** The unsent changes of one part, empty (and not in {@link #pending}) when there are none. */
+	private static JsonObject unsent(String part) {
+		return pending.has(part) ? pending.getAsJsonObject(part) : new JsonObject();
+	}
 
 	private static void schedule(long delay) {
 		if (scheduled || sending) {
@@ -162,14 +153,14 @@ public final class CosmeticsApi {
 			pending = new JsonObject();
 			sending = true;
 		}
-		HttpResponse<String> response = authed("POST", "/api/cosmetics", body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8), "application/json");
+		HttpResponse<String> response = authed("POST", "/api/cosmetics", body.toString().getBytes(StandardCharsets.UTF_8), "application/json");
 		synchronized (LOCK) {
 			sending = false;
 			if (response != null && response.statusCode() == 429) {
 				// Put the unsent values back under anything newer, and try after the wait.
 				for (String part : body.keySet()) {
 					JsonObject sent = body.getAsJsonObject(part);
-					JsonObject newer = pending.has(part) ? pending.getAsJsonObject(part) : new JsonObject();
+					JsonObject newer = unsent(part);
 					for (String key : sent.keySet()) {
 						if (!newer.has(key)) {
 							newer.add(key, sent.get(key));
@@ -207,7 +198,7 @@ public final class CosmeticsApi {
 	public static int sendCustomize(String json) {
 		HttpResponse<String> response = json == null
 			? authed("DELETE", "/api/customize", null, null)
-			: authed("PUT", "/api/customize", json.getBytes(java.nio.charset.StandardCharsets.UTF_8), "application/json");
+			: authed("PUT", "/api/customize", json.getBytes(StandardCharsets.UTF_8), "application/json");
 		return response == null ? -1 : response.statusCode();
 	}
 
@@ -250,14 +241,13 @@ public final class CosmeticsApi {
 			JsonObject chest = json.getAsJsonObject("chest");
 			JsonObject ears = json.getAsJsonObject("ears");
 			JsonObject skin = json.getAsJsonObject("skin");
-			Mine next = new Mine(
-				bool(cape, "whitelisted"), bool(cape, "has"), integer(cape, "retryIn"),
-				bool(wings, "granted"), text(wings, "style"), text(wings, "rgb"), bool(wings, "hidden"),
-				bool(chest, "granted"), number(chest, "size", 1f), number(chest, "y", 0f), bool(chest, "hidden"),
-				bool(ears, "granted"), text(ears, "style"), text(ears, "fur"), text(ears, "inner"), bool(ears, "hidden"),
-				bool(skin, "has"), bool(skin, "slim"), integer(skin, "retryIn"), integer(skin, "left")
+			mine = new Mine(
+				Json.bool(cape, "whitelisted"), Json.bool(cape, "has"), integer(cape, "retryIn"),
+				Json.bool(wings, "granted"), Json.string(wings, "style"), Json.string(wings, "rgb"), Json.bool(wings, "hidden"),
+				Json.bool(chest, "granted"), number(chest, "size", 1f), number(chest, "y", 0f), Json.bool(chest, "hidden"),
+				Json.bool(ears, "granted"), Json.string(ears, "style"), Json.string(ears, "fur"), Json.string(ears, "inner"), Json.bool(ears, "hidden"),
+				Json.bool(skin, "has"), Json.bool(skin, "slim"), integer(skin, "retryIn"), integer(skin, "left")
 			);
-			mine = next;
 			synchronized (LOCK) {
 				applyLocal();
 			}
@@ -269,13 +259,13 @@ public final class CosmeticsApi {
 	/** Your own player shows the server state with any unsent changes on top. */
 	private static void applyLocal() {
 		Mine m = mine;
-		UUID self = self();
+		UUID self = ShopCape.selfUuid();
 		if (m == null || self == null) {
 			return;
 		}
-		JsonObject wings = pending.has("wings") ? pending.getAsJsonObject("wings") : new JsonObject();
-		JsonObject chest = pending.has("chest") ? pending.getAsJsonObject("chest") : new JsonObject();
-		JsonObject skin = pending.has("skin") ? pending.getAsJsonObject("skin") : new JsonObject();
+		JsonObject wings = unsent("wings");
+		JsonObject chest = unsent("chest");
+		JsonObject skin = unsent("skin");
 		if (m.wingsGranted()) {
 			boolean hidden = wings.has("hidden") ? wings.get("hidden").getAsBoolean() : m.wingsHidden();
 			String style = wings.has("style") ? wings.get("style").getAsString() : m.wingsStyle();
@@ -303,22 +293,7 @@ public final class CosmeticsApi {
 	/** The value the window should show: unsent change first, then the server's. */
 	public static JsonElement current(String part, String key) {
 		synchronized (LOCK) {
-			if (pending.has(part) && pending.getAsJsonObject(part).has(key)) {
-				return pending.getAsJsonObject(part).get(key);
-			}
-		}
-		return null;
-	}
-
-	private static UUID self() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player != null) {
-			return client.player.getUUID();
-		}
-		try {
-			return client.getGameProfile().id();
-		} catch (Exception e) {
-			return null;
+			return unsent(part).get(key);
 		}
 	}
 
@@ -351,19 +326,11 @@ public final class CosmeticsApi {
 		return "stray.gay answered " + response.statusCode() + ".";
 	}
 
-	private static boolean bool(JsonObject o, String k) {
-		return o != null && o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
-	}
-
 	private static int integer(JsonObject o, String k) {
 		return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsInt() : 0;
 	}
 
 	private static float number(JsonObject o, String k, float fallback) {
 		return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsFloat() : fallback;
-	}
-
-	private static String text(JsonObject o, String k) {
-		return o != null && o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : "";
 	}
 }

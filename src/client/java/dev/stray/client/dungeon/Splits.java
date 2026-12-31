@@ -1,6 +1,7 @@
 package dev.stray.client.dungeon;
 
 import com.google.gson.*;
+import dev.stray.client.dungeon.RouteTools.Option;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuFont;
 import java.nio.file.*;
@@ -68,7 +69,7 @@ public final class Splits {
 	}
 
 	static void landed(int point) {
-		if (point < 0 || !RouteTools.splits() || RouteTools.recording() || over || start < 0 || TIMES.containsKey(point)) return;
+		if (point < 0 || !Option.SPLITS.on() || RouteTools.recording() || over || start < 0 || TIMES.containsKey(point)) return;
 		long ms = clock.getAsLong() - start;
 		TIMES.put(point, ms);
 		JsonObject best = best();
@@ -80,7 +81,7 @@ public final class Splits {
 
 	/** The room's last secret was just counted. */
 	static void finished() {
-		if (!RouteTools.splits() || RouteTools.recording() || over || start < 0 || run == null) return;
+		if (!Option.SPLITS.on() || RouteTools.recording() || over || start < 0 || run == null) return;
 		over = true;
 		if (RouteTools.hidden()) return; // found them all while clearing: not a run of the route
 		long total = clock.getAsLong() - start;
@@ -97,7 +98,7 @@ public final class Splits {
 		String door = door();
 		if (door == null) return;
 		double usual = best == null ? total : total > 4 * best.get("total").getAsLong() ? usual(best) : 0.7 * usual(best) + 0.3 * total; // left standing is not a run
-		if (best == null || total < best.get("total").getAsLong()) save(total);
+		if (best == null || total < best.get("total").getAsLong()) save(door, total);
 		if (!bests.has(door)) return;
 		bests.getAsJsonObject(door).addProperty("usual", Math.round(usual));
 		write();
@@ -133,7 +134,7 @@ public final class Splits {
 	private static String door() {
 		DungeonRooms.Room r = DungeonRooms.current();
 		if (r == null || run == null) return null;
-		BlockPos p = r.toRoom(new BlockPos((int) Math.floor(origin.x), (int) Math.floor(origin.y), (int) Math.floor(origin.z)));
+		BlockPos p = r.toRoom(BlockPos.containing(origin));
 		return run + "@" + Math.floorDiv(p.getX(), 8) + "," + Math.floorDiv(p.getZ(), 8);
 	}
 
@@ -175,9 +176,7 @@ public final class Splits {
 		return b.toString();
 	}
 
-	private static void save(long total) {
-		String door = door();
-		if (door == null) return;
+	private static void save(String door, long total) {
 		JsonObject points = new JsonObject(), o = new JsonObject();
 		TIMES.forEach((point, ms) -> points.addProperty("" + point, ms));
 		o.addProperty("total", total);
@@ -187,11 +186,7 @@ public final class Splits {
 	}
 
 	private static void write() {
-		try {
-			Files.writeString(RouteTools.file("etherwarp-splits.json"), bests.toString());
-		} catch (Exception e) {
-			EtherwarpAim.chat("\u00a7cCould not save your best time: " + e.getMessage());
-		}
+		RouteTools.write("etherwarp-splits.json", bests.toString(), "your best time");
 	}
 
 	private static String seconds(long ms) {
@@ -210,7 +205,7 @@ public final class Splits {
 
 	/** A pill under the edit mode one. */
 	public static void hud(GuiGraphicsExtractor g) {
-		String rec = RouteTools.recordingText(), split = RouteTools.splits() ? shown() : null, now = rec != null ? rec : split != null ? split : WayOut.plan();
+		String rec = RouteTools.recordingText(), split = Option.SPLITS.on() ? shown() : null, now = rec != null ? rec : split != null ? split : WayOut.plan();
 		Minecraft mc = Minecraft.getInstance();
 		if (now == null || mc.player == null || mc.gui.hud.isHidden()) return;
 		Component text = MenuFont.shadow(now);

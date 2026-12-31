@@ -2,7 +2,6 @@ package dev.stray.client.ui;
 
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.item.AutoHotbar;
-import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.entity.player.Inventory;
@@ -10,26 +9,18 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Auto hotbar setup, after NoammAddons' AutoHotbarScreen: triggers (a name and the exact chat
  * message) and, for the selected trigger, which item goes to which hotbar slot.
  */
-public class AutoHotbarScreen extends TriggerScreen {
-	private static final float CELL = 20f;
-	private static final float CELL_GAP = 2f;
-	/** Triggers on the left and the items on the right when the screen is wide enough. */
-	private static final float WIDE = 500f;
-
-	/** The trigger the fields edit and the grid maps; null for a new one. */
-	private String selected;
+public class AutoHotbarScreen extends TriggerScreen<String> {
 	private ItemStack picked = ItemStack.EMPTY;
 	private ItemStack hovered = ItemStack.EMPTY;
 
 	public AutoHotbarScreen(Screen parent) {
-		super("Auto hotbar", "auto-hotbar", "Mask swap", parent);
-		List<String> names = new ArrayList<>(AutoHotbar.setup().triggers.keySet());
+		super("Auto hotbar", "auto-hotbar", "Mask swap", 0f, parent);
+		List<String> names = triggers();
 		if (!names.isEmpty()) {
 			select(names.getFirst());
 		}
@@ -49,60 +40,41 @@ public class AutoHotbarScreen extends TriggerScreen {
 	@Override
 	protected float body(float x, float y, float w) {
 		hovered = ItemStack.EMPTY;
-		float gridW = CELL * 9 + CELL_GAP * 8;
-		float bottom;
-		if (w >= WIDE - PAD * 2) {
-			float gap = 18f;
-			float leftW = w - gridW - gap;
-			float left = triggers(x, y, leftW);
-			GuiDraw.fill(graphics, x + leftW + gap * 0.5f, y, GuiDraw.pixel(), Math.max(left, y + 160f) - y, SignatureLook.LINE);
-			float right = items(x + leftW + gap, y, gridW);
-			bottom = Math.max(left, right);
-		} else {
-			float top = triggers(x, y, w);
-			bottom = items(x + (w - gridW) * 0.5f, divider(x, top + 2f, w), gridW);
-		}
+		float bottom = super.body(x, y, w);
 		if (!picked.isEmpty()) {
 			graphics.item(picked, mouseX - 8, mouseY - 8);
 		}
 		return bottom;
 	}
 
-	private float triggers(float x, float y, float w) {
-		if (presetsOpen()) {
-			return presets(x, y, w);
-		}
-		AutoHotbar.Setup setup = AutoHotbar.setup();
-		List<Map.Entry<String, String>> rows = new ArrayList<>(setup.triggers.entrySet());
-		y = section("Triggers", x, y);
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + CLASS_ROW + GAP + BUTTON;
-		y = list("triggers", rows.size(), 26f, x, y, w, listHeight(y, after, 26f, Math.min(rows.size(), 5), 2), "No triggers yet: add one below", (i, rx, ry, rw, rh, hot) -> {
-			String key = rows.get(i).getKey();
-			boolean on = !setup.disabled.contains(key);
-			card(rx, ry, rw, rh, hot, key.equals(selected));
-			float right = rowDelete(rx + rw - 4f, ry, rh, () -> delete(key)) - 6f;
-			right = rowToggle(right, ry, rh, on, () -> {
-				if (!setup.disabled.remove(key)) {
-					setup.disabled.add(key);
-				}
-				AutoHotbar.save();
-			}) - 8f;
-			// Name over the message, the pair centred in the row (capitals measured on the fonts).
-			GuiDraw.text(graphics, font, MenuFont.shadow(fit(key, right - rx - 8f)), rx + 8f, ry + 5f, on ? TEXT : MUTED, false);
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, details(setup.classes.get(key), rows.get(i).getValue()), (int) (right - rx - 14f)), rx + 8f, ry + 11f, ink(FAINT));
-			hit(rx, ry, right - rx, rh, () -> select(key));
-		});
-		y += 4f + GAP;
-		float labelW = labelColumn("Name", "Message");
-		y = field(name, "Name", labelW, x, y, w) + GAP;
-		y = field(message, "Message", labelW, x, y, w) + GAP + 2f;
-		y = classRow(x, y, w) + 12f;
-		return buttons(x, y, w,
-			new Object[][] {{"New", Style.SECONDARY, (Runnable) this::newTrigger}, {"Presets", Style.SECONDARY, (Runnable) this::openPresets}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {selected == null ? "Add" : "Save", Style.PRIMARY, (Runnable) this::submit}});
+	@Override
+	protected List<String> triggers() {
+		return new ArrayList<>(AutoHotbar.setup().triggers.keySet());
 	}
 
-	private float items(float x, float y, float w) {
+	@Override
+	protected boolean enabled(String key) {
+		return !AutoHotbar.setup().disabled.contains(key);
+	}
+
+	@Override
+	protected void toggle(String key) {
+		AutoHotbar.Setup setup = AutoHotbar.setup();
+		if (!setup.disabled.remove(key)) {
+			setup.disabled.add(key);
+		}
+	}
+
+	@Override
+	protected void drawTrigger(String key, int nameColor, float x, float y, float right) {
+		// Name over the message, the pair centred in the row (capitals measured on the fonts).
+		rowTitle(key, right - x - 8f, x + 8f, y, nameColor);
+		AutoHotbar.Setup setup = AutoHotbar.setup();
+		smallFit(details(setup.classes.get(key), setup.triggers.get(key)), right - x - 14f, x + 8f, y + 11f, ink(FAINT));
+	}
+
+	@Override
+	protected float picker(float x, float y, float w, int rows) {
 		AutoHotbar.Setup setup = AutoHotbar.setup();
 		y = section(selected == null ? "Items" : "Items · " + selected, x, y);
 		if (selected == null) {
@@ -120,30 +92,24 @@ public class AutoHotbarScreen extends TriggerScreen {
 			float cy = y + (i / 9) * step;
 			ItemStack stack = inventory.getItem(i + 9);
 			AutoHotbar.Rule rule = ruleFor(rules, stack);
-			slot(stack, cx, cy, CELL, rule != null, rule == null ? null : Integer.toString(rule.hotbarSlot + 1), stack.isEmpty() ? null : () -> picked = stack.copy());
-			noteHover(stack, cx, cy);
+			cell(stack, cx, cy, rule == null ? null : Integer.toString(rule.hotbarSlot + 1), stack.isEmpty() ? null : () -> picked = stack.copy());
 		}
 		// The hotbar, a little apart.
 		float hy = y + 3 * step + 6f;
 		for (int i = 0; i < 9; i++) {
-			float cx = x + i * step;
-			ItemStack stack = inventory.getItem(i);
 			int slot = i;
 			boolean target = false;
 			for (AutoHotbar.Rule rule : rules) {
 				target |= rule.hotbarSlot == i;
 			}
-			slot(stack, cx, hy, CELL, target, target ? Integer.toString(i + 1) : null, () -> mapTo(slot));
-			noteHover(stack, cx, hy);
+			cell(inventory.getItem(i), x + i * step, hy, target ? Integer.toString(i + 1) : null, () -> mapTo(slot));
 		}
-		y = hy + CELL + 8f;
-		String help = !picked.isEmpty() ? picked.getHoverName().getString()
-			: !hovered.isEmpty() ? hovered.getHoverName().getString()
-			: "";
-		return hint(help, x, y, w, false);
+		ItemStack named = picked.isEmpty() ? hovered : picked;
+		return hint(named.isEmpty() ? "" : named.getHoverName().getString(), x, hy + CELL + 8f, w, false);
 	}
 
-	private void noteHover(ItemStack stack, float x, float y) {
+	private void cell(ItemStack stack, float x, float y, String mark, Runnable click) {
+		slot(stack, x, y, CELL, mark != null, mark, click);
 		if (!stack.isEmpty() && hovered(x, y, CELL, CELL)) {
 			hovered = stack;
 		}
@@ -196,73 +162,54 @@ public class AutoHotbarScreen extends TriggerScreen {
 		}
 	}
 
-	private void select(String key) {
-		selected = key;
-		name.set(key);
-		message.set(AutoHotbar.setup().triggers.getOrDefault(key, ""));
-		message.focus();
-		setClasses(AutoHotbar.setup().classes.get(key));
-		picked = ItemStack.EMPTY;
-	}
-
-	private void newTrigger() {
-		selected = null;
-		name.set("");
-		message.set("");
-		name.focus();
-		setClasses(null);
+	@Override
+	protected void select(String key) {
+		AutoHotbar.Setup setup = AutoHotbar.setup();
+		edit(key, key, setup.triggers.getOrDefault(key, ""), setup.classes.get(key));
 		picked = ItemStack.EMPTY;
 	}
 
 	@Override
-	protected void submit() {
-		String newName = name.get().trim();
-		String newMessage = message.get().trim();
-		if (newName.isEmpty() || newMessage.isEmpty()) {
-			return;
-		}
-		AutoHotbar.Setup setup = AutoHotbar.setup();
-		if (selected != null && !selected.equals(newName)) {
-			if (setup.triggers.containsKey(newName)) {
-				return;
-			}
-			List<AutoHotbar.Rule> rules = setup.rules.remove(selected);
-			boolean off = setup.disabled.remove(selected);
-			setup.triggers.remove(selected);
-			setup.classes.remove(selected);
-			if (rules != null) {
-				setup.rules.put(newName, rules);
-			}
-			if (off) {
-				setup.disabled.add(newName);
-			}
-		}
-		setup.triggers.put(newName, newMessage);
-		putClasses(newName);
-		AutoHotbar.save();
-		select(newName);
+	protected void newTrigger() {
+		super.newTrigger();
+		picked = ItemStack.EMPTY;
 	}
 
-	private void delete(String key) {
+	@Override
+	protected String store(String name, String message) {
+		AutoHotbar.Setup setup = AutoHotbar.setup();
+		if (selected != null && !selected.equals(name)) {
+			if (setup.triggers.containsKey(name)) {
+				return null;
+			}
+			List<AutoHotbar.Rule> rules = setup.rules.remove(selected);
+			if (rules != null) {
+				setup.rules.put(name, rules);
+			}
+			if (setup.disabled.remove(selected)) {
+				setup.disabled.add(name);
+			}
+			setup.triggers.remove(selected);
+			setup.classes.remove(selected);
+		}
+		setup.triggers.put(name, message);
+		putClasses(name);
+		return name;
+	}
+
+	@Override
+	protected void remove(String key) {
 		AutoHotbar.Setup setup = AutoHotbar.setup();
 		setup.triggers.remove(key);
 		setup.rules.remove(key);
 		setup.disabled.remove(key);
 		setup.classes.remove(key);
-		AutoHotbar.save();
-		if (key.equals(selected)) {
-			newTrigger();
-		}
 	}
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
-		if (!MouseButtons.left(event)) {
-			picked = ItemStack.EMPTY;
-			return super.mouseClicked(event, doubled);
-		}
 		boolean used = super.mouseClicked(event, doubled);
-		if (!used) {
+		if (!used || !MouseButtons.left(event)) {
 			picked = ItemStack.EMPTY;
 		}
 		return used;

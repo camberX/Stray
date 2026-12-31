@@ -3,19 +3,12 @@ package dev.stray.client.item;
 import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import dev.stray.Stray;
 import dev.stray.client.util.Utils;
 import net.minecraft.util.Util;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -27,18 +20,6 @@ import java.util.regex.Pattern;
  * using {@code petnums.json}, and levels pets with the NEU XP tables.
  */
 public final class SkyblockPetLore {
-	private static final String[] PETNUM_URLS = {
-		"https://cdn.jsdelivr.net/gh/NotEnoughUpdates/NotEnoughUpdates-REPO@master/constants/petnums.json",
-		"https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/petnums.json"
-	};
-	private static final String[] PETS_URLS = {
-		"https://cdn.jsdelivr.net/gh/NotEnoughUpdates/NotEnoughUpdates-REPO@master/constants/pets.json",
-		"https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/pets.json"
-	};
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-		.followRedirects(HttpClient.Redirect.NORMAL)
-		.connectTimeout(Duration.ofSeconds(8))
-		.build();
 	private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^}]+\\}");
 	private static final Pattern ICONS = Pattern.compile("[\\uE000-\\uF8FF]");
 	private static volatile JsonObject NUMS;
@@ -59,25 +40,20 @@ public final class SkyblockPetLore {
 	public static int level(String type, String tier, double xp) {
 		int max = maxLevel(type);
 		int[] costs = costs(type, tier, max);
-		if (costs.length == 0) {
-			return Math.max(1, Math.min(max, 1));
-		}
 		int level = 1;
 		double total = 0d;
-		for (int i = 0; i < costs.length && level < max; i++) {
-			total += costs[i];
-			if (xp >= total) {
-				level++;
-			} else {
+		for (int cost : costs) {
+			total += cost;
+			if (level >= max || !(xp >= total)) {
 				break;
 			}
+			level++;
 		}
-		return Math.min(max, level);
+		return level;
 	}
 
 	public static int maxLevel(String type) {
-		JsonObject custom = custom(type);
-		int max = custom == null ? 0 : (int) Json.num(custom, "max_level");
+		int max = (int) Json.num(custom(type), "max_level");
 		return max > 0 ? max : 100;
 	}
 
@@ -96,16 +72,11 @@ public final class SkyblockPetLore {
 		String title = "§7[Lvl " + Math.max(1, level) + "] " + color + label;
 		Map<String, String> keys = replacements(type, tier, level, held);
 		List<String> lore = new ArrayList<>();
-		if (snapshot != null && snapshot.present() && snapshot.lore() != null) {
+		if (snapshot != null) {
 			for (String line : snapshot.lore()) {
-				if (line == null) {
-					lore.add("");
-					continue;
+				if (!line.contains("Right-click to add this pet") && !line.contains("Click to view recipe")) {
+					lore.add(ICONS.matcher(fill(line, keys)).replaceAll(""));
 				}
-				if (line.contains("Right-click to add this pet") || line.contains("Click to view recipe")) {
-					continue;
-				}
-				lore.add(clean(fill(line, keys)));
 			}
 			while (!lore.isEmpty() && lore.getLast().isBlank()) {
 				lore.removeLast();
@@ -117,7 +88,7 @@ public final class SkyblockPetLore {
 			addStats(lore, keys);
 		}
 		insertHeld(lore, held, candy, active);
-		if (!hasRarity(lore)) {
+		if (rarityIndex(lore) < 0) {
 			lore.add("");
 			lore.add(color + "§l" + (tier == null || tier.isBlank() ? "COMMON" : tier.toUpperCase(Locale.ROOT)));
 		}
@@ -125,41 +96,21 @@ public final class SkyblockPetLore {
 	}
 
 	private static void fetch() {
-		try {
-			if (NUMS == null) {
-				JsonObject nums = download(PETNUM_URLS);
-				if (nums != null) {
-					NUMS = nums;
-				}
-			}
-			if (PETS == null) {
-				JsonObject pets = download(PETS_URLS);
-				if (pets != null) {
-					PETS = pets;
-				}
-			}
-		} catch (Exception exception) {
-			Stray.LOGGER.warn("Skyblock pet constants lookup failed", exception);
-		} finally {
-			pending = false;
+		if (NUMS == null) {
+			NUMS = download("constants/petnums");
 		}
+		if (PETS == null) {
+			PETS = download("constants/pets");
+		}
+		pending = false;
 	}
 
-	private static JsonObject download(String[] urls) {
-		for (String url : urls) {
+	private static JsonObject download(String path) {
+		for (String url : SkyblockLore.URLS) {
 			try {
-				HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-					.timeout(Duration.ofSeconds(12))
-					.header("User-Agent", "Stray/" + Stray.MOD_ID)
-					.GET()
-					.build();
-				HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-				if (response.statusCode() < 200 || response.statusCode() >= 300) {
-					continue;
-				}
-				JsonElement root = JsonParser.parseString(response.body());
-				if (root != null && root.isJsonObject()) {
-					return root.getAsJsonObject();
+				JsonObject root = SkyblockLore.download(url.formatted(path));
+				if (root != null) {
+					return root;
 				}
 			} catch (Exception ignored) {
 			}
@@ -170,16 +121,8 @@ public final class SkyblockPetLore {
 	private static Map<String, String> replacements(String type, String tier, int level, String held) {
 		Map<String, String> out = new HashMap<>();
 		out.put("LVL", String.valueOf(Math.max(1, level)));
-		JsonObject nums = NUMS;
-		if (nums == null || type == null || type.isBlank()) {
-			return out;
-		}
-		JsonObject pet = Json.object(nums, type.trim().toUpperCase(Locale.ROOT));
-		if (pet == null) {
-			return out;
-		}
-		String rarity = boostedTier(tier, held);
-		JsonObject band = Json.object(pet, rarity);
+		JsonObject pet = type == null ? null : Json.object(NUMS, type.trim().toUpperCase(Locale.ROOT));
+		JsonObject band = Json.object(pet, boostedTier(tier, held));
 		if (band == null || !band.has("1") || !band.has("100")) {
 			return out;
 		}
@@ -189,22 +132,13 @@ public final class SkyblockPetLore {
 		int maxStatsLevel = 100;
 		int curve = -1;
 		int statsLevel = Math.max(1, level);
-		String rawCurve = string(band, "stats_levelling_curve");
-		if (!rawCurve.isBlank()) {
-			String[] parts = rawCurve.split(":");
-			if (parts.length == 3) {
-				minStatsLevel = parseInt(parts[0]);
-				maxStatsLevel = parseInt(parts[1]);
-				curve = parseInt(parts[2]);
-				if (curve == 0 || curve == 1) {
-					if (level < minStatsLevel) {
-						statsLevel = 1;
-					} else if (level < maxStatsLevel) {
-						statsLevel = level - minStatsLevel + 1;
-					} else {
-						statsLevel = maxStatsLevel - minStatsLevel + 1;
-					}
-				}
+		String[] parts = Json.string(band, "stats_levelling_curve").split(":");
+		if (parts.length == 3) {
+			minStatsLevel = parseInt(parts[0]);
+			maxStatsLevel = parseInt(parts[1]);
+			curve = parseInt(parts[2]);
+			if (curve == 0 || curve == 1) {
+				statsLevel = level < minStatsLevel ? 1 : Math.min(level, maxStatsLevel) - minStatsLevel + 1;
 			}
 		}
 		float minMix = (maxStatsLevel - (minStatsLevel - (curve == -1 ? 0 : 1)) - statsLevel) / 99f;
@@ -213,8 +147,7 @@ public final class SkyblockPetLore {
 		JsonArray otherMax = Json.array(max, "otherNums");
 		int others = Math.min(size(otherMin), size(otherMax));
 		for (int i = 0; i < others; i++) {
-			float val = otherMin.get(i).getAsFloat() * minMix + otherMax.get(i).getAsFloat() * maxMix;
-			out.put(String.valueOf(i), prettyNum(Math.floor(val * 10f) / 10f));
+			out.put(String.valueOf(i), prettyNum(otherMin.get(i).getAsFloat() * minMix + otherMax.get(i).getAsFloat() * maxMix));
 		}
 		JsonObject maxStats = Json.object(max, "statNums");
 		JsonObject minStats = Json.object(min, "statNums");
@@ -222,9 +155,7 @@ public final class SkyblockPetLore {
 			for (String key : maxStats.keySet()) {
 				float statMax = (float) Json.num(maxStats, key);
 				float statMin = (float) Json.num(minStats, key);
-				float val = statMin * minMix + statMax * maxMix;
-				String body = prettyNum(Math.floor(val * 10f) / 10f);
-				out.put(key, (statMin > 0 ? "+" : "") + body);
+				out.put(key, (statMin > 0 ? "+" : "") + prettyNum(statMin * minMix + statMax * maxMix));
 			}
 		}
 		return out;
@@ -232,10 +163,7 @@ public final class SkyblockPetLore {
 
 	private static String boostedTier(String tier, String held) {
 		String rarity = tier == null ? "COMMON" : tier.trim().toUpperCase(Locale.ROOT).replace(' ', '_');
-		if (held == null || !held.equalsIgnoreCase("PET_ITEM_TIER_BOOST")) {
-			return rarity;
-		}
-		return switch (rarity) {
+		return !"PET_ITEM_TIER_BOOST".equalsIgnoreCase(held) ? rarity : switch (rarity) {
 			case "COMMON" -> "UNCOMMON";
 			case "UNCOMMON" -> "RARE";
 			case "RARE" -> "EPIC";
@@ -247,34 +175,20 @@ public final class SkyblockPetLore {
 
 	private static int[] costs(String type, String tier, int max) {
 		JsonObject pets = PETS;
-		if (pets != null) {
-			int offset = (int) Json.num(Json.object(pets, "pet_rarity_offset"), rarityKey(tier));
-			JsonArray levels = Json.array(pets, "pet_levels");
-			List<Integer> out = new ArrayList<>();
-			if (levels != null) {
-				int take = Math.min(Math.max(0, max - 1), Math.max(0, levels.size() - offset));
-				for (int i = 0; i < take; i++) {
-					out.add((int) Math.round(levels.get(offset + i).getAsDouble()));
-				}
-			}
-			JsonObject custom = custom(type);
-			if (custom != null && (int) Json.num(custom, "type") == 1) {
-				JsonArray extra = Json.array(custom, "pet_levels");
-				if (extra != null) {
-					for (int i = 0; i < extra.size() && out.size() < max - 1; i++) {
-						out.add((int) Math.round(extra.get(i).getAsDouble()));
-					}
-				}
-			}
-			if (!out.isEmpty()) {
-				int[] arr = new int[out.size()];
-				for (int i = 0; i < out.size(); i++) {
-					arr[i] = out.get(i);
-				}
-				return arr;
-			}
+		List<Integer> out = new ArrayList<>();
+		addCosts(out, Json.array(pets, "pet_levels"), (int) Json.num(Json.object(pets, "pet_rarity_offset"), rarityKey(tier)), max);
+		JsonObject custom = custom(type);
+		if ((int) Json.num(custom, "type") == 1) {
+			addCosts(out, Json.array(custom, "pet_levels"), 0, max);
 		}
-		return fallbackCosts(type, tier, max);
+		return out.isEmpty() ? fallbackCosts(type, tier, max) : out.stream().mapToInt(Integer::intValue).toArray();
+	}
+
+	/** Adds the XP of each level from {@code first} on, until there are enough for {@code max} levels. */
+	private static void addCosts(List<Integer> out, JsonArray levels, int first, int max) {
+		for (int i = first; i < size(levels) && out.size() < max - 1; i++) {
+			out.add((int) Math.round(levels.get(i).getAsDouble()));
+		}
 	}
 
 	private static int[] fallbackCosts(String type, String tier, int max) {
@@ -286,22 +200,17 @@ public final class SkyblockPetLore {
 		int need = Math.max(1, max - 1);
 		int[] costs = new int[need];
 		for (int i = 0; i < Math.min(need, cumulative.length - 1); i++) {
-			costs[i] = Math.max(0, cumulative[i + 1] - cumulative[i]);
+			costs[i] = cumulative[i + 1] - cumulative[i];
 		}
 		String key = type == null ? "" : type.toUpperCase(Locale.ROOT);
 		if ((key.equals("GOLDEN_DRAGON") || key.equals("JADE_DRAGON")) && need > 99) {
-			for (int i = 99; i < need; i++) {
-				costs[i] = 1_886_700;
-			}
+			Arrays.fill(costs, 99, need, 1_886_700);
 		}
 		return costs;
 	}
 
 	private static JsonObject custom(String type) {
-		if (type == null || type.isBlank() || PETS == null) {
-			return null;
-		}
-		return Json.object(Json.object(PETS, "custom_pet_leveling"), type.trim().toUpperCase(Locale.ROOT));
+		return type == null ? null : Json.object(Json.object(PETS, "custom_pet_leveling"), type.trim().toUpperCase(Locale.ROOT));
 	}
 
 	private static String rarityKey(String tier) {
@@ -315,11 +224,10 @@ public final class SkyblockPetLore {
 	private static void addStats(List<String> lore, Map<String, String> keys) {
 		boolean any = false;
 		for (Map.Entry<String, String> entry : keys.entrySet()) {
-			if (entry.getKey().equals("LVL") || entry.getKey().chars().allMatch(Character::isDigit)) {
-				continue;
+			if (!entry.getKey().equals("LVL") && !entry.getKey().chars().allMatch(Character::isDigit)) {
+				lore.add("§7" + pretty(entry.getKey()) + ": §c" + entry.getValue());
+				any = true;
 			}
-			lore.add("§7" + pretty(entry.getKey()) + ": §c" + entry.getValue());
-			any = true;
 		}
 		if (any) {
 			lore.add("");
@@ -351,15 +259,11 @@ public final class SkyblockPetLore {
 		lore.addAll(at, extra);
 	}
 
-	private static boolean hasRarity(List<String> lore) {
-		return rarityIndex(lore) >= 0;
-	}
-
 	private static int rarityIndex(List<String> lore) {
 		for (int i = lore.size() - 1; i >= 0; i--) {
 			String plain = Text.strip(lore.get(i)).toUpperCase(Locale.ROOT);
-			if (plain.contains("COMMON") || plain.contains("UNCOMMON") || plain.contains("RARE")
-				|| plain.contains("EPIC") || plain.contains("LEGENDARY") || plain.contains("MYTHIC")) {
+			if (plain.contains("COMMON") || plain.contains("RARE") || plain.contains("EPIC")
+				|| plain.contains("LEGENDARY") || plain.contains("MYTHIC")) {
 				return i;
 			}
 		}
@@ -372,10 +276,6 @@ public final class SkyblockPetLore {
 			out = out.replace("{" + entry.getKey() + "}", entry.getValue());
 		}
 		return PLACEHOLDER.matcher(out).replaceAll("0");
-	}
-
-	private static String clean(String line) {
-		return ICONS.matcher(line == null ? "" : line).replaceAll("");
 	}
 
 	private static String family(String type) {
@@ -397,42 +297,25 @@ public final class SkyblockPetLore {
 	}
 
 	private static String pretty(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return "";
-		}
-		String cleaned = raw.replace('_', ' ').trim();
+		String cleaned = raw == null ? "" : raw.replace('_', ' ').trim();
 		StringBuilder out = new StringBuilder(cleaned.length());
 		boolean cap = true;
 		for (int i = 0; i < cleaned.length(); i++) {
 			char ch = cleaned.charAt(i);
-			if (ch == ' ') {
-				out.append(ch);
-				cap = true;
-				continue;
-			}
 			out.append(cap ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
-			cap = false;
+			cap = ch == ' ';
 		}
 		return out.toString();
 	}
 
-	private static String prettyNum(double value) {
-		if (Math.abs(value - Math.rint(value)) < 0.05d) {
-			return String.valueOf((int) Math.rint(value));
-		}
-		return String.valueOf(value);
+	/** The number down to tenths, without them when it's whole. */
+	private static String prettyNum(float raw) {
+		double value = Math.floor(raw * 10f) / 10f;
+		return Math.abs(value - Math.rint(value)) < 0.05d ? String.valueOf((int) Math.rint(value)) : String.valueOf(value);
 	}
 
 	private static int size(JsonArray array) {
 		return array == null ? 0 : array.size();
-	}
-
-	private static String string(JsonObject object, String key) {
-		if (object == null || key == null || !object.has(key) || !object.get(key).isJsonPrimitive()) {
-			return "";
-		}
-		String value = object.get(key).getAsString();
-		return value == null ? "" : value;
 	}
 
 	private static int parseInt(String raw) {

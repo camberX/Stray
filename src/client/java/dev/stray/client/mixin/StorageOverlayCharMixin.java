@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.menu.StorageOverlay;
+import dev.stray.client.mining.HotmPresets;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -16,13 +17,12 @@ public abstract class StorageOverlayCharMixin {
 	@Inject(method = "charTyped", at = @At("HEAD"), cancellable = true)
 	private void stray$storageName(long handle, CharacterEvent event, CallbackInfo ci) {
 		Minecraft client = Minecraft.getInstance();
-		if (handle == client.getWindow().handle() && client.gui.screen() instanceof AbstractContainerScreen<?>
-			&& event.isAllowedChatCharacter() && dev.stray.client.mining.HotmPresets.charTyped(event.codepointAsString())) {
-			ci.cancel();
+		if (handle != client.getWindow().handle() || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
+			|| !event.isAllowedChatCharacter()) {
 			return;
 		}
-		if (handle == client.getWindow().handle() && client.gui.screen() instanceof AbstractContainerScreen<?> screen
-			&& StorageOverlay.handles(screen) && event.isAllowedChatCharacter() && StorageOverlay.charTyped(event.codepointAsString())) {
+		String typed = event.codepointAsString();
+		if (HotmPresets.charTyped(typed) || StorageOverlay.handles(screen) && StorageOverlay.charTyped(typed)) {
 			ci.cancel();
 		}
 	}

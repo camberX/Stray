@@ -8,7 +8,8 @@ import dev.stray.client.media.NowPlaying;
 import dev.stray.client.media.SpotifySmtc;
 import dev.stray.client.ui.Anim;
 import dev.stray.client.ui.MenuFont;
-import dev.stray.client.ui.HudEditorScreen;
+import dev.stray.client.ui.ShadowLook;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -19,8 +20,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 public final class MusicHudRenderer {
-	public static final float WIDTH = 248;
-	public static final float HEIGHT = 46;
+
 	private static final float CONTROL_H = 18;
 	private static final float COVER = 36;
 	private static final float COVER_PAD = 5;
@@ -31,78 +31,78 @@ public final class MusicHudRenderer {
 	private static final String PAUSE = "\uE034";
 	private static final String NEXT = "\uE044";
 
-	private static Rect prevHit = Rect.EMPTY;
-	private static Rect playHit = Rect.EMPTY;
-	private static Rect nextHit = Rect.EMPTY;
+	private static HudChrome.Rect prevHit = HudChrome.Rect.EMPTY;
+	private static HudChrome.Rect playHit = HudChrome.Rect.EMPTY;
+	private static HudChrome.Rect nextHit = HudChrome.Rect.EMPTY;
 	private static float reveal;
 	private static NowPlaying cachedTrack;
 	private static long cachedTrackNs;
 	private static boolean cachedSpotify;
-	private static int cachedFont;
-	private static String cachedTitleSrc = "";
-	private static String cachedTitleOut = "";
-	private static float cachedTitleMax = Float.NaN;
-	private static String cachedArtistSrc = "";
-	private static String cachedArtistOut = "";
-	private static float cachedArtistMax = Float.NaN;
+	/** Where the player is on the screen this frame, and whether its buttons can be clicked there. */
+	private static float originX;
+	private static float originY;
+	private static float originScale;
+	private static boolean clickable;
+
+	/** The last text cut to fit, so it isn't measured again every frame. */
+	private static final class Fitted {
+		private String source = "";
+		private String shown = "";
+		private float room = Float.NaN;
+		private int fontVersion;
+
+		String of(Font font, String value, float max, boolean small) {
+			if (value != source || max != room || fontVersion != MenuFont.hudFontVersion()) {
+				source = value;
+				room = max;
+				fontVersion = MenuFont.hudFontVersion();
+				shown = GuiDraw.ellipsize(font, value, max, small);
+			}
+			return shown;
+		}
+	}
+
+	private static final Fitted TITLE = new Fitted();
+	private static final Fitted ARTIST = new Fitted();
 
 	private MusicHudRenderer() {
 	}
 
-	public static void init() {
-	}
-
 	public static float drawWidth() {
-		if (layout() == Layout.BAR) {
-			return barWidth(Minecraft.getInstance().font, resolveTrack());
-		}
-		return layout().width();
+		return layout() == Layout.BAR ? barWidth(Minecraft.getInstance().font, resolveTrack()) : layout().width;
 	}
 
 	public static float drawHeight() {
-		NowPlaying track = resolveTrack();
 		Layout layout = layout();
-		boolean idle = !track.present() && !HudLayout.editorOpen();
-		if (idle && StrayConfig.get().musicHideIdle) {
-			return 0;
+		if (HudLayout.editorOpen()) {
+			return layout.expand ? layout.body + CONTROL_H : layout.body;
 		}
-		boolean live = track.present() || HudLayout.editorOpen();
-		float body = live ? layout.bodyHeight() : layout.idleHeight();
-		if (HudLayout.editorOpen() && layout.expandControls()) {
-			return body + CONTROL_H;
+		if (resolveTrack().present()) {
+			return layout.body;
 		}
-		return body;
+		return StrayConfig.get().musicHideIdle ? 0 : layout.idle;
 	}
 
-	public static boolean interactive() {
+	private static boolean interactive() {
 		return Minecraft.getInstance().gui.screen() instanceof ChatScreen;
 	}
 
 	public static boolean mouseClicked(MouseButtonEvent event) {
-		if (!MouseButtons.left(event) || !StrayConfig.get().musicHudEnabled) {
-			return false;
-		}
-		if (Minecraft.getInstance().gui.screen() instanceof HudEditorScreen) {
-			return false;
-		}
-		if (!interactive() || reveal < 0.85f) {
+		if (!MouseButtons.left(event) || !StrayConfig.get().musicHudEnabled || !interactive() || reveal < 0.85f) {
 			return false;
 		}
 		double x = event.x();
 		double y = event.y();
 		if (prevHit.contains(x, y)) {
 			MediaSession.previous(null);
-			return true;
-		}
-		if (playHit.contains(x, y)) {
+		} else if (playHit.contains(x, y)) {
 			MediaSession.playPause(null);
-			return true;
-		}
-		if (nextHit.contains(x, y)) {
+		} else if (nextHit.contains(x, y)) {
 			MediaSession.next(null);
-			return true;
+		} else {
+			return false;
 		}
-		return false;
+		return true;
 	}
 
 	private static NowPlaying resolveTrack() {
@@ -124,202 +124,118 @@ public final class MusicHudRenderer {
 
 	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.gui.hud.isHidden()) {
-			clearHits();
-			reveal = 0f;
-			return;
-		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.musicHudEnabled) {
+		NowPlaying track = client.gui.hud.isHidden() || !config.musicHudEnabled ? null : resolveTrack();
+		if (track == null || !track.present() && config.musicHideIdle && !HudLayout.editorOpen()) {
 			clearHits();
 			reveal = 0f;
 			return;
 		}
-		NowPlaying track = resolveTrack();
-		if (!track.present() && config.musicHideIdle && !HudLayout.editorOpen()) {
-			clearHits();
-			reveal = 0f;
-			return;
-		}
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.MUSIC, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(graphics, box);
-		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.MUSIC), track, deltaTracker);
+		HudLayout.Box box = HudLayout.begin(graphics, client.font, HudLayout.Id.MUSIC);
+		originX = box.x();
+		originY = box.y();
+		originScale = HudLayout.scale(HudLayout.Id.MUSIC);
+		draw(graphics, client.font, track, deltaTracker);
+		HudLayout.end(graphics);
 	}
 
-	public static void draw(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float scale,
-		NowPlaying track,
-		DeltaTracker deltaTracker
-	) {
+	private static void draw(GuiGraphicsExtractor graphics, Font font, NowPlaying track, DeltaTracker deltaTracker) {
 		Layout layout = layout();
 		boolean live = track.present();
 		boolean editor = HudLayout.editorOpen();
-		float width = layout.width();
-		float body = live || editor ? layout.bodyHeight() : layout.idleHeight();
 		boolean chat = interactive();
-		float dt = Math.min(0.05f, Math.max(0f, deltaTracker.getRealtimeDeltaTicks() / 20f));
-		float extraMax = layout.expandControls() ? CONTROL_H : 0f;
-		float target = 0f;
-		if (live || editor) {
-			boolean over = mouseOver(x, y, scale, width, body + extraMax * Math.max(reveal, 0.02f))
-				|| mouseOver(x, y, scale, width, body);
-			target = editor || (chat && over) ? 1f : 0f;
-		}
+		clickable = chat || editor;
+		float body = live || editor ? layout.body : layout.idle;
+		float extraMax = layout.expand ? CONTROL_H : 0f;
 		if (editor) {
 			reveal = 1f;
-		} else if (!live || !chat) {
-			reveal = Anim.exp(reveal, 0f, 18f, dt);
 		} else {
-			reveal = Anim.exp(reveal, target, 18f, dt);
+			boolean over = live && chat && mouseOver(layout.width, body + extraMax * Math.max(reveal, 0.02f));
+			float dt = Math.min(0.05f, Math.max(0f, deltaTracker.getRealtimeDeltaTicks() / 20f));
+			reveal = Anim.exp(reveal, over ? 1f : 0f, 18f, dt);
 		}
-		float extra = extraMax * reveal;
-		float h = body + extra;
-
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		if (scale != 1.0f) {
-			graphics.pose().scale(scale, scale);
-		}
-
 		if (layout == Layout.BAR) {
-			drawBarLayout(graphics, font, x, y, scale, track, live, chat, editor);
-			graphics.pose().popMatrix();
+			drawBarLayout(graphics, font, track, live);
 			return;
 		}
-		float radius = layout == Layout.COMPACT || layout == Layout.DOCK ? 5 : 6;
-		HudChrome.panel(graphics, 0, 0, width, h, radius, Theme.WINDOW, Theme.LINE);
-
+		HudChrome.panel(graphics, 0, 0, layout.width, body + extraMax * reveal);
 		if (!live) {
-			drawIdle(graphics, font, layout, width, body);
-			clearControlHits();
-			graphics.pose().popMatrix();
+			drawIdle(graphics, font, layout, body);
+			clearHits();
 			return;
 		}
-
 		switch (layout) {
-			case COMPACT -> drawCompact(graphics, font, x, y, scale, width, body, track, chat, editor);
-			case POSTER -> drawPoster(graphics, font, x, y, scale, width, body, track, chat, editor);
-			case DOCK -> drawDock(graphics, font, x, y, scale, width, body, track, chat, editor);
-			case CARD -> drawCard(graphics, font, x, y, scale, width, body, track, chat, editor);
+			case COMPACT -> drawCompact(graphics, font, layout.width, body, track);
+			case POSTER -> drawPoster(graphics, font, layout.width, body, track);
+			case DOCK -> drawDock(graphics, font, layout.width, body, track);
+			default -> drawCard(graphics, font, layout.width, body, track);
 		}
-		graphics.pose().popMatrix();
 	}
 
-	private static void drawIdle(GuiGraphicsExtractor graphics, Font font, Layout layout, float width, float body) {
+	private static String idleText() {
+		return HudLayout.editorOpen() ? "Music" : "Nothing playing";
+	}
+
+	private static void drawIdle(GuiGraphicsExtractor graphics, Font font, Layout layout, float body) {
 		if (layout == Layout.POSTER) {
-			float cover = drawCover(graphics, font, NowPlaying.none(), false, 12, 12, 88);
-			GuiDraw.menu(graphics, font, HudLayout.editorOpen() ? "Music" : "Nothing playing", 10, 12 + cover + 8, Theme.TEXT);
-			GuiDraw.small(graphics, font, ellipsize(font, MediaSession.hint(), width - 20, true), 10, 12 + cover + 20, Theme.MUTED);
+			drawCover(graphics, font, NowPlaying.none(), false, 12, 12, 88);
+			GuiDraw.menu(graphics, font, idleText(), 10, 108, Theme.TEXT);
+			GuiDraw.small(graphics, font, GuiDraw.ellipsize(font, MediaSession.hint(), layout.width - 20, true), 10, 120, Theme.MUTED);
 			return;
 		}
-		float cover = 0f;
+		float textX = 8;
 		if (layout != Layout.COMPACT) {
-			cover = drawCover(graphics, font, NowPlaying.none(), false, COVER_PAD, (body - Math.min(COVER, body - COVER_PAD * 2f)) * 0.5f, Math.min(layout == Layout.DOCK ? 22 : COVER, body - COVER_PAD * 2f));
+			float cover = Math.min(COVER, body - COVER_PAD * 2f);
+			drawCover(graphics, font, NowPlaying.none(), false, COVER_PAD, (body - cover) * 0.5f, cover);
+			textX = COVER_PAD + cover + 6;
 		}
-		float textX = layout == Layout.COMPACT ? 8 : COVER_PAD + cover + 6;
-		GuiDraw.menu(graphics, font, HudLayout.editorOpen() ? "Music" : "Nothing playing", textX, layout == Layout.COMPACT || layout == Layout.DOCK ? body * 0.5f - 5 : 7, Theme.TEXT);
-		if (layout != Layout.COMPACT && layout != Layout.DOCK) {
-			GuiDraw.small(graphics, font, ellipsize(font, MediaSession.hint(), width - textX - 12, true), textX, 18, Theme.MUTED);
+		GuiDraw.menu(graphics, font, idleText(), textX, layout == Layout.CARD ? 7 : body * 0.5f - 5, Theme.TEXT);
+		if (layout == Layout.CARD) {
+			GuiDraw.small(graphics, font, GuiDraw.ellipsize(font, MediaSession.hint(), layout.width - textX - 12, true), textX, 18, Theme.MUTED);
 		}
 	}
 
-	private static void drawCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		float width,
-		float body,
-		NowPlaying track,
-		boolean chat,
-		boolean editor
-	) {
-		float cover = drawCover(graphics, font, track, true, COVER_PAD, (body - COVER) * 0.5f, COVER);
-		float textX = COVER_PAD + cover + 6;
+	private static void drawCard(GuiGraphicsExtractor graphics, Font font, float width, float body, NowPlaying track) {
+		drawCover(graphics, font, track, true, COVER_PAD, (body - COVER) * 0.5f, COVER);
+		float textX = COVER_PAD + COVER + 6;
 		String source = track.sourceLabel();
 		float sourceW = GuiDraw.smallWidth(font, source);
-		float titleMax = width - textX - sourceW - 16;
-		String title = ellipsizeCached(font, track.title(), titleMax, false);
-		String artist = ellipsizeCached(font, track.artistLine(), width - textX - 12, true);
-		GuiDraw.menu(graphics, font, title, textX, 5, Theme.TEXT);
-		GuiDraw.small(graphics, font, artist, textX, 15, Theme.MUTED);
+		GuiDraw.menu(graphics, font, TITLE.of(font, track.title(), width - textX - sourceW - 16, false), textX, 5, Theme.TEXT);
+		GuiDraw.small(graphics, font, ARTIST.of(font, track.artistLine(), width - textX - 12, true), textX, 15, Theme.MUTED);
 		GuiDraw.small(graphics, font, source, width - 8 - sourceW, 5, Theme.ACCENT);
 		drawProgress(graphics, font, track, textX, 28, width - textX - 8);
-		drawControls(graphics, font, ox, oy, scale, width, HEIGHT, chat, editor, track, true);
+		drawControls(graphics, font, width, body, track, true);
 	}
 
-	private static void drawCompact(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		float width,
-		float body,
-		NowPlaying track,
-		boolean chat,
-		boolean editor
-	) {
-		float cover = drawCover(graphics, font, track, true, 4, (body - 16) * 0.5f, 16);
-		float textX = 4 + cover + 5;
+	private static void drawCompact(GuiGraphicsExtractor graphics, Font font, float width, float body, NowPlaying track) {
+		drawCover(graphics, font, track, true, 4, (body - 16) * 0.5f, 16);
+		float textX = 4 + 16 + 5;
 		float reserve = reveal > 0.02f ? 54 * reveal : 0f;
-		String title = ellipsizeCached(font, track.title(), width - textX - 10 - reserve, false);
-		GuiDraw.menu(graphics, font, title, textX, 4, Theme.TEXT);
+		GuiDraw.menu(graphics, font, TITLE.of(font, track.title(), width - textX - 10 - reserve, false), textX, 4, Theme.TEXT);
 		drawBar(graphics, track, 4, body - 5, width - 8, 2f);
-		drawControls(graphics, font, ox, oy, scale, width, 7, chat, editor, track, false);
+		drawControls(graphics, font, width, 7, track, false);
 	}
 
-	private static void drawPoster(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		float width,
-		float body,
-		NowPlaying track,
-		boolean chat,
-		boolean editor
-	) {
-		float cover = 88;
-		float coverX = (width - cover) * 0.5f;
-		drawCover(graphics, font, track, true, coverX, 8, cover);
-		float textY = 8 + cover + 6;
-		String title = ellipsizeCached(font, track.title(), width - 16, false);
-		String artist = ellipsizeCached(font, track.artistLine(), width - 16, true);
-		GuiDraw.menu(graphics, font, title, 8, textY, Theme.TEXT);
-		GuiDraw.small(graphics, font, artist, 8, textY + 11, Theme.MUTED);
+	private static void drawPoster(GuiGraphicsExtractor graphics, Font font, float width, float body, NowPlaying track) {
+		drawCover(graphics, font, track, true, (width - 88) * 0.5f, 8, 88);
+		float textY = 8 + 88 + 6;
+		GuiDraw.menu(graphics, font, TITLE.of(font, track.title(), width - 16, false), 8, textY, Theme.TEXT);
+		GuiDraw.small(graphics, font, ARTIST.of(font, track.artistLine(), width - 16, true), 8, textY + 11, Theme.MUTED);
 		drawProgress(graphics, font, track, 8, textY + 24, width - 16);
-		drawControls(graphics, font, ox, oy, scale, width, layout().bodyHeight(), chat, editor, track, true);
+		drawControls(graphics, font, width, body, track, true);
 	}
 
-	private static void drawDock(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		float width,
-		float body,
-		NowPlaying track,
-		boolean chat,
-		boolean editor
-	) {
-		float cover = drawCover(graphics, font, track, true, 4, 4, 20);
-		float textX = 4 + cover + 6;
+	private static void drawDock(GuiGraphicsExtractor graphics, Font font, float width, float body, NowPlaying track) {
+		drawCover(graphics, font, track, true, 4, 4, 20);
+		float textX = 4 + 20 + 6;
 		float reserve = reveal > 0.02f ? 58 * reveal : 0f;
-		String line = track.title();
-		if (!track.artistLine().isBlank()) {
-			line = track.title() + "  ·  " + track.artistLine();
-		}
-		GuiDraw.menu(graphics, font, ellipsizeCached(font, line, width - textX - 12 - reserve, false), textX, 6, Theme.TEXT);
+		GuiDraw.menu(graphics, font, TITLE.of(font, titleLine(track), width - textX - 12 - reserve, false), textX, 6, Theme.TEXT);
 		drawBar(graphics, track, 4, body - 5, width - 8, 2.5f);
-		drawControls(graphics, font, ox, oy, scale, width, 8, chat, editor, track, false);
+		drawControls(graphics, font, width, 8, track, false);
+	}
+
+	private static String titleLine(NowPlaying track) {
+		return track.artistLine().isBlank() ? track.title() : track.title() + "  ·  " + track.artistLine();
 	}
 
 	private static void drawProgress(GuiGraphicsExtractor graphics, Font font, NowPlaying track, float x, float y, float maxW) {
@@ -336,98 +252,66 @@ public final class MusicHudRenderer {
 	}
 
 	private static void drawBar(GuiGraphicsExtractor graphics, NowPlaying track, float x, float y, float w, float h) {
-		float progress = progressOf(track);
-		HudChrome.rounded(graphics, x, y, w, h, h * 0.5f, Theme.HUD_TRACK);
-		float filled = Math.max(2f, w * progress);
-		HudChrome.rounded(graphics, x, y, filled, h, h * 0.5f, Theme.ACCENT);
+		GuiDraw.rounded(graphics, x, y, w, h, h * 0.5f, Theme.HUD_TRACK);
+		GuiDraw.rounded(graphics, x, y, Math.max(2f, w * progressOf(track)), h, h * 0.5f, Theme.ACCENT);
 	}
 
 	private static String clockLine(NowPlaying track) {
 		SpotifySmtc.Track smtc = SpotifySmtc.live();
-		boolean forageClock = StrayConfig.get().spotifyEnabled && smtc.active();
-		return forageClock ? smtc.timeLabel() : track.clockLine();
+		return StrayConfig.get().spotifyEnabled && smtc.active() ? smtc.timeLabel() : track.clockLine();
 	}
 
 	private static float progressOf(NowPlaying track) {
 		SpotifySmtc.Track smtc = SpotifySmtc.live();
-		if (StrayConfig.get().spotifyEnabled && smtc.active()) {
-			return smtc.progress();
-		}
-		return track.progress();
+		return StrayConfig.get().spotifyEnabled && smtc.active() ? smtc.progress() : track.progress();
 	}
 
-	private static void drawControls(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		float width,
-		float cy,
-		boolean chat,
-		boolean editor,
-		NowPlaying track,
-		boolean below
-	) {
-		if (reveal < 0.02f && !editor) {
-			clearControlHits();
+	private static void drawControls(GuiGraphicsExtractor graphics, Font font, float width, float y, NowPlaying track, boolean below) {
+		if (reveal < 0.02f) {
+			clearHits();
 			return;
 		}
-		float playX;
-		float prevX;
-		float nextX;
-		float y = cy;
+		float playX = below ? (width - 10) * 0.5f : width - 16 - 18;
+		float prevX = below ? playX - 26 : playX - 18;
+		float nextX = below ? playX + 26 : width - 16;
 		if (below) {
-			y = cy + (CONTROL_H - 10) * 0.5f;
-			playX = (width - 10) * 0.5f;
-			prevX = playX - 26;
-			nextX = playX + 26;
-		} else {
-			nextX = width - 16;
-			playX = nextX - 18;
-			prevX = playX - 18;
+			y += (CONTROL_H - 10) * 0.5f;
 		}
 		int control = Anim.fade(Theme.TEXT, reveal);
-		int active = Anim.fade(Theme.ACCENT, reveal);
 		GuiDraw.icon(graphics, font, PREV, prevX, y, control);
-		GuiDraw.icon(graphics, font, track.playing() ? PAUSE : PLAY, playX, y, active);
+		GuiDraw.icon(graphics, font, track.playing() ? PAUSE : PLAY, playX, y, Anim.fade(Theme.ACCENT, reveal));
 		GuiDraw.icon(graphics, font, NEXT, nextX, y, control);
-		if (reveal >= 0.85f && (chat || editor)) {
-			prevHit = screenRect(ox, oy, scale, prevX - 4, y - 2, 18, 16);
-			playHit = screenRect(ox, oy, scale, playX - 4, y - 2, 18, 16);
-			nextHit = screenRect(ox, oy, scale, nextX - 4, y - 2, 18, 16);
+		if (reveal >= 0.85f && clickable) {
+			prevHit = buttonRect(prevX, y);
+			playHit = buttonRect(playX, y);
+			nextHit = buttonRect(nextX, y);
 		} else {
-			clearControlHits();
+			clearHits();
 		}
 	}
 
-	private static boolean mouseOver(float x, float y, float scale, float w, float h) {
+	private static boolean mouseOver(float w, float h) {
 		Minecraft client = Minecraft.getInstance();
 		double mx = client.mouseHandler.getScaledXPos(client.getWindow());
 		double my = client.mouseHandler.getScaledYPos(client.getWindow());
-		return mx >= x && mx <= x + w * scale && my >= y && my <= y + h * scale;
+		return GuiDraw.hovered(mx, my, originX, originY, w * originScale, h * originScale);
 	}
 
-	private static float drawCover(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		NowPlaying track,
-		boolean live,
-		float x,
-		float y,
-		float size
-	) {
+	private static void drawCover(GuiGraphicsExtractor graphics, Font font, NowPlaying track, boolean live, float x, float y, float size) {
 		CoverArt.bind(track);
-		HudChrome.rounded(graphics, x, y, size, size, Math.min(5, size * 0.2f), Theme.HUD_CARD);
+		float radius = Math.min(5, size * 0.2f);
+		GuiDraw.rounded(graphics, x, y, size, size, radius, Theme.HUD_CARD);
 		if (CoverArt.ready()) {
-			int tex = CoverArt.size();
-			if (!GuiDraw.coverBlit(graphics, CoverArt.id(), x, y, size, Math.min(5, size * 0.2f))) {
-				GuiDraw.roundedBlit(graphics, CoverArt.id(), x, y, size, size, Math.min(5, size * 0.2f), tex, Theme.HUD_CARD);
-			}
-			return size;
+			drawArt(graphics, x, y, size, radius, Theme.HUD_CARD);
+		} else {
+			GuiDraw.icon(graphics, font, ICON, x + size * 0.5f - 5f, y + size * 0.5f - 5f, live ? Theme.ACCENT : Theme.MUTED);
 		}
-		GuiDraw.icon(graphics, font, ICON, x + size * 0.5f - 5f, y + size * 0.5f - 5f, live ? Theme.ACCENT : Theme.MUTED);
-		return size;
+	}
+
+	private static void drawArt(GuiGraphicsExtractor graphics, float x, float y, float size, float radius, int fill) {
+		if (!GuiDraw.coverBlit(graphics, CoverArt.id(), x, y, size, radius)) {
+			GuiDraw.roundedBlit(graphics, CoverArt.id(), x, y, size, size, radius, CoverArt.size(), fill);
+		}
 	}
 
 	// ---- Bar: the Hyprland watermark's pill bar, for sitting next to it
@@ -437,21 +321,13 @@ public final class MusicHudRenderer {
 	private static final float BAR_PILL = BAR_H - BAR_PAD * 2f;
 	private static final float BAR_TEXT_MAX = 150f;
 	private static final float BAR_CONTROLS = 46f;
-	private static final String NOTE = "\uE405";
 
 	private static Component barText(String value) {
 		return Component.literal(value == null ? "" : value).withStyle(MenuFont.bodyLook());
 	}
 
 	private static String barLine(NowPlaying track, boolean live) {
-		if (!live) {
-			return HudLayout.editorOpen() ? "Music" : "Nothing playing";
-		}
-		String line = track.title();
-		if (!track.artistLine().isBlank()) {
-			line = line + "  ·  " + track.artistLine();
-		}
-		return line;
+		return live ? titleLine(track) : idleText();
 	}
 
 	private static float barWidth(Font font, NowPlaying track) {
@@ -461,78 +337,59 @@ public final class MusicHudRenderer {
 		return BAR_PAD + BAR_PILL + 3f + trackPill + BAR_PAD;
 	}
 
-	private static void drawBarLayout(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float ox,
-		float oy,
-		float scale,
-		NowPlaying track,
-		boolean live,
-		boolean chat,
-		boolean editor
-	) {
+	private static void drawBarLayout(GuiGraphicsExtractor graphics, Font font, NowPlaying track, boolean live) {
 		float w = barWidth(font, track);
 		float r = BAR_H * 0.5f;
 		if (HudChrome.background()) {
 			HudGlow.around(graphics, 0, 0, w, BAR_H, r, 1f);
-			dev.stray.client.ui.SignatureLook.glassBackdrop(graphics, 0, 0, w, BAR_H, r, 1f);
-			GuiDraw.roundedFine(graphics, 0, 0, w, BAR_H, r, dev.stray.client.ui.SignatureLook.glassFill(dev.stray.client.ui.ShadowLook.FILL));
+			SignatureLook.glassBackdrop(graphics, 0, 0, w, BAR_H, r, 1f);
+			GuiDraw.roundedFine(graphics, 0, 0, w, BAR_H, r, SignatureLook.glassFill(ShadowLook.FILL));
 		}
 		float pr = BAR_PILL * 0.5f;
 
 		// note pill
-		GuiDraw.roundedFine(graphics, BAR_PAD, BAR_PAD, BAR_PILL, BAR_PILL, pr, dev.stray.client.ui.Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, BAR_PAD, BAR_PAD, BAR_PILL, BAR_PILL, pr, Theme.ACCENT);
 		float iconY = Math.round(BAR_PAD + (BAR_PILL - font.lineHeight) * 0.5f);
-		GuiDraw.text(graphics, font, Component.literal(track.playing() ? NOTE : PAUSE).withStyle(MenuFont.ICON), BAR_PAD + 1.5f, iconY, 0xFF0B0E14, false);
+		GuiDraw.text(graphics, font, Component.literal(track.playing() ? ICON : PAUSE).withStyle(MenuFont.ICON), BAR_PAD + 1.5f, iconY, 0xFF0B0E14, false);
 
 		// track pill: cover, text, progress
 		float px = BAR_PAD + BAR_PILL + 3f;
 		float pw = w - px - BAR_PAD;
-		GuiDraw.roundedFine(graphics, px, BAR_PAD, pw, BAR_PILL, pr, dev.stray.client.ui.SignatureLook.glassFill(dev.stray.client.ui.ShadowLook.FILL));
+		GuiDraw.roundedFine(graphics, px, BAR_PAD, pw, BAR_PILL, pr, SignatureLook.glassFill(ShadowLook.FILL));
 		float cover = BAR_PILL - 2f;
 		float cx = px + 2f;
 		CoverArt.bind(track);
 		if (live && CoverArt.ready()) {
-			int tex = CoverArt.size();
-			if (!GuiDraw.coverBlit(graphics, CoverArt.id(), cx, BAR_PAD + 1f, cover, cover * 0.5f)) {
-				GuiDraw.roundedBlit(graphics, CoverArt.id(), cx, BAR_PAD + 1f, cover, cover, cover * 0.5f, tex, dev.stray.client.ui.ShadowLook.FILL);
-			}
+			drawArt(graphics, cx, BAR_PAD + 1f, cover, cover * 0.5f, ShadowLook.FILL);
 		} else {
-			GuiDraw.roundedFine(graphics, cx, BAR_PAD + 1f, cover, cover, cover * 0.5f, dev.stray.client.ui.ShadowLook.CARD_HOVER);
+			GuiDraw.roundedFine(graphics, cx, BAR_PAD + 1f, cover, cover, cover * 0.5f, ShadowLook.CARD_HOVER);
 		}
 		float tx = cx + cover + 5f;
 		float textMax = pw - (tx - px) - 7f - BAR_CONTROLS * reveal;
 		String line = GuiDraw.ellipsize(font, barLine(track, live), textMax, false);
 		// Text sits a little high so the progress line under it has room.
 		float textY = Math.round(GuiDraw.middle(BAR_PAD, BAR_PILL) - (live ? 1.5f : 0f));
-		GuiDraw.text(graphics, font, barText(line), tx, textY, live ? dev.stray.client.ui.ShadowLook.TEXT : dev.stray.client.ui.ShadowLook.MUTED, false);
-		if (live) {
-			float progress = progressOf(track);
-			float lineW = pw - (tx - px) - 8f;
-			float lineY = BAR_PAD + BAR_PILL - 2.5f;
-			GuiDraw.roundedFine(graphics, tx, lineY, lineW, 1f, 0.5f, dev.stray.client.ui.ShadowLook.LINE);
-			GuiDraw.roundedFine(graphics, tx, lineY, Math.max(1f, lineW * progress), 1f, 0.5f, dev.stray.client.ui.Theme.ACCENT);
+		GuiDraw.text(graphics, font, barText(line), tx, textY, live ? ShadowLook.TEXT : ShadowLook.MUTED, false);
+		if (!live) {
+			clearHits();
+			return;
 		}
-		if (live) {
-			drawControls(graphics, font, ox, oy, scale, w - 2f, BAR_PAD + (BAR_PILL - 10f) * 0.5f, chat, editor, track, false);
-		} else {
-			clearControlHits();
-		}
+		float lineW = pw - (tx - px) - 8f;
+		float lineY = BAR_PAD + BAR_PILL - 2.5f;
+		GuiDraw.roundedFine(graphics, tx, lineY, lineW, 1f, 0.5f, ShadowLook.LINE);
+		GuiDraw.roundedFine(graphics, tx, lineY, Math.max(1f, lineW * progressOf(track)), 1f, 0.5f, Theme.ACCENT);
+		drawControls(graphics, font, w - 2f, BAR_PAD + (BAR_PILL - 10f) * 0.5f, track, false);
 	}
 
-	private static Rect screenRect(float originX, float originY, float scale, float lx, float ly, float lw, float lh) {
-		return new Rect(originX + lx * scale, originY + ly * scale, lw * scale, lh * scale);
+	/** A button's icon with some room around it, on the screen. */
+	private static HudChrome.Rect buttonRect(float x, float y) {
+		return new HudChrome.Rect(originX + (x - 4) * originScale, originY + (y - 2) * originScale, 18 * originScale, 16 * originScale);
 	}
 
 	private static void clearHits() {
-		clearControlHits();
-	}
-
-	private static void clearControlHits() {
-		prevHit = Rect.EMPTY;
-		playHit = Rect.EMPTY;
-		nextHit = Rect.EMPTY;
+		prevHit = HudChrome.Rect.EMPTY;
+		playHit = HudChrome.Rect.EMPTY;
+		nextHit = HudChrome.Rect.EMPTY;
 	}
 
 	private static String layoutKey;
@@ -548,93 +405,34 @@ public final class MusicHudRenderer {
 		return layoutValue;
 	}
 
-	private static String ellipsize(Font font, String value, float max, boolean small) {
-		return GuiDraw.ellipsize(font, value, max, small);
-	}
-
-	private static String ellipsizeCached(Font font, String value, float max, boolean small) {
-		if (cachedFont != MenuFont.hudFontVersion()) {
-			cachedFont = MenuFont.hudFontVersion();
-			cachedTitleMax = Float.NaN;
-			cachedArtistMax = Float.NaN;
-		}
-		if (small) {
-			if (value == cachedArtistSrc && max == cachedArtistMax) {
-				return cachedArtistOut;
-			}
-			cachedArtistSrc = value;
-			cachedArtistMax = max;
-			return cachedArtistOut = GuiDraw.ellipsize(font, value, max, true);
-		}
-		if (value == cachedTitleSrc && max == cachedTitleMax) {
-			return cachedTitleOut;
-		}
-		cachedTitleSrc = value;
-		cachedTitleMax = max;
-		return cachedTitleOut = GuiDraw.ellipsize(font, value, max, false);
-	}
-
-	public enum Layout {
-		CARD("Card", 248, 46, 36, true),
-		COMPACT("Compact", 196, 26, 22, false),
-		POSTER("Poster", 132, 148, 120, true),
-		DOCK("Dock", 300, 30, 26, false),
+	private enum Layout {
+		CARD(248, 46, 36, true),
+		COMPACT(196, 26, 22, false),
+		POSTER(132, 148, 120, true),
+		DOCK(300, 30, 26, false),
 		/** Watermark-height bar of pills (Hyprland look); width follows the track. */
-		BAR("Bar", 200, 18, 18, false);
+		BAR(200, 18, 18, false);
 
-		private final String label;
 		private final float width;
 		private final float body;
 		private final float idle;
+		/** Whether the buttons get a row of their own below. */
 		private final boolean expand;
 
-		Layout(String label, float width, float body, float idle, boolean expand) {
-			this.label = label;
+		Layout(float width, float body, float idle, boolean expand) {
 			this.width = width;
 			this.body = body;
 			this.idle = idle;
 			this.expand = expand;
 		}
 
-		public float width() {
-			return width;
-		}
-
-		public float bodyHeight() {
-			return body;
-		}
-
-		public float idleHeight() {
-			return idle;
-		}
-
-		public boolean expandControls() {
-			return expand;
-		}
-
-		public String id() {
-			return name().toLowerCase(java.util.Locale.ROOT);
-		}
-
-		public static Layout from(String value) {
-			if (value == null || value.isBlank()) {
-				return CARD;
-			}
-			String key = value.trim().toLowerCase(java.util.Locale.ROOT);
+		private static Layout from(String value) {
 			for (Layout layout : values()) {
-				if (layout.id().equals(key) || layout.label.equalsIgnoreCase(key)) {
+				if (value != null && layout.name().equalsIgnoreCase(value.trim())) {
 					return layout;
 				}
 			}
 			return CARD;
-		}
-	}
-
-	private record Rect(float x, float y, float w, float h) {
-		private static final Rect EMPTY = new Rect(0, 0, 0, 0);
-
-		boolean contains(double mx, double my) {
-			return w > 0 && h > 0 && mx >= x && mx <= x + w && my >= y && my <= y + h;
 		}
 	}
 }

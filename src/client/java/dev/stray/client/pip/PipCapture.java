@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Predicate;
 
 /**
  * Picture-in-picture capture. A daemon thread grabs the chosen window at
@@ -29,7 +30,6 @@ public final class PipCapture {
 	private static DynamicTexture texture;
 	private static int texW;
 	private static int texH;
-	private static boolean registered;
 	private static WindowInfo cached;
 	private static long cachedAt;
 	private static int[] recycle;
@@ -95,29 +95,13 @@ public final class PipCapture {
 
 	public static void cycleWindow() {
 		List<WindowInfo> list = windows();
-		if (list.isEmpty()) {
-			return;
+		if (!list.isEmpty()) {
+			pick(list.get((pickedIndex(list) + 1) % list.size()));
 		}
-		StrayConfig config = StrayConfig.get();
-		int at = -1;
-		for (int i = 0; i < list.size(); i++) {
-			if (list.get(i).id().equals(config.pipWindowId) || list.get(i).title().equals(config.pipWindowTitle)) {
-				at = i;
-				break;
-			}
-		}
-		WindowInfo next = list.get((at + 1) % list.size());
-		config.pipWindowId = next.id();
-		config.pipWindowTitle = next.title();
-		cached = next;
-		cachedAt = System.nanoTime();
-		FRAME.set(null);
-		DIRTY.set(false);
 	}
 
 	public static void tick(Minecraft client) {
-		boolean on = client != null && StrayConfig.get().pipEnabled;
-		if (on) {
+		if (client != null && StrayConfig.get().pipEnabled) {
 			ensureWorker();
 		} else {
 			stop();
@@ -129,10 +113,6 @@ public final class PipCapture {
 		if (frame == null || !DIRTY.getAndSet(false)) {
 			return;
 		}
-		Minecraft client = Minecraft.getInstance();
-		if (client == null) {
-			return;
-		}
 		try {
 			if (image == null || texture == null || texW != frame.width || texH != frame.height) {
 				if (image != null) {
@@ -140,8 +120,7 @@ public final class PipCapture {
 				}
 				image = new NativeImage(frame.width, frame.height, false);
 				texture = new DynamicTexture(() -> "stray-pip", image);
-				client.getTextureManager().register(TEXTURE, texture);
-				registered = true;
+				Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
 				texW = frame.width;
 				texH = frame.height;
 			}
@@ -152,11 +131,8 @@ public final class PipCapture {
 					MemoryUtil.memPutInt(pointer + ((long) i << 2), ARGB.toABGR(frame.argb[i]));
 				}
 			} else {
-				int i = 0;
-				for (int y = 0; y < frame.height; y++) {
-					for (int x = 0; x < frame.width; x++) {
-						image.setPixel(x, y, frame.argb[i++]);
-					}
+				for (int i = 0; i < count; i++) {
+					image.setPixel(i % frame.width, i / frame.width, frame.argb[i]);
 				}
 			}
 			texture.upload();
@@ -166,7 +142,7 @@ public final class PipCapture {
 	}
 
 	public static boolean hasFrame() {
-		return registered && texW > 0 && texH > 0 && FRAME.get() != null;
+		return texW > 0 && texH > 0 && FRAME.get() != null;
 	}
 
 	public static int texWidth() {
@@ -213,8 +189,7 @@ public final class PipCapture {
 				Stray.LOGGER.debug("PiP capture failed", exception);
 			}
 			int fps = StrayConfig.clamp(StrayConfig.get().pipFps, 15, 60);
-			long period = 1_000_000_000L / fps;
-			long remaining = started + period - System.nanoTime();
+			long remaining = started + 1_000_000_000L / fps - System.nanoTime();
 			if (remaining > 0L) {
 				LockSupport.parkNanos(remaining);
 			}
@@ -222,11 +197,8 @@ public final class PipCapture {
 	}
 
 	private static void grab() {
-		if (!supported()) {
-			return;
-		}
 		StrayConfig config = StrayConfig.get();
-		WindowInfo target = resolve(config);
+		WindowInfo target = supported() ? resolve(config) : null;
 		if (target == null) {
 			return;
 		}
@@ -261,32 +233,26 @@ public final class PipCapture {
 			cached = null;
 			return null;
 		}
-		WindowInfo found = null;
-		for (WindowInfo info : list) {
-			if (info.id().equals(config.pipWindowId)) {
-				found = info;
-				break;
-			}
-		}
-		if (found == null && config.pipWindowTitle != null && !config.pipWindowTitle.isBlank()) {
-			String want = config.pipWindowTitle.toLowerCase();
-			for (WindowInfo info : list) {
-				if (info.title().equalsIgnoreCase(config.pipWindowTitle)) {
-					found = info;
-					break;
-				}
-			}
+		WindowInfo found = first(list, info -> info.id().equals(config.pipWindowId));
+		String title = config.pipWindowTitle;
+		if (found == null && title != null && !title.isBlank()) {
+			found = first(list, info -> info.title().equalsIgnoreCase(title));
 			if (found == null) {
-				for (WindowInfo info : list) {
-					if (info.title().toLowerCase().contains(want) || want.contains(info.title().toLowerCase())) {
-						found = info;
-						break;
-					}
-				}
+				String want = title.toLowerCase();
+				found = first(list, info -> info.title().toLowerCase().contains(want) || want.contains(info.title().toLowerCase()));
 			}
 		}
 		cached = found;
 		cachedAt = now;
 		return found;
+	}
+
+	private static WindowInfo first(List<WindowInfo> list, Predicate<WindowInfo> wanted) {
+		for (WindowInfo info : list) {
+			if (wanted.test(info)) {
+				return info;
+			}
+		}
+		return null;
 	}
 }

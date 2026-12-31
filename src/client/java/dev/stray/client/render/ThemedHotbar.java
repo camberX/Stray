@@ -2,11 +2,13 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.player.Player;
@@ -28,6 +30,7 @@ public final class ThemedHotbar {
 
 	private static final float SLOT = 18f;
 	private static final float PITCH = 20f;
+	private static final int PANEL = 0xF0000000;
 
 	private ThemedHotbar() {
 	}
@@ -36,91 +39,58 @@ public final class ThemedHotbar {
 		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		// Minecraft: the game's own hotbar, untouched.
-		return config != null && config.themedHotbar && client.player != null && client.gameMode != null
+		return config.themedHotbar && client.player != null && client.gameMode != null
 			&& !client.player.isSpectator();
-	}
-
-	/** Where the picked slot is drawn: the smooth hotbar's glide, in slot steps. */
-	private static float picked(Player player) {
-		int selected = player.getInventory().getSelectedSlot();
-		float offset = SmoothHotbar.offset(selected);
-		return selected + offset / 20f;
 	}
 
 	public static void draw(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player) {
 		Theme.refresh();
-		panels(graphics, delta, player);
-	}
-
-	// ------------------------------------------------------------------ Panels
-
-	private static void panels(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player) {
-		Minecraft client = Minecraft.getInstance();
+		Font font = Minecraft.getInstance().font;
 		// The Stray look's near-black and hairlines, marked with the accent.
-		int edge = dev.stray.client.ui.SignatureLook.LINE;
-		int slotFill = dev.stray.client.ui.SignatureLook.RAISED;
-		int picked = dev.stray.client.ui.SignatureLook.PICKED;
-		int accent = dev.stray.client.ui.SignatureLook.accent();
+		int accent = SignatureLook.accent();
 		float pad = 3f;
 		float w = 9 * PITCH - (PITCH - SLOT) + pad * 2f;
 		float h = SLOT + pad * 2f + 2f;
 		float x = Math.round(graphics.guiWidth() / 2f - w / 2f);
 		float y = graphics.guiHeight() - h - 1f;
-		hotbarPanel(graphics, x, y, w, h);
-		float sel = picked(player);
+		SignatureLook.panel(graphics, x, y, w, h, PANEL);
+		// Where the picked slot is drawn: the smooth hotbar's glide, in slot steps.
+		int selected = player.getInventory().getSelectedSlot();
+		float sel = selected + SmoothHotbar.offset(selected) / 20f;
 		for (int i = 0; i < 9; i++) {
-			GuiDraw.roundedFine(graphics, x + pad + i * PITCH, y + pad, SLOT, SLOT, 3f, slotFill);
+			GuiDraw.roundedFine(graphics, x + pad + i * PITCH, y + pad, SLOT, SLOT, 3f, SignatureLook.RAISED);
 		}
 		float sx = x + pad + sel * PITCH;
-		GuiDraw.roundedFine(graphics, sx, y + pad, SLOT, SLOT, 3f, picked);
+		GuiDraw.roundedFine(graphics, sx, y + pad, SLOT, SLOT, 3f, SignatureLook.PICKED);
 		GuiDraw.hairline(graphics, sx, y + pad, SLOT, SLOT, 3f, accent);
-		items(graphics, delta, player, x + pad + 1f, y + pad + 1f);
+		for (int i = 0; i < 9; i++) {
+			slot(graphics, delta, player, player.getInventory().getItem(i), x + pad + 1f + i * PITCH, y + pad + 1f, i + 1);
+		}
 		// XP: one thin accent line along the bottom, grey after your progress.
 		float lx = x + pad;
 		float lw = w - pad * 2f;
 		float ly = y + h - 2.5f;
-		float p = xp(player);
-		GuiDraw.fillSmooth(graphics, lx, ly, lw, 1f, edge);
+		MultiPlayerGameMode mode = Minecraft.getInstance().gameMode;
+		boolean experience = mode != null && mode.hasExperience();
+		float p = experience ? Math.max(0f, Math.min(1f, player.experienceProgress)) : 0f;
+		GuiDraw.fillSmooth(graphics, lx, ly, lw, 1f, SignatureLook.LINE);
 		if (p > 0f) {
 			GuiDraw.fillSmooth(graphics, lx, ly, lw * p, 1f, accent);
 		}
-		int level = level(player);
-		if (level > 0) {
+		int level = player.experienceLevel;
+		if (experience && level > 0) {
 			Component text = StrayConfig.get().hudFont == 1 ? MenuFont.hudText(Integer.toString(level)) : MenuFont.shadow(Integer.toString(level));
-			float tw = client.font.width(text);
+			float tw = font.width(text);
 			float lvx = Math.round(graphics.guiWidth() / 2f - tw / 2f);
 			float ty = y - 9f;
-			GuiDraw.text(graphics, client.font, text, lvx + 1f, ty + 1f, 0xFF000000, false);
-			GuiDraw.text(graphics, client.font, text, lvx, ty, accent, false);
+			GuiDraw.text(graphics, font, text, lvx + 1f, ty + 1f, 0xFF000000, false);
+			GuiDraw.text(graphics, font, text, lvx, ty, accent, false);
 		}
-		offhand(graphics, delta, player, x, y, w, h, (ox, oy, os) -> hotbarPanel(graphics, ox, oy, os, os));
-	}
-
-	private static void hotbarPanel(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		dev.stray.client.ui.SignatureLook.panel(graphics, x, y, w, h, 0xF0000000);
-	}
-
-
-	// ------------------------------------------------------------------ shared
-
-	@FunctionalInterface
-	private interface Tile {
-		void draw(float x, float y, float size);
-	}
-
-	private static void items(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player, float x, float y) {
-		itemsAt(graphics, delta, player, x, y, PITCH);
-	}
-
-	private static void itemsAt(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player, float x, float y, float pitch) {
-		int seed = 1;
-		for (int i = 0; i < 9; i++) {
-			slot(graphics, delta, player, player.getInventory().getItem(i), x + i * pitch, y, seed++);
-		}
+		offhand(graphics, delta, player, x, y, w, h);
 	}
 
 	/** The offhand in a tile of the look, on the side vanilla puts it. */
-	private static void offhand(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player, float x, float y, float w, float h, Tile tile) {
+	private static void offhand(GuiGraphicsExtractor graphics, DeltaTracker delta, Player player, float x, float y, float w, float h) {
 		ItemStack offhand = player.getOffhandItem();
 		if (offhand.isEmpty()) {
 			return;
@@ -128,7 +98,7 @@ public final class ThemedHotbar {
 		float size = Math.min(h, SLOT + 6f);
 		float oy = y + h - size;
 		float ox = player.getMainArm().getOpposite() == HumanoidArm.LEFT ? x - size - 4f : x + w + 4f;
-		tile.draw(ox, oy, size);
+		SignatureLook.panel(graphics, ox, oy, size, size, PANEL);
 		slot(graphics, delta, player, offhand, ox + (size - 16f) / 2f, oy + (size - 16f) / 2f, 10);
 	}
 
@@ -155,18 +125,5 @@ public final class ThemedHotbar {
 		graphics.pose().translate(x - ix, y - iy);
 		graphics.itemDecorations(font, stack, ix, iy);
 		graphics.pose().popMatrix();
-	}
-
-	private static float xp(Player player) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.gameMode == null || !client.gameMode.hasExperience()) {
-			return 0f;
-		}
-		return Math.max(0f, Math.min(1f, player.experienceProgress));
-	}
-
-	private static int level(Player player) {
-		Minecraft client = Minecraft.getInstance();
-		return client.gameMode != null && client.gameMode.hasExperience() ? player.experienceLevel : 0;
 	}
 }

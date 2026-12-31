@@ -25,14 +25,10 @@ public final class CapeCrop {
 		float srcAspect = srcW / (float) Math.max(1, srcH);
 		CapeCrop crop = new CapeCrop(0f, 0f, 1f, 1f);
 		if (srcAspect > ASPECT) {
-			crop.h = 1f;
 			crop.w = ASPECT / srcAspect;
 			crop.x = (1f - crop.w) * 0.5f;
-			crop.y = 0f;
 		} else {
-			crop.w = 1f;
 			crop.h = srcAspect / ASPECT;
-			crop.x = 0f;
 			crop.y = (1f - crop.h) * 0.5f;
 		}
 		return crop;

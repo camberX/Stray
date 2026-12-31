@@ -17,12 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AbstractSelectionListMixin {
 	@Inject(method = "extractListSeparators", at = @At("HEAD"), cancellable = true)
 	private void stray$separators(GuiGraphicsExtractor graphics, CallbackInfo ci) {
-		if (!MenuChrome.enabled()) {
-			return;
+		if (MenuChrome.enabled()) {
+			AbstractWidget self = (AbstractWidget) (Object) this;
+			MenuChrome.listSeparators(graphics, self.getX(), self.getY(), self.getWidth(), self.getBottom());
+			ci.cancel();
 		}
-		AbstractWidget self = (AbstractWidget) (Object) this;
-		MenuChrome.listSeparators(graphics, self.getX(), self.getY(), self.getWidth(), self.getBottom());
-		ci.cancel();
 	}
 
 	@Inject(method = "extractListBackground", at = @At("HEAD"), cancellable = true)

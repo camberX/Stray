@@ -1,5 +1,6 @@
 package dev.stray.client.mining.fx;
 
+import java.awt.Color;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -7,21 +8,28 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3fc;
 
 /**
  * Ported from Kamie's GlassAddons (MIT, see assets/stray/mining_fx/LICENSE-GlassAddons.txt).
@@ -55,11 +63,6 @@ public final class PristineFx {
 		};
 	}
 
-	/** Coin value of one gemstone. */
-	public static long price(String tier, String type) {
-		return roughPrice(type) * tierFactor(tier);
-	}
-
 	// ---------------------------------------------------------------- proc size
 
 	/** Recent proc amounts, to learn what a normal (1x) proc looks like. */
@@ -67,7 +70,7 @@ public final class PristineFx {
 	private static final int WINDOW = 40;
 
 	/** Average amount of a normal (1x) proc, or 0 if unknown. */
-	public static double normalAmount() {
+	private static double normalAmount() {
 		int min = Integer.MAX_VALUE;
 		for (int c : RECENT) min = Math.min(min, c);
 		int saved = FxStats.get().pristineBase;
@@ -94,27 +97,25 @@ public final class PristineFx {
 	private static final int STALE = 10;
 
 	/** How many times the normal amount this proc is (1 = normal). */
-	public static int multiplierFor(int amount) {
+	private static int multiplierFor(int amount) {
 		RECENT.addLast(amount);
 		while (RECENT.size() > WINDOW) RECENT.removeFirst();
-		FxConfig cfg = FxConfig.get();
-		if (FxStats.get().pristineBase <= 0 || amount < FxStats.get().pristineBase) {
-			FxStats.get().pristineBase = amount;
+		FxStats stats = FxStats.get();
+		if (stats.pristineBase <= 0 || amount < stats.pristineBase) {
+			stats.pristineBase = amount;
 		} else if (RECENT.size() >= STALE) {
 			int lastMin = Integer.MAX_VALUE;
-			java.util.Iterator<Integer> it = RECENT.descendingIterator();
+			Iterator<Integer> it = RECENT.descendingIterator();
 			for (int i = 0; i < STALE; i++) lastMin = Math.min(lastMin, it.next());
-			if (lastMin >= FxStats.get().pristineBase * 1.5) {
+			if (lastMin >= stats.pristineBase * 1.5) {
 				// Keep only the recent procs and take the smallest of them as the new normal.
 				while (RECENT.size() > STALE) RECENT.removeFirst();
-				FxStats.get().pristineBase = lastMin;
+				stats.pristineBase = lastMin;
 			}
 		}
 		double normal = normalAmount();
 		return Math.max(1, (int) Math.round(amount / normal));
 	}
-
-	// ---------------------------------------------------------------- state for tests
 
 	// ---------------------------------------------------------------- where the block was
 
@@ -149,11 +150,7 @@ public final class PristineFx {
 
 	/** Chat / system message hook. */
 	public static void onMessage(Component message) {
-		FxConfig cfg = FxConfig.get();
-		if (!cfg.on()) return;
-		String text = FORMATTING.matcher(message.getString()).replaceAll("");
-		if (!cfg.funPristine && !cfg.trackerHud) return;
-		Matcher m = PRISTINE.matcher(text);
+		Matcher m = PRISTINE.matcher(FORMATTING.matcher(message.getString()).replaceAll(""));
 		if (!m.find()) return;
 		int amount;
 		try {
@@ -163,11 +160,9 @@ public final class PristineFx {
 		}
 		// Proc sizes are only learned from Flawed (what Pristine gives); other tiers count as normal procs.
 		int mult = m.group(1).equals("Flawed") ? multiplierFor(amount) : 1;
-		long coins = amount * price(m.group(1), m.group(2));
+		long coins = amount * (roughPrice(m.group(2)) * tierFactor(m.group(1)));
 		ProcTracker.onProc(mult, coins);
-		if (cfg.funPristine) {
-			trigger(mult, coins, m.group(2));
-		}
+		if (FxConfig.get().funPristine) trigger(mult, coins, m.group(2));
 	}
 
 	/** Play the effect (also used by the menu's preview buttons). */
@@ -176,7 +171,7 @@ public final class PristineFx {
 		trigger(mult, coins, GemModels.GEM_TYPES[RANDOM.nextInt(GemModels.GEM_TYPES.length)]);
 	}
 
-	public static void trigger(int mult, long coins, String gemType) {
+	private static void trigger(int mult, long coins, String gemType) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.level == null) return;
 		// Only the newest proc shows its text, older ones fade out quickly (no stacked, overlapping texts).
@@ -222,7 +217,7 @@ public final class PristineFx {
 	}
 
 	/** Pitch multiplier for the n-th proc in a row (0 = first). */
-	public static float streakPitch(int n) {
+	private static float streakPitch(int n) {
 		FxConfig cfg = FxConfig.get();
 		if (!cfg.procPitch) return 1f;
 		return 1f + Math.min(n * cfg.procPitchStep, cfg.procPitchMax) / 100f;
@@ -240,7 +235,7 @@ public final class PristineFx {
 
 	/** Look presets. Gems &amp; Coins / Coin Rain / Crystals use 3D models, Blocky is the original box style. */
 	public static final String[] LOOKS = {"Gems & Coins", "Coin Rain", "Crystals", "Blocky"};
-	public static final int LOOK_GEMS_COINS = 0, LOOK_COIN_RAIN = 1, LOOK_CRYSTALS = 2, BLOCKY = 3;
+	public static final int LOOK_COIN_RAIN = 1, LOOK_CRYSTALS = 2, BLOCKY = 3;
 	public static final String[] COIN_STYLES = {"Classic", "Round 3D"};
 
 	private static final class Coin {
@@ -391,15 +386,7 @@ public final class PristineFx {
 	private static final double[] GEM_SIZE = {0.085, 0.1, 0.12, 0.145, 0.18};
 
 	private static int hsv(float h, float s, float v) {
-		return java.awt.Color.HSBtoRGB(h - (float) Math.floor(h), s, v) & 0xFFFFFF;
-	}
-
-	private static int lerpColor(int a, int b, double f) {
-		f = Math.clamp(f, 0, 1);
-		int r = (int) (((a >> 16) & 0xFF) * (1 - f) + ((b >> 16) & 0xFF) * f);
-		int g = (int) (((a >> 8) & 0xFF) * (1 - f) + ((b >> 8) & 0xFF) * f);
-		int bl = (int) ((a & 0xFF) * (1 - f) + (b & 0xFF) * f);
-		return (r << 16) | (g << 8) | bl;
+		return Color.HSBtoRGB(h - (float) Math.floor(h), s, v) & 0xFFFFFF;
 	}
 
 	/** Tier colors: 1x gold, 2x green, 3x aqua, 4x purple, 5x+ rainbow. */
@@ -418,7 +405,7 @@ public final class PristineFx {
 	}
 
 	/** Call inside a gizmo collection, every frame. */
-	public static void draw(net.minecraft.client.Camera camera) {
+	public static void draw(Camera camera) {
 		long now = System.nanoTime();
 		double dt = lastFrame == 0 ? 0 : Math.min(0.05, (now - lastFrame) / 1e9);
 		lastFrame = now;
@@ -427,8 +414,7 @@ public final class PristineFx {
 			BURSTS.clear();
 			return;
 		}
-		Vec3 cam = camera.position();
-		camPos = cam;
+		camPos = camera.position();
 		Vec3 collectTo = mc.player == null ? null : mc.player.position().add(0, 1.0, 0);
 		for (Iterator<Burst> it = BURSTS.iterator(); it.hasNext(); ) {
 			Burst b = it.next();
@@ -469,7 +455,7 @@ public final class PristineFx {
 				if (b.look == BLOCKY) {
 					drawBlocky(b, c, t, fade);
 				} else {
-					drawModel(b, c, t, collect, collectTo, cam);
+					drawModel(b, c, t, collect, collectTo);
 				}
 			}
 			if (fx.funText && now < b.textEnd && !b.coinsText.isEmpty()) {
@@ -536,7 +522,7 @@ public final class PristineFx {
 	}
 
 	/** 3D looks: coins (classic or round) and cut gems in the proc's gemstone color. */
-	private static void drawModel(Burst b, Coin c, double t, double collect, Vec3 collectTo, Vec3 cam) {
+	private static void drawModel(Burst b, Coin c, double t, double collect, Vec3 collectTo) {
 		Vec3 p = new Vec3(c.x, c.y, c.z);
 		double shrink = 1;
 		if (collect > 0) {
@@ -550,7 +536,7 @@ public final class PristineFx {
 				double size = 0.075 * c.scale * shrink * fx.funCoinSize / 100.0;
 				int a = (int) (255 * fx.funCoinOpacity / 100.0);
 				GemModels.drawCoin(p, size, t * c.spin * 0.8 + c.phase, 0.25 * Math.sin(c.tipPhase), coinFace(),
-						coinRim(), a, cam);
+						coinRim(), a, camPos);
 			} else {
 				classicCoin(p, 0.17 * shrink, t * c.spin + c.phase, c.scale, 1);
 			}
@@ -563,9 +549,9 @@ public final class PristineFx {
 		CustomTextures.Sprite gs = CustomTextures.gem(b.gemType);
 		if (gs != null) {
 			int tint = CustomTextures.gemTinted(b.gemType) ? b.gemRgb : 0xFFFFFF;
-			CustomTextures.draw(gs, p, size * 2.3, yaw, cam, 0, tint, a);
+			CustomTextures.draw(gs, p, size * 2.3, yaw, camPos, 0, tint, a);
 		} else {
-			GemModels.drawGem(c.tier, p, size, yaw, tip, b.gemRgb, a, cam);
+			GemModels.drawGem(c.tier, p, size, yaw, tip, b.gemRgb, a, camPos);
 		}
 		// Flawless / Perfect twinkle now and then.
 		if (c.tier >= GemModels.FLAWLESS && collect < 0.5) {
@@ -603,7 +589,7 @@ public final class PristineFx {
 			if (rt < 0 || rt > 1.0) continue;
 			double radius = 0.3 + rt * (m >= 5 ? 4.5 : 3.0);
 			int a = (int) (220 * (1 - rt));
-			int col = m >= 5 ? hsv((float) (t * 0.8 + i * 0.33), 0.7f, 1f) : lerpColor(0xD070FF, 0xFF70D0, rt);
+			int col = m >= 5 ? hsv((float) (t * 0.8 + i * 0.33), 0.7f, 1f) : GemModels.lerp(0xD070FF, 0xFF70D0, rt);
 			Gizmos.circle(new Vec3(b.origin.x, b.origin.y - 0.45, b.origin.z), (float) radius,
 					GizmoStyle.stroke((a << 24) | col, 3f));
 		}
@@ -650,11 +636,11 @@ public final class PristineFx {
 	 * Draws text as separate characters along a tilted baseline (text gizmos can't be rotated), so it can
 	 * tilt, wave and be colored per letter. Always faces the camera.
 	 */
-	static void drawTilted(String s, Vec3 center, float scale, double tilt, net.minecraft.client.Camera camera,
+	static void drawTilted(String s, Vec3 center, float scale, double tilt, Camera camera,
 			int alpha, CharColor color, CharWave wave) {
-		net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
-		org.joml.Vector3fc l = camera.leftVector();
-		org.joml.Vector3fc u = camera.upVector();
+		Font font = Minecraft.getInstance().font;
+		Vector3fc l = camera.leftVector();
+		Vector3fc u = camera.upVector();
 		Vec3 right = new Vec3(-l.x(), -l.y(), -l.z());
 		Vec3 up = new Vec3(u.x(), u.y(), u.z());
 		double px = scale / 16.0; // one font pixel in blocks
@@ -666,7 +652,6 @@ public final class PristineFx {
 		int total = font.width(s);
 		int adv = 0;
 		int n = s.length();
-		TextGizmo.Style base = TextGizmo.Style.forColorAndCentered(0xFFFFFFFF).withScale(scale);
 		for (int i = 0; i < n; i++) {
 			String ch = String.valueOf(s.charAt(i));
 			int w = font.width(ch);
@@ -675,7 +660,7 @@ public final class PristineFx {
 				double y = wave == null ? 0 : wave.at(i) * px;
 				Vec3 p = start.add(along.scale(x)).add(perp.scale(y));
 				int col = (alpha << 24) | (color.at(i, n) & 0xFFFFFF);
-				Gizmos.billboardText(ch, p, TextGizmo.Style.forColorAndCentered(col).withScale(base.scale()))
+				Gizmos.billboardText(ch, p, TextGizmo.Style.forColorAndCentered(col).withScale(scale))
 						.setAlwaysOnTop();
 			}
 			adv += w;
@@ -684,12 +669,11 @@ public final class PristineFx {
 
 	public static final String[] RAINBOW_MODES = {"Off", "Flowing", "Cycling", "Sparkle"};
 
-	/** Rainbow color (ARGB) for letter i in a rainbow mode (0 = off: returns 0). */
-	private static int rainbowColor(int mode, int speedPct, int spreadPct, int i, double t) {
-		if (mode == 0) return 0;
-		double speed = speedPct / 100.0;
-		double spread = spreadPct / 100.0;
-		double h = switch (mode) {
+	/** Rainbow color for letter i. */
+	private static int rainbowColor(int i, double t) {
+		double speed = fx.funRainbowSpeed / 100.0;
+		double spread = fx.funRainbowSpread / 100.0;
+		double h = switch (fx.funRainbow) {
 			case 2 -> t * 0.5 * speed + i * 0.015 * spread; // whole text shifts color together
 			case 3 -> { // sparkle: every letter jumps to a new color now and then, with white glints
 				long step = (long) Math.floor(t * 7 * speed + i * 0.37);
@@ -700,7 +684,7 @@ public final class PristineFx {
 			}
 			default -> t * 0.6 * speed + i * 0.07 * spread; // colors flow across the letters
 		};
-		return h < 0 ? 0xFFFFFFFF : 0xFF000000 | hsv((float) (h - Math.floor(h)), 0.75f, 1f);
+		return h < 0 ? 0xFFFFFF : hsv((float) (h - Math.floor(h)), 0.75f, 1f);
 	}
 	/**
 	 * Applies the text color settings: rainbow (per letter), or a custom hue that keeps the original's brightness
@@ -708,20 +692,20 @@ public final class PristineFx {
 	 */
 	private static CharColor styled(CharColor original, double t) {
 		if (fx.funRainbow > 0) {
-			return (i, n) -> rainbowColor(fx.funRainbow, fx.funRainbowSpeed, fx.funRainbowSpread, i, t) & 0xFFFFFF;
+			return (i, n) -> rainbowColor(i, t);
 		}
 		if (fx.funTextHue > 0) {
 			float hue = fx.funTextHue / 360f;
 			return (i, n) -> {
 				int rgb = original.at(i, n);
-				float[] hsb = java.awt.Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
-				return java.awt.Color.HSBtoRGB(hue, hsb[1] < 0.15f ? hsb[1] : 0.75f, hsb[2]) & 0xFFFFFF;
+				float[] hsb = Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null);
+				return Color.HSBtoRGB(hue, hsb[1] < 0.15f ? hsb[1] : 0.75f, hsb[2]) & 0xFFFFFF;
 			};
 		}
 		return original;
 	}
 
-	private static void drawText(Burst b, double t, double fade, net.minecraft.client.Camera camera) {
+	private static void drawText(Burst b, double t, double fade, Camera camera) {
 		Vec3 cam = camera.position();
 		int m = Math.min(b.mult, 5);
 		double rise = Math.min(1.0, t / 0.6);
@@ -760,10 +744,10 @@ public final class PristineFx {
 			// 3x: aqua with a white shine sweeping across.
 			case 3 -> (i, n) -> {
 				double sweep = (t * 1.6 % 1.6) * n - i;
-				return lerpColor(0x55FFFF, 0xFFFFFF, 1 - Math.abs(sweep) / 2.0);
+				return GemModels.lerp(0x55FFFF, 0xFFFFFF, 1 - Math.abs(sweep) / 2.0);
 			};
 			// 4x: purple to pink gradient, pulsing.
-			case 4 -> (i, n) -> lerpColor(0xB050FF, 0xFF60C0, (double) i / Math.max(1, n - 1) * 0.7 + 0.3 * Math.sin(t * 6));
+			case 4 -> (i, n) -> GemModels.lerp(0xB050FF, 0xFF60C0, (double) i / Math.max(1, n - 1) * 0.7 + 0.3 * Math.sin(t * 6));
 			default -> (i, n) -> hsv((float) (t * 0.8 + i * 0.07), 0.8f, 1f);
 		};
 		CharWave titleWave = switch (m) {
@@ -851,9 +835,9 @@ public final class PristineFx {
 				|| profile == WINTER && CustomSounds.play(CustomSounds.WINTER, volume, pitch, chain);
 	}
 
-	private static final net.minecraft.resources.Identifier GLASS_BREAK = SoundEvents.GLASS_BREAK.location();
+	private static final Identifier GLASS_BREAK = SoundEvents.GLASS_BREAK.location();
 	/** What Hypixel plays when you break a gemstone: not at the gemstone, but in the block you're standing in. */
-	private static final net.minecraft.resources.Identifier HYPIXEL_GEM_BREAK = SoundEvents.AMETHYST_BLOCK_BREAK.location();
+	private static final Identifier HYPIXEL_GEM_BREAK = SoundEvents.AMETHYST_BLOCK_BREAK.location();
 	private static final double AT_YOU_RANGE = 2;
 	/** Gemstones breaking further than this from you keep their normal sound. */
 	private static final double BREAK_SOUND_RANGE = 8;
@@ -865,17 +849,12 @@ public final class PristineFx {
 	 * its own sound. Hypixel's own gemstone sound plays at your feet, so that one counts while you're mining gemstones.
 	 * With "Mute glass" on, neither glass nor gemstones breaking are ever heard.
 	 */
-	public static boolean replaceBreakSound(net.minecraft.client.resources.sounds.SoundInstance sound) {
+	public static boolean replaceBreakSound(SoundInstance sound) {
 		FxConfig cfg = FxConfig.get();
-		if (!cfg.on() || !cfg.funPristine || playingBreak || !isBreakSound(sound)) return false;
+		if (!cfg.funPristine || playingBreak || !isBreakSound(sound)) return false;
 		BlockPos pos = BlockPos.containing(sound.getX(), sound.getY(), sound.getZ());
 		if (!isHypixelGemBreak(sound) && !ProcTracker.gemAt(pos)) return cfg.muteGlassBreak && GLASS_BREAK.equals(sound.getIdentifier());
-		if (!cfg.funBreakSound || !cfg.funSounds) return cfg.muteGlassBreak;
-		Minecraft mc = Minecraft.getInstance();
-		if (mc.player == null) return cfg.muteGlassBreak;
-		if (mc.player.position().distanceToSqr(sound.getX(), sound.getY(), sound.getZ()) > BREAK_SOUND_RANGE * BREAK_SOUND_RANGE) {
-			return cfg.muteGlassBreak;
-		}
+		if (!cfg.funBreakSound || !cfg.funSounds || !within(sound, BREAK_SOUND_RANGE)) return cfg.muteGlassBreak;
 		// One break can make two sounds (yours and the server's): replace both, but play ours once.
 		long now = System.currentTimeMillis();
 		if (pos.asLong() == lastBreakPos && now - lastBreakAt < 100) return true;
@@ -883,7 +862,7 @@ public final class PristineFx {
 		lastBreakAt = now;
 		playingBreak = true;
 		try {
-			playBreak(mc, sound.getX(), sound.getY(), sound.getZ(), cfg.funSoundPack, cfg.funSoundProfile);
+			playBreak(sound, cfg.funSoundPack, cfg.funSoundProfile);
 		} finally {
 			playingBreak = false;
 		}
@@ -894,16 +873,20 @@ public final class PristineFx {
 	private static boolean playingBreak;
 	private static long lastBreakPos = Long.MIN_VALUE;
 	private static long lastBreakAt;
-	private static boolean isHypixelGemBreak(net.minecraft.client.resources.sounds.SoundInstance sound) {
-		if (!HYPIXEL_GEM_BREAK.equals(sound.getIdentifier()) || !ProcTracker.minedGemLately()) return false;
-		Minecraft mc = Minecraft.getInstance();
-		return mc.player != null
-				&& mc.player.position().distanceToSqr(sound.getX(), sound.getY(), sound.getZ()) <= AT_YOU_RANGE * AT_YOU_RANGE;
+	private static boolean isHypixelGemBreak(SoundInstance sound) {
+		return HYPIXEL_GEM_BREAK.equals(sound.getIdentifier()) && ProcTracker.minedGemLately() && within(sound, AT_YOU_RANGE);
 	}
 
-	private static boolean isBreakSound(net.minecraft.client.resources.sounds.SoundInstance sound) {
+	/** Whether the sound plays this close to you. */
+	private static boolean within(SoundInstance sound, double range) {
+		Minecraft mc = Minecraft.getInstance();
+		return mc.player != null
+				&& mc.player.position().distanceToSqr(sound.getX(), sound.getY(), sound.getZ()) <= range * range;
+	}
+
+	private static boolean isBreakSound(SoundInstance sound) {
 		if (HYPIXEL_GEM_BREAK.equals(sound.getIdentifier())) return true; // whatever volume slider the server picks
-		if (sound.getSource() != net.minecraft.sounds.SoundSource.BLOCKS) return GLASS_BREAK.equals(sound.getIdentifier());
+		if (sound.getSource() != SoundSource.BLOCKS) return GLASS_BREAK.equals(sound.getIdentifier());
 		String path = sound.getIdentifier().getPath();
 		return path.startsWith("block.") && path.endsWith(".break");
 	}
@@ -911,40 +894,38 @@ public final class PristineFx {
 	/** Pentatonic notes, so random break notes always sound nice together. */
 	private static final int[] PENTATONIC = {6, 8, 10, 13, 15, 18, 20, 22};
 
-	private static void playBreak(Minecraft mc, double x, double y, double z, String pack, int profile) {
-		float vol = master();
-		if (vol <= 0) return;
+	private static void playBreak(SoundInstance where, String pack, int profile) {
+		if (master() <= 0) return;
 		if (playPack(pack, profile, 0.8f, 1f, "break")) return;
 		int n = PENTATONIC[RANDOM.nextInt(PENTATONIC.length)];
 		switch (profile) {
 			case 1 -> { // Arcade
-				at(mc, nb(SoundEvents.NOTE_BLOCK_BIT), note(n), 0.55f * vol, x, y, z);
-				at(mc, nb(SoundEvents.NOTE_BLOCK_HAT), 1.4f, 0.35f * vol, x, y, z);
+				at(where, nb(SoundEvents.NOTE_BLOCK_BIT), note(n), 0.55f);
+				at(where, nb(SoundEvents.NOTE_BLOCK_HAT), 1.4f, 0.35f);
 			}
 			case 2 -> { // Chimes
-				at(mc, SoundEvents.AMETHYST_BLOCK_CHIME, 0.9f + RANDOM.nextFloat() * 0.5f, 0.9f * vol, x, y, z);
-				at(mc, nb(SoundEvents.NOTE_BLOCK_CHIME), note(n), 0.35f * vol, x, y, z);
+				at(where, SoundEvents.AMETHYST_BLOCK_CHIME, 0.9f + RANDOM.nextFloat() * 0.5f, 0.9f);
+				at(where, nb(SoundEvents.NOTE_BLOCK_CHIME), note(n), 0.35f);
 			}
 			case 4 -> { // Bricks: a little plastic brick snapping apart
-				at(mc, SoundEvents.BAMBOO_WOOD_BREAK, 1.6f + RANDOM.nextFloat() * 0.35f, 0.8f * vol, x, y, z);
-				at(mc, SoundEvents.ITEM_FRAME_REMOVE_ITEM, 1.5f + RANDOM.nextFloat() * 0.3f, 0.35f * vol, x, y, z);
-				at(mc, SoundEvents.SCAFFOLDING_BREAK, 1.8f, 0.3f * vol, x, y, z);
+				at(where, SoundEvents.BAMBOO_WOOD_BREAK, 1.6f + RANDOM.nextFloat() * 0.35f, 0.8f);
+				at(where, SoundEvents.ITEM_FRAME_REMOVE_ITEM, 1.5f + RANDOM.nextFloat() * 0.3f, 0.35f);
+				at(where, SoundEvents.SCAFFOLDING_BREAK, 1.8f, 0.3f);
 			}
 			case 3 -> { // Casino
-				at(mc, SoundEvents.ITEM_PICKUP, 1.1f + RANDOM.nextFloat() * 0.5f, 0.5f * vol, x, y, z);
-				at(mc, SoundEvents.EXPERIENCE_ORB_PICKUP, 1.5f + RANDOM.nextFloat() * 0.4f, 0.25f * vol, x, y, z);
+				at(where, SoundEvents.ITEM_PICKUP, 1.1f + RANDOM.nextFloat() * 0.5f, 0.5f);
+				at(where, SoundEvents.EXPERIENCE_ORB_PICKUP, 1.5f + RANDOM.nextFloat() * 0.4f, 0.25f);
 			}
 			default -> { // Classic: crystal crunch with a tiny shimmer
-				at(mc, SoundEvents.AMETHYST_CLUSTER_BREAK, 0.95f + RANDOM.nextFloat() * 0.3f, 0.9f * vol, x, y, z);
-				at(mc, SoundEvents.AMETHYST_BLOCK_CHIME, 1.4f + RANDOM.nextFloat() * 0.4f, 0.4f * vol, x, y, z);
+				at(where, SoundEvents.AMETHYST_CLUSTER_BREAK, 0.95f + RANDOM.nextFloat() * 0.3f, 0.9f);
+				at(where, SoundEvents.AMETHYST_BLOCK_CHIME, 1.4f + RANDOM.nextFloat() * 0.4f, 0.4f);
 			}
 		}
 	}
 
-	private static void at(Minecraft mc, SoundEvent e, float pitch, float volume, double x, double y, double z) {
-		mc.getSoundManager().play(new SimpleSoundInstance(e, net.minecraft.sounds.SoundSource.BLOCKS, volume,
-				Math.clamp(pitch, 0.5f, 2f),
-				RANDOM, x, y, z));
+	private static void at(SoundInstance where, SoundEvent e, float pitch, float volume) {
+		Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(e, SoundSource.BLOCKS, volume * master(),
+				Math.clamp(pitch, 0.5f, 2f), RANDOM, where.getX(), where.getY(), where.getZ()));
 	}
 
 	/** Note block pitch for note n (0..24, 12 = middle). */
@@ -952,13 +933,13 @@ public final class PristineFx {
 		return (float) Math.pow(2, (n - 12) / 12.0);
 	}
 
-	private static SoundEvent nb(net.minecraft.core.Holder<SoundEvent> h) {
+	private static SoundEvent nb(Holder<SoundEvent> h) {
 		return h.value();
 	}
 
-	/** Plays notes one after another: notes[i] at delays[i]. */
-	private static void melody(SoundEvent e, int[] notes, int[] delays, float volume) {
-		for (int i = 0; i < notes.length; i++) queue(delays[i], e, note(notes[i]), volume);
+	/** Plays notes one after another, given as pairs of note and delay. */
+	private static void melody(SoundEvent e, float volume, int... notesAndDelays) {
+		for (int i = 0; i < notesAndDelays.length; i += 2) queue(notesAndDelays[i + 1], e, note(notesAndDelays[i]), volume);
 	}
 
 	private static void chord(int delay, SoundEvent e, float volume, int... notes) {
@@ -977,8 +958,7 @@ public final class PristineFx {
 		FxConfig s = FxConfig.get();
 		if (!s.funSounds || s.funVolume <= 0) return;
 		int m = Math.min(mult, 5);
-		boolean custom = playPack(s.funSoundPack, s.funSoundProfile, 1f, pitchUp, CustomSounds.procChain(m));
-		if (custom) return;
+		if (playPack(s.funSoundPack, s.funSoundProfile, 1f, pitchUp, CustomSounds.procChain(m))) return;
 		switch (s.funSoundProfile) {
 			case 1 -> arcade(m);
 			case 2 -> chimes(m);
@@ -1017,7 +997,7 @@ public final class PristineFx {
 		}
 		if (m >= 5) {
 			studs(20, 30, 14, 0.7f);
-			melody(iron, new int[] {12, 16, 19, 24}, new int[] {30, 32, 34, 36}, 0.85f);
+			melody(iron, 0.85f, 12, 30,  16, 32,  19, 34,  24, 36);
 			tumble(12, 30, 0.5f);
 		}
 	}
@@ -1026,22 +1006,22 @@ public final class PristineFx {
 	private static void arcade(int m) {
 		SoundEvent bit = nb(SoundEvents.NOTE_BLOCK_BIT);
 		switch (m) {
-			case 1 -> melody(bit, new int[] {17, 22}, new int[] {0, 2}, 0.7f);
-			case 2 -> melody(bit, new int[] {17, 22, 24}, new int[] {0, 2, 4}, 0.8f);
+			case 1 -> melody(bit, 0.7f, 17, 0,  22, 2);
+			case 2 -> melody(bit, 0.8f, 17, 0,  22, 2,  24, 4);
 			case 3 -> {
-				melody(bit, new int[] {12, 16, 19, 24}, new int[] {0, 2, 4, 6}, 0.85f);
+				melody(bit, 0.85f, 12, 0,  16, 2,  19, 4,  24, 6);
 				queue(6, nb(SoundEvents.NOTE_BLOCK_PLING), note(24), 0.6f);
 			}
 			case 4 -> {
-				melody(bit, new int[] {12, 16, 19, 24, 19, 24}, new int[] {0, 1, 2, 3, 5, 6}, 0.9f);
+				melody(bit, 0.9f, 12, 0,  16, 1,  19, 2,  24, 3,  19, 5,  24, 6);
 				chord(9, nb(SoundEvents.NOTE_BLOCK_PLING), 0.8f, 12, 16, 19, 24);
 				queue(9, nb(SoundEvents.NOTE_BLOCK_BASS), note(0), 1f);
 				queue(9, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.2f, 0.8f);
 			}
 			default -> {
 				// "da-da-da-daaa, da-da-DAAA!"
-				melody(bit, new int[] {12, 12, 12, 16, 14, 16, 19, 24}, new int[] {0, 3, 6, 9, 15, 18, 21, 24}, 1f);
-				melody(nb(SoundEvents.NOTE_BLOCK_BASS), new int[] {0, 0, 4, 7}, new int[] {0, 9, 15, 24}, 0.9f);
+				melody(bit, 1f, 12, 0,  12, 3,  12, 6,  16, 9,  14, 15,  16, 18,  19, 21,  24, 24);
+				melody(nb(SoundEvents.NOTE_BLOCK_BASS), 0.9f, 0, 0,  0, 9,  4, 15,  7, 24);
 				chord(24, nb(SoundEvents.NOTE_BLOCK_PLING), 0.9f, 12, 16, 19, 24);
 				queue(24, SoundEvents.PLAYER_LEVELUP, 1.0f, 0.8f);
 				queue(30, SoundEvents.FIREWORK_ROCKET_TWINKLE, 1.0f, 0.7f);
@@ -1061,17 +1041,17 @@ public final class PristineFx {
 				queue(0, SoundEvents.AMETHYST_BLOCK_CHIME, 1.2f, 0.9f);
 			}
 			case 2 -> {
-				melody(chime, new int[] {19, 23}, new int[] {0, 3}, 0.8f);
+				melody(chime, 0.8f, 19, 0,  23, 3);
 				queue(0, SoundEvents.AMETHYST_BLOCK_CHIME, 1.3f, 1f);
 			}
 			case 3 -> {
-				melody(chime, new int[] {12, 16, 19, 24}, new int[] {0, 3, 6, 9}, 0.85f);
+				melody(chime, 0.85f, 12, 0,  16, 3,  19, 6,  24, 9);
 				queue(0, SoundEvents.AMETHYST_BLOCK_CHIME, 1.0f, 1f);
 				queue(5, SoundEvents.AMETHYST_BLOCK_CHIME, 1.5f, 1f);
 			}
 			case 4 -> {
 				chord(0, bell, 0.8f, 12, 16, 19);
-				melody(chime, new int[] {24, 21, 19, 16, 14, 12, 16, 19, 24}, new int[] {4, 6, 8, 10, 12, 14, 18, 20, 22}, 0.75f);
+				melody(chime, 0.75f, 24, 4,  21, 6,  19, 8,  16, 10,  14, 12,  12, 14,  16, 18,  19, 20,  24, 22);
 				queue(2, SoundEvents.BELL_RESONATE, 1.2f, 0.6f);
 				queue(0, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.0f, 1f);
 			}
@@ -1079,9 +1059,7 @@ public final class PristineFx {
 				queue(0, SoundEvents.BEACON_ACTIVATE, 1.4f, 0.9f);
 				chord(0, bell, 0.9f, 12, 16, 19, 24);
 				int[] up = {12, 14, 16, 19, 21, 24, 21, 19, 16, 19, 21, 24};
-				int[] when = new int[up.length];
-				for (int i = 0; i < up.length; i++) when[i] = 3 + i * 2;
-				melody(chime, up, when, 0.8f);
+				for (int i = 0; i < up.length; i++) queue(3 + i * 2, chime, note(up[i]), 0.8f);
 				chord(28, bell, 1f, 12, 16, 19, 24);
 				queue(28, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.4f, 1f);
 				queue(30, SoundEvents.ENCHANTMENT_TABLE_USE, 1.2f, 0.8f);
@@ -1102,18 +1080,18 @@ public final class PristineFx {
 			}
 			case 3 -> {
 				clinks(12, 18, 0.6f);
-				melody(pling, new int[] {12, 16, 19}, new int[] {12, 15, 18}, 0.75f);
+				melody(pling, 0.75f, 12, 12,  16, 15,  19, 18);
 			}
 			case 4 -> {
 				clinks(20, 30, 0.6f);
-				melody(cow, new int[] {19, 19, 24}, new int[] {0, 4, 8}, 0.9f);
-				melody(pling, new int[] {12, 16, 19, 24, 24}, new int[] {16, 18, 20, 22, 26}, 0.85f);
+				melody(cow, 0.9f, 19, 0,  19, 4,  24, 8);
+				melody(pling, 0.85f, 12, 16,  16, 18,  19, 20,  24, 22,  24, 26);
 				queue(26, SoundEvents.PLAYER_LEVELUP, 1.4f, 0.6f);
 			}
 			default -> {
 				clinks(40, 50, 0.55f);
-				melody(cow, new int[] {19, 19, 19, 24}, new int[] {0, 3, 6, 9}, 1f);
-				melody(pling, new int[] {12, 16, 19, 24, 19, 24}, new int[] {14, 16, 18, 20, 24, 26}, 0.9f);
+				melody(cow, 1f, 19, 0,  19, 3,  19, 6,  24, 9);
+				melody(pling, 0.9f, 12, 14,  16, 16,  19, 18,  24, 20,  19, 24,  24, 26);
 				queue(10, SoundEvents.FIREWORK_ROCKET_LAUNCH, 1f, 0.8f);
 				queue(26, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 1f, 0.8f);
 				queue(30, SoundEvents.FIREWORK_ROCKET_TWINKLE, 1f, 0.8f);
@@ -1149,7 +1127,7 @@ public final class PristineFx {
 		if (m >= 5) {
 			queue(6, SoundEvents.PLAYER_LEVELUP, 1.2f, 0.8f);
 			chord(12, nb(SoundEvents.NOTE_BLOCK_BELL), 0.75f, 19, 24);
-				queue(12, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 0.8f);
+			queue(12, SoundEvents.AMETHYST_BLOCK_RESONATE, 1.5f, 0.8f);
 			queue(0, SoundEvents.TOTEM_USE, 1.3f, 0.35f);
 			queue(16, SoundEvents.FIREWORK_ROCKET_TWINKLE, 1.0f, 0.7f);
 		}
@@ -1158,13 +1136,11 @@ public final class PristineFx {
 	/** Every client tick: play queued sounds. */
 	public static void tick(Minecraft mc) {
 		soundTick++;
-		if (SOUNDS.isEmpty()) return;
-		for (Iterator<QueuedSound> it = SOUNDS.iterator(); it.hasNext(); ) {
-			QueuedSound s = it.next();
-			if (s.tick() > soundTick) continue;
-			it.remove();
+		SOUNDS.removeIf(s -> {
+			if (s.tick() > soundTick) return false;
 			mc.getSoundManager().play(SimpleSoundInstance.forUI(s.event(), s.pitch(), s.volume()));
-		}
+			return true;
+		});
 	}
 
 	public static void clear() {

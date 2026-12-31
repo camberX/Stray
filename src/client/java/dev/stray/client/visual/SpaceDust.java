@@ -1,22 +1,11 @@
 package dev.stray.client.visual;
 
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.mixin.RenderPipelinesInvoker;
-import dev.stray.client.mixin.RenderTypeAccessor;
-import dev.stray.client.render.StrayShaders;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,6 +15,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Vector3fc;
 
 import java.util.Random;
+import java.util.stream.Stream;
 
 /**
  * Space Roof's falling stardust: small glowing specks in the sky's colour that come out of the
@@ -44,20 +34,25 @@ final class SpaceDust {
 	private static final int FADE_OUT = 40;
 	private static final int LANDED_FADE = 16;
 
-	private static final double[] X = new double[MAX];
-	private static final double[] Y = new double[MAX];
-	private static final double[] Z = new double[MAX];
-	private static final double[] PX = new double[MAX];
-	private static final double[] PY = new double[MAX];
-	private static final double[] PZ = new double[MAX];
-	private static final float[] SPEED = new float[MAX];
-	private static final float[] SEED = new float[MAX];
-	private static final float[] SIZE = new float[MAX];
-	/** How much of the sky's colour (the rest is white). */
-	private static final float[] TINT = new float[MAX];
-	private static final int[] AGE = new int[MAX];
-	private static final int[] LIFE = new int[MAX];
-	private static final boolean[] LANDED = new boolean[MAX];
+	private static final class Speck {
+		double x;
+		double y;
+		double z;
+		double lastX;
+		double lastY;
+		double lastZ;
+		float speed;
+		float seed;
+		float size;
+		/** How much of the sky's colour (the rest is white). */
+		float tint;
+		int age;
+		int life;
+		boolean landed;
+	}
+
+	/** The pool: the first {@link #count} are in the air. */
+	private static final Speck[] SPECKS = Stream.generate(Speck::new).limit(MAX).toArray(Speck[]::new);
 	private static int count;
 	private static float budget;
 	private static final Random RANDOM = new Random();
@@ -65,18 +60,6 @@ final class SpaceDust {
 	private static RenderType type;
 
 	private SpaceDust() {
-	}
-
-	static void init() {
-		// Only when the GPU draw doesn't work: then each kind goes through Minecraft's queue on its own.
-		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-			if (!SpaceRoofGpu.broken() || count == 0 || context.poseStack() == null || !StrayShaders.ready() || !SpaceRoof.active() || SpaceRoof.hidden(8)) {
-				return;
-			}
-			Vec3 eye = context.levelState().cameraRenderState.pos;
-			context.submitNodeCollector().order(2).submitCustomGeometry(context.poseStack(), renderType(),
-				(pose, consumer) -> emit((x, y, z, u, v, argb) -> consumer.addVertex(pose, x, y, z).setUv(u, v).setColor(argb), eye));
-		});
 	}
 
 	static boolean any() {
@@ -94,17 +77,17 @@ final class SpaceDust {
 		float tr = (rgb >> 16 & 0xFF) / 255f;
 		float tg = (rgb >> 8 & 0xFF) / 255f;
 		float tb = (rgb & 0xFF) / 255f;
-		int n = count;
-		for (int i = 0; i < n; i++) {
-			float alpha = alpha(i, partial);
+		for (int i = 0; i < count; i++) {
+			Speck p = SPECKS[i];
+			float alpha = alpha(p, partial);
 			if (alpha <= 0.01f) {
 				continue;
 			}
-			float x = (float) (PX[i] + (X[i] - PX[i]) * partial - eye.x);
-			float y = (float) (PY[i] + (Y[i] - PY[i]) * partial - eye.y);
-			float z = (float) (PZ[i] + (Z[i] - PZ[i]) * partial - eye.z);
-			float s = SIZE[i];
-			float t = TINT[i];
+			float x = (float) (p.lastX + (p.x - p.lastX) * partial - eye.x);
+			float y = (float) (p.lastY + (p.y - p.lastY) * partial - eye.y);
+			float z = (float) (p.lastZ + (p.z - p.lastZ) * partial - eye.z);
+			float s = p.size;
+			float t = p.tint;
 			int color = (int) (alpha * 255f) << 24
 				| (int) ((1f - t + tr * t) * 255f) << 16
 				| (int) ((1f - t + tg * t) * 255f) << 8
@@ -122,14 +105,13 @@ final class SpaceDust {
 		}
 	}
 
-
 	/** Fades in, twinkles, fades out at the end of its life (fast once it has landed). */
-	private static float alpha(int i, float partial) {
-		float age = AGE[i] + partial;
+	private static float alpha(Speck p, float partial) {
+		float age = p.age + partial;
 		float a = Math.min(1f, age / FADE_IN);
-		float left = LIFE[i] - age;
-		a *= Math.clamp(left / (LANDED[i] ? LANDED_FADE : FADE_OUT), 0f, 1f);
-		float twinkle = 0.72f + 0.28f * (float) Math.sin(age * (0.18f + 0.22f * SEED[i]) + SEED[i] * 40f);
+		float left = p.life - age;
+		a *= Math.clamp(left / (p.landed ? LANDED_FADE : FADE_OUT), 0f, 1f);
+		float twinkle = 0.72f + 0.28f * (float) Math.sin(age * (0.18f + 0.22f * p.seed) + p.seed * 40f);
 		return a * twinkle;
 	}
 
@@ -148,33 +130,34 @@ final class SpaceDust {
 		Vec3 eye = client.gameRenderer.mainCamera().position();
 		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < count; i++) {
-			PX[i] = X[i];
-			PY[i] = Y[i];
-			PZ[i] = Z[i];
-			AGE[i]++;
-			double dx = X[i] - eye.x;
-			double dz = Z[i] - eye.z;
-			if (AGE[i] >= LIFE[i] || dx * dx + dz * dz > (RADIUS + 16) * (RADIUS + 16)) {
-				remove(i--);
+			Speck p = SPECKS[i];
+			p.lastX = p.x;
+			p.lastY = p.y;
+			p.lastZ = p.z;
+			p.age++;
+			double dx = p.x - eye.x;
+			double dz = p.z - eye.z;
+			if (p.age >= p.life || dx * dx + dz * dz > (RADIUS + 16) * (RADIUS + 16)) {
+				SPECKS[i--] = SPECKS[--count];
+				SPECKS[count] = p;
 				continue;
 			}
-			if (LANDED[i]) {
+			if (p.landed) {
 				continue;
 			}
-			float age = AGE[i];
-			float seed = SEED[i];
-			double nx = X[i] + Math.sin(age * 0.045 + seed * 6.283) * 0.012;
-			double ny = Y[i] - SPEED[i];
-			double nz = Z[i] + Math.cos(age * 0.037 + seed * 3.1) * 0.012;
+			float age = p.age;
+			double nx = p.x + Math.sin(age * 0.045 + p.seed * 6.283) * 0.012;
+			double ny = p.y - p.speed;
+			double nz = p.z + Math.cos(age * 0.037 + p.seed * 3.1) * 0.012;
 			if (solid(level, at, nx, ny, nz)) {
 				// Settles where it touched and fades out there.
-				LANDED[i] = true;
-				LIFE[i] = Math.min(LIFE[i], AGE[i] + LANDED_FADE);
+				p.landed = true;
+				p.life = Math.min(p.life, p.age + LANDED_FADE);
 				continue;
 			}
-			X[i] = nx;
-			Y[i] = ny;
-			Z[i] = nz;
+			p.x = nx;
+			p.y = ny;
+			p.z = nz;
 		}
 		budget = Math.min(budget + RATE, 4f);
 		for (int tries = 0; tries < 8 && budget >= 1f && count < MAX; tries++) {
@@ -182,9 +165,7 @@ final class SpaceDust {
 			double r = RADIUS * Math.sqrt(RANDOM.nextDouble());
 			double x = eye.x + Math.cos(angle) * r;
 			double z = eye.z + Math.sin(angle) * r;
-			int bx = (int) Math.floor(x);
-			int bz = (int) Math.floor(z);
-			int top = SpaceRoof.skyAbove(bx, eye.y - BELOW, bz);
+			int top = SpaceRoof.skyAbove((int) Math.floor(x), eye.y - BELOW, (int) Math.floor(z));
 			if (top == Integer.MIN_VALUE || top > eye.y + ABOVE) {
 				continue;
 			}
@@ -193,18 +174,18 @@ final class SpaceDust {
 			if (solid(level, at, x, y, z)) {
 				continue;
 			}
-			int i = count++;
-			X[i] = PX[i] = x;
-			Y[i] = PY[i] = y;
-			Z[i] = PZ[i] = z;
-			SPEED[i] = 0.022f + RANDOM.nextFloat() * 0.03f;
-			SEED[i] = RANDOM.nextFloat();
+			Speck p = SPECKS[count++];
+			p.x = p.lastX = x;
+			p.y = p.lastY = y;
+			p.z = p.lastZ = z;
+			p.speed = 0.022f + RANDOM.nextFloat() * 0.03f;
+			p.seed = RANDOM.nextFloat();
 			boolean star = RANDOM.nextFloat() < 0.15f;
-			SIZE[i] = star ? 0.16f + RANDOM.nextFloat() * 0.06f : 0.08f + RANDOM.nextFloat() * 0.06f;
-			TINT[i] = star ? 0.15f : 0.4f + RANDOM.nextFloat() * 0.45f;
-			AGE[i] = 0;
-			LIFE[i] = 180 + RANDOM.nextInt(200);
-			LANDED[i] = false;
+			p.size = star ? 0.16f + RANDOM.nextFloat() * 0.06f : 0.08f + RANDOM.nextFloat() * 0.06f;
+			p.tint = star ? 0.15f : 0.4f + RANDOM.nextFloat() * 0.45f;
+			p.age = 0;
+			p.life = 180 + RANDOM.nextInt(200);
+			p.landed = false;
 		}
 	}
 
@@ -230,46 +211,11 @@ final class SpaceDust {
 		return false;
 	}
 
-	/** Swap-remove. */
-	private static void remove(int i) {
-		int last = --count;
-		if (i == last) {
-			return;
-		}
-		X[i] = X[last];
-		Y[i] = Y[last];
-		Z[i] = Z[last];
-		PX[i] = PX[last];
-		PY[i] = PY[last];
-		PZ[i] = PZ[last];
-		SPEED[i] = SPEED[last];
-		SEED[i] = SEED[last];
-		SIZE[i] = SIZE[last];
-		TINT[i] = TINT[last];
-		AGE[i] = AGE[last];
-		LIFE[i] = LIFE[last];
-		LANDED[i] = LANDED[last];
-	}
-
 	static synchronized RenderType renderType() {
 		if (type == null) {
-			RenderPipeline pipeline = RenderPipelinesInvoker.stray$register(RenderPipeline.builder()
-				.withLocation(Stray.id("pipeline/space_dust"))
-				.withVertexShader(Stray.id("core/space_roof"))
-				.withFragmentShader(Stray.id("core/space_dust"))
-				.withBindGroupLayout(BindGroupLayouts.GLOBALS)
-				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-				.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-				.withPrimitiveTopology(PrimitiveTopology.QUADS)
-				// Hidden behind blocks like vanilla (reversed depth), but glows additively and
-				// doesn't hide what's behind it.
-				.withDepthStencilState(new DepthStencilState(DepthStencilState.DEFAULT.depthTest(), false))
-				.withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE))
-				.withCull(false)
-				.build());
-			type = RenderTypeAccessor.stray$create("stray_space_dust", RenderSetup.builder(pipeline).createRenderSetup());
-			SpaceRoofGpu.own(type);
+			// Glows additively and doesn't hide what's behind it.
+			type = SpaceRoof.create("space_dust", SpaceRoof.pipeline("space_dust", "space_dust", false)
+				.withColorTargetState(new ColorTargetState(BlendFunction.ADDITIVE)));
 		}
 		return type;
 	}

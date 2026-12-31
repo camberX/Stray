@@ -3,7 +3,6 @@ package dev.stray.client.render;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.pip.PipCapture;
 import dev.stray.client.ui.Theme;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -16,62 +15,38 @@ public final class PipHudRenderer {
 	private PipHudRenderer() {
 	}
 
-	public static void init() {
-	}
-
 	public static float drawWidth() {
 		return WIDTH + PAD * 2f;
 	}
 
 	public static float drawHeight() {
-		if (!StrayConfig.get().pipEnabled) {
-			return 0f;
-		}
-		return PAD * 2f + WIDTH / PipCapture.aspect();
+		return StrayConfig.get().pipEnabled ? PAD * 2f + WIDTH / PipCapture.aspect() : 0f;
 	}
 
-	static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.player == null || client.gui.hud.isHidden()) {
+	static void extract(GuiGraphicsExtractor graphics) {
+		if (HudLayout.hudOff() || !StrayConfig.get().pipEnabled) {
 			return;
 		}
-		StrayConfig config = StrayConfig.get();
-		if (!config.pipEnabled) {
-			return;
-		}
+		Font font = Minecraft.getInstance().font;
 		PipCapture.upload();
-		HudLayout.apply(graphics, client.font, HudLayout.Id.PIP, () -> draw(graphics, client.font, 0, 0));
+		HudLayout.apply(graphics, font, HudLayout.Id.PIP, () -> draw(graphics, font));
 	}
 
-	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y) {
+	private static void draw(GuiGraphicsExtractor graphics, Font font) {
 		float w = drawWidth();
 		float h = drawHeight();
-		HudChrome.panel(graphics, x, y, w, h, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
-		float viewX = x + PAD;
-		float viewY = y + PAD;
+		HudChrome.panel(graphics, 0, 0, w, h);
 		float viewW = w - PAD * 2f;
 		float viewH = h - PAD * 2f;
 		if (PipCapture.hasFrame()) {
+			int texW = PipCapture.texWidth();
+			int texH = PipCapture.texHeight();
 			int alpha = Mth.clamp(Math.round(StrayConfig.get().pipOpacity * 255f), 32, 255);
-			GuiDraw.blit(
-				graphics,
-				PipCapture.TEXTURE,
-				viewX,
-				viewY,
-				viewW,
-				viewH,
-				0f,
-				0f,
-				PipCapture.texWidth(),
-				PipCapture.texHeight(),
-				PipCapture.texWidth(),
-				PipCapture.texHeight(),
-				Theme.withAlpha(0xFFFFFF, alpha)
-			);
+			GuiDraw.blit(graphics, PipCapture.TEXTURE, PAD, PAD, viewW, viewH, 0f, 0f, texW, texH, texW, texH, Theme.withAlpha(0xFFFFFF, alpha));
 		} else {
-			HudChrome.rounded(graphics, viewX, viewY, viewW, viewH, 4, Theme.HUD_CARD);
+			GuiDraw.rounded(graphics, PAD, PAD, viewW, viewH, 4, Theme.HUD_CARD);
 			String hint = HudLayout.editorOpen() ? "Select a window in HUD" : PipCapture.supported() ? "Select a window" : "Windows only";
-			GuiDraw.small(graphics, font, hint, viewX + 6, viewY + viewH * 0.5f - 4, Theme.MUTED);
+			GuiDraw.small(graphics, font, hint, PAD + 6, PAD + viewH * 0.5f - 4, Theme.MUTED);
 		}
 	}
 }

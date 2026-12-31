@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.stray.Stray;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -13,8 +12,6 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
@@ -38,10 +35,7 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 
 	@Override
 	public void submit(PoseStack pose, SubmitNodeCollector collector, int light, AvatarRenderState state, float yRot, float xRot) {
-		if (!(state instanceof WingsHolder holder)) {
-			return;
-		}
-		ShopWings.Wings wings = holder.stray$wings();
+		ShopWings.Wings wings = state instanceof WingsHolder holder ? holder.stray$wings() : null;
 		if (wings == null || state.isInvisible || state.isSpectator) {
 			return;
 		}
@@ -80,16 +74,7 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		pose.popPose();
 	}
 
-	private void drawButterfly(
-		PoseStack pose,
-		SubmitNodeCollector collector,
-		RenderType type,
-		int light,
-		int color,
-		float span,
-		int side,
-		float open
-	) {
+	private void drawButterfly(PoseStack pose, SubmitNodeCollector collector, RenderType type, int light, int color, float span, int side, float open) {
 		pose.pushPose();
 		pose.translate(side * 0.05f, 0f, 0f);
 		pose.scale(side, 1f, 1f);
@@ -102,63 +87,15 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		float x1 = 0.90f * span;
 		float y0 = -0.72f;
 		float y1 = 0.58f;
-		int packed = light;
-		int col = color;
-		collector.submitCustomGeometry(pose, type, (p, consumer) -> {
-			butterflyQuad(p, consumer, 0f, y0, x1, y1, col, packed, false);
-			butterflyQuad(p, consumer, 0f, y0, x1, y1, col, packed, true);
-		});
+		collector.submitCustomGeometry(pose, type, (p, consumer) -> quads(p, consumer, y0, x1, y1, color, light, false));
 		pose.popPose();
 	}
 
-	private static void butterflyQuad(
-		PoseStack.Pose p,
-		VertexConsumer consumer,
-		float x0,
-		float y0,
-		float x1,
-		float y1,
-		int color,
-		int light,
-		boolean back
-	) {
-		float nz = back ? -1f : 1f;
-		float z = back ? 0.0015f : -0.0015f;
-		if (!back) {
-			wingVertex(p, consumer, x0, y0, z, 0f, 0f, color, light, nz);
-			wingVertex(p, consumer, x0, y1, z, 0f, 1f, color, light, nz);
-			wingVertex(p, consumer, x1, y1, z, 1f, 1f, color, light, nz);
-			wingVertex(p, consumer, x1, y0, z, 1f, 0f, color, light, nz);
-		} else {
-			wingVertex(p, consumer, x1, y0, z, 1f, 0f, color, light, nz);
-			wingVertex(p, consumer, x1, y1, z, 1f, 1f, color, light, nz);
-			wingVertex(p, consumer, x0, y1, z, 0f, 1f, color, light, nz);
-			wingVertex(p, consumer, x0, y0, z, 0f, 0f, color, light, nz);
-		}
-	}
-
-	private static void wingVertex(PoseStack.Pose p, VertexConsumer consumer, float x, float y, float z, float u, float v, int color, int light, float nz) {
-		consumer.addVertex(p, x, y, z)
-			.setColor(color)
-			.setUv(u, v)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(light)
-			.setNormal(p, 0f, 0f, nz);
-	}
-
 	private void drawWing(
-		PoseStack pose,
-		SubmitNodeCollector collector,
-		RenderType type,
-		int light,
-		ShopWings.Wings wings,
-		int side,
-		float open,
-		float lift,
-		float time
+		PoseStack pose, SubmitNodeCollector collector, RenderType type, int light,
+		ShopWings.Wings wings, int side, float open, float lift, float time
 	) {
-		ShopWings.Style style = wings.style();
-		int n = Math.max(1, style.feathers);
+		int n = Math.max(1, wings.style().feathers);
 		pose.pushPose();
 		pose.translate(side * 0.08f, 0f, 0f);
 		// Mirror the right wing in X so blades always extend in local +X. Open/lift
@@ -170,36 +107,26 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		//?} else {
 		/*pose.mulPose(Axis.YP.rotationDegrees(-open));
 		pose.mulPose(Axis.ZP.rotationDegrees(-lift));*///?}
-		if (n > 1) {
-			for (int i = 0; i < n - 1; i++) {
-				float t = (i + 0.5f) / (n - 1);
-				feather(pose, collector, type, light, wings, t, 0.62f, true, time, i + 17);
-			}
+		for (int i = 0; i < n - 1; i++) {
+			float t = (i + 0.5f) / (n - 1);
+			feather(pose, collector, type, light, wings, t, true, time, i + 17);
 		}
 		for (int i = 0; i < n; i++) {
 			float t = n == 1 ? 1f : i / (float) (n - 1);
-			feather(pose, collector, type, light, wings, t, 1f, false, time, i);
+			feather(pose, collector, type, light, wings, t, false, time, i);
 		}
 		pose.popPose();
 	}
 
 	private void feather(
-		PoseStack pose,
-		SubmitNodeCollector collector,
-		RenderType type,
-		int light,
-		ShopWings.Wings wings,
-		float t,
-		float size,
-		boolean covert,
-		float time,
-		int seed
+		PoseStack pose, SubmitNodeCollector collector, RenderType type, int light,
+		ShopWings.Wings wings, float t, boolean covert, float time, int seed
 	) {
 		ShopWings.Style style = wings.style();
 		// Player renderer scales Y by -1, so model +Y is toward the feet. Negative
 		// fan aims at the head. t=0 is the short bottom covert, t=1 the top primary.
 		float fan = Mth.lerp(t, 18f, -40f);
-		float length = (0.34f + (float) Math.pow(t, 1.2) * 0.92f) * style.span * size;
+		float length = (0.34f + (float) Math.pow(t, 1.2) * 0.92f) * style.span * (covert ? 0.62f : 1f);
 		float width = (0.10f + (1f - t) * 0.045f) * (covert ? 0.72f : 1f);
 		float flutter = Mth.sin(time * 0.03f + seed * 0.9f) * (covert ? 3.2f : 2.2f);
 		pose.pushPose();
@@ -219,61 +146,24 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		}
 		int color = tint(wings.rgb(), shade, alpha);
 		int shaft = tint(wings.rgb(), shade * 0.72f, alpha);
-		float len = length;
-		float wid = width;
-		int col = color;
-		int shaftCol = shaft;
-		int packed = light;
-		collector.submitCustomGeometry(pose, type, (p, consumer) -> blade(p, consumer, len, wid, col, shaftCol, packed));
+		collector.submitCustomGeometry(pose, type, (p, consumer) -> {
+			quads(p, consumer, -width * 0.35f, length, width * 0.65f, color, light, true);
+			quads(p, consumer, -width * 0.04f, length * 0.92f, width * 0.06f, shaft, light, true);
+		});
 		pose.popPose();
 	}
 
-	private static void blade(PoseStack.Pose p, VertexConsumer consumer, float length, float width, int color, int shaftColor, int light) {
-		float x0 = 0f;
-		float x1 = length;
-		float y0 = -width * 0.35f;
-		float y1 = width * 0.65f;
-		quad(p, consumer, x0, y0, x1, y1, color, light, false);
-		quad(p, consumer, x0, y0, x1, y1, color, light, true);
-		float sy0 = -width * 0.04f;
-		float sy1 = width * 0.06f;
-		quad(p, consumer, x0, sy0, x1 * 0.92f, sy1, shaftColor, light, false);
-		quad(p, consumer, x0, sy0, x1 * 0.92f, sy1, shaftColor, light, true);
-	}
-
-	private static void quad(
-		PoseStack.Pose p,
-		VertexConsumer consumer,
-		float x0,
-		float y0,
-		float x1,
-		float y1,
-		int color,
-		int light,
-		boolean back
-	) {
-		float nz = back ? -1f : 1f;
-		float z = back ? 0.0015f : -0.0015f;
-		if (!back) {
-			vertex(p, consumer, x0, y0, z, 0f, 0f, color, light, nz);
-			vertex(p, consumer, x0, y1, z, 0f, 1f, color, light, nz);
-			vertex(p, consumer, x1, y1, z, 1f, 1f, color, light, nz);
-			vertex(p, consumer, x1, y0, z, 1f, 0f, color, light, nz);
-		} else {
-			vertex(p, consumer, x1, y0, z, 1f, 0f, color, light, nz);
-			vertex(p, consumer, x1, y1, z, 1f, 1f, color, light, nz);
-			vertex(p, consumer, x0, y1, z, 0f, 1f, color, light, nz);
-			vertex(p, consumer, x0, y0, z, 0f, 0f, color, light, nz);
+	/** Front and back of a flat piece from x 0 to {@code x1}; {@code turned} when it points along the texture's height. */
+	private static void quads(PoseStack.Pose p, VertexConsumer consumer, float y0, float x1, float y1, int color, int light, boolean turned) {
+		for (int side = 1; side >= -1; side -= 2) {
+			for (int i = 0; i < 4; i++) {
+				// Around from the top left corner; the back the other way, so it faces away.
+				int corner = side > 0 ? i : 3 - i;
+				float u = corner < 2 ? 0f : 1f;
+				float v = corner == 1 || corner == 2 ? 1f : 0f;
+				ChestLayer.vertex(p, consumer, corner < 2 ? 0f : x1, v == 0f ? y0 : y1, side * -0.0015f, turned ? v : u, turned ? u : v, color, light, 0f, 0f, side);
+			}
 		}
-	}
-
-	private static void vertex(PoseStack.Pose p, VertexConsumer consumer, float x, float y, float z, float u, float v, int color, int light, float nz) {
-		consumer.addVertex(p, x, y, z)
-			.setColor(color)
-			.setUv(v, u)
-			.setOverlay(OverlayTexture.NO_OVERLAY)
-			.setLight(light)
-			.setNormal(p, 0f, 0f, nz);
 	}
 
 	private static int tint(int rgb, float shade, float alpha) {
@@ -296,8 +186,7 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 			float halfWidth = Mth.clamp(taper * 0.5f + 0.05f * (1f - v), 0.04f, 0.5f);
 			for (int x = 0; x < TEX_W; x++) {
 				float u = (x + 0.5f) / TEX_W;
-				float dist = Math.abs(u - 0.5f);
-				float edge = halfWidth - dist;
+				float edge = halfWidth - Math.abs(u - 0.5f);
 				float alpha = Mth.clamp(edge * TEX_W * 0.9f, 0f, 1f);
 				float base = 0.88f + 0.12f * (1f - v);
 				if (v < 0.08f) {
@@ -308,6 +197,6 @@ public final class WingsLayer extends RenderLayer<AvatarRenderState, PlayerModel
 				image.setPixel(x, y, (a << 24) | (c << 16) | (c << 8) | c);
 			}
 		}
-		Minecraft.getInstance().getTextureManager().register(FEATHER, new DynamicTexture(() -> "stray-wing-feather", image));
+		Images.register(FEATHER, "stray-wing-feather", image);
 	}
 }

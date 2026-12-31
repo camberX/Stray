@@ -42,12 +42,7 @@ public final class CustomFog {
 			return;
 		}
 		applyHaze(data, camera, config);
-		if (!config.fogEnabled) {
-			return;
-		}
-
-		FogType type = camera.getFluidInCamera();
-		if (type == FogType.WATER || type == FogType.LAVA || type == FogType.POWDER_SNOW) {
+		if (!config.fogEnabled || submerged(camera)) {
 			return;
 		}
 
@@ -57,12 +52,9 @@ public final class CustomFog {
 		float start = view * startFrac;
 		float far = Math.max(start + 4f, view * endFrac);
 		float density = Mth.clamp(config.fogDensity, 0f, 1f);
-		float end = far;
-		float alpha = density;
-		if (!WorldTint.sodiumLoaded() && density > 0f) {
-			end = Mth.lerp(density, far, start + (far - start) * 0.28f);
-			alpha = 1f;
-		}
+		boolean dense = !WorldTint.sodiumLoaded() && density > 0f;
+		float end = dense ? Mth.lerp(density, far, start + (far - start) * 0.28f) : far;
+		float alpha = dense ? 1f : density;
 
 		data.environmentalStart = start;
 		data.environmentalEnd = end;
@@ -71,10 +63,10 @@ public final class CustomFog {
 		data.skyEnd = end;
 		data.cloudEnd = end;
 
-		int rgb = fogRgb(config);
-		float red = ((rgb >> 16) & 0xFF) / 255f;
-		float green = ((rgb >> 8) & 0xFF) / 255f;
-		float blue = (rgb & 0xFF) / 255f;
+		int rgb = config.matchFogToWorld ? config.worldTintRgb : config.fogRgb;
+		float red = WorldTint.channel(rgb, 16);
+		float green = WorldTint.channel(rgb, 8);
+		float blue = WorldTint.channel(rgb, 0);
 		data.color.set(red, green, blue, alpha);
 		sample = new Sample(start, end, red, green, blue, alpha);
 		applied = true;
@@ -87,11 +79,8 @@ public final class CustomFog {
 	 * makes higher density fill the span instead of only tinting the far edge.
 	 */
 	public static String injectSodiumShader(String src) {
-		if (src == null || src.contains("strayMix")) {
-			return src;
-		}
 		String needle = "return vec4(mix(fragColor.rgb, fogColor.rgb, fogValue * fogColor.a), fragColor.a);";
-		if (!src.contains(needle)) {
+		if (src == null || src.contains("strayMix") || !src.contains(needle)) {
 			return src;
 		}
 		String curved = """
@@ -114,9 +103,7 @@ public final class CustomFog {
 		long now = System.nanoTime();
 		float dt = hazeNs == 0L ? 0f : Math.min(0.25f, (now - hazeNs) / 1.0e9f);
 		hazeNs = now;
-		FogType type = camera.getFluidInCamera();
-		boolean want = config.spaceRoofMist && type != FogType.WATER && type != FogType.LAVA && type != FogType.POWDER_SNOW
-			&& SpaceRoof.underSky(camera.position());
+		boolean want = config.spaceRoofMist && !submerged(camera) && SpaceRoof.underSky(camera.position());
 		haze += ((want ? 1f : 0f) - haze) * Math.min(1f, dt * 1.5f);
 		if (haze < 0.002f) {
 			haze = want ? haze : 0f;
@@ -124,9 +111,9 @@ public final class CustomFog {
 		}
 		int rgb = config.spaceRoofRgb & 0xFFFFFF;
 		// Lighter than the stone, so it reads as glowing haze rather than just darkness.
-		float red = ((rgb >> 16) & 0xFF) / 255f * 0.55f + 0.07f;
-		float green = ((rgb >> 8) & 0xFF) / 255f * 0.55f + 0.06f;
-		float blue = (rgb & 0xFF) / 255f * 0.55f + 0.09f;
+		float red = WorldTint.channel(rgb, 16) * 0.55f + 0.07f;
+		float green = WorldTint.channel(rgb, 8) * 0.55f + 0.06f;
+		float blue = WorldTint.channel(rgb, 0) * 0.55f + 0.09f;
 		float start = Mth.lerp(haze, data.environmentalStart, 2f);
 		float end = Mth.lerp(haze, data.environmentalEnd, 42f);
 		data.environmentalStart = start;
@@ -137,7 +124,8 @@ public final class CustomFog {
 		data.color.set(Mth.lerp(haze, data.color.x, red), Mth.lerp(haze, data.color.y, green), Mth.lerp(haze, data.color.z, blue), alpha);
 	}
 
-	public static int fogRgb(StrayConfig config) {
-		return config.matchFogToWorld ? config.worldTintRgb : config.fogRgb;
+	private static boolean submerged(Camera camera) {
+		FogType type = camera.getFluidInCamera();
+		return type == FogType.WATER || type == FogType.LAVA || type == FogType.POWDER_SNOW;
 	}
 }

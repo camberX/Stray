@@ -3,9 +3,16 @@ package dev.stray.client.mixin;
 //? if >=26.3 {
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 //?}
+import dev.stray.Edition;
+import dev.stray.client.dungeon.AutoI4;
+import dev.stray.client.dungeon.EtherwarpAim;
+import dev.stray.client.movement.Freecam;
 import dev.stray.client.render.GuiFrostBlur;
 import dev.stray.client.render.MobGlowRenderer;
+import dev.stray.client.render.PovCapture;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.visual.HeldItemShader;
+import dev.stray.client.visual.MonochromeScreen;
 import dev.stray.client.visual.motionblur.MotionBlurShaders;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -23,10 +30,10 @@ public class GameRendererMixin {
 	@Inject(method = "render", at = @At("HEAD"))
 	private void stray$beginFrame(CallbackInfo ci) {
 		MobGlowRenderer.beginFrame();
-		dev.stray.client.ui.SignatureLook.sync();
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.EtherwarpAim.frame(net.minecraft.client.Minecraft.getInstance());
-			dev.stray.client.dungeon.AutoI4.frame(net.minecraft.client.Minecraft.getInstance());
+		SignatureLook.sync();
+		if (!Edition.LEGIT) {
+			EtherwarpAim.frame(Minecraft.getInstance());
+			AutoI4.frame(Minecraft.getInstance());
 		}
 	}
 
@@ -54,7 +61,7 @@ public class GameRendererMixin {
 	/** Freecam: no first-person hands floating in front of the flying camera. */
 	@Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
 	private void stray$freecamNoHand(CallbackInfo ci) {
-		if (dev.stray.client.movement.Freecam.active()) {
+		if (Freecam.active()) {
 			ci.cancel();
 		}
 	}
@@ -79,7 +86,7 @@ public class GameRendererMixin {
 	private void stray$motionBlurAfterLevel(CallbackInfo ci) {
 		MotionBlurShaders.applyDeferredTemporalBlur();
 		MotionBlurShaders.clearFrameAllocator();
-		dev.stray.client.render.PovCapture.render(Minecraft.getInstance().getDeltaTracker());
+		PovCapture.render(Minecraft.getInstance().getDeltaTracker());
 	}
 
 	@Inject(
@@ -103,6 +110,6 @@ public class GameRendererMixin {
 		)
 	)
 	private void stray$monochromeScreen(CallbackInfo ci) {
-		dev.stray.client.visual.MonochromeScreen.apply();
+		MonochromeScreen.apply();
 	}
 }

@@ -3,6 +3,7 @@ package dev.stray.client.visual;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.util.Mth;
 
 /**
  * Players with the chest cosmetic (Female Gender Mod style) and their own size and position;
@@ -38,9 +39,6 @@ public final class ShopChest {
 	}
 
 	private static float clamp(float value, float min, float max, float fallback) {
-		if (Float.isNaN(value)) {
-			return fallback;
-		}
-		return Math.max(min, Math.min(max, value));
+		return Float.isNaN(value) ? fallback : Mth.clamp(value, min, max);
 	}
 }

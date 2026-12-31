@@ -53,49 +53,27 @@ public final class CoverArt {
 	public static void bind(NowPlaying track) {
 		if (track == null || !track.present()) {
 			if (!boundKey.isEmpty()) {
-				boundKey = "";
-				lastCover = "";
-				lastTitle = "";
-				lastArtist = "";
-				lastAlbum = "";
-				ready = false;
+				remember("", "", "", "");
 				loading = false;
-				texSize = 0;
-				generation++;
+				rebind("");
 			}
 			return;
 		}
 		String cover = track.hasCover() ? track.cover() : "";
-		if (cover == null) {
-			cover = "";
-		}
-		String title = nullToEmpty(track.title());
-		String artist = nullToEmpty(track.artist());
-		String album = nullToEmpty(track.album());
-		if (cover == lastCover && title == lastTitle && artist == lastArtist && album == lastAlbum) {
-			if (ready || loading || System.nanoTime() - lastTryNs < 800_000_000L) {
-				return;
-			}
+		String title = track.title();
+		String artist = NowPlaying.nullToEmpty(track.artist());
+		String album = NowPlaying.nullToEmpty(track.album());
+		long now = System.nanoTime();
+		boolean settled = ready || loading || now - lastTryNs < 800_000_000L;
+		if (settled && cover == lastCover && title == lastTitle && artist == lastArtist && album == lastAlbum) {
+			return;
 		}
 		String key = bindKey(cover, title, artist, album);
-		long now = System.nanoTime();
-		if (key.equals(boundKey)) {
-			lastCover = cover;
-			lastTitle = title;
-			lastArtist = artist;
-			lastAlbum = album;
-			if (ready || loading || now - lastTryNs < 800_000_000L) {
-				return;
-			}
-		} else {
-			boundKey = key;
-			lastCover = cover;
-			lastTitle = title;
-			lastArtist = artist;
-			lastAlbum = album;
-			ready = false;
-			texSize = 0;
-			generation++;
+		remember(cover, title, artist, album);
+		if (!key.equals(boundKey)) {
+			rebind(key);
+		} else if (settled) {
+			return;
 		}
 		lastTryNs = now;
 		if (cover.startsWith("data:") && !cover.startsWith("data:image")) {
@@ -104,16 +82,30 @@ public final class CoverArt {
 		}
 		loading = true;
 		int gen = generation;
-		String spec = cover;
 		Util.nonCriticalIoPool().execute(() -> {
 			try {
-				load(gen, spec, title, artist, album);
+				load(gen, cover, title, artist, album);
 			} finally {
 				if (gen == generation) {
 					loading = false;
 				}
 			}
 		});
+	}
+
+	private static void remember(String cover, String title, String artist, String album) {
+		lastCover = cover;
+		lastTitle = title;
+		lastArtist = artist;
+		lastAlbum = album;
+	}
+
+	/** Drops the picture on show; anything still loading for it is ignored. */
+	private static void rebind(String key) {
+		boundKey = key;
+		ready = false;
+		texSize = 0;
+		generation++;
 	}
 
 	public static boolean ready() {
@@ -130,15 +122,14 @@ public final class CoverArt {
 
 	private static void load(int gen, String spec, String title, String artist, String album) {
 		try {
-			boolean direct = spec != null && (spec.startsWith("http://") || spec.startsWith("https://") || spec.startsWith("data:"));
-			boolean catalog = !direct && !NowPlaying.placeholder(artist);
+			boolean catalog = !web(spec) && !spec.startsWith("data:") && !NowPlaying.placeholder(artist);
 			if (catalog) {
 				TrackLookup.ensure(title, artist, album);
 			}
 			byte[] bytes = readSpec(spec);
 			if (!looksLikeImage(bytes) && catalog) {
-				TrackLookup.Hit hit = TrackLookup.peek(title, artist, album);
-				if (hit.usable() && hit.cover() != null && !hit.cover().isBlank()) {
+				TrackLookup.Hit hit = TrackLookup.peek(title, album);
+				if (hit.usable()) {
 					bytes = readSpec(hit.cover());
 				}
 			}
@@ -153,9 +144,7 @@ public final class CoverArt {
 				return;
 			}
 			NativeImage square = square(image);
-			if (square != image) {
-				image.close();
-			}
+			image.close();
 			Minecraft.getInstance().execute(() -> {
 				if (gen != generation) {
 					square.close();
@@ -227,16 +216,16 @@ public final class CoverArt {
 		int maxY = Math.max(4, height * 2 / 5);
 		for (int pass = 0; pass < 3; pass++) {
 			int before = x0 + y0 + (width - x1) + (height - y1);
-			while (y0 < y1 - 12 && y0 < maxY && rowIsBar(src, y0, x0, x1)) {
+			while (y0 < y1 - 12 && y0 < maxY && lineIsBar(src, true, y0, x0, x1)) {
 				y0++;
 			}
-			while (y1 > y0 + 12 && (height - y1) < maxY && rowIsBar(src, y1 - 1, x0, x1)) {
+			while (y1 > y0 + 12 && (height - y1) < maxY && lineIsBar(src, true, y1 - 1, x0, x1)) {
 				y1--;
 			}
-			while (x0 < x1 - 12 && x0 < maxX && colIsBar(src, x0, y0, y1)) {
+			while (x0 < x1 - 12 && x0 < maxX && lineIsBar(src, false, x0, y0, y1)) {
 				x0++;
 			}
-			while (x1 > x0 + 12 && (width - x1) < maxX && colIsBar(src, x1 - 1, y0, y1)) {
+			while (x1 > x0 + 12 && (width - x1) < maxX && lineIsBar(src, false, x1 - 1, y0, y1)) {
 				x1--;
 			}
 			if (x0 + y0 + (width - x1) + (height - y1) == before) {
@@ -248,61 +237,33 @@ public final class CoverArt {
 		}
 		int nw = x1 - x0;
 		int nh = y1 - y0;
-		if (nw < 12 || nh < 12) {
-			return src;
-		}
 		NativeImage out = new NativeImage(nw, nh, false);
 		src.resizeSubRectTo(x0, y0, nw, nh, out);
 		return out;
 	}
 
-	private static boolean rowIsBar(NativeImage image, int y, int x0, int x1) {
-		return lineIsBar(image, true, y, x0, x1);
-	}
-
-	private static boolean colIsBar(NativeImage image, int x, int y0, int y1) {
-		return lineIsBar(image, false, x, y0, y1);
-	}
-
+	/** Whether a row (or column) is one plain colour, between two columns (or rows) at least 12 apart. */
 	private static boolean lineIsBar(NativeImage image, boolean horizontal, int index, int from, int to) {
-		int span = to - from;
-		if (span < 8) {
-			return false;
-		}
-		int step = Math.max(1, span / 48);
+		int step = Math.max(1, (to - from) / 48);
 		int min = 255;
 		int max = 0;
 		int n = 0;
 		long sum = 0L;
 		for (int i = from; i < to; i += step) {
 			int pixel = horizontal ? image.getPixel(i, index) : image.getPixel(index, i);
-			int y = luma(pixel);
+			int y = (((pixel >>> 16) & 255) + ((pixel >>> 8) & 255) + (pixel & 255)) / 3;
 			min = Math.min(min, y);
 			max = Math.max(max, y);
 			sum += y;
 			n++;
 		}
-		if (n == 0) {
-			return false;
-		}
-		int avg = (int) (sum / n);
 		int range = max - min;
-		return range <= 14 && (avg <= 32 || range <= 8);
-	}
-
-	private static int luma(int color) {
-		int r = (color >>> 16) & 255;
-		int g = (color >>> 8) & 255;
-		int b = color & 255;
-		return (r + g + b) / 3;
+		return range <= 14 && (sum / n <= 32 || range <= 8);
 	}
 
 	private static NativeImage fitSquare(NativeImage src) {
 		int width = src.getWidth();
 		int height = src.getHeight();
-		if (width < 1 || height < 1) {
-			return src;
-		}
 		int side = Math.min(width, height);
 		int sx = (width - side) / 2;
 		int sy = (height - side) / 2;
@@ -317,27 +278,19 @@ public final class CoverArt {
 	}
 
 	private static byte[] readSpec(String spec) {
-		if (spec == null || spec.isBlank()) {
-			return new byte[0];
-		}
 		try {
-			return fetch(spec);
+			return spec.isBlank() ? new byte[0] : fetch(spec);
 		} catch (Exception exception) {
 			return new byte[0];
 		}
 	}
 
 	private static boolean looksLikeImage(byte[] bytes) {
-		if (bytes == null || bytes.length < 24) {
-			return false;
-		}
-		int a = bytes[0] & 0xFF;
-		int b = bytes[1] & 0xFF;
-		return (a == 0xFF && b == 0xD8)
-			|| (a == 0x89 && b == 0x50)
-			|| (a == 0x47 && b == 0x49)
-			|| (a == 0x42 && b == 0x4D)
-			|| (a == 0x52 && b == 0x49);
+		// JPEG, PNG, GIF, BMP, RIFF (WebP)
+		return bytes.length >= 24 && switch ((bytes[0] & 0xFF) << 8 | bytes[1] & 0xFF) {
+			case 0xFFD8, 0x8950, 0x4749, 0x424D, 0x5249 -> true;
+			default -> false;
+		};
 	}
 
 	private static byte[] fetch(String spec) throws Exception {
@@ -348,19 +301,22 @@ public final class CoverArt {
 		if (value.startsWith("data:image")) {
 			return decodeDataUrl(value);
 		}
-		if (value.startsWith("http://") || value.startsWith("https://")) {
+		if (web(value)) {
 			return getBytes(value);
 		}
-		Path path;
-		if (value.regionMatches(true, 0, "file:", 0, 5)) {
-			path = Path.of(URI.create(value));
-		} else {
-			path = Path.of(value);
-		}
+		Path path = path(value);
 		if (!Files.isRegularFile(path) || Files.size(path) > MAX_BYTES) {
 			throw new IllegalStateException("Missing cover file");
 		}
 		return Files.readAllBytes(path);
+	}
+
+	private static boolean web(String spec) {
+		return spec.startsWith("http://") || spec.startsWith("https://");
+	}
+
+	private static Path path(String spec) {
+		return spec.regionMatches(true, 0, "file:", 0, 5) ? Path.of(URI.create(spec)) : Path.of(spec);
 	}
 
 	private static byte[] getBytes(String url) throws Exception {
@@ -370,7 +326,7 @@ public final class CoverArt {
 		}
 		byte[] body;
 		try (InputStream in = response.body()) {
-			body = in == null ? new byte[0] : in.readAllBytes();
+			body = in.readAllBytes();
 		}
 		if (body.length > MAX_BYTES) {
 			throw new IllegalStateException("Cover too large");
@@ -403,27 +359,25 @@ public final class CoverArt {
 	}
 
 	private static String expand(String url) {
-		String value = url.replace("{w}", "300").replace("{h}", "300").replace("{c}", "ffffff");
+		return preferJpeg(url.replace("{w}", "300").replace("{h}", "300").replace("{c}", "ffffff"));
+	}
+
+	/** Google's image servers send WebP unless the address asks for a JPEG. */
+	static String preferJpeg(String url) {
+		String value = url.trim();
 		if (value.contains("googleusercontent") || value.contains("ggpht")) {
-			value = value.replace("-rw", "-rj").replace(".webp", ".jpg");
-			value = value.replaceAll("=w\\d+-h\\d+", "=w300-h300");
+			value = value.replace("-rw", "-rj").replace(".webp", ".jpg").replaceAll("=w\\d+-h\\d+", "=w300-h300");
 		}
 		return value;
 	}
 
+	/** When a cover file was last changed, 0 for anything but a file. */
 	private static long stamp(String spec) {
-		if (spec == null || spec.isBlank()) {
+		if (spec.isBlank() || web(spec) || spec.startsWith("//") || spec.startsWith("data:")) {
 			return 0L;
 		}
 		try {
-			Path path;
-			if (spec.regionMatches(true, 0, "file:", 0, 5)) {
-				path = Path.of(URI.create(spec.trim()));
-			} else if (spec.startsWith("http://") || spec.startsWith("https://") || spec.startsWith("//") || spec.startsWith("data:")) {
-				return 0L;
-			} else {
-				path = Path.of(spec.trim());
-			}
+			Path path = path(spec.trim());
 			if (Files.isRegularFile(path)) {
 				return Files.getLastModifiedTime(path).toMillis();
 			}
@@ -433,16 +387,7 @@ public final class CoverArt {
 	}
 
 	private static String bindKey(String cover, String title, String artist, String album) {
-		String coverId;
-		if (cover.startsWith("data:") || cover.length() > 96) {
-			coverId = cover.length() + ":" + cover.hashCode();
-		} else {
-			coverId = cover;
-		}
+		String coverId = cover.startsWith("data:") || cover.length() > 96 ? cover.length() + ":" + cover.hashCode() : cover;
 		return coverId + "|" + title + "|" + artist + "|" + album + "|" + stamp(cover);
-	}
-
-	private static String nullToEmpty(String value) {
-		return value == null ? "" : value;
 	}
 }

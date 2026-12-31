@@ -5,6 +5,7 @@ import dev.stray.client.mixin.ClientTextTooltipAccessor;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,7 +21,7 @@ import net.minecraft.network.chat.TextColor;
  */
 public final class TooltipStyle {
 	/** Lowest first; what {@link StrayConfig#tooltipStyleMin} counts in (0 = every tooltip, 1 = the first of these). */
-	private static final String[] RARITIES = {"COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY SPECIAL", "ULTIMATE", "SUPREME", "ADMIN"};
+	private static final List<String> RARITIES = List.of("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE", "SPECIAL", "VERY SPECIAL", "ULTIMATE", "SUPREME", "ADMIN");
 	private static final int[] COLORS = {0xFFFFFF, 0x55FF55, 0x5555FF, 0xAA00AA, 0xFFAA00, 0xFF55FF, 0x55FFFF, 0xFF5555, 0xFF5555, 0xAA0000, 0xAA0000, 0xAA0000};
 	private static final int[] BY_RARITY = {TooltipFrames.SIMPLE, TooltipFrames.VERDANT, TooltipFrames.FROST, TooltipFrames.ARCANE, TooltipFrames.REGAL,
 		TooltipFrames.BLOSSOM, TooltipFrames.CELESTIAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.INFERNAL, TooltipFrames.CIRCUIT};
@@ -34,18 +35,13 @@ public final class TooltipStyle {
 		private int count;
 
 		@Override
-		public void fill(int x0, int y0, int x1, int y1, int argb) {
-			gradient(x0, y0, x1, y1, argb, argb);
-		}
-
-		@Override
 		public void gradient(int x0, int y0, int x1, int y1, int top, int bottom) {
 			if (x1 <= x0 || y1 <= y0) {
 				return;
 			}
 			int at = count++ * 6;
 			if (at == data.length) {
-				data = java.util.Arrays.copyOf(data, at * 2);
+				data = Arrays.copyOf(data, at * 2);
 			}
 			data[at] = x0;
 			data[at + 1] = y0;
@@ -60,7 +56,7 @@ public final class TooltipStyle {
 	}
 
 	private static boolean on(StrayConfig config) {
-		return config != null && config.themedGuisEnabled && config.tooltipStyle != TooltipFrames.VANILLA;
+		return config.themedGuisEnabled && config.tooltipStyle != TooltipFrames.VANILLA;
 	}
 
 	/** Draws background and frame; false if this tooltip keeps the game's own. */
@@ -79,13 +75,10 @@ public final class TooltipStyle {
 			stray(graphics, x, y, w, h, separator);
 			return true;
 		}
-		int rgb;
 		if (config.themedTooltipBorder) {
 			Theme.refresh();
-			rgb = Theme.ACCENT & 0xFFFFFF;
-		} else {
-			rgb = rarity < 0 ? nameColor(lines) : COLORS[rarity];
 		}
+		int rgb = config.themedTooltipBorder ? Theme.ACCENT & 0xFFFFFF : rarity < 0 ? nameColor(lines) : COLORS[rarity];
 		double time = config.tooltipStyleAnimated ? System.nanoTime() / 1.0e9 % 100_000 : 2.3;
 		Rects rects = new Rects();
 		TooltipFrames.draw(rects, style, x, y, w, h, rgb, time, separator);
@@ -135,11 +128,7 @@ public final class TooltipStyle {
 			}
 			Matcher matcher = RARITY_LINE.matcher(text.strip());
 			if (matcher.matches()) {
-				for (int r = 0; r < RARITIES.length; r++) {
-					if (RARITIES[r].equals(matcher.group(1))) {
-						return r;
-					}
-				}
+				return RARITIES.indexOf(matcher.group(1));
 			}
 		}
 		// Pets in menus carry it only in the colour of their name.
@@ -171,8 +160,8 @@ public final class TooltipStyle {
 		int[] found = {0xFFFFFF};
 		if (!lines.isEmpty() && lines.get(0) instanceof ClientTextTooltipAccessor text) {
 			text.stray$text().accept((index, style, codePoint) -> {
-				TextColor color = style.getColor();
 				if (Character.isLetter(codePoint)) {
+					TextColor color = style.getColor();
 					found[0] = color == null ? 0xFFFFFF : color.getValue() & 0xFFFFFF;
 				}
 				return true;

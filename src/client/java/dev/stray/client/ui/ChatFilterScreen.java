@@ -2,7 +2,6 @@ package dev.stray.client.ui;
 
 import dev.stray.client.chat.ChatFilter;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.gui.screens.Screen;
 
 import java.util.ArrayList;
@@ -13,8 +12,6 @@ public class ChatFilterScreen extends SubScreen {
 	private static final int MAX = 200;
 	private final Input regex = input("chat-filter-0", MAX, "\\[Auction\\] .*");
 	private final Input test = input("chat-filter-1", 256, "A chat line to try");
-	/** The filter being edited, or -1 when adding a new one. */
-	private int editing = -1;
 
 	public ChatFilterScreen(Screen parent) {
 		super("Chat filter", parent, 340);
@@ -34,21 +31,15 @@ public class ChatFilterScreen extends SubScreen {
 	@Override
 	protected float body(float x, float y, float w) {
 		StrayConfig config = StrayConfig.get();
-		y = toggleRow("Filter chat", config.chatFilterEnabled, x, y, w, v -> {
-			config.chatFilterEnabled = v;
-			config.save();
-		});
-		y = toggleRow("Ignore color codes", config.chatFilterIgnoreColors, x, y, w, v -> {
-			config.chatFilterIgnoreColors = v;
-			config.save();
-		});
+		y = savedToggle("Filter chat", config.chatFilterEnabled, x, y, w, v -> config.chatFilterEnabled = v);
+		y = savedToggle("Ignore color codes", config.chatFilterIgnoreColors, x, y, w, v -> config.chatFilterIgnoreColors = v);
 		y = divider(x, y, w);
 
 		List<String> rows = config.chatFilters;
 		y = section("Filters", x, y);
 		float after = 4f + GAP + FIELD + 12f + GAP + FIELD + 12f + 6f + BUTTON;
 		int hitIndex = test.get().isEmpty() ? -1 : ChatFilter.match(test.get());
-		y = list("chat-filters", rows.size(), 22f, x, y, w, listHeight(y, after, 22f, Math.min(rows.size(), 6), 2), "No filters yet: add one below", (i, rx, ry, rw, rh, hot) -> {
+		y = list("chat-filters", rows.size(), 22f, 6, after, x, y, w, "No filters yet: add one below", (i, rx, ry, rw, rh, hot) -> {
 			String row = rows.get(i);
 			card(rx, ry, rw, rh, hot, i == editing);
 			float right = rowDelete(rx + rw - 4f, ry, rh, () -> remove(i)) - 6f;
@@ -73,16 +64,13 @@ public class ChatFilterScreen extends SubScreen {
 		y = hint(error != null ? "Invalid regex: " + error : "Must match the whole message", x + labelW, y + 2f, w - labelW, error != null);
 		y += GAP;
 		y = field(test, "Test", labelW, x, y, w);
-		String result = null;
-		if (!test.get().isEmpty()) {
-			result = !config.chatFilterEnabled ? "Filter is off"
-				: hitIndex >= 0 ? "Hidden by filter " + (hitIndex + 1) : "Not hidden";
-		}
-		y = hint(result == null ? "Type a chat line to see if it would be hidden" : result, x + labelW, y + 2f, w - labelW, false);
+		String result = test.get().isEmpty() ? "Type a chat line to see if it would be hidden"
+			: !config.chatFilterEnabled ? "Filter is off"
+			: hitIndex >= 0 ? "Hidden by filter " + (hitIndex + 1) : "Not hidden";
+		y = hint(result, x + labelW, y + 2f, w - labelW, false);
 		y += 6f;
-		return buttons(x, y, w,
-			new Object[][] {{"Clear", Style.SECONDARY, (Runnable) this::clearFields}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {editing >= 0 ? "Save" : "Add", Style.PRIMARY, (Runnable) this::submit}});
+		return buttons(x, y, w, List.of(secondary("Clear", this::clearFields)),
+			secondary("Done", this::onClose), primary(editing >= 0 ? "Save" : "Add", this::submit));
 	}
 
 	@Override
@@ -103,9 +91,9 @@ public class ChatFilterScreen extends SubScreen {
 
 	/** A tag that ends at {@code right}; returns the x left of it. */
 	private float tagLeft(String label, float right, float y, float h, int color) {
-		float w = Math.max(18f, GuiDraw.smallWidth(font, label) + 10f);
-		tag(label, right - w, y, h, color);
-		return right - w - 6f;
+		float x = right - tagWidth(label);
+		tag(label, x, y, h, color);
+		return x - 6f;
 	}
 
 	private void remove(int index) {
@@ -114,14 +102,11 @@ public class ChatFilterScreen extends SubScreen {
 			config.chatFilters.remove(index);
 			config.save();
 		}
-		if (editing == index) {
-			clearFields();
-		} else if (editing > index) {
-			editing--;
-		}
+		rowRemoved(index);
 	}
 
-	private void clearFields() {
+	@Override
+	protected void clearFields() {
 		editing = -1;
 		regex.set("");
 		regex.focus();

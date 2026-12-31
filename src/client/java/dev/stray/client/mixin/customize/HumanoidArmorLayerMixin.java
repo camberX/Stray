@@ -22,9 +22,6 @@ public class HumanoidArmorLayerMixin {
 	@SuppressWarnings("unchecked")
 	private <T> T stray$wornModel(ItemStack stack, DataComponentType<T> type, Operation<T> original) {
 		T value = original.call(stack, type);
-		if (type == DataComponents.EQUIPPABLE) {
-			return (T) CustomItems.wornArmor(stack, (Equippable) value);
-		}
-		return value;
+		return type == DataComponents.EQUIPPABLE ? (T) CustomItems.wornArmor(stack, (Equippable) value) : value;
 	}
 }

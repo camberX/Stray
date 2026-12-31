@@ -2,13 +2,14 @@ package dev.stray.client.dungeon.map;
 
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.overlay.Canvas;
 import dev.stray.client.item.ItemIds;
+import dev.stray.client.ui.ShadowLook;
+import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.Collection;
 import java.util.List;
@@ -48,7 +49,7 @@ public final class MapRenderer {
 			return;
 		}
 		DungeonScore.Info info = example ? DungeonScore.Info.SAMPLE : DungeonScore.info();
-		int accent = dev.stray.client.ui.SignatureLook.accent();
+		int accent = SignatureLook.accent();
 		float top = SIZE + 2.5f;
 		float bottom = top + 8.5f;
 		// Found / still needed for 300 score / all.
@@ -96,34 +97,29 @@ public final class MapRenderer {
 	/** Shown at all: in a run (unless hidden in boss), or as the sample in the HUD editor. */
 	public static boolean showing(boolean editor) {
 		StrayConfig c = StrayConfig.get();
-		if (!c.dungeonMapEnabled) {
-			return false;
-		}
-		if (editor) {
-			return true;
-		}
-		return SkyblockLocation.inDungeon && !(SkyblockLocation.inBoss && c.dungeonMapHideInBoss);
+		return c.dungeonMapEnabled
+			&& (editor || SkyblockLocation.inDungeon && !(SkyblockLocation.inBoss && c.dungeonMapHideInBoss));
 	}
 
 	public static void draw(Canvas c, boolean example, float partialTick) {
 		StrayConfig config = StrayConfig.get();
-		float sx = MapUtils.drawStartX();
-		float sz = MapUtils.drawStartZ();
 		if (config.dungeonMapStyle == 0) {
 			// Stray's Shadow look: the same rounded, see-through black panel as the HUD.
-			c.panel(0, 0, SIZE, height(), dev.stray.client.ui.ShadowLook.HUD_R, dev.stray.client.ui.ShadowLook.FILL, dev.stray.client.ui.ShadowLook.edge());
+			c.panel(0, 0, SIZE, height(), ShadowLook.HUD_R, ShadowLook.FILL, ShadowLook.edge());
 		} else {
 			c.fill(0, 0, SIZE, height(), config.dungeonMapBackground);
 			if (config.dungeonMapBorderWidth > 0) {
 				c.border(0, 0, SIZE, height(), config.dungeonMapBorderColor, config.dungeonMapBorderWidth);
 			}
 		}
+		List<MapPlayer> heads = List.of();
 		c.push();
-		c.translate(sx, sz);
+		c.translate(MapUtils.drawStartX(), MapUtils.drawStartZ());
 		if (example) {
 			MapPreview.Built preview = MapPreview.get();
 			rooms(c, preview.tiles(), MapPreview.CONNECTOR_SIZE, preview);
 			text(c, preview.rooms(), MapPreview.CONNECTOR_SIZE, MapUtils.mapRoomSize / 2, preview);
+			heads = preview.players();
 		} else {
 			if (DungeonMap.cheater()) {
 				for (Tile tile : Scanner.GRID) {
@@ -132,33 +128,30 @@ public final class MapRenderer {
 					}
 				}
 			}
-			int connector = HotbarScanner.quarterRoom == -1 ? 4 : HotbarScanner.quarterRoom;
-			rooms(c, Scanner.GRID, connector, null);
-			text(c, Scanner.UNIQUE_ROOMS.values(), connector, HotbarScanner.halfRoom, null);
+			rooms(c, Scanner.GRID, HotbarScanner.quarterRoom, null);
+			text(c, Scanner.UNIQUE_ROOMS.values(), HotbarScanner.quarterRoom, HotbarScanner.halfRoom, null);
+			if (!SkyblockLocation.inBoss) {
+				heads = DungeonMap.heads();
+			}
 		}
 		c.pop();
-		if (example) {
-			for (MapPlayer player : MapPreview.get().players()) {
-				head(c, player, partialTick);
-			}
-		} else if (!SkyblockLocation.inBoss) {
-			for (MapPlayer player : DungeonMap.heads()) {
-				head(c, player, partialTick);
-			}
+		for (MapPlayer player : heads) {
+			head(c, player, partialTick);
 		}
 		info(c, example);
 	}
 
-	private static RoomState doorState(DoorTile door) {
+	/** Whether a door has a cell on both sides and none of its rooms is still undiscovered. */
+	private static boolean discovered(DoorTile door) {
 		if (door.roomTileIndices.length != 2) {
-			return RoomState.UNDISCOVERED;
+			return false;
 		}
 		for (RoomTile room : door.roomTiles()) {
 			if (room.state() == RoomState.UNDISCOVERED) {
-				return RoomState.UNDISCOVERED;
+				return false;
 			}
 		}
-		return RoomState.UNOPENED;
+		return true;
 	}
 
 	private static void rooms(Canvas c, Tile[] tiles, int connector, MapPreview.Built preview) {
@@ -168,13 +161,8 @@ public final class MapRenderer {
 		for (int y = 0; y <= 10; y++) {
 			for (int x = 0; x <= 10; x++) {
 				Tile tile = tiles[y * 11 + x];
-				if (tile instanceof UnknownTile) {
-					continue;
-				}
-				if (tile.state() == RoomState.UNDISCOVERED && !cheater) {
-					continue;
-				}
-				if (tile instanceof DoorTile door && doorState(door) == RoomState.UNDISCOVERED && !cheater) {
+				if (tile instanceof UnknownTile
+					|| !cheater && (tile.state() == RoomState.UNDISCOVERED || tile instanceof DoorTile door && !discovered(door))) {
 					continue;
 				}
 				int color = tile.color();
@@ -205,10 +193,8 @@ public final class MapRenderer {
 	}
 
 	private static List<RoomType> predicted(Tile tile, int index, MapPreview.Built preview) {
-		if (!StrayConfig.get().dungeonMapPredict || DungeonMap.cheater()) {
-			return null;
-		}
-		if (!(tile instanceof RoomTile) || tile.state() != RoomState.UNOPENED) {
+		if (!StrayConfig.get().dungeonMapPredict || DungeonMap.cheater()
+			|| !(tile instanceof RoomTile) || tile.state() != RoomState.UNOPENED) {
 			return null;
 		}
 		return preview != null ? preview.predictions().get(index) : SpecialColumn.predict(index);
@@ -244,8 +230,6 @@ public final class MapRenderer {
 				c.fill(0, inner, size, size - inner, colors[1]);
 				c.fill(outer, outer, center - outer, center - outer, colors[2]);
 			}
-			default -> {
-			}
 		}
 		c.pop();
 	}
@@ -253,16 +237,11 @@ public final class MapRenderer {
 	private static void text(Canvas c, Collection<UniqueRoom> rooms, int connector, int halfRoomSize, MapPreview.Built preview) {
 		StrayConfig config = StrayConfig.get();
 		boolean cheater = DungeonMap.cheater();
-		float roomSize = MapUtils.mapRoomSize;
-		float gap = connector;
-		float half = halfRoomSize;
-		float cell = roomSize + gap;
+		int cell = MapUtils.mapRoomSize + connector;
 		float textScale = config.dungeonMapTextScale / 100f;
 		for (UniqueRoom unique : rooms) {
-			if (unique.data.isUnknown()) {
-				continue;
-			}
-			if (config.dungeonMapHideBloodText && unique.data.type() == RoomType.BLOOD) {
+			RoomType type = unique.data.type();
+			if (unique.data.isUnknown() || config.dungeonMapHideBloodText && type == RoomType.BLOOD) {
 				continue;
 			}
 			RoomTile unopened = null;
@@ -276,21 +255,17 @@ public final class MapRenderer {
 			if (!cheater && unopened != null) {
 				int row = unopened.row();
 				int column = unopened.column();
-				if (predicted(unopened, row * 11 + column, preview) != null) {
-					continue;
+				if (predicted(unopened, row * 11 + column, preview) == null) {
+					roomCheckmark(c, unopened, (column >> 1) * cell, (row >> 1) * cell);
 				}
-				roomCheckmark(c, unopened, (column >> 1) * (MapUtils.mapRoomSize + connector), (row >> 1) * (MapUtils.mapRoomSize + connector));
 				continue;
 			}
-			if (unique.data.type() == RoomType.ENTRANCE || unique.data.type() == RoomType.FAIRY) {
-				continue;
-			}
-			if (!cheater && main.state() == RoomState.UNDISCOVERED) {
+			if (type == RoomType.ENTRANCE || type == RoomType.FAIRY || !cheater && main.state() == RoomState.UNDISCOVERED) {
 				continue;
 			}
 			int[] pos = unique.checkmarkPosition();
-			float cx = (pos[0] / 2f) * cell + half;
-			float cy = (pos[1] / 2f) * cell + half;
+			float cx = (pos[0] / 2f) * cell + halfRoomSize;
+			float cy = (pos[1] / 2f) * cell + halfRoomSize;
 			int color = switch (main.state()) {
 				case GREEN -> 0xFF55FF55;
 				case FAILED -> 0xFFFF0000;
@@ -305,10 +280,10 @@ public final class MapRenderer {
 				case 2, 3 -> {
 					float scale = textScale;
 					boolean showSecrets = style == 3 && main.data.secrets() > 0;
-					String secretsText = unique.foundSecrets() + "/" + main.data.secrets();
+					String secretsText = unique.foundSecrets + "/" + main.data.secrets();
 					float lh = c.lineHeight();
 					if (config.dungeonMapLimitNames) {
-						unique.updateBounds(roomSize, gap);
+						unique.updateBounds(MapUtils.mapRoomSize, connector);
 						float maxW = 0f;
 						for (String line : unique.nameLines) {
 							maxW = Math.max(maxW, c.width(line));
@@ -332,7 +307,7 @@ public final class MapRenderer {
 						c.centeredText(secretsText, cx, y, color, scale);
 					}
 				}
-				case 1 -> c.centeredText(main.data.secrets() == 0 ? "0" : unique.foundSecrets() + "/" + main.data.secrets(),
+				case 1 -> c.centeredText(main.data.secrets() == 0 ? "0" : unique.foundSecrets + "/" + main.data.secrets(),
 					cx, cy - c.lineHeight() / 2f, color, textScale);
 				default -> {
 					float size = config.dungeonMapCheckmarkScale / 10f;
@@ -364,7 +339,7 @@ public final class MapRenderer {
 		StrayConfig config = StrayConfig.get();
 		float[] p = player.position(partialTick);
 		int border = config.dungeonMapClassBorders ? player.clazz.color : config.dungeonMapHeadBorder;
-		int nameColor = config.dungeonMapClassNames && player.clazz != DungeonParty.DungeonClass.EMPTY ? player.clazz.color : 0xFFFFFFFF;
+		int nameColor = config.dungeonMapClassNames && player.clazz != DungeonClass.EMPTY ? player.clazz.color : 0xFFFFFFFF;
 		float yaw = ((p[2] % 360f) + 540f) % 360f - 180f;
 		float rad = (float) Math.toRadians(yaw + 180f);
 		c.push();
@@ -392,26 +367,20 @@ public final class MapRenderer {
 		if (client.player == null) {
 			return false;
 		}
-		ItemStack held = client.player.getMainHandItem();
-		String id = ItemIds.skyblockId(held);
+		String id = ItemIds.skyblockId(client.player.getMainHandItem());
 		return "SPIRIT_LEAP".equals(id) || "INFINITE_SPIRIT_LEAP".equals(id) || "HAUNT_ABILITY".equals(id);
 	}
 
 	private static void connector(Canvas c, int x, int y, int width, boolean doorway, boolean vertical, int color) {
 		int doorSize = StrayConfig.get().dungeonMapDoorWidth;
 		int roomSize = MapUtils.mapRoomSize;
-		int doorwayOffset = (roomSize - doorSize) / 2;
 		int height = doorway ? doorSize : roomSize;
-		int x1 = vertical ? x + roomSize : x;
-		int y1 = vertical ? y : y + roomSize;
-		if (doorway) {
-			if (vertical) {
-				y1 += doorwayOffset;
-			} else {
-				x1 += doorwayOffset;
-			}
+		int offset = doorway ? (roomSize - doorSize) / 2 : 0;
+		if (vertical) {
+			c.fill(x + roomSize, y + offset, width, height, color);
+		} else {
+			c.fill(x + offset, y + roomSize, height, width, color);
 		}
-		c.fill(x1, y1, vertical ? width : height, vertical ? height : width, color);
 	}
 
 	private static int lerp(int a, int b, float t) {
@@ -426,9 +395,10 @@ public final class MapRenderer {
 
 	/** java.awt.Color.darker(): each channel times 0.7. */
 	private static int darker(int argb) {
-		int r = (int) (((argb >> 16) & 0xFF) * 0.7);
-		int g = (int) (((argb >> 8) & 0xFF) * 0.7);
-		int b = (int) ((argb & 0xFF) * 0.7);
-		return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
+		int out = argb & 0xFF000000;
+		for (int shift = 0; shift <= 16; shift += 8) {
+			out |= (int) (((argb >> shift) & 0xFF) * 0.7) << shift;
+		}
+		return out;
 	}
 }

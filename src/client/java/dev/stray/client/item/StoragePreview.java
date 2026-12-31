@@ -7,6 +7,7 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Text;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -16,6 +17,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -33,8 +35,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -63,7 +69,6 @@ public final class StoragePreview {
 	private static final int HEAD = 16;
 	private static final int COLS = 9;
 	private static final long SAVE_DELAY_MS = 2000L;
-	private static final Pattern FORMATTING = Pattern.compile("§.");
 	private static final Pattern CONTROL = Pattern.compile("[\\p{C}]");
 	private static final ExecutorService WRITER = Executors.newSingleThreadExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "Stray storage preview writer");
@@ -91,8 +96,9 @@ public final class StoragePreview {
 				flush();
 			});
 			ScreenEvents.afterExtract(screen).register((opened, graphics, mouseX, mouseY, tickDelta) -> {
-				if (opened instanceof AbstractContainerScreen<?> open) {
-					extract(open, graphics, mouseX, mouseY, hovered(open), false);
+				int index = previewed(container, ((AbstractContainerScreenAccessor) container).stray$hoveredSlot());
+				if (index >= 0) {
+					draw(graphics, container, pages[index], index, mouseX, mouseY);
 				}
 			});
 		});
@@ -108,10 +114,7 @@ public final class StoragePreview {
 	}
 
 	public static void tick(Minecraft client) {
-		if (client == null || client.player == null) {
-			return;
-		}
-		if (!StrayConfig.get().storagePreviewEnabled && !StrayConfig.get().storageOverlay) {
+		if (client.player == null || !StrayConfig.get().storagePreviewEnabled && !StrayConfig.get().storageOverlay) {
 			return;
 		}
 		if (client.gui.screen() instanceof AbstractContainerScreen<?> container) {
@@ -121,9 +124,6 @@ public final class StoragePreview {
 			return;
 		}
 		String key = accountKey(client);
-		if (key.isEmpty()) {
-			return;
-		}
 		if (!key.equals(loadedKey)) {
 			flush();
 			loadedKey = key;
@@ -142,60 +142,25 @@ public final class StoragePreview {
 	}
 
 	public static boolean hideTooltip(AbstractContainerScreen<?> screen, Slot hovered) {
-		return extract(screen, null, 0, 0, hovered, true);
+		return previewed(screen, hovered) >= 0;
 	}
 
-	private static boolean extract(
-		AbstractContainerScreen<?> screen,
-		GuiGraphicsExtractor graphics,
-		int mouseX,
-		int mouseY,
-		Slot hovered,
-		boolean probe
-	) {
-		if (!StrayConfig.get().storagePreviewEnabled) {
-			return false;
+	/** The storage page whose preview the hovered slot of /storage shows now, negative when there is none. */
+	private static int previewed(AbstractContainerScreen<?> screen, Slot hovered) {
+		if (!StrayConfig.get().storagePreviewEnabled || hovered == null || hovered.getItem().isEmpty()
+			|| !isOverview(screen.getTitle().getString())
+			|| StrayConfig.get().storagePreviewHoldShift && !Minecraft.getInstance().hasShiftDown()) {
+			return -1;
 		}
-		if (hovered == null || hovered.getItem() == null || hovered.getItem().isEmpty()) {
-			return false;
-		}
-		if (!storageMenu(title(screen))) {
-			return false;
-		}
-		if (StrayConfig.get().storagePreviewHoldShift && !Minecraft.getInstance().hasShiftDown()) {
-			return false;
-		}
-		int index = pageOf(hovered);
-		if (index < 0) {
-			return false;
-		}
-		if (probe) {
-			return true;
-		}
-		if (graphics == null) {
-			return true;
-		}
-		Page page = pages[index];
-		draw(graphics, screen, page, index, mouseX, mouseY);
-		return true;
-	}
-
-	private static Slot hovered(AbstractContainerScreen<?> screen) {
-		return ((AbstractContainerScreenAccessor) screen).stray$hoveredSlot();
+		return pageOf(hovered);
 	}
 
 	private static void capture(AbstractContainerScreen<?> screen, boolean live) {
-		String name = title(screen);
-		int index = pageFromText(name);
-		if (index < 0) {
-			return;
-		}
+		String name = screen.getTitle().getString();
+		int index = pageOfTitle(name);
 		AbstractContainerMenu menu = screen.getMenu();
-		if (menu == null) {
-			return;
-		}
-		int chest = Math.max(0, menu.slots.size() - 36);
-		if (chest < 9) {
+		int chest = menu.slots.size() - 36;
+		if (index < 0 || chest < 9) {
 			return;
 		}
 		Page prior = pages[index];
@@ -207,17 +172,14 @@ public final class StoragePreview {
 		int filled = 0;
 		for (int i = 0; i < chest; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
-			if (stack == null || stack.isEmpty()) {
+			if (stack.isEmpty()) {
 				items.add(ItemStack.EMPTY);
 			} else {
 				items.add(stack.copy());
 				filled++;
 			}
 		}
-		if (live && filled == 0) {
-			return;
-		}
-		if (filled == 0 && prior != null && !prior.empty()) {
+		if (filled == 0 && (live || prior != null && !prior.empty())) {
 			return;
 		}
 		pages[index] = new Page(name, items);
@@ -231,11 +193,7 @@ public final class StoragePreview {
 			return false;
 		}
 		for (int i = 0; i < chest; i++) {
-			ItemStack live = menu.slots.get(i).getItem();
-			if (live == null) {
-				live = ItemStack.EMPTY;
-			}
-			if (!ItemStack.matches(stored.get(i), live)) {
+			if (!ItemStack.matches(stored.get(i), menu.slots.get(i).getItem())) {
 				return false;
 			}
 		}
@@ -253,15 +211,12 @@ public final class StoragePreview {
 		Minecraft client = Minecraft.getInstance();
 		Font font = client.font;
 		boolean empty = page == null || page.empty();
-		int start = page == null ? 9 : Math.min(9, page.items.size());
-		int count = page == null ? 9 : Math.max(9, page.items.size() - start);
-		int rows = empty ? 1 : Math.max(1, Mth.ceil(count / (float) COLS));
+		int start = empty ? 9 : Math.min(9, page.items.size());
+		int count = empty ? 9 : Math.max(9, page.items.size() - start);
+		int rows = Mth.ceil(count / (float) COLS);
 		float gridW = COLS * SLOT + (COLS - 1) * GAP;
 		float panelW = PAD * 2 + gridW;
-		float panelH = PAD + HEAD + rows * (SLOT + GAP) - GAP + PAD;
-		if (empty) {
-			panelH += 12f;
-		}
+		float panelH = PAD + HEAD + rows * (SLOT + GAP) - GAP + PAD + (empty ? 12f : 0f);
 		float x = mouseX + 8f;
 		if (x + panelW > screen.width - 4f) {
 			x = mouseX - panelW - 12f;
@@ -269,14 +224,14 @@ public final class StoragePreview {
 		x = Mth.clamp(x, 4f, Math.max(4f, screen.width - panelW - 4f));
 		float y = Mth.clamp(mouseY - 16f, 4f, Math.max(4f, screen.height - panelH - 4f));
 
-		GuiDraw.panel(graphics, x, y, panelW, panelH, 6, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, panelW, panelH, 6, Theme.HUD_WINDOW);
 		String label = displayName(page == null ? "" : page.name, index);
 		GuiDraw.small(graphics, font, label, x + PAD, y + PAD - 1, Theme.ACCENT);
 		if (empty) {
 			GuiDraw.small(graphics, font, "Open this page once", x + PAD, y + PAD + HEAD, Theme.MUTED);
 			return;
 		}
-		String countLabel = filled(page, start) + "/" + count;
+		String countLabel = page.filled(start) + "/" + count;
 		GuiDraw.small(
 			graphics,
 			font,
@@ -293,7 +248,7 @@ public final class StoragePreview {
 			float sy = y + PAD + HEAD + row * (SLOT + GAP);
 			ItemStack stack = i < count ? page.items.get(start + i) : ItemStack.EMPTY;
 			GuiDraw.well(graphics, sx, sy, SLOT, Theme.HUD_TRACK, Theme.HUD_LINE);
-			if (stack == null || stack.isEmpty()) {
+			if (stack.isEmpty()) {
 				continue;
 			}
 			int ix = Math.round(sx + 1f);
@@ -316,35 +271,14 @@ public final class StoragePreview {
 		return page.items.subList(9, page.items.size());
 	}
 
-	/** Storage page (0-8 ender chest, 9-26 backpack) a container title is, or -1. */
-	public static int pageOfTitle(String title) {
-		return pageFromText(title);
-	}
-
 	/** Whether a container title is the /storage overview. */
 	public static boolean isOverview(String title) {
-		return storageMenu(title);
-	}
-
-	private static int filled(Page page, int start) {
-		int n = 0;
-		for (int i = start; i < page.items.size(); i++) {
-			ItemStack stack = page.items.get(i);
-			if (stack != null && !stack.isEmpty()) {
-				n++;
-			}
-		}
-		return n;
+		String lower = strip(title).toLowerCase(Locale.ROOT);
+		return lower.equals("storage") || lower.startsWith("storage ") || lower.endsWith(" storage");
 	}
 
 	private static String displayName(String stored, int index) {
-		if (stored != null && !stored.isBlank()) {
-			return strip(stored);
-		}
-		if (index < 9) {
-			return "Ender Chest " + (index + 1);
-		}
-		return "Backpack " + (index - 8);
+		return !stored.isBlank() ? strip(stored) : index < 9 ? "Ender Chest " + (index + 1) : "Backpack " + (index - 8);
 	}
 
 	private static int pageOf(Slot slot) {
@@ -353,52 +287,28 @@ public final class StoragePreview {
 			return fromItem;
 		}
 		int fromIndex = pageFromSlot(slot.getContainerSlot());
-		if (fromIndex >= 0) {
-			return fromIndex;
-		}
-		return pageFromSlot(slot.index);
+		return fromIndex >= 0 ? fromIndex : pageFromSlot(slot.index);
 	}
 
 	private static int pageFromStack(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return -1;
+		int page = pageOfTitle(stack.getHoverName().getString());
+		Iterator<Component> lore = stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines().iterator();
+		while (page < 0 && lore.hasNext()) {
+			page = pageOfTitle(lore.next().getString());
 		}
-		int fromName = pageFromText(stack.getHoverName().getString());
-		if (fromName >= 0) {
-			return fromName;
-		}
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore == null) {
-			return -1;
-		}
-		for (Component line : lore.lines()) {
-			int page = pageFromText(line.getString());
-			if (page >= 0) {
-				return page;
-			}
-		}
-		for (Component line : lore.styledLines()) {
-			int page = pageFromText(line.getString());
-			if (page >= 0) {
-				return page;
-			}
-		}
-		return -1;
+		return page;
 	}
 
-	private static int pageFromText(String raw) {
-		String text = strip(raw);
-		if (text.isEmpty()) {
-			return -1;
-		}
+	/** Storage page (0-8 ender chest, 9-26 backpack) a container title is, or a negative number. */
+	public static int pageOfTitle(String title) {
+		String text = strip(title);
 		Matcher echest = ECHEST.matcher(text);
 		if (echest.find()) {
-			return parsePage(echest.group(1), 1, 9) - 1;
+			return parsePage(echest.group(1), 9) - 1;
 		}
 		Matcher backpack = BACKPACK.matcher(text);
 		if (backpack.find()) {
-			String group = backpack.group(1) != null ? backpack.group(1) : backpack.group(2);
-			int slot = parsePage(group, 1, 18);
+			int slot = parsePage(backpack.group(1) != null ? backpack.group(1) : backpack.group(2), 18);
 			return slot < 0 ? -1 : slot + 8;
 		}
 		return -1;
@@ -408,39 +318,21 @@ public final class StoragePreview {
 		if (slot >= 9 && slot < 18) {
 			return slot - 9;
 		}
-		if (slot >= 27 && slot < 45) {
-			return slot - 18;
-		}
-		return -1;
+		return slot >= 27 && slot < 45 ? slot - 18 : -1;
 	}
 
-	private static int parsePage(String raw, int min, int max) {
-		if (raw == null || raw.isBlank()) {
-			return -1;
-		}
+	/** The number when it's from 1 to {@code max}, else -1. */
+	private static int parsePage(String raw, int max) {
 		try {
-			int value = Integer.parseInt(raw.trim());
-			return value < min || value > max ? -1 : value;
+			int value = Integer.parseInt(raw);
+			return value < 1 || value > max ? -1 : value;
 		} catch (NumberFormatException ignored) {
 			return -1;
 		}
 	}
 
-	private static boolean storageMenu(String title) {
-		String lower = strip(title).toLowerCase(Locale.ROOT);
-		return lower.equals("storage") || lower.startsWith("storage ") || lower.endsWith(" storage");
-	}
-
-	private static String title(Screen screen) {
-		Component title = screen.getTitle();
-		return title == null ? "" : title.getString();
-	}
-
 	private static String strip(String raw) {
-		if (raw == null || raw.isEmpty()) {
-			return "";
-		}
-		return CONTROL.matcher(FORMATTING.matcher(raw).replaceAll("")).replaceAll("").trim();
+		return CONTROL.matcher(Text.strip(raw)).replaceAll("").trim();
 	}
 
 	/**
@@ -450,21 +342,13 @@ public final class StoragePreview {
 	 * across profiles.
 	 */
 	private static String accountKey(Minecraft client) {
-		if (client.getUser() == null || client.getUser().getProfileId() == null) {
-			return "";
-		}
 		return client.getUser().getProfileId().toString().replace("-", "").toLowerCase(Locale.ROOT);
 	}
 
 	private static void load() {
-		for (int i = 0; i < PAGES; i++) {
-			pages[i] = null;
-			dirtyPages[i] = false;
-		}
-		if (saveDir == null || !Files.isDirectory(saveDir)) {
-			return;
-		}
-		RegistryOps<Tag> ops = ops();
+		Arrays.fill(pages, null);
+		Arrays.fill(dirtyPages, false);
+		RegistryOps<Tag> ops = Files.isDirectory(saveDir) ? ops() : null;
 		if (ops == null) {
 			return;
 		}
@@ -472,42 +356,30 @@ public final class StoragePreview {
 		boolean migrated = false;
 		for (int i = 0; i < PAGES; i++) {
 			Path file = saveDir.resolve(i + ".nbt");
-			boolean fromLegacy = false;
-			if (!Files.isRegularFile(file)) {
+			boolean fromLegacy = !Files.isRegularFile(file);
+			if (fromLegacy) {
 				// Older builds saved under <uuid>/<profile>/; take the most
 				// recently written copy of this page from any of them.
 				file = newestLegacy(legacy, i);
 				if (file == null) {
 					continue;
 				}
-				fromLegacy = true;
 			}
 			try {
 				CompoundTag tag = NbtIo.read(file);
-				if (tag == null) {
-					continue;
-				}
-				Tag items = tag.get("items");
-				if (items == null) {
-					continue;
-				}
-				List<ItemStack> stacks = ITEMS.parse(ops, items).result().orElse(List.of());
-				if (stacks.isEmpty()) {
-					continue;
-				}
-				pages[i] = new Page(tag.getStringOr("name", ""), List.copyOf(stacks));
-				if (fromLegacy) {
-					dirtyPages[i] = true;
-					migrated = true;
+				Tag items = tag == null ? null : tag.get("items");
+				List<ItemStack> stacks = items == null ? List.of() : ITEMS.parse(ops, items).result().orElse(List.of());
+				if (!stacks.isEmpty()) {
+					pages[i] = new Page(tag.getStringOr("name", ""), List.copyOf(stacks));
+					dirtyPages[i] = fromLegacy;
+					migrated |= fromLegacy;
 				}
 			} catch (Exception exception) {
 				Stray.LOGGER.warn("Could not read storage preview {}", file.getFileName(), exception);
 			}
 		}
 		dirty = migrated;
-		if (migrated) {
-			flush();
-		}
+		flush();
 	}
 
 	private static List<Path> legacyDirs(Path dir) {
@@ -547,8 +419,7 @@ public final class StoragePreview {
 			return;
 		}
 		Path dir = saveDir;
-		List<CompoundTag> tags = new ArrayList<>();
-		List<Path> files = new ArrayList<>();
+		Map<Path, CompoundTag> tags = new LinkedHashMap<>();
 		for (int i = 0; i < PAGES; i++) {
 			Page page = pages[i];
 			if (!dirtyPages[i] || page == null) {
@@ -557,14 +428,12 @@ public final class StoragePreview {
 			dirtyPages[i] = false;
 			try {
 				Tag items = ITEMS.encodeStart(ops, page.items).result().orElse(null);
-				if (items == null) {
-					continue;
+				if (items != null) {
+					CompoundTag tag = new CompoundTag();
+					tag.putString("name", page.name);
+					tag.put("items", items);
+					tags.put(dir.resolve(i + ".nbt"), tag);
 				}
-				CompoundTag tag = new CompoundTag();
-				tag.putString("name", page.name);
-				tag.put("items", items);
-				tags.add(tag);
-				files.add(dir.resolve(i + ".nbt"));
 			} catch (Exception exception) {
 				Stray.LOGGER.warn("Could not encode storage preview {}", i, exception);
 			}
@@ -580,39 +449,37 @@ public final class StoragePreview {
 				Stray.LOGGER.warn("Could not create storage preview folder", exception);
 				return;
 			}
-			for (int i = 0; i < tags.size(); i++) {
+			tags.forEach((file, tag) -> {
 				try {
-					NbtIo.write(tags.get(i), files.get(i));
+					NbtIo.write(tag, file);
 				} catch (Exception exception) {
-					Stray.LOGGER.warn("Could not write storage preview {}", files.get(i).getFileName(), exception);
+					Stray.LOGGER.warn("Could not write storage preview {}", file.getFileName(), exception);
 				}
-			}
+			});
 		});
 	}
 
 	private static RegistryOps<Tag> ops() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level != null) {
-			return client.level.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-		}
 		ClientPacketListener connection = client.getConnection();
-		if (connection != null) {
-			return connection.registryAccess().createSerializationContext(NbtOps.INSTANCE);
-		}
-		return null;
+		RegistryAccess access = client.level != null ? client.level.registryAccess() : connection != null ? connection.registryAccess() : null;
+		return access == null ? null : access.createSerializationContext(NbtOps.INSTANCE);
 	}
 
 	private record Page(String name, List<ItemStack> items) {
 		private boolean empty() {
-			if (items == null || items.isEmpty()) {
-				return true;
-			}
-			for (ItemStack stack : items) {
-				if (stack != null && !stack.isEmpty()) {
-					return false;
+			return filled(0) == 0;
+		}
+
+		/** How many slots from {@code start} on have an item. */
+		private int filled(int start) {
+			int n = 0;
+			for (int i = start; i < items.size(); i++) {
+				if (!items.get(i).isEmpty()) {
+					n++;
 				}
 			}
-			return true;
+			return n;
 		}
 	}
 }

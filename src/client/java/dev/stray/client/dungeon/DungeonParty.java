@@ -6,8 +6,10 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.PlayerSkin;
+import net.minecraft.world.level.GameType;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -81,22 +83,25 @@ public final class DungeonParty {
 
 	/** Teammates without yourself, in tab-list order. */
 	public static List<Member> others() {
-		Minecraft client = Minecraft.getInstance();
-		String self = client.getUser() == null ? "" : client.getUser().getName();
-		List<Member> out = new ArrayList<>();
-		for (Member member : TEAM) {
-			if (!member.name.equals(self)) {
-				out.add(member);
-			}
-		}
+		String self = selfName();
+		List<Member> out = new ArrayList<>(TEAM);
+		out.removeIf(member -> member.name.equals(self));
 		return out;
 	}
 
 	public static Member self() {
+		return named(selfName());
+	}
+
+	/** Your own account name, "" when there is none. */
+	public static String selfName() {
 		Minecraft client = Minecraft.getInstance();
-		String self = client.getUser() == null ? "" : client.getUser().getName();
+		return client.getUser() == null ? "" : client.getUser().getName();
+	}
+
+	private static Member named(String name) {
 		for (Member member : TEAM) {
-			if (member.name.equals(self)) {
+			if (member.name.equals(name)) {
 				return member;
 			}
 		}
@@ -147,13 +152,16 @@ public final class DungeonParty {
 		}
 	}
 
-	private static void update(Minecraft client, PlayerInfo info) {
+	/** The matched tab list line of a run member, null for any other line. */
+	private static Matcher tabLine(PlayerInfo info) {
 		Component display = info.getTabListDisplayName();
-		if (display == null) {
-			return;
-		}
-		Matcher m = TAB.matcher(display.getString().trim());
-		if (!m.matches()) {
+		Matcher m = display == null ? null : TAB.matcher(display.getString().trim());
+		return m != null && m.matches() ? m : null;
+	}
+
+	private static void update(Minecraft client, PlayerInfo info) {
+		Matcher m = tabLine(info);
+		if (m == null) {
 			return;
 		}
 		String name = m.group(1);
@@ -162,18 +170,17 @@ public final class DungeonParty {
 		PlayerInfo own = name.equals(info.getProfile().name()) ? info : client.getConnection().getPlayerInfo(name);
 		PlayerSkin skin = (own == null ? info : own).getSkin();
 		boolean dead = "DEAD".equals(clazz);
-		for (Member member : TEAM) {
-			if (member.name.equals(name)) {
-				if (!dead) {
-					member.clazz = DungeonClass.fromName(clazz);
-				}
-				member.clazzLevel = level;
-				member.skin = skin;
-				member.dead = dead;
-				return;
-			}
+		Member member = named(name);
+		if (member == null) {
+			TEAM.add(new Member(name, DungeonClass.fromName(clazz), level, skin, dead));
+			return;
 		}
-		TEAM.add(new Member(name, DungeonClass.fromName(clazz), level, skin, dead));
+		if (!dead) {
+			member.clazz = DungeonClass.fromName(clazz);
+		}
+		member.clazzLevel = level;
+		member.skin = skin;
+		member.dead = dead;
 	}
 
 	/**
@@ -187,17 +194,13 @@ public final class DungeonParty {
 			return out;
 		}
 		List<PlayerInfo> infos = new ArrayList<>(client.getConnection().getListedOnlinePlayers());
-		infos.sort(java.util.Comparator
-			.comparing((PlayerInfo i) -> i.getGameMode() == net.minecraft.world.level.GameType.SPECTATOR)
+		infos.sort(Comparator
+			.comparing((PlayerInfo i) -> i.getGameMode() == GameType.SPECTATOR)
 			.thenComparing(i -> i.getTeam() == null ? "" : i.getTeam().getName())
 			.thenComparing(i -> i.getProfile().name()));
 		for (PlayerInfo info : infos) {
-			Component display = info.getTabListDisplayName();
-			if (display == null) {
-				continue;
-			}
-			Matcher m = TAB.matcher(display.getString().trim());
-			if (m.matches() && !out.contains(m.group(1))) {
+			Matcher m = tabLine(info);
+			if (m != null && !out.contains(m.group(1))) {
 				out.add(m.group(1));
 			}
 		}
@@ -210,12 +213,9 @@ public final class DungeonParty {
 			return;
 		}
 		Matcher m = DOOR.matcher(plain);
-		if (m.matches()) {
-			for (Member member : TEAM) {
-				if (member.name.equals(m.group(1))) {
-					lastDoorOpener = member;
-				}
-			}
+		Member opener = m.matches() ? named(m.group(1)) : null;
+		if (opener != null) {
+			lastDoorOpener = opener;
 		}
 	}
 

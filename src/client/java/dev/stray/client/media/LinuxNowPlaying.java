@@ -1,19 +1,21 @@
 package dev.stray.client.media;
 
+import java.util.ArrayList;
+import java.util.List;
+
 final class LinuxNowPlaying {
+	private static final String FORMAT = "{{status}}|{{playerName}}|{{xesam:title}}|{{xesam:artist}}|{{mpris:length}}|{{position}}|{{mpris:artUrl}}";
+
 	NowPlaying snapshot() {
 		if (MediaKeys.windows()) {
 			return NowPlaying.none();
 		}
-		String listed = MediaProcesses.run(new String[]{"playerctl", "-l"}, 250);
+		String listed = MediaProcesses.run(250, "playerctl", "-l");
 		if (listed == null || listed.isBlank()) {
 			return NowPlaying.none();
 		}
 		String player = pick(listed);
-		String[] cmd = player == null
-			? new String[]{"playerctl", "metadata", "--format", "{{status}}|{{playerName}}|{{xesam:title}}|{{xesam:artist}}|{{mpris:length}}|{{position}}|{{mpris:artUrl}}"}
-			: new String[]{"playerctl", "-p", player, "metadata", "--format", "{{status}}|{{playerName}}|{{xesam:title}}|{{xesam:artist}}|{{mpris:length}}|{{position}}|{{mpris:artUrl}}"};
-		String meta = MediaProcesses.run(cmd, 280);
+		String meta = playerctl(280, player, "metadata", "--format", FORMAT);
 		if (meta == null || meta.isBlank()) {
 			return NowPlaying.none();
 		}
@@ -21,46 +23,37 @@ final class LinuxNowPlaying {
 		if (parts.length < 5) {
 			return NowPlaying.none();
 		}
-		String title = parts[2].trim();
-		if (title.isBlank() || "(null)".equals(title)) {
+		String title = value(parts[2]);
+		if (title.isBlank()) {
 			return NowPlaying.none();
 		}
-		String artist = parts[3].trim();
-		if ("(null)".equals(artist)) {
-			artist = "";
-		}
-		long durationMs = microsToMs(parts[4]);
 		long positionMs = parts.length > 5 ? microsToMs(parts[5]) : 0L;
 		if (positionMs == 0L) {
-			double seconds = parseDouble(MediaProcesses.run(
-				player == null ? new String[]{"playerctl", "position"} : new String[]{"playerctl", "-p", player, "position"},
-				200
-			));
-			positionMs = Math.round(seconds * 1000.0);
-		}
-		boolean playing = parts[0].trim().equalsIgnoreCase("Playing");
-		String cover = parts.length > 6 ? parts[6].trim() : "";
-		if ("(null)".equals(cover)) {
-			cover = "";
+			positionMs = Math.round(parseDouble(playerctl(200, player, "position")) * 1000.0);
 		}
 		return NowPlaying.sampled(
 			title,
-			artist,
+			value(parts[3]),
 			"",
 			parts[1].trim(),
 			"playerctl",
-			cover,
-			playing,
+			parts.length > 6 ? value(parts[6]) : "",
+			parts[0].trim().equalsIgnoreCase("Playing"),
 			positionMs,
-			durationMs
+			microsToMs(parts[4])
 		);
 	}
 
-	static boolean control(String verb) {
-		if (MediaKeys.windows()) {
-			return false;
-		}
-		return MediaProcesses.run(new String[]{"playerctl", verb}, 400) != null;
+	private static String value(String raw) {
+		String value = raw.trim();
+		return "(null)".equals(value) ? "" : value;
+	}
+
+	/** Runs playerctl for one player, or for the default one when it is null. */
+	private static String playerctl(int timeoutMs, String player, String... args) {
+		List<String> command = new ArrayList<>(player == null ? List.of("playerctl") : List.of("playerctl", "-p", player));
+		command.addAll(List.of(args));
+		return MediaProcesses.run(timeoutMs, command.toArray(new String[0]));
 	}
 
 	private static String pick(String listed) {
@@ -96,23 +89,14 @@ final class LinuxNowPlaying {
 
 	private static long microsToMs(String raw) {
 		long value = parseLong(raw);
-		if (value >= 10_000_000L) {
-			return value / 1000L;
-		}
-		return value;
+		return value >= 10_000_000L ? value / 1000L : value;
 	}
 
 	private static long parseLong(String raw) {
-		if (raw == null) {
-			return 0L;
-		}
 		String digits = raw.trim();
 		int cut = 0;
 		while (cut < digits.length() && Character.isDigit(digits.charAt(cut))) {
 			cut++;
-		}
-		if (cut == 0) {
-			return 0L;
 		}
 		try {
 			return Long.parseLong(digits.substring(0, cut));

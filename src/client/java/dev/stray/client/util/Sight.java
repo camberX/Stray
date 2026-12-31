@@ -19,9 +19,6 @@ public final class Sight {
 			ClipContext.Fluid.NONE,
 			client.player
 		));
-		if (hit.getType() == HitResult.Type.MISS) {
-			return false;
-		}
-		return hit.getLocation().distanceToSqr(from) + 0.36 < to.distanceToSqr(from);
+		return hit.getType() != HitResult.Type.MISS && hit.getLocation().distanceToSqr(from) + 0.36 < to.distanceToSqr(from);
 	}
 }

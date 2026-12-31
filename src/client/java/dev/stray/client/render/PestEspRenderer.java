@@ -2,12 +2,12 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.farming.PestEsp;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.util.Sight;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
@@ -25,11 +25,8 @@ public final class PestEspRenderer {
 	}
 
 	private static void emit() {
-		if (!PestEsp.active()) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
+		if (!PestEsp.active() || client.player == null) {
 			return;
 		}
 		List<PestEsp.Mark> pests = PestEsp.snapshot();
@@ -37,29 +34,22 @@ public final class PestEspRenderer {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
-		int rgb = config.pestEspRgb & 0xFFFFFF;
+		int rgb = config.pestEspRgb;
 		float opacity = StrayConfig.clamp(config.pestEspOpacity, 0.08f, 0.85f);
-		int fill = (Math.round(opacity * 255f) << 24) | rgb;
-		int line = (Math.round(Math.min(1f, opacity + 0.45f) * 255f) << 24) | rgb;
+		int fill = RenderCompat.argb(rgb, opacity);
+		int line = RenderCompat.argb(rgb, Math.min(1f, opacity + 0.45f));
 		GizmoStyle style = GizmoStyle.strokeAndFill(line, 2.0f, fill);
 		boolean through = config.pestEspThroughWalls;
 		for (PestEsp.Mark pest : pests) {
-			GizmoProperties box = Gizmos.cuboid(pest.box(), style);
-			if (through) {
-				box.setAlwaysOnTop();
-			}
+			RenderCompat.top(Gizmos.cuboid(pest.box(), style), through);
 		}
 		if (!PestEsp.holdingVacuum(client.player)) {
 			return;
 		}
 		Vec3 camera = client.gameRenderer.mainCamera().position();
-		Vec3 look = client.player.getViewVector(1.0f);
-		Vec3 from = camera.add(look.scale(0.4));
+		Vec3 from = camera.add(client.player.getViewVector(1.0f).scale(0.4));
 		for (PestEsp.Mark pest : pests) {
-			GizmoProperties tracer = Gizmos.line(from, pest.center(), line, 2.0f);
-			if (through) {
-				tracer.setAlwaysOnTop();
-			}
+			RenderCompat.top(Gizmos.line(from, pest.center(), line, 2.0f), through);
 		}
 	}
 
@@ -69,14 +59,8 @@ public final class PestEspRenderer {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null || client.font == null || client.gui.hud.isHidden()) {
-			return;
-		}
-		if (!client.gameRenderer.mainCamera().isInitialized()) {
-			return;
-		}
-		List<PestEsp.Mark> pests = PestEsp.snapshot();
-		if (pests.isEmpty()) {
+		if (client.player == null || client.level == null || client.font == null || client.gui.hud.isHidden()
+			|| !client.gameRenderer.mainCamera().isInitialized()) {
 			return;
 		}
 		Vec3 camera = client.gameRenderer.mainCamera().position();
@@ -84,17 +68,12 @@ public final class PestEspRenderer {
 		float userScale = StrayConfig.clampHudScale(config.playerVisuals.nametagScale);
 		boolean through = config.pestEspThroughWalls;
 		Font font = client.font;
-		for (PestEsp.Mark pest : pests) {
+		for (PestEsp.Mark pest : PestEsp.snapshot()) {
 			if (pest.name() == null || pest.name().isEmpty()) {
 				continue;
 			}
 			Vec3 at = new Vec3(pest.center().x, pest.box().maxY + 0.35, pest.center().z);
-			Vec3 rel = at.subtract(camera);
-			double facing = rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z();
-			if (facing <= 0.12) {
-				continue;
-			}
-			if (!through && Sight.occluded(client, camera, at)) {
+			if (!EntityScreenBoxes.facing(at, camera, forward) || !through && Sight.occluded(client, camera, at)) {
 				continue;
 			}
 			Vec3 ndc = client.gameRenderer.projectPointToScreen(at);
@@ -103,10 +82,9 @@ public final class PestEspRenderer {
 			}
 			float x = (float) ((ndc.x * 0.5 + 0.5) * graphics.guiWidth());
 			float y = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
-			float scale = NametagRenderer.distanceScale(rel.length()) * userScale;
-			Component text = dev.stray.client.ui.MenuFont.hudText(pest.name());
-			float width = font.width(text);
-			GuiDraw.text(graphics, font, text, x - width * scale * 0.5f, y - font.lineHeight * scale, scale, 0xFFFFFFFF, true);
+			float scale = NametagRenderer.distanceScale(at.distanceTo(camera)) * userScale;
+			Component text = MenuFont.hudText(pest.name());
+			GuiDraw.text(graphics, font, text, x - (float) font.width(text) * scale * 0.5f, y - font.lineHeight * scale, scale, 0xFFFFFFFF, true);
 		}
 	}
 

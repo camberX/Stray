@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.stray.client.util.Json;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -26,9 +27,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.GZIPInputStream;
+
+import static dev.stray.client.util.Json.string;
 
 /**
  * What items like this one sold for in the past week, from Coflnet's list of ended auctions. Every
@@ -85,19 +89,18 @@ final class PastSales {
 
 	/** The id Coflnet files the item under, or null for kinds with too many variants to compare. */
 	static String tag(JsonObject extra) {
-		String id = text(extra, "id");
+		String id = string(extra, "id");
 		if (extra.has("petInfo")) {
 			try {
-				String type = text(JsonParser.parseString(text(extra, "petInfo")).getAsJsonObject(), "type");
+				String type = string(JsonParser.parseString(string(extra, "petInfo")).getAsJsonObject(), "type");
 				return type.matches("\\w+") ? "PET_" + type : null;
 			} catch (RuntimeException broken) {
 				return null;
 			}
 		}
 		if ("RUNE".equals(id)) {
-			JsonElement runes = extra.get("runes");
-			return runes != null && runes.isJsonObject() && runes.getAsJsonObject().size() == 1
-				? "RUNE_" + runes.getAsJsonObject().keySet().iterator().next() : null;
+			JsonObject runes = Json.object(extra, "runes");
+			return runes != null && runes.size() == 1 ? "RUNE_" + runes.keySet().iterator().next() : null;
 		}
 		return switch (id) {
 			case "", "ENCHANTED_BOOK", "POTION", "UNIQUE_RUNE", "ATTRIBUTE_SHARD", "PET" -> null;
@@ -169,7 +172,7 @@ final class PastSales {
 				double price = auction.get("highestBidAmount").getAsDouble() / count;
 				Item item = price > 0 ? item(extra(auction, prices), prices) : null;
 				if (item != null) {
-					out.add(new Sale(item, price, text(auction, "itemName"), time(text(auction, "end")), "true".equals(text(auction, "bin")), count));
+					out.add(new Sale(item, price, string(auction, "itemName"), time(string(auction, "end")), "true".equals(string(auction, "bin")), count));
 				}
 			} catch (RuntimeException broken) {
 				// One odd auction doesn't spoil the rest.
@@ -189,8 +192,8 @@ final class PastSales {
 
 	/** Coflnet's flattened item data, put back the way the game stores it. */
 	private static JsonObject extra(JsonObject auction, ItemValue.Data prices) {
-		String tag = text(auction, "tag");
-		JsonObject flat = auction.has("flattenedNbt") && auction.get("flattenedNbt").isJsonObject() ? auction.getAsJsonObject("flattenedNbt") : new JsonObject();
+		String tag = string(auction, "tag");
+		JsonObject flat = auction.get("flattenedNbt") instanceof JsonObject nbt ? nbt : new JsonObject();
 		JsonObject extra = new JsonObject();
 		if (tag.startsWith("PET_") && flat.has("type") && flat.has("exp")) {
 			extra.addProperty("id", "PET");
@@ -201,7 +204,7 @@ final class PastSales {
 		JsonObject gems = new JsonObject();
 		JsonObject runes = new JsonObject();
 		for (String key : flat.keySet()) {
-			String value = text(flat, key);
+			String value = string(flat, key);
 			int dot = key.indexOf('.');
 			if (key.startsWith("RUNE_")) {
 				runes.addProperty(key.substring(5), value);
@@ -227,15 +230,15 @@ final class PastSales {
 		if (!runes.isEmpty()) {
 			extra.add("runes", runes);
 		}
-		if (auction.has("enchantments") && auction.get("enchantments").isJsonArray()) {
+		if (auction.get("enchantments") instanceof JsonArray list) {
 			JsonObject enchants = new JsonObject();
-			for (JsonElement element : auction.getAsJsonArray("enchantments")) {
-				enchants.add(text(element.getAsJsonObject(), "type"), element.getAsJsonObject().get("level"));
+			for (JsonElement element : list) {
+				enchants.add(string(element.getAsJsonObject(), "type"), element.getAsJsonObject().get("level"));
 			}
 			extra.add("enchantments", enchants);
 		}
 		// The reforge is only in the name.
-		String reforge = ItemValue.reforgeIn(text(auction, "itemName"), text(prices.items().getOrDefault(tag, new JsonObject()), "name"));
+		String reforge = ItemValue.reforgeIn(string(auction, "itemName"), string(prices.items().getOrDefault(tag, new JsonObject()), "name"));
 		if (!reforge.isEmpty()) {
 			extra.addProperty("modifier", reforge);
 		}
@@ -275,29 +278,29 @@ final class PastSales {
 			}
 		}
 		Map<String, Integer> enchants = new HashMap<>();
-		if (extra.has("enchantments") && extra.get("enchantments").isJsonObject()) {
-			for (Map.Entry<String, JsonElement> enchant : extra.getAsJsonObject("enchantments").entrySet()) {
+		if (extra.get("enchantments") instanceof JsonObject levels) {
+			for (Map.Entry<String, JsonElement> enchant : levels.entrySet()) {
 				enchants.put(ENCHANT + enchant.getKey().toUpperCase(Locale.ROOT), (int) number(enchant.getValue().getAsString()));
 			}
 		}
-		return new Item(kind(extra), parts, unpriced, enchants, result.total(), number(text(extra, "winning_bid")));
+		return new Item(kind(extra), parts, unpriced, enchants, result.total(), number(string(extra, "winning_bid")));
 	}
 
 	/** What makes two items of one id different things, whatever their upgrades. */
 	private static String kind(JsonObject extra) {
 		StringBuilder kind = new StringBuilder();
 		if (extra.has("petInfo")) {
-			return kind.append(text(JsonParser.parseString(text(extra, "petInfo")).getAsJsonObject(), "tier")).toString();
+			return kind.append(string(JsonParser.parseString(string(extra, "petInfo")).getAsJsonObject(), "tier")).toString();
 		}
 		for (String key : new String[]{"party_hat_color", "party_hat_emoji", "new_years_cake", "is_shiny", "skin", "dye_item"}) {
-			kind.append(text(extra, key).toUpperCase(Locale.ROOT)).append('|');
+			kind.append(string(extra, key).toUpperCase(Locale.ROOT)).append('|');
 		}
-		if ("RUNE".equals(text(extra, "id"))) {
+		if ("RUNE".equals(string(extra, "id"))) {
 			kind.append(extra.get("runes").getAsJsonObject().entrySet().iterator().next().getValue().getAsString());
 		}
 		kind.append(extra.has("edition")).append('|');
 		// A colour without a dye is an old, rarer version of the armor.
-		return kind.append(extra.has("dye_item") ? "" : text(extra, "color")).toString();
+		return kind.append(extra.has("dye_item") ? "" : string(extra, "color")).toString();
 	}
 
 	/** How far apart the two are (share of the item's value) and the sale's price corrected for it; null if not comparable. */
@@ -377,13 +380,8 @@ final class PastSales {
 	static Estimate estimate(Item item, List<Sale> sales) {
 		record Near(double gap, double price) {
 		}
-		List<Near> near = new ArrayList<>();
-		for (Sale sale : sales) {
-			double[] match = compare(item, sale);
-			if (match != null && match[0] <= SIMILAR && match[1] > 0) {
-				near.add(new Near(match[0], match[1]));
-			}
-		}
+		List<Near> near = sales.stream().map(sale -> compare(item, sale)).filter(Objects::nonNull).map(match -> new Near(match[0], match[1]))
+			.filter(one -> one.gap <= SIMILAR && one.price > 0).toList();
 		if (near.isEmpty()) {
 			return null;
 		}
@@ -408,10 +406,5 @@ final class PastSales {
 		} catch (NumberFormatException none) {
 			return 0;
 		}
-	}
-
-	private static String text(JsonObject object, String key) {
-		JsonElement value = object.get(key);
-		return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
 	}
 }

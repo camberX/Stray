@@ -1,5 +1,6 @@
 package dev.stray.client.menu;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.stray.Stray;
@@ -13,6 +14,7 @@ import dev.stray.client.profile.ProfileViewer;
 import dev.stray.client.slayer.SlayerMayor;
 import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.player.LocalPlayer;
@@ -20,6 +22,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -28,7 +31,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -67,7 +72,7 @@ public final class DungeonStats {
 	private static final double[] DUNGEON_POTION_SPEED = {5, 10, 10, 10, 10, 15, 15};
 	/** What an Aspect of the End or Void gives for a few seconds. */
 	private static final double TELEPORT_SPEED = 50;
-	private static final int[] EQUIPMENT_SLOTS = {10, 19, 28, 37};
+	private static final List<Integer> EQUIPMENT_SLOTS = List.of(10, 19, 28, 37);
 
 	/** An item's speed outside, what it gives more in a dungeon, and what its master stars add on top in Master Mode. */
 	private record Gain(double normal, double boost, double master) {
@@ -138,6 +143,22 @@ public final class DungeonStats {
 		return Text.strip(text).trim();
 	}
 
+	private static String name(ItemStack stack) {
+		return plain(stack.getHoverName().getString());
+	}
+
+	/** The tooltip of an item of the menu; null for an empty slot, one without a tooltip and your own inventory. */
+	private static List<String> tooltip(Slot slot) {
+		ItemLore lore = slot.container instanceof Inventory ? null : slot.getItem().get(DataComponents.LORE);
+		return lore == null ? null : lore.lines().stream().map(line -> plain(line.getString())).toList();
+	}
+
+	/** The number a pattern finds in a line, else the one from before. */
+	private static double find(Pattern pattern, String text, double before) {
+		Matcher m = pattern.matcher(text);
+		return m.find() ? number(m.group(1)) : before;
+	}
+
 	private static double number(String text) {
 		try {
 			return Double.parseDouble(text.replace(",", "").replace("+", ""));
@@ -171,14 +192,14 @@ public final class DungeonStats {
 
 	private static Line line(Component component) {
 		StringBuilder text = new StringBuilder();
-		List<Integer> colors = new java.util.ArrayList<>();
+		List<Integer> colors = new ArrayList<>();
 		component.visit((style, part) -> {
 			int color = style.getColor() == null ? -1 : style.getColor().getValue();
 			for (int i = 0; i < part.length(); i++) {
 				if (part.charAt(i) == '\u00A7' && i + 1 < part.length()) {
-					net.minecraft.ChatFormatting code = net.minecraft.ChatFormatting.getByCode(part.charAt(++i));
-					var named = code == null ? null : net.minecraft.network.chat.TextColor.fromLegacyFormat(code);
-					color = named != null ? named.getValue() : code == net.minecraft.ChatFormatting.RESET ? -1 : color;
+					ChatFormatting code = ChatFormatting.getByCode(part.charAt(++i));
+					var named = code == null ? null : TextColor.fromLegacyFormat(code);
+					color = named != null ? named.getValue() : code == ChatFormatting.RESET ? -1 : color;
 				} else {
 					text.append(part.charAt(i));
 					colors.add(color);
@@ -191,7 +212,7 @@ public final class DungeonStats {
 
 	private static Gain gain(ItemStack stack) {
 		ItemLore lore = stack.get(DataComponents.LORE);
-		if (stack.isEmpty() || lore == null) {
+		if (lore == null) {
 			return Gain.NONE;
 		}
 		int stars = stars(stack);
@@ -293,38 +314,26 @@ public final class DungeonStats {
 		Gain worn = Gain.NONE;
 		double flat = Double.NaN;
 		for (Slot slot : screen.getMenu().slots) {
-			ItemStack stack = slot.getItem();
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (slot.container instanceof Inventory || stack.isEmpty() || lore == null) {
+			List<String> lore = tooltip(slot);
+			if (lore == null) {
 				continue;
 			}
-			String name = plain(stack.getHoverName().getString());
+			String name = name(slot.getItem());
 			if (name.equals("Combat Stats") || name.equals("Misc Stats")) {
 				loaded = true;
 			} else if (name.contains("Speed") && !name.contains("Attack")) {
 				double cap = Double.NaN;
-				for (Component line : lore.lines()) {
-					String text = plain(line.getString());
-					Matcher m = FLAT.matcher(text);
-					if (m.find()) {
-						flat = number(m.group(1));
-					}
-					m = CAP.matcher(text);
-					if (m.find()) {
-						cap = number(m.group(1));
-					}
+				for (String line : lore) {
+					flat = find(FLAT, line, flat);
+					cap = find(CAP, line, cap);
 				}
 				if (!Double.isNaN(flat) && !Double.isNaN(cap)) {
 					rawSpeed = flat;
 					menuCap = cap;
 				}
 			}
-			if (hasEquipment) {
-				for (int at : EQUIPMENT_SLOTS) {
-					if (slot.getContainerSlot() == at) {
-						worn = worn.plus(gain(stack));
-					}
-				}
+			if (hasEquipment && EQUIPMENT_SLOTS.contains(slot.getContainerSlot())) {
+				worn = worn.plus(gain(slot.getItem()));
 			}
 		}
 		if (loaded && hasEquipment) {
@@ -366,17 +375,16 @@ public final class DungeonStats {
 
 	/** Every source with its speed; adds up potions, what you wear or hold, and short boosts from item abilities in {@code sums}. */
 	private static Map<String, Double> speedSources(AbstractContainerScreen<?> screen, double[] sums) {
-		Map<String, Double> sources = new java.util.LinkedHashMap<>();
+		Map<String, Double> sources = new LinkedHashMap<>();
 		for (Slot slot : screen.getMenu().slots) {
-			ItemStack stack = slot.getItem();
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (slot.container instanceof Inventory || stack.isEmpty() || lore == null) {
+			List<String> lore = tooltip(slot);
+			if (lore == null) {
 				continue;
 			}
-			String name = plain(stack.getHoverName().getString());
-			String category = lore.lines().isEmpty() ? "" : plain(lore.lines().getFirst().getString());
-			for (Component line : lore.lines()) {
-				Matcher m = VALUE.matcher(plain(line.getString()));
+			String name = name(slot.getItem());
+			String category = lore.isEmpty() ? "" : lore.getFirst();
+			for (String line : lore) {
+				Matcher m = VALUE.matcher(line);
 				if (m.find()) {
 					double value = number(m.group(1));
 					sources.merge(name + " (" + category + ")", value, Double::sum);
@@ -407,16 +415,12 @@ public final class DungeonStats {
 		boolean loaded = false;
 		for (Slot slot : screen.getMenu().slots) {
 			ItemStack stack = slot.getItem();
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (slot.container instanceof Inventory || stack.isEmpty()) {
-				continue;
-			}
-			loaded |= slot.getContainerSlot() >= size - 9;
+			loaded |= !(slot.container instanceof Inventory) && !stack.isEmpty() && slot.getContainerSlot() >= size - 9;
+			List<String> lore = tooltip(slot);
 			if (lore == null) {
 				continue;
 			}
-			for (Component component : lore.lines()) {
-				String text = plain(component.getString());
+			for (String text : lore) {
 				if (text.contains("DUNGEON ACCESSORY") || text.contains("DUNGEON HATCESSORY")) {
 					power += AccessoryData.power(data(stack).getString("id").orElse(""), TalismanGuide.tier(text));
 				}
@@ -434,14 +438,13 @@ public final class DungeonStats {
 
 	/** The item that lists all your tuning, in the tuning menu and the one before it. Tuning you change moves the numbers along. */
 	private static boolean readTuning(Slot slot) {
-		ItemLore lore = slot.getItem().get(DataComponents.LORE);
-		if (slot.container instanceof Inventory || lore == null || !plain(slot.getItem().getHoverName().getString()).equals("Stats Tuning")) {
+		List<String> lore = tooltip(slot);
+		if (lore == null || !name(slot.getItem()).equals("Stats Tuning")) {
 			return false;
 		}
 		double speed = 0;
 		boolean yours = false;
-		for (Component component : lore.lines()) {
-			String text = plain(component.getString());
+		for (String text : lore) {
 			yours |= text.equals("Your tuning:");
 			Matcher m = POWER_LINE.matcher(text);
 			if (yours && m.matches()) {
@@ -461,17 +464,15 @@ public final class DungeonStats {
 
 	private static void readPowers(AbstractContainerScreen<?> screen) {
 		for (Slot slot : screen.getMenu().slots) {
-			ItemStack stack = slot.getItem();
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (slot.container instanceof Inventory || stack.isEmpty() || lore == null || readTuning(slot)) {
+			List<String> lore = tooltip(slot);
+			if (lore == null || readTuning(slot)) {
 				continue;
 			}
 			double scaled = 0;
 			double all = 0;
 			boolean unique = false;
 			boolean selected = false;
-			for (Component component : lore.lines()) {
-				String text = plain(component.getString());
+			for (String text : lore) {
 				unique |= text.startsWith("Unique Power Bonus");
 				selected |= text.equals("Power is selected!");
 				Matcher m = POWER_LINE.matcher(text);
@@ -479,12 +480,9 @@ public final class DungeonStats {
 					all += number(m.group(1));
 					scaled += unique ? 0 : number(m.group(1));
 				}
-				m = ACCESSORY_POWER.matcher(text);
-				if (m.find()) {
-					accessoryPower = (int) number(m.group(1));
-				}
+				accessoryPower = (int) find(ACCESSORY_POWER, text, accessoryPower);
 			}
-			String name = plain(stack.getHoverName().getString());
+			String name = name(slot.getItem());
 			POWER_SPEED.put(name, all);
 			if (selected) {
 				Double before = POWER_SPEED.get(selectedPower);
@@ -524,11 +522,11 @@ public final class DungeonStats {
 	}
 
 	private static boolean jellyfish(JsonObject member) {
-		JsonObject data = Json.object(member, "pets_data");
-		if (data == null || !data.has("pets") || !data.get("pets").isJsonArray()) {
+		JsonArray pets = Json.array(Json.object(member, "pets_data"), "pets");
+		if (pets == null) {
 			return false;
 		}
-		for (JsonElement pet : data.getAsJsonArray("pets")) {
+		for (JsonElement pet : pets) {
 			if (pet.isJsonObject() && "JELLYFISH".equals(Json.string(pet.getAsJsonObject(), "type"))) {
 				return true;
 			}
@@ -543,7 +541,7 @@ public final class DungeonStats {
 	}
 
 	private static int potionLevel() {
-		return Math.max(1, Math.min(7, StrayConfig.get().dungeonStatsPotionLevel));
+		return Math.clamp(StrayConfig.get().dungeonStatsPotionLevel, 1, 7);
 	}
 
 	private static double potionSpeed() {
@@ -579,7 +577,7 @@ public final class DungeonStats {
 				best = stack;
 			}
 		}
-		return best == null ? null : new Held(plain(best.getHoverName().getString()), compute(in.plus(most - held)).start);
+		return best == null ? null : new Held(name(best), compute(in.plus(most - held)).start);
 	}
 
 	/** The number under this key anywhere in the profile, 0 without one. */
@@ -664,7 +662,7 @@ public final class DungeonStats {
 
 	/** What is still missing for exact numbers, most important first. */
 	public static List<String> missing() {
-		List<String> out = new java.util.ArrayList<>();
+		List<String> out = new ArrayList<>();
 		if (Double.isNaN(fixedSpeed)) {
 			out.add("Open /stats, Misc Stats, Speed, Flat Bonuses");
 		}
@@ -693,7 +691,7 @@ public final class DungeonStats {
 		}
 	}
 
-	static int roman(String text) {
+	public static int roman(String text) {
 		int total = 0;
 		int before = 0;
 		for (int i = text.length() - 1; i >= 0; i--) {
@@ -720,7 +718,7 @@ public final class DungeonStats {
 		m = DRANK.matcher(plain);
 		if (m.find() && plain.startsWith("Your InfiniPot")) {
 			StrayConfig config = StrayConfig.get();
-			config.dungeonStatsPotionLevel = Math.max(1, Math.min(7, roman(m.group(1))));
+			config.dungeonStatsPotionLevel = Math.clamp(roman(m.group(1)), 1, 7);
 			if (pet != null) {
 				config.dungeonStatsJellyfish = pet.equals("Jellyfish");
 			}

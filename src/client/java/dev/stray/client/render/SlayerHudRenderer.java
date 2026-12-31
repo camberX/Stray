@@ -11,7 +11,6 @@ import dev.stray.client.slayer.SlayerRng;
 import dev.stray.client.slayer.SlayerWolf;
 import dev.stray.client.slayer.SlayerType;
 import dev.stray.client.ui.Theme;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -20,6 +19,8 @@ import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The slayer HUD elements (quest + boss, profit tracker, RNG meter, remaining kills, dagger
@@ -35,10 +36,18 @@ public final class SlayerHudRenderer {
 	private static final int GREEN = 0xFF55D17A;
 	private static final int GOLD = 0xFFFFB84A;
 
+	private static final HudLayout.Id[] ELEMENTS = {HudLayout.Id.SLAYER, HudLayout.Id.SLAYER_PROFIT, HudLayout.Id.SLAYER_RNG,
+		HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR, HudLayout.Id.SLAYER_FRENZY,
+		HudLayout.Id.SLAYER_LEVEL};
+
 	/** One text row: left text, optional right text, colours; or a progress bar when bar >= 0. */
 	private record Row(String left, String right, int leftColor, int rightColor, float bar, int barColor) {
 		static Row text(String left, String right, int leftColor, int rightColor) {
 			return new Row(left, right, leftColor, rightColor, -1f, 0);
+		}
+
+		static Row text(String left, int color) {
+			return text(left, "", color, 0);
 		}
 
 		static Row bar(float t, int color) {
@@ -55,10 +64,6 @@ public final class SlayerHudRenderer {
 
 	private static SlayerSettings settings() {
 		return StrayConfig.get().slayer;
-	}
-
-	private static boolean editor() {
-		return HudLayout.editorOpen();
 	}
 
 	// ---------------------------------------------------------------- visibility
@@ -99,16 +104,13 @@ public final class SlayerHudRenderer {
 	// ---------------------------------------------------------------- sizes
 
 	public static float width(HudLayout.Id id, Font font) {
-		if (font == null) {
-			font = Minecraft.getInstance().font;
-		}
 		return switch (id) {
 			case SLAYER_DAGGER -> {
 				String[] lines = daggerOrSample();
-				yield PAD * 2f + 2f + Math.max(GuiDraw.smallWidth(font, lines[0]), GuiDraw.smallWidth(font, lines[1]));
+				yield Math.max(HudChrome.lineWidth(font, lines[0], PAD), HudChrome.lineWidth(font, lines[1], PAD));
 			}
-			case SLAYER_PILLAR -> PAD * 2f + 2f + GuiDraw.smallWidth(font, pillarText());
-			case SLAYER_FRENZY -> PAD * 2f + 2f + GuiDraw.smallWidth(font, frenzyText());
+			case SLAYER_PILLAR -> HudChrome.lineWidth(font, pillarText(), PAD);
+			case SLAYER_FRENZY -> HudChrome.lineWidth(font, frenzyText(), PAD);
 			case SLAYER_PROFIT -> 170f;
 			default -> WIDTH;
 		};
@@ -119,70 +121,56 @@ public final class SlayerHudRenderer {
 			case SLAYER_DAGGER -> PAD * 2f + LINE * 2f;
 			case SLAYER_PILLAR, SLAYER_FRENZY -> PAD * 2f + LINE;
 			case SLAYER_LEVEL -> PAD * 2f + RING + (levelFooter(levelOrSample()) ? LINE + 4f : 0f);
-			default -> heightOf(rows(id));
+			default -> {
+				float h = PAD * 2f;
+				for (Row row : rows(id)) {
+					h += row.height();
+				}
+				yield h;
+			}
 		};
-	}
-
-	private static float heightOf(List<Row> rows) {
-		float h = PAD * 2f;
-		for (Row row : rows) {
-			h += row.height();
-		}
-		return h;
 	}
 
 	// ---------------------------------------------------------------- draw
 
-	static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
+	static void extract(GuiGraphicsExtractor graphics) {
+		boolean editing = HudLayout.editorOpen();
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return;
-		}
-		boolean editing = editor();
-		if (client.gui.screen() != null && !editing) {
+		if (HudLayout.hudOff() || client.gui.screen() != null && !editing) {
 			return;
 		}
 		Font font = client.font;
-		for (HudLayout.Id id : new HudLayout.Id[] {HudLayout.Id.SLAYER, HudLayout.Id.SLAYER_PROFIT, HudLayout.Id.SLAYER_RNG,
-			HudLayout.Id.SLAYER_KILLS, HudLayout.Id.SLAYER_DAGGER, HudLayout.Id.SLAYER_PILLAR, HudLayout.Id.SLAYER_FRENZY,
-			HudLayout.Id.SLAYER_LEVEL}) {
-			if (!configured(id) || !(editing || live(id))) {
-				continue;
+		for (HudLayout.Id id : ELEMENTS) {
+			if (configured(id) && (editing || live(id))) {
+				HudLayout.apply(graphics, font, id, () -> draw(graphics, font, id));
 			}
-			HudLayout.apply(graphics, font, id, () -> draw(graphics, font, id));
-			HudChrome.element(null);
 		}
 	}
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, HudLayout.Id id) {
 		float w = width(id, font);
-		float h = height(id);
-		HudChrome.panel(graphics, 0, 0, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
-		if (id == HudLayout.Id.SLAYER_DAGGER) {
-			String[] lines = daggerOrSample();
-			GuiDraw.small(graphics, font, lines[0], PAD + 1, PAD, Theme.TEXT);
-			GuiDraw.small(graphics, font, lines[1], PAD + 1, PAD + LINE, Theme.MUTED);
-			return;
+		HudChrome.panel(graphics, 0, 0, w, height(id));
+		switch (id) {
+			case SLAYER_DAGGER -> {
+				String[] lines = daggerOrSample();
+				GuiDraw.small(graphics, font, lines[0], PAD + 1, PAD, Theme.TEXT);
+				GuiDraw.small(graphics, font, lines[1], PAD + 1, PAD + LINE, Theme.MUTED);
+			}
+			case SLAYER_PILLAR -> GuiDraw.small(graphics, font, pillarText(), PAD + 1, PAD, GOLD);
+			case SLAYER_FRENZY -> GuiDraw.small(graphics, font, frenzyText(), PAD + 1, PAD, RED);
+			case SLAYER_LEVEL -> drawLevel(graphics, font, w);
+			default -> drawRows(graphics, font, w, rows(id));
 		}
-		if (id == HudLayout.Id.SLAYER_PILLAR) {
-			GuiDraw.small(graphics, font, pillarText(), PAD + 1, PAD, GOLD);
-			return;
-		}
-		if (id == HudLayout.Id.SLAYER_FRENZY) {
-			GuiDraw.small(graphics, font, frenzyText(), PAD + 1, PAD, RED);
-			return;
-		}
-		if (id == HudLayout.Id.SLAYER_LEVEL) {
-			drawLevel(graphics, font, w);
-			return;
-		}
+	}
+
+	private static void drawRows(GuiGraphicsExtractor graphics, Font font, float w, List<Row> rows) {
 		float y = PAD;
-		for (Row row : rows(id)) {
+		for (Row row : rows) {
 			if (row.bar >= 0) {
 				float bw = w - PAD * 2f;
-				HudChrome.rounded(graphics, PAD, y + 1, bw, BAR, 2, 0x40FFFFFF);
+				GuiDraw.rounded(graphics, PAD, y + 1, bw, BAR, 2, 0x40FFFFFF);
 				if (row.bar > 0.01f) {
-					HudChrome.rounded(graphics, PAD, y + 1, Math.max(3f, bw * row.bar), BAR, 2, row.barColor);
+					GuiDraw.rounded(graphics, PAD, y + 1, Math.max(3f, bw * row.bar), BAR, 2, row.barColor);
 				}
 			} else {
 				float rightW = row.right.isEmpty() ? 0 : GuiDraw.smallWidth(font, row.right);
@@ -197,11 +185,11 @@ public final class SlayerHudRenderer {
 	}
 
 	private static List<Row> rows(HudLayout.Id id) {
-		boolean sample = editor() && !live(id);
+		boolean sample = HudLayout.editorOpen() && !live(id);
 		return switch (id) {
 			case SLAYER -> sample ? sampleSlayer() : slayerRows();
-			case SLAYER_PROFIT -> sample ? sampleProfit() : profitRows();
-			case SLAYER_RNG -> sample ? sampleRng() : rngRows();
+			case SLAYER_PROFIT -> sample ? sampleProfit() : profit(SlayerProfit.snapshot());
+			case SLAYER_RNG -> sample ? sampleRng() : rng(SlayerRng.snapshot());
 			case SLAYER_KILLS -> sample ? sampleKills() : killRows();
 			default -> List.of();
 		};
@@ -219,16 +207,16 @@ public final class SlayerHudRenderer {
 		if (s.hudProgress) {
 			String progress = SlayerApi.progress();
 			switch (state) {
-				case BOSS_FIGHT -> rows.add(Row.text("Slay the boss!", "", RED, 0));
-				case SLAIN -> rows.add(Row.text("Boss slain!", "", GREEN, 0));
-				case COCOONED -> rows.add(Row.text("Boss cocooned", "", GOLD, 0));
-				case FAILED -> rows.add(Row.text("Quest failed", "", RED, 0));
+				case BOSS_FIGHT -> rows.add(Row.text("Slay the boss!", RED));
+				case SLAIN -> rows.add(Row.text("Boss slain!", GREEN));
+				case COCOONED -> rows.add(Row.text("Boss cocooned", GOLD));
+				case FAILED -> rows.add(Row.text("Quest failed", RED));
 				default -> {
-					float[] frac = fraction(progress);
-					String right = frac == null ? "" : String.format(Locale.ROOT, "%.0f%%", frac[0] * 100f);
+					float part = fraction(progress);
+					String right = part < 0 ? "" : String.format(Locale.ROOT, "%.0f%%", part * 100f);
 					rows.add(Row.text(progress.isEmpty() ? "Grinding" : progress, right, Theme.TEXT, Theme.MUTED));
-					if (frac != null) {
-						rows.add(Row.bar(frac[0], Theme.ACCENT));
+					if (part >= 0) {
+						rows.add(Row.bar(part, Theme.ACCENT));
 					}
 				}
 			}
@@ -247,7 +235,7 @@ public final class SlayerHudRenderer {
 			if (s.hudPhase) {
 				for (SlayerBosses.Phase phase : SlayerBosses.phases()) {
 					if (!phase.text().isEmpty()) {
-						rows.add(Row.text(phase.text(), "", 0xFF000000 | phase.rgb(), 0));
+						rows.add(Row.text(phase.text(), 0xFF000000 | phase.rgb()));
 					}
 				}
 			}
@@ -263,46 +251,39 @@ public final class SlayerHudRenderer {
 		rows.add(Row.text("Voidgloom Seraph", "0:42", Theme.TEXT, Theme.MUTED));
 		rows.add(Row.text("31.2M ❤", "62%", healthColor(0.62f), Theme.MUTED));
 		rows.add(Row.bar(0.62f, healthColor(0.62f)));
-		rows.add(Row.text("Phase 2/6", "", 0xFFFFFF55, 0));
-		rows.add(Row.text("43 hits", "", 0xFFFFAA00, 0));
+		rows.add(Row.text("Phase 2/6", 0xFFFFFF55));
+		rows.add(Row.text("43 hits", 0xFFFFAA00));
 		return rows;
 	}
 
 	// ---------------------------------------------------------------- profit
-
-	private static List<Row> profitRows() {
-		return profit(SlayerProfit.snapshot());
-	}
 
 	private static List<Row> profit(SlayerProfit.Snapshot snap) {
 		SlayerSettings s = settings();
 		List<Row> rows = new ArrayList<>();
 		rows.add(Row.text(shortName(snap.title()), snap.session() ? "Session" : "Total", Theme.ACCENT, Theme.MUTED));
 		int limit = Math.max(1, s.profitRows);
-		int shown = 0;
-		for (SlayerProfit.Row row : snap.rows()) {
-			if (shown++ >= limit) {
-				break;
-			}
-			rows.add(Row.text(compact(row.amount()) + "x " + row.name(), coins(row.value()), Theme.TEXT, GOLD));
+		for (int i = 0; i < Math.min(limit, snap.rows().size()); i++) {
+			SlayerProfit.Row row = snap.rows().get(i);
+			rows.add(Row.text(compact(row.amount()) + "x " + row.name(), shortNumber(row.value()), Theme.TEXT, GOLD));
 		}
 		if (snap.rows().size() > limit) {
-			rows.add(Row.text("+" + (snap.rows().size() - limit) + " more", "", Theme.MUTED, 0));
+			rows.add(Row.text("+" + (snap.rows().size() - limit) + " more", Theme.MUTED));
 		}
 		if (snap.mobCoins() > 0) {
-			rows.add(Row.text("Mob kill coins", coins(snap.mobCoins()), Theme.MUTED, GOLD));
+			rows.add(Row.text("Mob kill coins", shortNumber(snap.mobCoins()), Theme.MUTED, GOLD));
 		}
 		if (snap.spawnCost() > 0) {
-			rows.add(Row.text("Slayer spawn costs", "-" + coins(snap.spawnCost()), Theme.MUTED, RED));
+			rows.add(Row.text("Slayer spawn costs", "-" + shortNumber(snap.spawnCost()), Theme.MUTED, RED));
 		}
 		rows.add(Row.text("Bosses killed", compact(snap.bosses()), Theme.MUTED, Theme.TEXT));
 		if (snap.bosses() > 0) {
-			rows.add(Row.text("Per boss", coins(snap.perBoss()), Theme.MUTED, signColor(snap.perBoss())));
+			rows.add(Row.text("Per boss", shortNumber(snap.perBoss()), Theme.MUTED, signColor(snap.perBoss())));
 		}
 		if (snap.perHour() != 0) {
-			rows.add(Row.text("Per hour", coins(snap.perHour()), Theme.MUTED, signColor(snap.perHour())));
+			rows.add(Row.text("Per hour", shortNumber(snap.perHour()), Theme.MUTED, signColor(snap.perHour())));
 		}
-		rows.add(Row.text("Total profit", coins(snap.profit()), Theme.TEXT, signColor(snap.profit())));
+		rows.add(Row.text("Total profit", shortNumber(snap.profit()), Theme.TEXT, signColor(snap.profit())));
 		return rows;
 	}
 
@@ -317,17 +298,13 @@ public final class SlayerHudRenderer {
 
 	// ---------------------------------------------------------------- RNG meter
 
-	private static List<Row> rngRows() {
-		return rng(SlayerRng.snapshot());
-	}
-
 	private static List<Row> rng(SlayerRng.Snapshot snap) {
 		List<Row> rows = new ArrayList<>();
 		rows.add(Row.text("RNG METER", shortName(snap.slayer()), Theme.ACCENT, Theme.MUTED));
 		if (snap.message() != null) {
-			rows.add(Row.text(snap.message(), "", snap.message().contains("dropped") ? GREEN : GOLD, 0));
+			rows.add(Row.text(snap.message(), snap.message().contains("dropped") ? GREEN : GOLD));
 			if (!snap.item().isEmpty()) {
-				rows.add(Row.text(snap.item(), "", Theme.TEXT, 0));
+				rows.add(Row.text(snap.item(), Theme.TEXT));
 			}
 			return rows;
 		}
@@ -367,7 +344,7 @@ public final class SlayerHudRenderer {
 			rows.add(Row.text(name.toString(), kills, Theme.TEXT, line.overkill() ? GOLD : Theme.ACCENT));
 		}
 		if (!snap.wisdomKnown()) {
-			rows.add(Row.text("Combat wisdom unknown: enable it in /tab", "", Theme.MUTED, 0));
+			rows.add(Row.text("Combat wisdom unknown: enable it in /tab", Theme.MUTED));
 		}
 		return rows;
 	}
@@ -467,7 +444,7 @@ public final class SlayerHudRenderer {
 		float right = w - PAD;
 		String tier = snap.tier() > 0 ? "T" + snap.tier() : "";
 		GuiDraw.small(graphics, font, shortName(snap.type().displayName), x, PAD + 1f, color);
-		rightText(graphics, font, up ? "LEVEL UP!" : popup ? "+" + compact(SlayerLevel.gain()) + " XP" : tier, right, PAD + 1f,
+		HudChrome.right(graphics, font, up ? "LEVEL UP!" : popup ? "+" + compact(SlayerLevel.gain()) + " XP" : tier, right, PAD + 1f,
 			up ? GOLD : popup ? GREEN : Theme.MUTED);
 		float y2 = PAD + 12f;
 		float y3 = PAD + 24f;
@@ -490,7 +467,7 @@ public final class SlayerHudRenderer {
 			GuiDraw.menu(graphics, font, to, x, y2, Theme.TEXT);
 		}
 		GuiDraw.small(graphics, font, compact(snap.left()) + " XP left", x, y3, Theme.MUTED);
-		rightText(graphics, font, String.format(Locale.ROOT, "%.1f%%", Math.min(99.9f, snap.fraction() * 100f)), right, y3, color);
+		HudChrome.right(graphics, font, String.format(Locale.ROOT, "%.1f%%", Math.min(99.9f, snap.fraction() * 100f)), right, y3, color);
 
 		if (!levelFooter(snap)) {
 			return;
@@ -504,12 +481,8 @@ public final class SlayerHudRenderer {
 		}
 		long eta = sample ? 5_400_000L : snap.etaMs();
 		if (s.levelTime && eta > 0) {
-			rightText(graphics, font, "~" + span(eta), right, fy + 2f, Theme.TEXT);
+			HudChrome.right(graphics, font, "~" + span(eta), right, fy + 2f, Theme.TEXT);
 		}
-	}
-
-	private static void rightText(GuiGraphicsExtractor graphics, Font font, String value, float right, float y, int color) {
-		GuiDraw.small(graphics, font, value, right - GuiDraw.smallWidth(font, value), y, color);
 	}
 
 	private static String span(long ms) {
@@ -535,20 +508,18 @@ public final class SlayerHudRenderer {
 		return "Bloodfrenzy: " + (stacks < 0 ? 3 : stacks);
 	}
 
-	// ---------------------------------------------------------------- alert banner
-
 	// ---------------------------------------------------------------- formatting
 
-	private static final java.util.regex.Pattern FRACTION = java.util.regex.Pattern.compile("\\(?([\\d,.]+[kKmM]?)/([\\d,.]+[kKmM]?)\\)?");
+	private static final Pattern FRACTION = Pattern.compile("\\(?([\\d,.]+[kKmM]?)/([\\d,.]+[kKmM]?)\\)?");
 
-	private static float[] fraction(String progress) {
-		java.util.regex.Matcher m = FRACTION.matcher(progress == null ? "" : progress);
+	/** "1,640/2,400" as 0 to 1, or -1 when there is none. */
+	private static float fraction(String progress) {
+		Matcher m = FRACTION.matcher(progress);
 		if (!m.find()) {
-			return null;
+			return -1f;
 		}
-		long have = SlayerApi.parseShort(m.group(1));
 		long need = SlayerApi.parseShort(m.group(2));
-		return need <= 0 ? null : new float[] {Mth.clamp((float) have / need, 0f, 1f)};
+		return need <= 0 ? -1f : Mth.clamp((float) SlayerApi.parseShort(m.group(1)) / need, 0f, 1f);
 	}
 
 	private static String shortName(String category) {
@@ -557,13 +528,7 @@ public final class SlayerHudRenderer {
 	}
 
 	private static int healthColor(float t) {
-		if (t > 0.66f) {
-			return GREEN;
-		}
-		if (t > 0.33f) {
-			return 0xFFFFD84A;
-		}
-		return RED;
+		return t > 0.66f ? GREEN : t > 0.33f ? 0xFFFFD84A : RED;
 	}
 
 	private static int signColor(double v) {
@@ -577,25 +542,15 @@ public final class SlayerHudRenderer {
 
 	public static String shortNumber(double v) {
 		double a = Math.abs(v);
-		if (a >= 1e9) {
-			return trim(v / 1e9) + "B";
-		}
-		if (a >= 1e6) {
-			return trim(v / 1e6) + "M";
-		}
-		if (a >= 1e3) {
-			return trim(v / 1e3) + "k";
-		}
-		return String.format(Locale.ROOT, "%.0f", v);
+		return a >= 1e9 ? trim(v / 1e9) + "B"
+			: a >= 1e6 ? trim(v / 1e6) + "M"
+			: a >= 1e3 ? trim(v / 1e3) + "k"
+			: String.format(Locale.ROOT, "%.0f", v);
 	}
 
 	private static String trim(double v) {
 		String s = String.format(Locale.ROOT, "%.1f", v);
 		return s.endsWith(".0") ? s.substring(0, s.length() - 2) : s;
-	}
-
-	private static String coins(double v) {
-		return shortNumber(v);
 	}
 
 	private static String compact(long v) {

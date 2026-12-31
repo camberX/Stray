@@ -12,6 +12,7 @@ import com.sun.jna.ptr.PointerByReference;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -21,12 +22,13 @@ import java.util.function.Consumer;
  * GlobalSystemMediaTransportControlsSessionManager, called through its COM vtables.
  * No PowerShell or other helper process.
  *
- * <p>Every half second it reports one line in the format the old script used, so
- * {@link SpotifySmtc} reads it unchanged: {@code FK\tstatus\ttitle\tartist\talbum\tpos\tdur\talbumArtist\tcover}
- * or just {@code FK} when Spotify has no session. The cover comes from the online
- * lookup in SpotifySmtc, not from the session.
+ * <p>Every half second it reports a {@link Sample} to {@link SpotifySmtc}, or null when Spotify has
+ * no session. The cover comes from the online lookup in SpotifySmtc, not from the session.
  */
 final class WindowsMediaSession {
+	record Sample(boolean playing, String title, String artist, String album, long positionMs, long durationMs, String albumArtist) {
+	}
+
 	private static final String MANAGER_CLASS = "Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager";
 	/** IGlobalSystemMediaTransportControlsSessionManagerStatics. */
 	private static final String IID_MANAGER_STATICS = "{2050c4ee-11a0-57de-aed7-c97c70338245}";
@@ -56,19 +58,18 @@ final class WindowsMediaSession {
 	private static final int PLAYBACK_STATUS = 7;
 
 	private static final int PLAYING = 4;
-	private static final String[] STATUS = {"Closed", "Opened", "Changing", "Stopped", "Playing", "Paused"};
 
 	private final NativeLibrary combase = NativeLibrary.getInstance("combase");
-	private final Consumer<String> out;
+	private final Consumer<Sample> out;
 	private final BooleanSupplier running;
 
-	private WindowsMediaSession(Consumer<String> out, BooleanSupplier running) {
+	private WindowsMediaSession(Consumer<Sample> out, BooleanSupplier running) {
 		this.out = out;
 		this.running = running;
 	}
 
 	/** Runs until {@code running} turns false; throws if the media session can't be reached. */
-	static void run(Consumer<String> out, BooleanSupplier running) throws Exception {
+	static void run(Consumer<Sample> out, BooleanSupplier running) throws Exception {
 		new WindowsMediaSession(out, running).loop();
 	}
 
@@ -93,15 +94,15 @@ final class WindowsMediaSession {
 				Pointer session = this.findSpotify(manager);
 				if (session == null) {
 					if (++misses >= 5) {
-						this.out.accept("FK");
+						this.out.accept(null);
 						misses = 0;
 					}
 				} else {
 					misses = 0;
 					try {
-						String line = this.describe(session);
-						if (line != null) {
-							this.out.accept(line);
+						Sample sample = this.describe(session);
+						if (sample != null) {
+							this.out.accept(sample);
 						}
 					} catch (Exception skipped) {
 						// One failed read (Spotify busy, track changing): skip this sample, keep going.
@@ -138,23 +139,19 @@ final class WindowsMediaSession {
 	/** Spotify's session: the playing one if there are several, else the current one if it is Spotify, else any. */
 	private Pointer findSpotify(Pointer manager) throws Exception {
 		List<Pointer> spotify = new ArrayList<>();
-		PointerByReference sessions = new PointerByReference();
-		if (call(manager, MANAGER_GET_SESSIONS, sessions) >= 0 && sessions.getValue() != null) {
+		Pointer sessions = get(manager, MANAGER_GET_SESSIONS);
+		if (sessions != null) {
 			try {
 				IntByReference size = new IntByReference();
-				call(sessions.getValue(), VECTOR_SIZE, size);
+				call(sessions, VECTOR_SIZE, size);
 				for (int i = 0; i < size.getValue(); i++) {
 					PointerByReference session = new PointerByReference();
-					if (call(sessions.getValue(), VECTOR_GET_AT, i, session) >= 0 && session.getValue() != null) {
-						if (this.isSpotify(session.getValue())) {
-							spotify.add(session.getValue());
-						} else {
-							release(session.getValue());
-						}
+					if (call(sessions, VECTOR_GET_AT, i, session) >= 0 && this.keepSpotify(session.getValue()) != null) {
+						spotify.add(session.getValue());
 					}
 				}
 			} finally {
-				release(sessions.getValue());
+				release(sessions);
 			}
 		}
 		Pointer pick = null;
@@ -164,14 +161,7 @@ final class WindowsMediaSession {
 			}
 		}
 		if (pick == null) {
-			PointerByReference current = new PointerByReference();
-			if (call(manager, MANAGER_GET_CURRENT_SESSION, current) >= 0 && current.getValue() != null) {
-				if (this.isSpotify(current.getValue())) {
-					pick = current.getValue();
-				} else {
-					release(current.getValue());
-				}
-			}
+			pick = this.keepSpotify(get(manager, MANAGER_GET_CURRENT_SESSION));
 		}
 		if (pick == null && !spotify.isEmpty()) {
 			pick = spotify.get(0);
@@ -184,26 +174,30 @@ final class WindowsMediaSession {
 		return pick;
 	}
 
-	private boolean isSpotify(Pointer session) {
-		String id = this.stringProperty(session, SESSION_APP_ID);
-		return id != null && id.toLowerCase(java.util.Locale.ROOT).contains("spotify");
+	/** The session if it is Spotify's; any other one is released and gives null. */
+	private Pointer keepSpotify(Pointer session) {
+		if (session == null || this.stringProperty(session, SESSION_APP_ID).toLowerCase(Locale.ROOT).contains("spotify")) {
+			return session;
+		}
+		release(session);
+		return null;
 	}
 
 	private int status(Pointer session) {
-		PointerByReference info = new PointerByReference();
-		if (call(session, SESSION_PLAYBACK_INFO, info) < 0 || info.getValue() == null) {
+		Pointer info = get(session, SESSION_PLAYBACK_INFO);
+		if (info == null) {
 			return -1;
 		}
 		try {
 			IntByReference status = new IntByReference(-1);
-			call(info.getValue(), PLAYBACK_STATUS, status);
+			call(info, PLAYBACK_STATUS, status);
 			return status.getValue();
 		} finally {
-			release(info.getValue());
+			release(info);
 		}
 	}
 
-	private String describe(Pointer session) throws Exception {
+	private Sample describe(Pointer session) throws Exception {
 		PointerByReference op = new PointerByReference();
 		check(call(session, SESSION_MEDIA_PROPERTIES_ASYNC, op), "TryGetMediaPropertiesAsync");
 		Pointer props = this.await(op.getValue());
@@ -215,33 +209,31 @@ final class WindowsMediaSession {
 		String album;
 		String albumArtist;
 		try {
-			title = clean(this.stringProperty(props, PROPS_TITLE));
-			artist = clean(this.stringProperty(props, PROPS_ARTIST));
-			album = clean(this.stringProperty(props, PROPS_ALBUM_TITLE));
-			albumArtist = clean(this.stringProperty(props, PROPS_ALBUM_ARTIST));
+			title = this.stringProperty(props, PROPS_TITLE);
+			artist = this.stringProperty(props, PROPS_ARTIST);
+			album = this.stringProperty(props, PROPS_ALBUM_TITLE);
+			albumArtist = this.stringProperty(props, PROPS_ALBUM_ARTIST);
 		} finally {
 			release(props);
 		}
 		long position = 0L;
 		long duration = 0L;
-		PointerByReference timeline = new PointerByReference();
-		if (call(session, SESSION_TIMELINE, timeline) >= 0 && timeline.getValue() != null) {
+		Pointer timeline = get(session, SESSION_TIMELINE);
+		if (timeline != null) {
 			try {
-				// TimeSpan: 100 ns ticks.
-				LongByReference value = new LongByReference();
-				if (call(timeline.getValue(), TIMELINE_POSITION, value) >= 0) {
-					position = Math.max(0L, value.getValue() / 10_000L);
-				}
-				if (call(timeline.getValue(), TIMELINE_END, value) >= 0) {
-					duration = Math.max(0L, value.getValue() / 10_000L);
-				}
+				position = millis(timeline, TIMELINE_POSITION);
+				duration = millis(timeline, TIMELINE_END);
 			} finally {
-				release(timeline.getValue());
+				release(timeline);
 			}
 		}
-		int status = this.status(session);
-		String statusName = status >= 0 && status < STATUS.length ? STATUS[status] : "Unknown";
-		return "FK\t" + statusName + "\t" + title + "\t" + artist + "\t" + album + "\t" + position + "\t" + duration + "\t" + albumArtist + "\t";
+		return new Sample(this.status(session) == PLAYING, title, artist, album, position, duration, albumArtist);
+	}
+
+	/** A TimeSpan property (100 ns ticks) in milliseconds, 0 when it can't be read. */
+	private static long millis(Pointer object, int slot) {
+		LongByReference ticks = new LongByReference();
+		return call(object, slot, ticks) < 0 ? 0L : Math.max(0L, ticks.getValue() / 10_000L);
 	}
 
 	// ------------------------------------------------------------------ WinRT plumbing
@@ -278,19 +270,17 @@ final class WindowsMediaSession {
 		}
 	}
 
+	/** A text property as one line, "" when it can't be read. */
 	private String stringProperty(Pointer object, int slot) {
-		PointerByReference value = new PointerByReference();
-		if (call(object, slot, value) < 0) {
-			return null;
-		}
-		Pointer hstring = value.getValue();
+		Pointer hstring = get(object, slot);
 		if (hstring == null) {
 			return "";
 		}
 		try {
 			IntByReference length = new IntByReference();
 			Pointer raw = (Pointer) this.combase.getFunction("WindowsGetStringRawBuffer").invoke(Pointer.class, new Object[] {hstring, length});
-			return raw == null ? "" : new String(raw.getCharArray(0, length.getValue()));
+			return raw == null ? "" : new String(raw.getCharArray(0, length.getValue()))
+				.replaceAll("[\\t\\r\\n]", " ").replace("\uFEFF", "").replace("\0", "");
 		} finally {
 			this.deleteHstring(hstring);
 		}
@@ -318,6 +308,12 @@ final class WindowsMediaSession {
 		return function.invokeInt(full);
 	}
 
+	/** Reads a pointer property, null when there is none or the call fails. */
+	private static Pointer get(Pointer object, int slot) {
+		PointerByReference value = new PointerByReference();
+		return call(object, slot, value) < 0 ? null : value.getValue();
+	}
+
 	private static void release(Pointer object) {
 		if (object != null) {
 			call(object, RELEASE);
@@ -341,9 +337,5 @@ final class WindowsMediaSession {
 			memory.setByte(8 + i, (byte) Integer.parseInt(hex.substring(16 + i * 2, 18 + i * 2), 16));
 		}
 		return memory;
-	}
-
-	private static String clean(String value) {
-		return value == null ? "" : value.replaceAll("[\\t\\r\\n]", " ");
 	}
 }

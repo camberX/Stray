@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.mining.CommissionRates;
 import dev.stray.client.util.Chat;
 import dev.stray.client.util.MathText;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -42,7 +43,7 @@ public final class CollectionCommands {
 		StrayConfig config = StrayConfig.get();
 		Collections.Entry entry = Collections.byId(config.collectionTracked);
 		if (entry != null) {
-			tell("Tracking §f" + entry.name() + (config.collectionGoal > 0 ? "§7, goal §f" + number(config.collectionGoal) : ""));
+			tell("Tracking §f" + entry.name() + (config.collectionGoal > 0 ? "§7, goal §f" + CommissionRates.number(config.collectionGoal) : ""));
 		}
 		tell("§f/stray collection <name> [goal]§7, for example §f/stray collection wheat 100k§7. Stop with §f/stray collection stop§7.");
 		return Command.SINGLE_SUCCESS;
@@ -76,7 +77,7 @@ public final class CollectionCommands {
 				goal = Math.round(value.getAsDouble());
 			}
 			CollectionTracker.track(found.getFirst(), goal);
-			tell("Tracking §f" + found.getFirst().name() + (goal > 0 ? "§7, goal §f" + number(goal) : ""));
+			tell("Tracking §f" + found.getFirst().name() + (goal > 0 ? "§7, goal §f" + CommissionRates.number(goal) : ""));
 			if (!CollectionTracker.sackMessagesSeen()) {
 				tell("Items that go into your sacks only count live with SkyBlock's sack messages turned on.");
 			}
@@ -86,11 +87,7 @@ public final class CollectionCommands {
 		return 0;
 	}
 
-	private static void tell(String text) {
+	static void tell(String text) {
 		Chat.tell(Chat.line("Collection", text));
-	}
-
-	private static String number(long value) {
-		return String.format(Locale.ROOT, "%,d", value);
 	}
 }

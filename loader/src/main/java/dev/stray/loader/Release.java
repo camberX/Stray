@@ -28,10 +28,8 @@ record Release(String tag, String name, String url, String digest) {
 		}
 		for (Object entry : releases) {
 			var release = (Map<String, Object>) entry;
-			if (Boolean.TRUE.equals(release.get("draft")) || Boolean.TRUE.equals(release.get("prerelease"))) {
-				continue;
-			}
-			var found = jar(release, file);
+			boolean unfinished = Boolean.TRUE.equals(release.get("draft")) || Boolean.TRUE.equals(release.get("prerelease"));
+			var found = unfinished ? null : jar(release, file);
 			if (found != null) {
 				return found;
 			}
@@ -53,10 +51,9 @@ record Release(String tag, String name, String url, String digest) {
 			var name = (String) asset.get("name");
 			var digest = (String) asset.get("digest");
 			var url = (String) asset.get("browser_download_url");
-			if (name == null || url == null || digest == null || !file.matcher(name).matches()) {
-				continue;
+			if (name != null && url != null && digest != null && file.matcher(name).matches()) {
+				return new Release((String) release.get("tag_name"), name, url, digest);
 			}
-			return new Release((String) release.get("tag_name"), name, url, digest);
 		}
 		return null;
 	}

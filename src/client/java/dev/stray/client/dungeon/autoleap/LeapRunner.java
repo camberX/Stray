@@ -1,21 +1,37 @@
 package dev.stray.client.dungeon.autoleap;
 
+import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.DungeonParty.Member;
 import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.item.AutoHotbar;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.mixin.KeyMappingAccessor;
+import dev.stray.client.mixin.LivingEntitySwingAccessor;
+import dev.stray.client.net.SlotGuard;
 import dev.stray.client.util.Chat;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.SwingAnimation;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Does one Spirit Leap to a teammate, the way quoi's LeapManager does (jcnlk/quoi, used
@@ -32,7 +48,8 @@ import java.util.Locale;
  * held up while a leap runs, so a held right click can't use the leap a second time.
  */
 public final class LeapRunner {
-	private static final String[] LEAP_IDS = {"INFINITE_SPIRIT_LEAP", "SPIRIT_LEAP"};
+	/** The leap items, in the order they are tried when both are ready: InfiniLeap first, as in quoi. */
+	private static final List<String> LEAP_IDS = List.of("INFINITE_SPIRIT_LEAP", "SPIRIT_LEAP");
 	private static final int MENU_TIMEOUT = 60;
 	private static final int HEAD_TIMEOUT = 20;
 
@@ -60,9 +77,7 @@ public final class LeapRunner {
 	 * InfiniLeap cool down separately.
 	 */
 	private static String leapId;
-	private static final java.util.Map<String, Integer> itemCooldown = new java.util.HashMap<>();
-	/** Which leap is tried first when both are ready: InfiniLeap, as in quoi. */
-	private static final String[] LEAP_ORDER = {"INFINITE_SPIRIT_LEAP", "SPIRIT_LEAP"};
+	private static final Map<String, Integer> itemCooldown = new HashMap<>();
 	private static ClientLevel lastLevel;
 	/**
 	 * Debug leaps ({@code /stray debug dev leap}): no dungeon or party needed, the name is used
@@ -89,7 +104,7 @@ public final class LeapRunner {
 
 	/** Auto Pet's or Auto Loadout's menu, or Auto Hotbar's swaps, are in the middle of something: leap right after. */
 	private static boolean mustWait() {
-		return AutoRag.chatMenu() || dev.stray.client.item.AutoHotbar.midSwap();
+		return AutoRag.chatMenu() || AutoHotbar.midSwap();
 	}
 
 	/** Set while a leap holds up your use key (quoi's suppressUseInput). */
@@ -110,9 +125,8 @@ public final class LeapRunner {
 			return;
 		}
 		useHeld = false;
-		Minecraft client = Minecraft.getInstance();
-		boolean down = dev.stray.client.combat.OdinClicks.isPressed(((dev.stray.client.mixin.KeyMappingAccessor) client.options.keyUse).stray$boundKey());
-		client.options.keyUse.setDown(down);
+		KeyMapping use = Minecraft.getInstance().options.keyUse;
+		use.setDown(OdinClicks.isPressed(((KeyMappingAccessor) use).stray$boundKey()));
 	}
 
 	/** Leap to a teammate by name. Messages in chat when it can't. */
@@ -120,7 +134,7 @@ public final class LeapRunner {
 		if (name == null || name.isBlank() || !inDungeon()) {
 			return;
 		}
-		DungeonParty.Member member = find(name, null);
+		Member member = find(name, null);
 		if (member == null && loose) {
 			request(name, name);
 			return;
@@ -145,33 +159,28 @@ public final class LeapRunner {
 	}
 
 	/** Leap to the first living teammate of a class. */
-	public static void leapToClass(DungeonParty.DungeonClass clazz) {
-		if (clazz == null || clazz == DungeonParty.DungeonClass.EMPTY || !inDungeon()) {
-			return;
+	public static void leapToClass(DungeonClass clazz) {
+		if (clazz != null && clazz != DungeonClass.EMPTY && inDungeon()) {
+			request(find(null, clazz), clazz.label);
 		}
-		DungeonParty.Member member = find(null, clazz);
-		request(member, clazz.label);
 	}
 
 	private static boolean inDungeon() {
 		return loose || SkyblockLocation.inDungeon || DevMode.on();
 	}
 
-	private static DungeonParty.Member find(String name, DungeonParty.DungeonClass clazz) {
-		for (DungeonParty.Member member : DungeonParty.others()) {
-			if (member.dead) {
-				continue;
-			}
-			if (name != null && member.name.equals(name) || clazz != null && member.clazz == clazz) {
+	private static Member find(String name, DungeonClass clazz) {
+		for (Member member : DungeonParty.others()) {
+			if (!member.dead && (member.name.equals(name) || clazz != null && member.clazz == clazz)) {
 				return member;
 			}
 		}
 		return null;
 	}
 
-	private static void request(DungeonParty.Member member, String label) {
-		who = member == null ? null : member.name;
+	private static void request(Member member, String label) {
 		if (member == null) {
+			who = null;
 			message("§cFailed to leap! §f" + label + " §cnot found"
 				+ (loose ? "" : " §7(outside a dungeon: §f/stray debug dev leap <name>§7)"));
 			return;
@@ -182,15 +191,16 @@ public final class LeapRunner {
 	private static void request(String name, String label) {
 		who = name;
 		Minecraft client = Minecraft.getInstance();
-		if (!busy() && openLeapMenu(client) != null) {
-			startPreOpened(client, name, label);
+		AbstractContainerMenu open = busy() ? null : openLeapMenu(client);
+		if (open != null) {
+			startPreOpened(open, name, label);
 			return;
 		}
 		if (busy() || mustWait() || client.gui.screen() != null || client.player == null
 			|| client.player.containerMenu != client.player.inventoryMenu) {
 			queued = name;
 			queuedLabel = label;
-			if (busy() || !(client.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen)) {
+			if (busy() || !(client.gui.screen() instanceof ChatScreen)) {
 				message("§eQueued leap to §f" + name);
 			}
 			return;
@@ -204,14 +214,11 @@ public final class LeapRunner {
 	 */
 	private static AbstractContainerMenu openLeapMenu(Minecraft client) {
 		LocalPlayer player = client.player;
-		if (player == null || !(client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen)) {
+		if (player == null || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
 			return null;
 		}
 		AbstractContainerMenu menu = screen.getMenu();
-		if (menu != player.containerMenu || menu == player.inventoryMenu || !screen.getTitle().getString().contains("Spirit Leap")) {
-			return null;
-		}
-		return menu;
+		return menu == player.containerMenu && menu != player.inventoryMenu && screen.getTitle().getString().contains("Spirit Leap") ? menu : null;
 	}
 
 	/**
@@ -220,11 +227,7 @@ public final class LeapRunner {
 	 * click on the head and closing it would. The cooldown isn't checked here (as in quoi): the
 	 * menu being open means the leap was usable.
 	 */
-	private static void startPreOpened(Minecraft client, String name, String label) {
-		AbstractContainerMenu menu = openLeapMenu(client);
-		if (menu == null) {
-			return;
-		}
+	private static void startPreOpened(AbstractContainerMenu menu, String name, String label) {
 		target = name;
 		targetLabel = label;
 		leapId = null;
@@ -240,31 +243,25 @@ public final class LeapRunner {
 
 	private static void start(String name, String label) {
 		boolean twoLeaps = StrayConfig.get().leapDouble;
-		if (!twoLeaps && cooldownTicks > 0) {
-			message("§cFailed to leap! On cooldown: " + String.format(Locale.ROOT, "%.1f", cooldownTicks / 20.0) + "s");
-			return;
-		}
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
-		if (player == null) {
-			return;
-		}
-		leapId = null;
-		if (twoLeaps) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		String pick = null;
+		if (twoLeaps && player != null) {
 			// The leap in the hotbar that is ready soonest; InfiniLeap when both are equal.
-			java.util.List<String> held = leapIdsInHotbar(player);
-			String pick = null;
-			for (String id : LEAP_ORDER) {
-				if (held.contains(id) && (pick == null || itemCooldown.getOrDefault(id, 0) < itemCooldown.getOrDefault(pick, 0))) {
+			for (String id : LEAP_IDS) {
+				if (hotbarSlot(player, stack -> id.equals(leapKind(stack))) >= 0 && (pick == null || cooldown(id) < cooldown(pick))) {
 					pick = id;
 				}
 			}
-			if (pick != null && itemCooldown.getOrDefault(pick, 0) > 0) {
-				message("§cFailed to leap! On cooldown: " + String.format(Locale.ROOT, "%.1f", itemCooldown.get(pick) / 20.0) + "s");
-				return;
-			}
-			leapId = pick;
 		}
+		int left = twoLeaps ? cooldown(pick) : cooldownTicks;
+		if (left > 0) {
+			message("§cFailed to leap! On cooldown: " + String.format(Locale.ROOT, "%.1f", left / 20.0) + "s");
+			return;
+		}
+		if (player == null) {
+			return;
+		}
+		leapId = pick;
 		int slot = leapSlot(player);
 		if (slot < 0) {
 			message("§cFailed to leap: no Spirit Leap in your hotbar");
@@ -284,9 +281,9 @@ public final class LeapRunner {
 	 */
 	static void swingOnScreen(LocalPlayer player) {
 		//? if >=26.3 {
-		dev.stray.client.mixin.LivingEntitySwingAccessor self = (dev.stray.client.mixin.LivingEntitySwingAccessor) player;
-		net.minecraft.world.item.component.SwingAnimation animation = net.minecraft.world.item.component.SwingAnimation.DEFAULT;
-		self.stray$swingState().startIfAble(net.minecraft.world.InteractionHand.MAIN_HAND, animation, self.stray$swingDuration(animation));
+		LivingEntitySwingAccessor self = (LivingEntitySwingAccessor) player;
+		SwingAnimation animation = SwingAnimation.DEFAULT;
+		self.stray$swingState().startIfAble(InteractionHand.MAIN_HAND, animation, self.stray$swingDuration(animation));
 		//?} else {
 		/*player.swingTime = -1;
 		player.swinging = true;
@@ -294,37 +291,34 @@ public final class LeapRunner {
 	}
 
 	private static int leapSlot(LocalPlayer player) {
+		return hotbarSlot(player, stack -> isLeap(stack) && (leapId == null || leapId.equals(leapKind(stack))));
+	}
+
+	/** The first hotbar slot with such an item, or -1. */
+	public static int hotbarSlot(LocalPlayer player, Predicate<ItemStack> wanted) {
 		for (int i = 0; i < 9; i++) {
-			ItemStack stack = player.getInventory().getItem(i);
-			if (isLeap(stack) && (leapId == null || leapId.equals(leapKind(stack)))) {
+			if (wanted.test(player.getInventory().getItem(i))) {
 				return i;
 			}
 		}
 		return -1;
 	}
 
+	/** Selects a hotbar slot, the same as pressing its number key: this tick's one slot change. */
+	public static void select(LocalPlayer player, int slot) {
+		player.getInventory().setSelectedSlot(slot);
+		SlotGuard.markSwapped();
+	}
+
+	/** Ticks until this leap item is ready again. */
+	private static int cooldown(String id) {
+		return itemCooldown.getOrDefault(id, 0);
+	}
+
 	/** Which leap item this is, for the separate cooldowns: its SkyBlock id ("SPIRIT_LEAP", "INFINITE_SPIRIT_LEAP"). */
 	private static String leapKind(ItemStack stack) {
 		String id = ItemIds.skyblockId(stack);
-		if (id == null) {
-			return loose && isLeap(stack) ? "SPIRIT_LEAP" : null;
-		}
-		return id;
-	}
-
-	/** The different leap items in the hotbar, left to right. */
-	private static java.util.List<String> leapIdsInHotbar(LocalPlayer player) {
-		java.util.List<String> ids = new java.util.ArrayList<>();
-		for (int i = 0; i < 9; i++) {
-			ItemStack stack = player.getInventory().getItem(i);
-			if (isLeap(stack)) {
-				String kind = leapKind(stack);
-				if (kind != null && !ids.contains(kind)) {
-					ids.add(kind);
-				}
-			}
-		}
-		return ids;
+		return id == null && isLeap(stack) ? "SPIRIT_LEAP" : id;
 	}
 
 	public static boolean isLeap(ItemStack stack) {
@@ -332,12 +326,7 @@ public final class LeapRunner {
 		if (id == null) {
 			return loose && !stack.isEmpty() && stack.getHoverName().getString().contains("Spirit Leap");
 		}
-		for (String leap : LEAP_IDS) {
-			if (leap.equals(id)) {
-				return true;
-			}
-		}
-		return false;
+		return LEAP_IDS.contains(id);
 	}
 
 	/** Every tick, end: cooldown, world change. Actions wait for {@link #beforeKeybinds}. */
@@ -383,21 +372,16 @@ public final class LeapRunner {
 					fail("could not select a Spirit Leap");
 					return;
 				}
-				if (!dev.stray.client.net.SlotGuard.canSwap()) {
+				if (!SlotGuard.canSwap()) {
 					// One slot change per tick: swap next tick.
 					return;
 				}
 				// Your own number keys this tick would be a second slot change: dropped.
-				for (net.minecraft.client.KeyMapping key : client.options.keyHotbarSlots) {
-					while (key.consumeClick()) {
-						// drained
-					}
-				}
+				AutoRag.drainHotbarKeys(client);
 				// The same as pressing that hotbar number key. Then use it in this same tick, as a
 				// number key and a right click in one tick do (vanilla handles the hotbar keys
 				// first, and useItem sends the new slot before the use), like quoi.
-				player.getInventory().setSelectedSlot(slot);
-				dev.stray.client.net.SlotGuard.markSwapped();
+				select(player, slot);
 				step = Step.USE;
 				use(client, player);
 			}
@@ -409,23 +393,20 @@ public final class LeapRunner {
 			}
 			case CLICK -> click(client, player);
 			case SWAP_BACK -> {
-				if (!dev.stray.client.net.SlotGuard.canSwap()) {
+				if (!SlotGuard.canSwap()) {
 					return;
 				}
-				if (previousSlot >= 0 && previousSlot < 9) {
-					player.getInventory().setSelectedSlot(previousSlot);
-					dev.stray.client.net.SlotGuard.markSwapped();
+				if (previousSlot >= 0) {
+					select(player, previousSlot);
 				}
 				finish();
-			}
-			default -> {
 			}
 		}
 	}
 
 	private static void use(Minecraft client, LocalPlayer player) {
-		if (!isLeap(player.getMainHandItem()) || leapId != null && (!leapId.equals(leapKind(player.getMainHandItem()))
-			|| itemCooldown.getOrDefault(leapId, 0) > 0)) {
+		ItemStack held = player.getMainHandItem();
+		if (!isLeap(held) || leapId != null && (!leapId.equals(leapKind(held)) || cooldown(leapId) > 0)) {
 			fail("could not select a Spirit Leap");
 			return;
 		}
@@ -434,7 +415,7 @@ public final class LeapRunner {
 		}
 		// Like quoi: use the item itself, as a right click into the air does, so the
 		// terminal or teammate under the crosshair can't take the click.
-		client.gameMode.useItem(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+		client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
 		if (StrayConfig.get().leapSwing) {
 			swingOnScreen(player);
 		}
@@ -480,13 +461,12 @@ public final class LeapRunner {
 			String name = queued;
 			String label = queuedLabel;
 			queued = null;
-			startPreOpened(client, name, label);
+			startPreOpened(player.containerMenu, name, label);
 		}
-		if (step != Step.CLICK || silentMenu != null || client.gui.screen() == null || player == null || client.gameMode == null) {
-			return;
+		if (step == Step.CLICK && silentMenu == null && client.gui.screen() != null && player != null && client.gameMode != null) {
+			holdUseKey(client);
+			click(client, player);
 		}
-		holdUseKey(client);
-		click(client, player);
 	}
 
 	private static void click(Minecraft client, LocalPlayer player) {
@@ -522,11 +502,12 @@ public final class LeapRunner {
 		}
 	}
 
-	private static int headSlot(AbstractContainerMenu menu, String name) {
+	/** The slot of a teammate's head in the leap menu, or -1. */
+	static int headSlot(AbstractContainerMenu menu, String name) {
 		int size = menu.slots.size() - 36;
 		for (int i = 0; i < size; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
-			if (!stack.isEmpty() && stack.is(Items.PLAYER_HEAD) && stack.getHoverName().getString().contains(name)) {
+			if (stack.is(Items.PLAYER_HEAD) && stack.getHoverName().getString().contains(name)) {
 				return i;
 			}
 		}
@@ -545,28 +526,22 @@ public final class LeapRunner {
 		if (!title.contains("Spirit Leap") && !(loose && title.contains("Leap"))) {
 			return false;
 		}
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
+		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null) {
 			return false;
 		}
-		if (StrayConfig.get().leapShowMenu) {
-			// Let vanilla open it as usual; the next tick start clicks in the screen's menu.
-			silentMenu = null;
-			menuId = packet.getContainerId();
-			step = Step.CLICK;
-			waitTicks = 0;
-			menuTicks = 0;
-			return false;
+		// Shown: vanilla opens it as usual, and the next tick start clicks in the screen's menu.
+		boolean silent = !StrayConfig.get().leapShowMenu;
+		silentMenu = null;
+		if (silent) {
+			silentMenu = packet.getType().create(packet.getContainerId(), player.getInventory());
+			player.containerMenu = silentMenu;
 		}
-		AbstractContainerMenu menu = packet.getType().create(packet.getContainerId(), player.getInventory());
-		player.containerMenu = menu;
-		silentMenu = menu;
 		menuId = packet.getContainerId();
 		step = Step.CLICK;
 		waitTicks = 0;
 		menuTicks = 0;
-		return true;
+		return silent;
 	}
 
 	/**
@@ -584,25 +559,17 @@ public final class LeapRunner {
 			return;
 		}
 		boolean ours = menuId >= 0 && containerId == menuId;
-		boolean shown = client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> screen
+		boolean shown = client.gui.screen() instanceof AbstractContainerScreen<?> screen
 			&& player.containerMenu.containerId == containerId && screen.getTitle().getString().contains("Spirit Leap");
 		if (!ours && !shown) {
 			return;
 		}
 		String id = leapKind(player.getMainHandItem());
-		if (id == null || itemCooldown.getOrDefault(id, 0) > 0) {
-			return;
+		if (id != null && LEAP_IDS.contains(id) && cooldown(id) <= 0) {
+			int base = id.equals("SPIRIT_LEAP") ? 107 : 47;
+			long percent = Math.round(mageMultiplier() * 100);
+			itemCooldown.put(id, (int) Math.ceil(base * percent / 100.0));
 		}
-		int base;
-		if ("SPIRIT_LEAP".equals(id)) {
-			base = 107;
-		} else if ("INFINITE_SPIRIT_LEAP".equals(id)) {
-			base = 47;
-		} else {
-			return;
-		}
-		long percent = Math.round(mageMultiplier() * 100);
-		itemCooldown.put(id, (int) Math.ceil(base * percent / 100.0));
 	}
 
 	/** Chat: the server refusing the leap. */
@@ -618,16 +585,11 @@ public final class LeapRunner {
 
 	/** Mage cooldown reduction, as quoi works it out. */
 	private static double mageMultiplier() {
-		DungeonParty.Member self = DungeonParty.self();
-		if (self == null || self.clazz != DungeonParty.DungeonClass.MAGE) {
+		Member self = DungeonParty.self();
+		if (self == null || self.clazz != DungeonClass.MAGE) {
 			return 1.0;
 		}
-		int mages = 0;
-		for (DungeonParty.Member member : DungeonParty.all()) {
-			if (member.clazz == DungeonParty.DungeonClass.MAGE) {
-				mages++;
-			}
-		}
+		long mages = DungeonParty.all().stream().filter(member -> member.clazz == DungeonClass.MAGE).count();
 		return 1 - 0.25 - (Math.floor(self.clazzLevel / 2.0) / 100.0) * (mages == 1 ? 2 : 1);
 	}
 
@@ -641,7 +603,7 @@ public final class LeapRunner {
 		if (closeMenu && client.player != null && ourMenu(client.player.containerMenu)) {
 			client.player.closeContainer();
 		}
-		if (client.player != null && previousSlot >= 0 && previousSlot < 9 && step != Step.IDLE) {
+		if (client.player != null && previousSlot >= 0 && step != Step.IDLE) {
 			// Swap back on the next tick start, like a finished leap.
 			step = Step.SWAP_BACK;
 			silentMenu = null;
@@ -679,12 +641,16 @@ public final class LeapRunner {
 		if (config.leapNotifications) {
 			LeapToasts.push(source, text, target != null ? target : who);
 		}
-		if (config.leapHideChat) {
-			return;
+		if (!config.leapHideChat) {
+			tell(text);
 		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.player != null) {
-			client.player.sendSystemMessage(Chat.line(text));
+	}
+
+	/** A line in your own chat, when you are in a world. */
+	public static void tell(String text) {
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			player.sendSystemMessage(Chat.line(text));
 		}
 	}
 }

@@ -1,7 +1,5 @@
 package dev.stray.client.render;
 
-import com.mojang.blaze3d.buffers.Std140Builder;
-import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -14,12 +12,9 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.Stray;
 import net.minecraft.client.renderer.BindGroupLayouts;
-import org.lwjgl.system.MemoryStack;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -48,11 +43,7 @@ final class GlowBoxBlur {
 			if (result != null && this.scale == scale && this.width == width && this.height == height) {
 				return;
 			}
-			for (TextureTarget old : new TextureTarget[] {result, swap, half}) {
-				if (old != null) {
-					old.destroyBuffers();
-				}
-			}
+			RenderCompat.destroy(result, swap, half);
 			this.scale = scale;
 			this.width = width;
 			this.height = height;
@@ -63,7 +54,6 @@ final class GlowBoxBlur {
 	}
 
 	private static final List<Targets> SLOTS = new ArrayList<>();
-	private static final Map<Float, GpuBuffer[]> CONFIGS = new HashMap<>();
 	private static RenderPipeline pipeline;
 
 	private GlowBoxBlur() {
@@ -93,8 +83,8 @@ final class GlowBoxBlur {
 		// Every pass only needs the last one as far out as the blur reaches.
 		int reach = (int) Math.ceil(width * REACH) + 2 * scale;
 		List<int[]> areas = merge(rects, reach);
-		GpuBuffer[] copy = configs(0f);
-		GpuBuffer[] config = configs(width / scale);
+		GpuBuffer[] copy = RenderCompat.blurConfigs(0f);
+		GpuBuffer[] config = RenderCompat.blurConfigs(width / scale);
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 		GpuTextureView from = main.getColorTextureView();
 		if (scale == 4) {
@@ -117,7 +107,7 @@ final class GlowBoxBlur {
 		try (RenderPass pass = encoder.createRenderPass(() -> "stray box blur", to.getColorTextureView(), Optional.empty())) {
 			RenderCompat.setPipeline(pass, pipeline);
 			pass.setUniform("BlurConfig", config);
-			bind(pass, "InSampler", from, linear);
+			RenderCompat.bind(pass, "InSampler", from, linear);
 			for (int[] area : areas) {
 				int left = Math.max(0, area[0]) / scale;
 				int bottom = Math.max(0, area[1]) / scale;
@@ -130,13 +120,6 @@ final class GlowBoxBlur {
 			}
 			pass.disableScissor();
 		}
-	}
-
-	static void bind(RenderPass pass, String name, GpuTextureView view, GpuSampler sampler) {
-		//? if >=26.3 {
-		pass.setUniform(name, view, sampler);
-		//?} else {
-		/*pass.bindTexture(name, view, sampler);*///?}
 	}
 
 	private static int up(int size, int scale) {
@@ -160,19 +143,5 @@ final class GlowBoxBlur {
 			out.add(next);
 		}
 		return out;
-	}
-
-	/** Sideways and upwards settings for a width, uploaded once and kept. */
-	private static GpuBuffer[] configs(float width) {
-		return CONFIGS.computeIfAbsent(width, w -> new GpuBuffer[] {config(1f, 0f, w), config(0f, 1f, w)});
-	}
-
-	private static GpuBuffer config(float x, float y, float width) {
-		int size = new Std140SizeCalculator().putVec2().putFloat().get();
-		GpuBuffer made = RenderSystem.getDevice().createBuffer(() -> "stray box blur", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, size);
-		try (MemoryStack stack = MemoryStack.stackPush()) {
-			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(made.slice(), Std140Builder.onStack(stack, size).putVec2(x, y).putFloat(width).get());
-		}
-		return made;
 	}
 }

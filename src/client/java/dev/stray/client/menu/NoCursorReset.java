@@ -1,7 +1,11 @@
 package dev.stray.client.menu;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+
+import java.util.Locale;
 
 /**
  * Keeps the cursor where it was when a chest menu is replaced by another one.
@@ -15,29 +19,20 @@ public final class NoCursorReset {
 	}
 
 	public static void tick(Minecraft client) {
-		if (client.gui.screen() != null) {
-			wasNotNull = true;
-			clock = System.currentTimeMillis();
-		} else if (wasNotNull) {
-			wasNotNull = false;
+		boolean open = client.gui.screen() != null;
+		if (open || wasNotNull) {
 			clock = System.currentTimeMillis();
 		}
+		wasNotNull = open;
 	}
 
-	private static final String[] SKIPPED_TITLES = {"spirit leap", "teleport to player"};
-
 	/** Menus the cursor should reset in anyway (the leap menus), when that toggle is on. */
-	public static boolean skipped(net.minecraft.client.gui.screens.Screen screen) {
+	public static boolean skipped(Screen screen) {
 		if (screen == null || !StrayConfig.get().noCursorResetSkipLeap) {
 			return false;
 		}
-		String title = dev.stray.client.util.Text.strip(screen.getTitle().getString()).toLowerCase(java.util.Locale.ROOT);
-		for (String skip : SKIPPED_TITLES) {
-			if (title.contains(skip)) {
-				return true;
-			}
-		}
-		return false;
+		String title = Text.strip(screen.getTitle().getString()).toLowerCase(Locale.ROOT);
+		return title.contains("spirit leap") || title.contains("teleport to player");
 	}
 
 	public static boolean shouldHookMouse() {

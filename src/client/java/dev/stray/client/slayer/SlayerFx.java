@@ -67,14 +67,7 @@ public final class SlayerFx {
 			for (Entity e : client.level.getEntities(client.player, client.player.getBoundingBox().inflate(24),
 				x -> x instanceof LivingEntity l && !(x instanceof ArmorStand) && l.isDeadOrDying())) {
 				Vec3 at = e.position();
-				boolean known = false;
-				for (Death d : DEATHS) {
-					if (d.at.distanceToSqr(at) < 0.25) {
-						known = true;
-						break;
-					}
-				}
-				if (!known) {
+				if (!nearDeath(at.x, at.y, at.z, 0.25)) {
 					DEATHS.add(new Death(at, now));
 				}
 			}
@@ -83,6 +76,15 @@ public final class SlayerFx {
 			LivingEntity boss = SlayerApi.boss();
 			nearBlaze = boss != null && SlayerApi.type() == SlayerType.INFERNO && boss.distanceTo(client.player) < 10;
 		}
+	}
+
+	private static boolean nearDeath(double x, double y, double z, double sqr) {
+		for (Death d : DEATHS) {
+			if (d.at.distanceToSqr(x, y, z) < sqr) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean clearView() {
@@ -110,19 +112,10 @@ public final class SlayerFx {
 		if (s.cleanup && s.hideOthersLasers && type == ParticleTypes.BUBBLE && SlayerSeraph.hidesAny()) {
 			return true; // guardian lasers trail bubbles, drawn or not
 		}
-		if (s.cleanup && !DEATHS.isEmpty()) {
-			boolean wanted = type == ParticleTypes.ENCHANT && s.hideSpawnWhite
-				|| type == ParticleTypes.WITCH && s.hideSpawnPurple
-				|| type == ParticleTypes.ENTITY_EFFECT && s.hideSpawnSpecific;
-			if (wanted) {
-				for (Death d : DEATHS) {
-					if (d.at.distanceToSqr(x, y, z) < 25) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
+		boolean spawning = type == ParticleTypes.ENCHANT && s.hideSpawnWhite
+			|| type == ParticleTypes.WITCH && s.hideSpawnPurple
+			|| type == ParticleTypes.ENTITY_EFFECT && s.hideSpawnSpecific;
+		return s.cleanup && spawning && nearDeath(x, y, z, 25);
 	}
 
 	/** True to skip rendering an entity. */
@@ -145,7 +138,6 @@ public final class SlayerFx {
 			return true;
 		}
 		if ((s.hideMobNames || s.hideDamageNear) && SlayerTags.isTag(entity)) {
-			Entity stand = entity;
 			List<String> text = SlayerTags.text(entity);
 			if (text.isEmpty()) {
 				return false;
@@ -157,28 +149,18 @@ public final class SlayerFx {
 					return true;
 				}
 			}
-			if (s.hideDamageNear && DAMAGE.matcher(name).matches()) {
-				LivingEntity boss = SlayerApi.boss();
-				if (boss != null && boss.distanceToSqr(stand) < 64) {
-					return true;
-				}
-			}
-			return false;
+			LivingEntity boss = s.hideDamageNear && DAMAGE.matcher(name).matches() ? SlayerApi.boss() : null;
+			return boss != null && boss.distanceToSqr(entity) < 64;
 		}
-		if (s.hideIrrelevant && type == EntityTypes.MAGMA_CUBE && SlayerApi.inCorrectArea()
-			&& "Burning Desert".equals(SkyblockLocation.poi)) {
-			return true;
-		}
-		return false;
+		return s.hideIrrelevant && type == EntityTypes.MAGMA_CUBE && SlayerApi.inCorrectArea()
+			&& "Burning Desert".equals(SkyblockLocation.poi);
 	}
 
 	/** Blocks clicking a boss in Maddox's menu that does not spawn on this island. */
 	public static boolean blockClick(AbstractContainerScreen<?> screen, Slot slot) {
 		SlayerSettings s = settings();
-		if (!s.cleanup || !s.blockNotSpawnable || slot == null || !SkyblockLocation.inSkyblock) {
-			return false;
-		}
-		if (!Text.strip(screen.getTitle().getString()).trim().equals("Slayer")) {
+		if (!s.cleanup || !s.blockNotSpawnable || slot == null || !SkyblockLocation.inSkyblock
+			|| !Text.strip(screen.getTitle().getString()).trim().equals("Slayer")) {
 			return false;
 		}
 		ItemStack stack = slot.getItem();

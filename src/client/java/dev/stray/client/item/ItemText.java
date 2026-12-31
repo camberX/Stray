@@ -44,43 +44,32 @@ public final class ItemText {
 	}
 
 	public static ItemText fromLegacy(String nameRaw, List<String> loreLines) {
-		Component name = nameRaw == null || nameRaw.isBlank() ? null : styled(nameRaw, true);
+		Component name = nameRaw == null || nameRaw.isBlank() ? null : styled(nameRaw);
 		List<Component> lines = new ArrayList<>();
 		if (loreLines != null) {
 			int max = Math.min(loreLines.size(), ItemLore.MAX_LINES);
 			for (int i = 0; i < max; i++) {
 				String line = loreLines.get(i);
-				lines.add(line == null || line.isEmpty() ? Component.empty() : styled(line, false));
+				lines.add(line == null || line.isEmpty() ? Component.empty() : styled(line));
 			}
 		}
-		ItemLore lore = lines.isEmpty() ? ItemLore.EMPTY : hypixelLore(lines);
-		if (name == null && lore.lines().isEmpty()) {
-			return empty();
-		}
-		return new ItemText(name, null, lore);
+		return new ItemText(name, null, hypixelLore(lines));
 	}
 
-	public static Component styled(String raw, boolean itemName) {
-		if (raw == null || raw.isEmpty()) {
-			return Component.empty();
-		}
+	private static Component styled(String raw) {
 		return untilt(NickHider.parseLegacy(raw.replace('§', '&')));
 	}
 
 	/** Vanilla ItemLore italicizes tooltip lines. Hypixel lore is upright. */
 	private static ItemLore hypixelLore(List<Component> lines) {
-		List<Component> upright = new ArrayList<>(lines.size());
-		for (Component line : lines) {
-			upright.add(untilt(line));
+		if (lines.isEmpty()) {
+			return ItemLore.EMPTY;
 		}
-		List<Component> frozen = List.copyOf(upright);
-		return new ItemLore(frozen, frozen);
+		List<Component> upright = lines.stream().map(ItemText::untilt).toList();
+		return new ItemLore(upright, upright);
 	}
 
 	private static Component untilt(Component component) {
-		if (component == null) {
-			return Component.empty();
-		}
 		MutableComponent out = component.plainCopy().setStyle(component.getStyle().withItalic(false));
 		for (Component sibling : component.getSiblings()) {
 			out.append(untilt(sibling));
@@ -89,7 +78,7 @@ public final class ItemText {
 	}
 
 	public boolean present() {
-		return name != null || itemName != null || (lore != null && !lore.lines().isEmpty());
+		return name != null || itemName != null || !lore.lines().isEmpty();
 	}
 
 	public ItemLore lore() {
@@ -108,14 +97,6 @@ public final class ItemText {
 		if (itemName != null) {
 			stack.set(DataComponents.ITEM_NAME, itemName);
 		}
-		stack.set(DataComponents.LORE, lore == null || lore.lines().isEmpty() ? ItemLore.EMPTY : untiltLore(lore));
+		stack.set(DataComponents.LORE, hypixelLore(lore.lines()));
 	}
-
-	private static ItemLore untiltLore(ItemLore lore) {
-		if (lore == null || lore.lines().isEmpty()) {
-			return lore == null ? ItemLore.EMPTY : lore;
-		}
-		return hypixelLore(lore.lines());
-	}
-
 }

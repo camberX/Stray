@@ -126,9 +126,9 @@ public final class GlowBoxModels {
 		try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Stray mob haze", main.getColorTextureView(), Optional.empty())) {
 			RenderSystem.bindDefaultUniforms(pass);
 			RenderCompat.setPipeline(pass, pipeline);
-			GlowBoxBlur.bind(pass, "Sampler0", blurred, linear);
-			GlowBoxBlur.bind(pass, "NoiseSampler", noise, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
-			GlowBoxBlur.bind(pass, "MaskSampler", mask.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+			RenderCompat.bind(pass, "Sampler0", blurred, linear);
+			RenderCompat.bind(pass, "NoiseSampler", noise, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+			RenderCompat.bind(pass, "MaskSampler", mask.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
 			pass.setVertexBuffer(0, cube.slice());
 			for (GpuBufferSlice uniform : uniforms) {
 				pass.setUniform("DynamicTransforms", uniform);

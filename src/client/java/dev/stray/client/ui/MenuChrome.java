@@ -1,5 +1,6 @@
 package dev.stray.client.ui;
 
+import dev.stray.client.EditionGate;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.TitleBackdrop;
@@ -25,24 +26,20 @@ public final class MenuChrome {
 	}
 
 	public static boolean applies(Screen screen) {
-		// Minecraft: vanilla screens stay exactly as the game draws them.
-		if (screen == null || (dev.stray.client.config.StrayConfig.get() != null && !dev.stray.client.config.StrayConfig.get().strayButtons)) {
+		if (screen == null || !StrayConfig.get().strayButtons) {
 			return false;
 		}
-		if (screen instanceof StrayTitleScreen
+		return !(screen instanceof StrayTitleScreen
 			|| screen instanceof StrayScreen
 			|| screen instanceof ItemEditScreen
 			|| screen instanceof HudEditorScreen
 			|| screen instanceof CapeCreatorScreen
-			|| dev.stray.client.EditionGate.loadoutsScreen(screen)
+			|| EditionGate.loadoutsScreen(screen)
 			|| screen instanceof CommandShortcutScreen
-			|| screen instanceof CustomTitleScreen) {
-			return false;
-		}
-		if (screen.isInGameUi() || screen instanceof AbstractContainerScreen || screen instanceof ChatScreen) {
-			return false;
-		}
-		return true;
+			|| screen instanceof CustomTitleScreen
+			|| screen.isInGameUi()
+			|| screen instanceof AbstractContainerScreen
+			|| screen instanceof ChatScreen);
 	}
 
 	public static boolean outOfWorld() {
@@ -56,69 +53,65 @@ public final class MenuChrome {
 			return;
 		}
 		Theme.refresh();
-		// Panels and Stray: no frost, the world simply dimmed.
+		// No frost, the world simply dimmed.
 		GuiDraw.fill(graphics, 0, 0, width, height, 0x99000000);
-		return;
-		// Skeet: no frost, just the world darkened like the cheat menus do.
 	}
 
 	public static Component bodyLabel(Component message, boolean active) {
 		Theme.refresh();
-		int color = (active ? Theme.TEXT : Theme.MUTED) & 0xFFFFFF;
-		return message.copy().withStyle(MenuFont.bodyLook().withColor(color));
+		return label(message, active ? Theme.TEXT : Theme.MUTED);
 	}
 
 	public static Component titleLabel(Component message) {
 		Theme.refresh();
-		return message.copy().withStyle(MenuFont.bodyLook().withColor(Theme.HEADER & 0xFFFFFF));
+		return label(message, Theme.HEADER);
+	}
+
+	private static Component label(Component message, int color) {
+		return message.copy().withStyle(MenuFont.bodyLook().withColor(color & 0xFFFFFF));
 	}
 
 	public static void button(GuiGraphicsExtractor graphics, AbstractWidget widget) {
 		Theme.refresh();
-		float alpha = widget.getAlpha();
-		boolean hover = widget.active && widget.isHoveredOrFocused();
-		look(graphics, widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight(), hover, widget.active, alpha, false);
+		look(graphics, widget, widget.active && widget.isHoveredOrFocused(), widget.active, false);
 	}
 
 	public static void field(GuiGraphicsExtractor graphics, AbstractWidget widget) {
-		float alpha = widget.getAlpha();
-		boolean focus = widget.isFocused();
-		look(graphics, widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight(), widget.isHovered(), true, alpha, true);
-		if (focus) {
-			GuiDraw.alphaScale = alpha;
+		look(graphics, widget, widget.isHovered(), true, true);
+		if (widget.isFocused()) {
+			GuiDraw.alphaScale = widget.getAlpha();
 			GuiDraw.hairline(graphics, widget.getX(), widget.getY(), widget.getWidth(), widget.getHeight(), Math.min(4f, widget.getHeight() * 0.5f), Theme.ACCENT);
 			GuiDraw.alphaScale = 1f;
 		}
 	}
 
 	public static void slider(GuiGraphicsExtractor graphics, AbstractWidget widget, double value) {
-		float alpha = widget.getAlpha();
 		int x = widget.getX();
 		int y = widget.getY();
 		int w = widget.getWidth();
 		int h = widget.getHeight();
-		boolean hover = widget.active && widget.isHoveredOrFocused();
 		float tv = (float) Math.max(0d, Math.min(1d, value));
 		// Stray: the button box, a hairline track along the bottom, accent up to the value, a light notch.
-		look(graphics, x, y, w, h, hover, widget.active, alpha, false);
-		GuiDraw.alphaScale = alpha;
+		look(graphics, widget, widget.active && widget.isHoveredOrFocused(), widget.active, false);
+		GuiDraw.alphaScale = widget.getAlpha();
 		float tw = w - 8f;
 		GuiDraw.fillSmooth(graphics, x + 4f, y + h - 4f, tw, 1.5f, SignatureLook.TRACK);
 		GuiDraw.fillSmooth(graphics, x + 4f, y + h - 4f, tw * tv, 1.5f, SignatureLook.accent());
 		GuiDraw.fillSmooth(graphics, x + 4f + (tw - 2f) * tv, y + 3f, 2f, h - 6f, SignatureLook.TEXT);
 		GuiDraw.alphaScale = 1f;
-		return;
 	}
 
 	/** A vanilla button, field or slider box in the look in use. */
-	private static void look(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover, boolean active, float alpha, boolean field) {
-		GuiDraw.alphaScale = alpha;
+	private static void look(GuiGraphicsExtractor graphics, AbstractWidget widget, boolean hover, boolean active, boolean field) {
+		float x = widget.getX();
+		float y = widget.getY();
+		float w = widget.getWidth();
+		float h = widget.getHeight();
+		GuiDraw.alphaScale = widget.getAlpha();
 		try {
 			float r = Math.min(SignatureLook.CONTROL_R, h * 0.5f);
 			GuiDraw.roundedFine(graphics, x, y, w, h, r, !active || field ? SignatureLook.BG : hover ? SignatureLook.PICKED : SignatureLook.RAISED);
 			GuiDraw.hairline(graphics, x, y, w, h, r, hover && active ? SignatureLook.LINE_HOT : SignatureLook.LINE);
-			return;
-
 		} finally {
 			GuiDraw.alphaScale = 1f;
 		}
@@ -127,12 +120,4 @@ public final class MenuChrome {
 	public static void listSeparators(GuiGraphicsExtractor graphics, int x, int y, int w, int bottom) {
 		// None in any look: lists sit in their panel.
 	}
-
-	public static void scrollbar(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int thumbY, int thumbH, boolean active) {
-		if (active && thumbH > 0) {
-			GuiDraw.roundedFine(graphics, x + 1, thumbY, Math.max(2, w - 2), thumbH, 1f, SignatureLook.LINE_HOT);
-		}
-		return;
-	}
-
 }

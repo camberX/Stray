@@ -1,9 +1,16 @@
 package dev.stray.client.item;
 
+import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
+import dev.stray.Stray;
 import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.util.SafeFiles;
+import net.fabricmc.loader.api.FabricLoader;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -96,5 +103,35 @@ public final class ChatTrigger {
 			}
 		}
 		return out;
+	}
+
+	/** The file of the auto {@code what} setup: {@code config/stray/auto<what>.json}. */
+	static Path file(String what) {
+		return FabricLoader.getInstance().getConfigDir().resolve("stray").resolve("auto" + what + ".json");
+	}
+
+	/** The setup saved in a file; null when there is none or it can't be read. */
+	static <T> T read(String what, Path path, Gson gson, Class<T> type) {
+		if (!Files.isRegularFile(path)) {
+			return null;
+		}
+		try {
+			return gson.fromJson(Files.readString(path), type);
+		} catch (Exception exception) {
+			Stray.LOGGER.warn("Could not read the auto {} setup", what, exception);
+			return null;
+		}
+	}
+
+	/** Saves a setup; nothing happens when it was never loaded. */
+	static void save(String what, Gson gson, Object setup) {
+		if (setup == null) {
+			return;
+		}
+		try {
+			SafeFiles.write(file(what), gson.toJson(setup));
+		} catch (IOException exception) {
+			Stray.LOGGER.warn("Could not save the auto {} setup", what, exception);
+		}
 	}
 }

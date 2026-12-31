@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
+import dev.stray.client.util.Json;
 import dev.stray.client.visual.CosmeticsApi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -124,12 +125,8 @@ public final class SharedCustomize {
 			}
 			JsonObject item = element.getAsJsonObject();
 			CustomItems.Data data = new CustomItems.Data();
-			if (item.has("color") && item.get("color").isJsonObject()) {
-				data.color = GSON.fromJson(item.get("color"), CustomItems.ColorSpec.class);
-			}
-			if (item.has("skin") && item.get("skin").isJsonObject()) {
-				data.skin = GSON.fromJson(item.get("skin"), CustomItems.SkinSpec.class);
-			}
+			data.color = GSON.fromJson(Json.object(item, "color"), CustomItems.ColorSpec.class);
+			data.skin = GSON.fromJson(Json.object(item, "skin"), CustomItems.SkinSpec.class);
 			if (data.color != null || data.skin != null) {
 				data.sbId = string(item, "id");
 				out.add(new Entry(string(item, "key"), string(item, "id"), string(item, "item"), data));
@@ -159,7 +156,7 @@ public final class SharedCustomize {
 				return;
 			}
 		}
-		tag(player, slot, stack);
+		tag(player, stack);
 	}
 
 	/** The SkyBlock id of a worn piece; one re-sent without an id has that of its shared look. */
@@ -171,12 +168,9 @@ public final class SharedCustomize {
 	}
 
 	/** Tag a worn piece when that player shared a look for it. */
-	public static void tag(Player player, EquipmentSlot slot, ItemStack stack) {
+	private static void tag(Player player, ItemStack stack) {
 		Shared shared = PLAYERS.get(player.getUUID());
-		if (shared == null || stack == null || stack.isEmpty()) {
-			return;
-		}
-		int index = match(shared.entries, stack);
+		int index = shared == null || stack.isEmpty() ? -1 : match(shared.entries, stack);
 		if (index >= 0) {
 			CustomItems.tagShared(stack, "s:" + player.getUUID() + ":" + index);
 		}
@@ -225,7 +219,7 @@ public final class SharedCustomize {
 		for (EquipmentSlot slot : SLOTS) {
 			ItemStack stack = player.getItemBySlot(slot);
 			CustomItems.untag(stack);
-			tag(player, slot, stack);
+			tag(player, stack);
 		}
 	}
 
@@ -281,13 +275,12 @@ public final class SharedCustomize {
 			return;
 		}
 		sending = true;
-		String body = want;
 		Util.nonCriticalIoPool().execute(() -> {
-			int status = CosmeticsApi.sendCustomize(body.isEmpty() ? null : body);
+			int status = CosmeticsApi.sendCustomize(want.isEmpty() ? null : want);
 			client.execute(() -> {
 				sending = false;
 				if (status >= 200 && status < 300) {
-					sent = body;
+					sent = want;
 				} else {
 					// Slowed down, logged out or offline: try again a bit later.
 					retryAt = System.currentTimeMillis() + (status == 429 ? 5_000L : 30_000L);

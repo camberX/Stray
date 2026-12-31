@@ -4,9 +4,19 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.stray.Stray;
+import dev.stray.client.input.MouseButtons;
+import dev.stray.client.item.SafeStacks;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.RoundRect;
+import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.MenuScale;
+import dev.stray.client.ui.ScaledScreen;
+import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.TextKeys;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.Json;
+import dev.stray.client.util.MathText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,39 +24,48 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+import static dev.stray.client.render.RoundRect.mix;
+import static dev.stray.client.ui.Anim.fade;
+import static dev.stray.client.ui.SignatureLook.BG;
+import static dev.stray.client.ui.SignatureLook.FAINT;
+import static dev.stray.client.ui.SignatureLook.LINE;
+import static dev.stray.client.ui.SignatureLook.LINE_HOT;
+import static dev.stray.client.ui.SignatureLook.MUTED;
+import static dev.stray.client.ui.SignatureLook.PICKED;
+import static dev.stray.client.ui.SignatureLook.RAISED;
+import static dev.stray.client.ui.SignatureLook.TEXT;
+import static dev.stray.client.ui.Theme.withAlpha;
 
 /**
  * /st casino: slots, blackjack and roulette for play chips. Every result comes from the
  * server; this screen sends the bet or move and animates the answer.
  */
-public final class CasinoScreen extends Screen implements dev.stray.client.ui.ScaledScreen {
-	// ---- palette: the Shadow colors
-	// so the casino follows the Stray accent like the Hyprland menu does.
+public final class CasinoScreen extends Screen implements ScaledScreen {
+	// ---- palette: the main menu's colours (SignatureLook) and its accent. The surfaces are opaque dark
+	// greys: the casino lays its own alpha over them, so a see-through tint (the click GUI's white-at-10%
+	// cards) would turn into solid white here.
 	private int primary;
-	private int primary2;
-	private int onPrimary;
-	private int surface;
-	private int container;
-	private int containerHigh;
-	private int line;
-	private int TEXT;
-	private int MUTED;
-	private int FAINT;
 	private static final int GOLD = 0xFFF5C451;
 	private static final int RED = 0xFFF0565B;
 	private static final int GREEN = 0xFF46DC95;
 	private static final int CARD_RED = 0xFFD62F3A;
 	private static final int FELT_TOP = 0xFF17694A;
 	private static final int FELT_BOTTOM = 0xFF0A3524;
-	private static final float CR = dev.stray.client.ui.SignatureLook.CONTROL_R;
+	/** Control corners: the main menu's. */
+	private static final float CR = SignatureLook.CONTROL_R;
 
 	private static final int W = 460;
 	private static final int H = 326;
@@ -60,19 +79,15 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	// ---- slots
 	private static final String SLOT_STRIP = "CLGBCRLGCBLSGCRLBGCDLRCGBLCSGRLB";
-	private static final Map<Character, java.util.function.Supplier<ItemStack>> SLOT_ITEMS = Map.of(
-		'C', dev.stray.client.item.SafeStacks.lazy(() -> Items.SWEET_BERRIES),
-		'L', dev.stray.client.item.SafeStacks.lazy(() -> Items.GLOW_BERRIES),
-		'G', dev.stray.client.item.SafeStacks.lazy(() -> Items.CHORUS_FRUIT),
-		'B', dev.stray.client.item.SafeStacks.lazy(() -> Items.BELL),
-		'R', dev.stray.client.item.SafeStacks.lazy(() -> Items.GOLD_INGOT),
-		'D', dev.stray.client.item.SafeStacks.lazy(() -> Items.DIAMOND)
+	private static final Map<Character, Supplier<ItemStack>> SLOT_ITEMS = Map.of(
+		'C', SafeStacks.lazy(() -> Items.SWEET_BERRIES),
+		'L', SafeStacks.lazy(() -> Items.GLOW_BERRIES),
+		'G', SafeStacks.lazy(() -> Items.CHORUS_FRUIT),
+		'B', SafeStacks.lazy(() -> Items.BELL),
+		'R', SafeStacks.lazy(() -> Items.GOLD_INGOT),
+		'D', SafeStacks.lazy(() -> Items.DIAMOND)
 	);
 
-	private static ItemStack slotItem(char sym) {
-		java.util.function.Supplier<ItemStack> stack = SLOT_ITEMS.get(sym);
-		return stack == null ? null : stack.get();
-	}
 	private static final String[][] PAYTABLE = {
 		{"DDD", "500x"}, {"SSS", "150x"}, {"RRR", "50x"}, {"BBB", "25x"}, {"GGG", "15x"},
 		{"LLL", "10x"}, {"CCC", "8x"}, {"any 3 of 7 / BAR / gem", "10x"}, {"CC_", "4x"}, {"any 3 fruits", "1x"}
@@ -87,7 +102,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private int left;
 	private float ui = 1f;
 	private float balancePillW;
-	private float frameDt;
+	/** Seconds since the last frame, and the mouse, for the frame being drawn. */
+	private float dt;
+	private int mouseX;
+	private int mouseY;
 	/** Screen pixels per casino unit, for snapping text to whole pixels. */
 	private float pixel = 2f;
 	private int top;
@@ -103,7 +121,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	/** The lowest balance the server lets bets take you to (sent by /me). */
 	private long minBalance = -5000;
 	private double shownBalance;
-	private long pendingBalance = Long.MIN_VALUE;
+	private long pendingBalance = UNKNOWN;
 	private float pendingBalanceAt;
 	private String status = "Connecting...";
 	private boolean statusBad;
@@ -167,7 +185,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 					setStatus(r.error(), true);
 					return;
 				}
-				name = str(r.body(), "name");
+				name = Json.string(r.body(), "name");
 				applyAccount(r.body(), true);
 				long daily = r.body().has("daily") ? r.body().get("daily").getAsLong() : 0;
 				if (daily > 0) {
@@ -192,15 +210,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		long now = System.nanoTime();
-		float dt = Math.min(0.1f, (now - lastNanos) / 1_000_000_000f);
+		dt = Math.min(0.1f, (now - lastNanos) / 1_000_000_000f);
 		lastNanos = now;
 		time += dt;
-		frameDt = dt;
 		hits.clear();
 		tabT += (tab - tabT) * Math.min(1f, dt * 14f);
-		if (pendingBalance != Long.MIN_VALUE && time >= pendingBalanceAt) {
+		if (pendingBalance != UNKNOWN && time >= pendingBalanceAt) {
 			balance = pendingBalance;
-			pendingBalance = Long.MIN_VALUE;
+			pendingBalance = UNKNOWN;
 		}
 		if (balance != UNKNOWN) {
 			shownBalance += (balance - shownBalance) * Math.min(1f, dt * 6f);
@@ -211,43 +228,27 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		g.pose().pushMatrix();
 		g.pose().scale(ui, ui);
-		mouseX = Math.round(mouseX / ui);
-		mouseY = Math.round(mouseY / ui);
+		this.mouseX = Math.round(mouseX / ui);
+		this.mouseY = Math.round(mouseY / ui);
 
-		palette();
-		pixel = (float) Minecraft.getInstance().getWindow().getGuiScale() * dev.stray.client.ui.MenuScale.wholeUnit() * ui;
+		primary = SignatureLook.accent();
+		pixel = (float) Minecraft.getInstance().getWindow().getGuiScale() * MenuScale.wholeUnit() * ui;
 
 		// window: the main menu's solid window with the accent along the top edge.
-		dev.stray.client.ui.SignatureLook.window(g, left, top, W, H, 1f);
-		drawHeader(g, mouseX, mouseY);
+		SignatureLook.window(g, left, top, W, H, 1f);
+		drawHeader(g);
 
+		int x = cx0();
+		int y = cy0();
 		switch (tab) {
-			case 0 -> drawSlots(g, mouseX, mouseY, dt, cy0(), CH);
-			case 1 -> drawBlackjack(g, mouseX, mouseY, dt, cy0(), CH);
-			case 2 -> drawRoulette(g, mouseX, mouseY, dt, cy0(), CH);
-			default -> drawSend(g, mouseX, mouseY, cy0(), CH);
+			case 0 -> drawSlots(g, x, y);
+			case 1 -> drawBlackjack(g, x, y);
+			case 2 -> drawRoulette(g, x, y);
+			default -> drawSend(g, x, y);
 		}
 		drawToast(g);
-		updateCoins(g, dt);
+		updateCoins(g);
 		g.pose().popMatrix();
-	}
-
-	/**
-	 * Colours for the theme in use. The surfaces are opaque dark greys: the casino lays its own
-	 * alpha over them, so a see-through tint (the click GUI's white-at-10% cards) would turn into
-	 * solid white here.
-	 */
-	private void palette() {
-		primary = dev.stray.client.ui.SignatureLook.accent();
-		primary2 = primary;
-		onPrimary = dev.stray.client.ui.SignatureLook.onAccent();
-		surface = dev.stray.client.ui.SignatureLook.BG;
-		container = dev.stray.client.ui.SignatureLook.RAISED;
-		containerHigh = dev.stray.client.ui.SignatureLook.PICKED;
-		line = dev.stray.client.ui.SignatureLook.LINE;
-		TEXT = dev.stray.client.ui.SignatureLook.TEXT;
-		MUTED = dev.stray.client.ui.SignatureLook.MUTED;
-		FAINT = dev.stray.client.ui.SignatureLook.FAINT;
 	}
 
 	/** A raised box with a hairline, the main menu's control. */
@@ -257,7 +258,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		GuiDraw.hairline(g, b[0], b[1], b[2], b[3], CR, edge);
 	}
 
-	private static final net.minecraft.resources.Identifier LOGO = dev.stray.Stray.id("textures/gui/catbet.png");
+	private static final Identifier LOGO = Stray.id("textures/gui/catbet.png");
 	private static final float LOGO_ASPECT = 266f / 64f;
 	private static final String[] TAB_ICONS = {"", "", "", "", ""};
 	/** Chess has its own screen; its tab only opens it. */
@@ -266,7 +267,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final float HEAD_H = 26;
 
 	/** The bar: title group, workspace-style tabs, balance; the same pill groups as the click GUI's bar. */
-	private void drawHeader(GuiGraphicsExtractor g, int mx, int my) {
+	private void drawHeader(GuiGraphicsExtractor g) {
 		float y = top + HEAD_Y;
 		float h = HEAD_H;
 		// title group
@@ -276,8 +277,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float logoH = 13;
 		float logoW = logoH * LOGO_ASPECT;
 		float titleW = logoW + 22;
-		pill(g, gx, y, titleW, h, container, containerHigh);
-		int light = mixColor(primary, 0xFFFFFFFF, 0.22f);
+		card(g, gx, y, titleW, h);
+		int light = mix(primary, 0xFFFFFFFF, 0.22f);
 		RoundRect.texture(g, LOGO, snap(gx + 11), snap(y + (h - logoH) / 2f), logoW, logoH, light, primary, primary, light);
 
 		// balance (laid out first: the tabs take the room between it and the title)
@@ -286,15 +287,15 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		String value = balance == UNKNOWN ? "..." : fmt(Math.round(shownBalance));
 		String target = balance == UNKNOWN ? "..." : fmt(balance);
 		float targetW = 10 + 12 + 5 + tw(target, T.TITLE) + 4 + tw("chips", T.SMALL) + 11;
-		balancePillW = balancePillW <= 0 ? targetW : balancePillW + (targetW - balancePillW) * Math.min(1f, frameDt * 10f);
+		balancePillW = balancePillW <= 0 ? targetW : balancePillW + (targetW - balancePillW) * Math.min(1f, dt * 10f);
 		if (Math.abs(targetW - balancePillW) < 0.05f) {
 			balancePillW = targetW;
 		}
 		float bw = balancePillW;
 		float bx = left + W - 10 - bw;
-		pill(g, bx, y, bw, h, container, containerHigh);
-		RoundRect.diagonal(g, bx + 10, y + h / 2f - 6, 12, 12, 6, primary, primary2);
-		RoundRect.fill(g, bx + 13, y + h / 2f - 3, 6, 6, 3, withA(onPrimary, 0xB0));
+		card(g, bx, y, bw, h);
+		RoundRect.fill(g, bx + 10, y + h / 2f - 6, 12, 12, 6, primary);
+		RoundRect.fill(g, bx + 13, y + h / 2f - 3, 6, 6, 3, withAlpha(SignatureLook.onAccent(), 0xB0));
 		// right-aligned against "chips", so the number grows leftwards inside the pill
 		float chipsX = bx + bw - 11 - tw("chips", T.SMALL);
 		label(g, value, chipsX - 4 - tw(value, T.TITLE), y, h, balance != UNKNOWN && shownBalance < 0 ? RED : TEXT, T.TITLE);
@@ -305,17 +306,16 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float tabW = Math.min(76, (bx - 8 - tx0 - 6) / TABS.length);
 		float groupW = tabW * TABS.length + 6;
 		float tx = Math.max(tx0, Math.min(left + (W - groupW) / 2f, bx - 8 - groupW));
-		pill(g, tx, y, groupW, h, container, containerHigh);
-		float px = tx + 3 + tabT * tabW;
-		box(g, px, y + 3, tabW, h - 6, containerHigh, primary);
+		card(g, tx, y, groupW, h);
+		box(g, tx + 3 + tabT * tabW, y + 3, tabW, h - 6, PICKED, primary);
 		for (int i = 0; i < TABS.length; i++) {
 			float ix = tx + 3 + i * tabW;
-			boolean hot = hovered(mx, my, ix, y, tabW, h);
+			boolean hot = hovered(ix, y, tabW, h);
 			float on = Math.max(0f, 1f - Math.abs(tabT - i));
 			if (hot && on < 0.5f) {
-				RoundRect.fill(g, ix, y + 3, tabW, h - 6, CR, containerHigh);
+				RoundRect.fill(g, ix, y + 3, tabW, h - 6, CR, PICKED);
 			}
-			int c = mixColor(hot ? TEXT : MUTED, TEXT, on);
+			int c = mix(hot ? TEXT : MUTED, TEXT, on);
 			float cw = 9 + 4 + tw(TABS[i], T.BODY);
 			float cx = ix + (tabW - cw) / 2f;
 			if (i == CHESS) {
@@ -339,14 +339,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 	}
 
-	/** A bar group: a raised box with a hairline. */
-	private void pill(GuiGraphicsExtractor g, float x, float y, float w, float h, int from, int to) {
-		box(g, x, y, w, h, from, line);
-	}
-
-	/** A content card: raised, with a hairline. */
+	/** A content card or bar group: raised, with a hairline. */
 	private void card(GuiGraphicsExtractor g, float x, float y, float w, float h) {
-		box(g, x, y, w, h, container, line);
+		box(g, x, y, w, h, RAISED, LINE);
 	}
 
 	private void drawToast(GuiGraphicsExtractor g) {
@@ -363,20 +358,19 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float x = left + (W - w) / 2f;
 		float y = top + H - 30 + (1f - Math.min(1f, age / 0.2f)) * 6f;
 		int accent = statusBad ? RED : GREEN;
-		RoundRect.fill(g, x, y + 2, w, h, CR, alpha(0x70000000, a));
-		RoundRect.fill(g, x, y, w, h, CR, alpha(container, a));
-		RoundRect.outline(g, x, y, w, h, CR, alpha(accent, a), alpha(accent, a));
-		RoundRect.fill(g, x + 9, y + h / 2f - 3.5f, 7, 7, 3.5f, alpha(accent, a));
-		label(g, fitText(status, w - 34, T.BODY), x + 22, y, h, alpha(TEXT, a), T.BODY);
+		RoundRect.fill(g, x, y + 2, w, h, CR, fade(0x70000000, a));
+		RoundRect.fill(g, x, y, w, h, CR, fade(RAISED, a));
+		RoundRect.outline(g, x, y, w, h, CR, fade(accent, a), fade(accent, a));
+		RoundRect.fill(g, x + 9, y + h / 2f - 3.5f, 7, 7, 3.5f, fade(accent, a));
+		label(g, fitText(status, w - 34, T.BODY), x + 22, y, h, fade(TEXT, a), T.BODY);
 	}
 
 	// ================================================================== slots
 
-	private void drawSlots(GuiGraphicsExtractor g, int mx, int my, float dt, int y, int h) {
-		int x0 = cx0();
+	private void drawSlots(GuiGraphicsExtractor g, int x0, int y) {
 		int mw = 244;
 		// machine card
-		card(g, x0, y, mw, h);
+		card(g, x0, y, mw, CH);
 		int cell = 44;
 		int reelW = 62;
 		int gap = 7;
@@ -384,12 +378,12 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		int rx0 = x0 + (mw - framesW) / 2;
 		int ry = y + 16;
 		// accent frame around the reels
-		RoundRect.diagonal(g, rx0 - 7, ry - 7, framesW + 14, cell * 3 + 14, 11, primary, primary2);
+		RoundRect.fill(g, rx0 - 7, ry - 7, framesW + 14, cell * 3 + 14, 11, primary);
 		RoundRect.fill(g, rx0 - 5, ry - 5, framesW + 10, cell * 3 + 10, 9, 0xFF0D0E12);
-		advanceReels(dt);
+		advanceReels();
 		for (int i = 0; i < 3; i++) {
 			int rx = rx0 + i * (reelW + gap);
-			RoundRect.draw(g, rx, ry, reelW, cell * 3, 5, 0xFFD5CEC2, 0xFFD5CEC2, 0xFFD5CEC2, 0xFFD5CEC2, false);
+			RoundRect.fill(g, rx, ry, reelW, cell * 3, 5, 0xFFD5CEC2);
 			GuiDraw.scissor(g, rx, ry, reelW, cell * 3);
 			GuiDraw.fillGradient(g, rx, ry, reelW, cell * 1.5f, 0xFFD5CEC2, 0xFFFFFFFF);
 			GuiDraw.fillGradient(g, rx, ry + cell * 1.5f, reelW, cell * 1.5f, 0xFFFFFFFF, 0xFFD5CEC2);
@@ -406,23 +400,23 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 		boolean winning = !spinning && slotWin > 0 && time - slotWinAt < 5f;
 		float pulse = winning ? 0.5f + 0.5f * (float) Math.sin(time * 10f) : 0f;
-		int lineC = winning ? mixColor(primary, 0xFFFFFFFF, pulse) : withA(primary, 0xB0);
+		int lineC = winning ? mix(primary, 0xFFFFFFFF, pulse) : withAlpha(primary, 0xB0);
 		float lineY = ry + cell * 1.5f;
-		RoundRect.horizontal(g, rx0 - 3, lineY - 1, framesW + 6, 2, 1, withA(lineC, 0x40), lineC);
+		RoundRect.horizontal(g, rx0 - 3, lineY - 1, framesW + 6, 2, 1, withAlpha(lineC, 0x40), lineC);
 		drawChevron(g, rx0 - 9, lineY, lineC, true);
 		drawChevron(g, rx0 + framesW + 9, lineY, lineC, false);
 
 		// result
 		float mid = x0 + mw / 2f;
 		float resY = ry + cell * 3 + 12;
-		float resH = y + h - resY - 10;
+		float resH = y + CH - resY - 10;
 		if (winning) {
 			float t = Math.min(1f, (time - slotWinAt) / 0.35f);
 			float s = 1.5f * (1f + 0.35f * (1f - easeOutBack(t)));
 			String txt = slotMultiplier >= 50 ? "BIG WIN" : "WIN";
 			float tx = tw(txt, T.TITLE) * s;
-			text(g, txt, mid - tx / 2f, resY + 4 - CAP_MID[2] * (s - 1f), alpha(primary, t), T.TITLE, s);
-			centered(g, "+" + fmt(slotWin) + " chips  ·  " + slotMultiplier + "x", mid, resY + 22, 14, alpha(GREEN, t), T.BODY);
+			text(g, txt, mid - tx / 2f, resY + 4 - CAP_MID[2] * (s - 1f), fade(primary, t), T.TITLE, s);
+			centered(g, "+" + fmt(slotWin) + " chips  ·  " + slotMultiplier + "x", mid, resY + 22, 14, fade(GREEN, t), T.BODY);
 		} else if (!spinning && slotsResult) {
 			centered(g, "No win this time", mid, resY, resH, MUTED, T.BODY);
 		} else if (!spinning) {
@@ -433,23 +427,22 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		// controls
 		int px = x0 + mw + 10;
 		int pw = CW - mw - 10;
-		card(g, px, y, pw, h);
+		card(g, px, y, pw, CH);
 		px += 12;
 		pw -= 24;
-		label(g, "Bet", px, y + 8, 12, MUTED, T.SMALL);
-		betField(g, mx, my, 0, px, y + 22, pw);
+		caption(g, "Bet", px, y + 8);
+		betField(g, 0, px, y + 22, pw);
 		boolean canSpin = !spinning && !busy && spendable() > 0;
-		button(g, mx, my, px, y + 80, pw, 30, spinning ? "Spinning..." : "Spin", canSpin, true, spinning ? null : "Space", this::spin);
-		RoundRect.fill(g, px, y + 122, pw, 1, 0.5f, withA(TEXT, 0x16));
-		label(g, "Paytable", px, y + 128, 12, MUTED, T.SMALL);
+		button(g, px, y + 80, pw, 30, spinning ? "Spinning..." : "Spin", canSpin, true, spinning ? null : "Space", this::spin);
+		section(g, "Paytable", px, y + 122, pw);
 		float py = y + 142;
 		float rowH = 9.4f;
 		for (int i = 0; i < PAYTABLE.length; i++) {
 			String[] row = PAYTABLE[i];
 			if ((i & 1) == 0) {
-				RoundRect.fill(g, px - 4, py, pw + 8, rowH, 3, withA(TEXT, 0x07));
+				RoundRect.fill(g, px - 4, py, pw + 8, rowH, 3, withAlpha(TEXT, 0x07));
 			}
-			if (row[0].length() == 3 && !row[0].contains(" ")) {
+			if (row[0].length() == 3) {
 				float ix = px + 5;
 				for (int k = 0; k < 3; k++) {
 					char c = row[0].charAt(k);
@@ -471,18 +464,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private void drawSymbol(GuiGraphicsExtractor g, char sym, float cx, float cy) {
 		if (sym == 'S') {
 			float s = 2.8f;
-			glyph(g, "7", cx - glyphWidth("7") * s / 2f + 1, cy - 4.2f * s, 0xFFD3122A, s);
+			glyph(g, "7", cx - font.width("7") * s / 2f + 1, cy - 4.2f * s, 0xFFD3122A, s);
 			return;
 		}
-		ItemStack stack = slotItem(sym);
-		if (stack == null) {
-			return;
-		}
-		g.pose().pushMatrix();
-		g.pose().translate(cx - 15, cy - 15);
-		g.pose().scale(1.875f, 1.875f);
-		g.item(stack, 0, 0);
-		g.pose().popMatrix();
+		slotItem(g, sym, cx - 15, cy - 15, 1.875f);
 		if (sym == 'R') {
 			centered(g, "BAR", cx, cy + 8, 9, 0xFF3A2A05, T.SMALL);
 		}
@@ -493,22 +478,39 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			glyph(g, "7", cx - 2.5f, cy - 4.5f, 0xFFE11D2A, 1f);
 			return;
 		}
-		ItemStack stack = slotItem(sym);
+		slotItem(g, sym, cx - 5, cy - 5, 0.625f);
+	}
+
+	private void slotItem(GuiGraphicsExtractor g, char sym, float x, float y, float scale) {
 		g.pose().pushMatrix();
-		g.pose().translate(cx - 5, cy - 5);
-		g.pose().scale(0.625f, 0.625f);
-		g.item(stack, 0, 0);
+		g.pose().translate(x, y);
+		g.pose().scale(scale, scale);
+		g.item(SLOT_ITEMS.get(sym).get(), 0, 0);
 		g.pose().popMatrix();
 	}
 
-	private void spin() {
-		long bet = parse(fields[0]);
-		if (bet < 1) {
-			setStatus("Enter a bet.", true);
-			return;
+	/** The bet typed into a field, or 0 after telling the player why it can't be placed. */
+	private long bet(int field) {
+		long bet = parse(fields[field]);
+		if (bet >= 1 && bet <= spendable()) {
+			return bet;
 		}
-		if (bet > spendable()) {
-			setStatus(debtMessage(), true);
+		setStatus(bet < 1 ? "Enter a bet." : debtMessage(), true);
+		return 0;
+	}
+
+	/** Shows why a bet or move failed; a stake whose answer never came is given back. */
+	private void failed(CasinoApi.Result r, long stake) {
+		applyAccount(r.body(), false);
+		if (r.body() == null) {
+			balance += stake;
+		}
+		setStatus(r.error(), true);
+	}
+
+	private void spin() {
+		long bet = bet(0);
+		if (bet == 0) {
 			return;
 		}
 		spinning = true;
@@ -516,21 +518,15 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		slotWin = 0;
 		busy = true;
 		slotsSpinStart = time;
-		for (int i = 0; i < 3; i++) {
-			reelStopAt[i] = Float.MAX_VALUE;
-		}
+		Arrays.fill(reelStopAt, Float.MAX_VALUE);
 		balance -= bet;
 		JsonObject body = new JsonObject();
 		body.addProperty("bet", bet);
-		CasinoApi.call("/slots", body).thenAccept(r -> Minecraft.getInstance().execute(() -> {
+		call("/slots", body, r -> {
 			busy = false;
 			if (!r.ok()) {
 				spinning = false;
-				applyAccount(r.body(), false);
-				if (r.body() == null) {
-					balance += bet;
-				}
-				setStatus(r.error(), true);
+				failed(r, bet);
 				return;
 			}
 			JsonObject d = r.body();
@@ -545,24 +541,19 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			slotMultiplier = d.get("multiplier").getAsInt();
 			pendingBalance = d.get("balance").getAsLong();
 			pendingBalanceAt = reelStopAt[2];
-		}));
+		});
 	}
 
 	private static final double REEL_SPEED = 20.0;
 	private final int[] reelStop = new int[3];
 	private final boolean[] reelDecel = new boolean[3];
 
-	private void advanceReels(float dt) {
+	private void advanceReels() {
 		if (!spinning) {
 			return;
 		}
 		boolean allDone = true;
 		for (int i = 0; i < 3; i++) {
-			if (reelStopAt[i] == Float.MAX_VALUE) {
-				reel[i] -= dt * REEL_SPEED;
-				allDone = false;
-				continue;
-			}
 			float decelStart = reelStopAt[i] - 0.9f;
 			if (time < decelStart) {
 				reel[i] -= dt * REEL_SPEED;
@@ -613,6 +604,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		boolean placed;
 		int owner;
 		int index;
+
+		/** A new card, leaving the shoe at a time and turned over on the way. */
+		DCard(float x, float y, float at) {
+			this.x = x;
+			this.y = y;
+			appearAt = at;
+			flipAt = at + 0.15f;
+		}
 	}
 
 	// Table layout (offsets from the table's top): dealer label, dealer cards, the message
@@ -625,13 +624,12 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final int PLAYER_CARDS_Y = 118;
 	private static final int PLAYER_LABEL_Y = 166;
 
-	private void drawBlackjack(GuiGraphicsExtractor g, int mx, int my, float dt, int y, int h) {
-		int tx = cx0();
+	private void drawBlackjack(GuiGraphicsExtractor g, int tx, int y) {
 		int tw = CW;
 		int th = TABLE_H;
 		// felt with a soft light in the middle, an accent rim
 		RoundRect.vertical(g, tx, y, tw, th, 12, FELT_TOP, FELT_BOTTOM);
-		RoundRect.outline(g, tx, y, tw, th, 12, withA(primary, 0xC0), withA(primary2, 0x50));
+		RoundRect.outline(g, tx, y, tw, th, 12, withAlpha(primary, 0xC0), withAlpha(primary, 0x50));
 		// shoe
 		RoundRect.vertical(g, tx + tw - 50, y + 10, 40, 30, 6, 0xFF2B2E36, 0xFF15171C);
 		drawCardBack(g, tx + tw - 44, y + 6, 0.62f);
@@ -644,22 +642,17 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			c.x += (c.tx - c.x) * Math.min(1f, dt * 12f);
 			c.y += (c.ty - c.y) * Math.min(1f, dt * 12f);
 			float flip = c.faceUp ? Math.min(1f, Math.max(0f, (time - c.flipAt + 0.15f) / 0.3f)) : 0f;
-			float sx = c.faceUp ? Math.abs(1f - 2f * flip) : 1f;
-			boolean showFace = c.faceUp && flip >= 0.5f;
-			drawCard(g, c.x, c.y, sx, showFace ? c.code : null);
+			drawCard(g, c.x, c.y, Math.abs(1f - 2f * flip), flip >= 0.5f ? c.code : null);
 		}
 		float last = lastCardTime();
-		String phase = bj == null ? "none" : str(bj, "phase");
-		boolean settled = bj != null && "done".equals(phase) && time >= last + 0.2f;
+		String phase = Json.string(bj, "phase");
+		boolean done = phase.equals("done");
+		boolean settled = done && time >= last + 0.2f;
 		float center = tx + tw / 2f;
 
 		// dealer label: centred over the dealer's cards
-		if (bj != null) {
-			String dealerTotal = (!"done".equals(phase) || time >= last) ? String.valueOf(bj.get("dealerTotal").getAsInt()) : "";
-			handLabel(g, center, y + DEALER_LABEL_Y, "Dealer", dealerTotal, false);
-		} else {
-			handLabel(g, center, y + DEALER_LABEL_Y, "Dealer", "", false);
-		}
+		String dealerTotal = bj != null && (!done || time >= last) ? String.valueOf(bj.get("dealerTotal").getAsInt()) : "";
+		handLabel(g, center, y + DEALER_LABEL_Y, "Dealer", dealerTotal, false);
 
 		if (bj != null) {
 			JsonArray hands = bj.getAsJsonArray("hands");
@@ -670,20 +663,21 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				float hcx = handCenter(i, n);
 				int count = hnd.getAsJsonArray("cards").size();
 				float handW = CARD_W + (count - 1) * fanStep(n);
-				if ("player".equals(phase) && i == active && n > 1) {
+				boolean playing = phase.equals("player") && i == active;
+				if (playing && n > 1) {
 					float boxW = Math.max(handW, 70) + 12;
 					float pulse = 0.55f + 0.45f * (float) Math.sin(time * 6f);
-					RoundRect.outline(g, hcx - boxW / 2f, y + PLAYER_CARDS_Y - 6, boxW, PLAYER_LABEL_Y - PLAYER_CARDS_Y + 24, 9, alpha(primary, pulse), alpha(primary2, pulse * 0.5f));
+					RoundRect.outline(g, hcx - boxW / 2f, y + PLAYER_CARDS_Y - 6, boxW, PLAYER_LABEL_Y - PLAYER_CARDS_Y + 24, 9, fade(primary, pulse), fade(primary, pulse * 0.5f));
 				}
 				int total = hnd.get("total").getAsInt();
 				String totalTxt = (hnd.get("soft").getAsBoolean() && total < 21 ? "Soft " : "") + total;
 				String who = n == 1 ? "You" : n == 2 ? "Hand " + (i + 1) : "";
 				String side;
-				int sideFrom;
-				int sideTo;
-				int sideInk;
+				int sideFrom = primary;
+				int sideTo = primary;
+				int sideInk = SignatureLook.onAccent();
 				if (settled && !hnd.get("result").isJsonNull()) {
-					String res = str(hnd, "result");
+					String res = Json.string(hnd, "result");
 					int col = switch (res) {
 						case "win", "blackjack" -> GREEN;
 						case "push" -> MUTED;
@@ -697,29 +691,27 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 						default -> "Lose";
 					};
 					float pop = Math.min(1f, (time - last - 0.2f) / 0.3f);
-					sideFrom = alpha(withA(col, 0xF0), pop);
-					sideTo = alpha(withA(mixColor(col, 0xFF000000, 0.25f), 0xF0), pop);
-					sideInk = alpha(0xFF0B0D10, pop);
+					sideFrom = fade(withAlpha(col, 0xF0), pop);
+					sideTo = fade(withAlpha(mix(col, 0xFF000000, 0.25f), 0xF0), pop);
+					sideInk = fade(0xFF0B0D10, pop);
 				} else {
 					side = shortAmount(hnd.get("bet").getAsLong()) + (hnd.get("doubled").getAsBoolean() ? " x2" : "");
-					sideFrom = primary;
-					sideTo = primary2;
-					sideInk = onPrimary;
 				}
 				// one row under the hand: [You 15] [bet or result], centred on the cards
-				float h1 = 18;
 				float w1 = handLabelWidth(who, totalTxt);
-				float w2 = badgeWidth(side, 16);
+				float w2 = tw(side, T.BODY) + 16;
 				float rowX = hcx - (w1 + 4 + w2) / 2f;
-				handLabel(g, rowX + w1 / 2f, y + PLAYER_LABEL_Y, who, totalTxt, i == active && "player".equals(phase));
-				badge(g, rowX + w1 + 4, y + PLAYER_LABEL_Y + 1, 16, side, sideFrom, sideTo, sideInk);
+				handLabel(g, rowX + w1 / 2f, y + PLAYER_LABEL_Y, who, totalTxt, playing);
+				float badgeX = rowX + w1 + 4;
+				RoundRect.horizontal(g, badgeX, y + PLAYER_LABEL_Y + 1, w2, 16, CR, sideFrom, sideTo);
+				centered(g, side, badgeX + w2 / 2f, y + PLAYER_LABEL_Y + 1, 16, sideInk, T.BODY);
 			}
 		}
 
 		// message band between dealer and player
 		float band = y + MESSAGE_Y;
 		if (settled) {
-			centered(g, str(bj, "message"), center, band, 16, TEXT, T.TITLE);
+			centered(g, Json.string(bj, "message"), center, band, 16, TEXT, T.TITLE);
 			long insPay = bj.has("insurancePayout") ? bj.get("insurancePayout").getAsLong() : 0;
 			if (insPay > 0) {
 				centered(g, "Insurance pays " + fmt(insPay), center, band + 16, 12, GREEN, T.BODY);
@@ -730,35 +722,38 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 
 		// controls under the table
-		boolean animating = time < last + 0.1f;
-		float cy = y + th + 10;
-		float ch = Math.min(32, h - th - 10);
-		if (bj == null || "done".equals(phase)) {
-			if (!animating) {
-				float fw = 120;
-				field(g, mx, my, 1, tx, cy + (ch - 24) / 2f, fw, "Bet");
-				float qx = tx + fw + 6;
-				float qw = 36;
-				for (int i = 0; i < QUICK.length; i++) {
-					quickButton(g, mx, my, 1, i, qx + i * (qw + 4), cy + (ch - 24) / 2f, qw, 24);
-				}
-				float dx = qx + QUICK.length * (qw + 4) + 6;
-				button(g, mx, my, dx, cy, tx + tw - dx, ch, "Deal", !busy && spendable() > 0, true, "Space", this::deal);
-			}
-		} else if ("insurance".equals(phase)) {
-			if (!animating) {
-				label(g, "Dealer shows an Ace. Insure for " + fmt(insuranceCost()) + "?", tx, cy, ch, TEXT, T.BODY);
-				float bw = 112;
-				button(g, mx, my, tx + tw - bw * 2 - 8, cy, bw, ch, "No thanks", !busy, false, "N", () -> act("noinsurance"));
-				button(g, mx, my, tx + tw - bw, cy, bw, ch, "Insure", !busy, true, "Y", () -> act("insurance"));
-			}
-		} else if (!animating) {
-			float bw = (tw - 3 * 8) / 4f;
-			button(g, mx, my, tx, cy, bw, ch, "Hit", !busy, true, "H", () -> act("hit"));
-			button(g, mx, my, tx + (bw + 8), cy, bw, ch, "Stand", !busy, false, "S", () -> act("stand"));
-			button(g, mx, my, tx + 2 * (bw + 8), cy, bw, ch, "Double", !busy && bj.get("canDouble").getAsBoolean(), false, "D", () -> act("double"));
-			button(g, mx, my, tx + 3 * (bw + 8), cy, bw, ch, "Split", !busy && bj.get("canSplit").getAsBoolean(), false, "P", () -> act("split"));
+		if (time < last + 0.1f) {
+			return;
 		}
+		float cy = y + th + 10;
+		float ch = Math.min(32, CH - th - 10);
+		if (bj == null || done) {
+			float fw = 120;
+			field(g, 1, tx, cy + (ch - 24) / 2f, fw, "Bet");
+			float qx = tx + fw + 6;
+			float qw = 36;
+			for (int i = 0; i < QUICK.length; i++) {
+				quickButton(g, 1, i, qx + i * (qw + 4), cy + (ch - 24) / 2f, qw, 24);
+			}
+			float dx = qx + QUICK.length * (qw + 4) + 6;
+			button(g, dx, cy, tx + tw - dx, ch, "Deal", !busy && spendable() > 0, true, "Space", this::deal);
+		} else if (phase.equals("insurance")) {
+			label(g, "Dealer shows an Ace. Insure for " + fmt(insuranceCost()) + "?", tx, cy, ch, TEXT, T.BODY);
+			float bw = 112;
+			button(g, tx + tw - bw * 2 - 8, cy, bw, ch, "No thanks", !busy, false, "N", () -> act("noinsurance"));
+			button(g, tx + tw - bw, cy, bw, ch, "Insure", !busy, true, "Y", () -> act("insurance"));
+		} else {
+			float bw = (tw - 3 * 8) / 4f;
+			button(g, tx, cy, bw, ch, "Hit", !busy, true, "H", () -> act("hit"));
+			button(g, tx + (bw + 8), cy, bw, ch, "Stand", !busy, false, "S", () -> act("stand"));
+			button(g, tx + 2 * (bw + 8), cy, bw, ch, "Double", !busy && can("Double"), false, "D", () -> act("double"));
+			button(g, tx + 3 * (bw + 8), cy, bw, ch, "Split", !busy && can("Split"), false, "P", () -> act("split"));
+		}
+	}
+
+	/** Whether the server allows a move ("Double" or "Split") on the hand being played. */
+	private boolean can(String move) {
+		return bj.get("can" + move).getAsBoolean();
 	}
 
 	/** "Dealer 17" / "You Soft 15": a dark pill, name muted, total bold; centred on cx. */
@@ -766,8 +761,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float h = 18;
 		float w = handLabelWidth(who, total);
 		float x = cx - w / 2f;
-		RoundRect.fill(g, x, y, w, h, CR, withA(surface, 0xE0));
-		RoundRect.outline(g, x, y, w, h, CR, active ? primary : line, active ? primary : line);
+		RoundRect.fill(g, x, y, w, h, CR, withAlpha(BG, 0xE0));
+		int edge = active ? primary : LINE;
+		RoundRect.outline(g, x, y, w, h, CR, edge, edge);
 		float ix = x + 9;
 		if (!who.isEmpty()) {
 			label(g, who, ix, y, h, 0xC0FFFFFF, T.BODY);
@@ -790,9 +786,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	}
 
 	private long insuranceCost() {
-		if (bj == null) {
-			return 0;
-		}
 		return bj.getAsJsonArray("hands").get(0).getAsJsonObject().get("bet").getAsLong() / 2;
 	}
 
@@ -817,18 +810,12 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	/** Left edge of card i in a fan of count cards centred on cx. */
 	private static float fanX(float cx, int i, int count, float step) {
-		float w = CARD_W + (count - 1) * step;
-		return cx - w / 2f + i * step;
+		return cx - (CARD_W + (count - 1) * step) / 2f + i * step;
 	}
 
 	private void deal() {
-		long bet = parse(fields[1]);
-		if (bet < 1) {
-			setStatus("Enter a bet.", true);
-			return;
-		}
-		if (bet > spendable()) {
-			setStatus(debtMessage(), true);
+		long bet = bet(1);
+		if (bet == 0) {
 			return;
 		}
 		JsonObject body = new JsonObject();
@@ -848,60 +835,49 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private void sendBlackjack(JsonObject body, boolean fresh) {
 		busy = true;
-		CasinoApi.call("/blackjack", body).thenAccept(r -> Minecraft.getInstance().execute(() -> {
+		call("/blackjack", body, r -> {
 			busy = false;
-			if (r.body() != null && r.body().has("blackjack") && r.body().get("blackjack").isJsonObject()) {
-				showBlackjack(r.body().getAsJsonObject("blackjack"), fresh);
+			JsonObject table = Json.object(r.body(), "blackjack");
+			if (table != null) {
+				showBlackjack(table, fresh);
 			}
 			if (!r.ok()) {
-				applyAccount(r.body(), false);
-				if (r.body() == null && fresh) {
-					balance += parse(fields[1]);
-				}
-				setStatus(r.error(), true);
+				failed(r, fresh ? parse(fields[1]) : 0);
 				return;
 			}
 			long bal = r.body().get("balance").getAsLong();
 			JsonObject view = r.body().getAsJsonObject("blackjack");
-			if (view != null && "done".equals(str(view, "phase"))) {
+			if (view != null && "done".equals(Json.string(view, "phase"))) {
 				pendingBalance = bal;
 				pendingBalanceAt = lastCardTime() + 0.2f;
 			} else {
 				balance = bal;
 			}
-		}));
+		});
 	}
 
 	/** Lays the server's cards out on the table, animating only the new ones. */
 	private void showBlackjack(JsonObject view, boolean fresh) {
 		bj = view;
 		int tx = cx0();
-		int tw = CW;
 		int y = cy0();
 		List<DCard> unused = new ArrayList<>(cards);
 		List<DCard> next = new ArrayList<>();
 		float stagger = Math.max(time, lastCardTime() - 0.35f);
-		float shoeX = tx + tw - 44;
+		float shoeX = tx + CW - 44;
 		float shoeY = y + 6;
 		// dealer
 		JsonArray dealer = view.getAsJsonArray("dealer");
-		boolean done = "done".equals(str(view, "phase"));
 		for (int i = 0; i < dealer.size(); i++) {
 			JsonElement e = dealer.get(i);
 			String code = e.isJsonNull() ? "?" : e.getAsString();
-			float cx = fanX(tx + tw / 2f, i, dealer.size(), 18);
-			float cy = y + DEALER_CARDS_Y;
-			DCard c = take(unused, i == 1 ? null : code, true, i);
+			DCard c = take(unused, null, i);
 			if (c == null) {
-				c = new DCard();
-				c.x = shoeX;
-				c.y = shoeY;
-				c.appearAt = stagger;
+				c = new DCard(shoeX, shoeY, stagger);
 				stagger += 0.28f;
-				c.flipAt = c.appearAt + 0.15f;
 			}
-			c.tx = cx;
-			c.ty = cy;
+			c.tx = fanX(tx + CW / 2f, i, dealer.size(), 18);
+			c.ty = y + DEALER_CARDS_Y;
 			boolean wasUp = c.faceUp;
 			c.code = code;
 			c.faceUp = !"?".equals(code);
@@ -919,13 +895,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			JsonArray hc = hands.get(hIdx).getAsJsonObject().getAsJsonArray("cards");
 			for (int i = 0; i < hc.size(); i++) {
 				String code = hc.get(i).getAsString();
-				DCard c = take(unused, code, false, -1);
+				DCard c = take(unused, code, -1);
 				if (c == null) {
-					c = new DCard();
-					c.x = shoeX;
-					c.y = shoeY;
-					c.appearAt = stagger;
-					c.flipAt = stagger + 0.15f;
+					c = new DCard(shoeX, shoeY, stagger);
 					stagger += 0.28f;
 				}
 				c.code = code;
@@ -958,16 +930,11 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		cards.addAll(next);
 	}
 
-	private DCard take(List<DCard> pool, String code, boolean dealer, int index) {
-		for (int i = 0; i < pool.size(); i++) {
-			DCard c = pool.get(i);
-			if (dealer) {
-				if (c.owner == -1 && c.index == index) {
-					pool.remove(i);
-					return c;
-				}
-			} else if (c.owner >= 0 && code != null && code.equals(c.code)) {
-				pool.remove(i);
+	/** Takes a card already on the table out of the pool: a player's by code, or (without one) the dealer's by index. */
+	private static DCard take(List<DCard> pool, String code, int index) {
+		for (DCard c : pool) {
+			if (code == null ? c.owner == -1 && c.index == index : c.owner >= 0 && code.equals(c.code)) {
+				pool.remove(c);
 				return c;
 			}
 		}
@@ -999,9 +966,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			float rw = tw(rank, T.TITLE);
 			// rank and small suit stacked in the top-left corner, big suit in the middle
 			text(g, rank, 3.5f, 2.5f, col, T.TITLE);
-			glyph(g, suitGlyph, 3.5f + (rw - glyphWidth(suitGlyph) * 0.75f) / 2f, 12.5f, col, 0.75f);
+			glyph(g, suitGlyph, 3.5f + (rw - font.width(suitGlyph) * 0.75f) / 2f, 12.5f, col, 0.75f);
 			float big = 1.6f;
-			glyph(g, suitGlyph, w / 2f - glyphWidth(suitGlyph) * big / 2f + 0.5f, h / 2f - 3.5f * big + 3f, col, big);
+			glyph(g, suitGlyph, w / 2f - font.width(suitGlyph) * big / 2f + 0.5f, h / 2f - 3.5f * big + 3f, col, big);
 		}
 		g.pose().popMatrix();
 	}
@@ -1017,7 +984,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	/** Card backs in the accent gradient, so the deck matches the menu. */
 	private void drawCardBackLocal(GuiGraphicsExtractor g, float w, float h) {
 		RoundRect.fill(g, 0, 0, w, h, 3.5f, 0xFFF7F6F2);
-		RoundRect.diagonal(g, 2, 2, w - 4, h - 4, 2.5f, primary, mixColor(primary2, 0xFF000000, 0.35f));
+		RoundRect.diagonal(g, 2, 2, w - 4, h - 4, 2.5f, primary, mix(primary, 0xFF000000, 0.35f));
 		for (int i = 0; i < 6; i++) {
 			RoundRect.fill(g, 4, 6 + i * 5.5f, w - 8, 1, 0.5f, 0x26FFFFFF);
 		}
@@ -1026,16 +993,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	// ================================================================== roulette
 
-	private void drawRoulette(GuiGraphicsExtractor g, int mx, int my, float dt, int y, int h) {
-		int x0 = cx0();
+	private void drawRoulette(GuiGraphicsExtractor g, int x0, int y) {
 		int ww = 154;
-		card(g, x0, y, ww, h);
+		card(g, x0, y, ww, CH);
 		float cx = x0 + ww / 2f;
 		float cy = y + 82;
-		float r = 64;
-		advanceWheel(dt);
-		drawWheel(g, cx, cy, r);
-		boolean showResult = !rolling && rouletteNumber >= 0 && time - rouletteDoneAt < 8f;
+		advanceWheel();
+		drawWheel(g, cx, cy, 64);
+		boolean showResult = showResult();
 		if (showResult) {
 			int col = rouletteNumber == 0 ? 0xFF16A34A : isRed(rouletteNumber) ? 0xFFC81E28 : 0xFF16181D;
 			float pop = Math.min(1f, (time - rouletteDoneAt) / 0.3f);
@@ -1054,8 +1019,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		} else {
 			centered(g, "Place your chips", cx, resY, 18, FAINT, T.BODY);
 		}
-		RoundRect.fill(g, x0 + 10, y + 186, ww - 20, 1, 0.5f, withA(TEXT, 0x16));
-		label(g, "Last numbers", x0 + 10, y + 192, 12, MUTED, T.SMALL);
+		section(g, "Last numbers", x0 + 10, y + 186, ww - 20);
 		float hx = x0 + 10;
 		float hy = y + 208;
 		for (int i = 0; i < rouletteHistory.size(); i++) {
@@ -1066,7 +1030,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			if (hx + pw > x0 + ww - 10) {
 				break;
 			}
-			RoundRect.vertical(g, hx, hy, pw, 16, 5, mixColor(col, 0xFFFFFFFF, 0.12f), col);
+			RoundRect.vertical(g, hx, hy, pw, 16, 5, mix(col, 0xFFFFFFFF, 0.12f), col);
 			if (i == 0) {
 				RoundRect.outline(g, hx, hy, pw, 16, 5, 0xC0FFFFFF, 0x60FFFFFF);
 			}
@@ -1077,31 +1041,30 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		// board
 		int bxCard = x0 + ww + 10;
 		int bwCard = CW - ww - 10;
-		card(g, bxCard, y, bwCard, h);
+		card(g, bxCard, y, bwCard, CH);
 		float cw = 18;
 		float ch = 22;
 		float boardW = cw * 13 + 24;
 		float bx = bxCard + (bwCard - boardW) / 2f;
 		float by = y + 10;
 		boolean locked = rolling || busy;
-		boardCell(g, mx, my, bx, by, cw, ch * 3, "0", 0xFF15803D, "straight:0", locked);
+		boardCell(g, bx, by, cw, ch * 3, "0", pocketColor(0), "straight:0", locked);
 		for (int c = 0; c < 12; c++) {
 			for (int row = 0; row < 3; row++) {
 				int num = c * 3 + (3 - row);
-				int col = isRed(num) ? 0xFFB91C1C : 0xFF16181D;
-				boardCell(g, mx, my, bx + cw + c * cw, by + row * ch, cw, ch, String.valueOf(num), col, "straight:" + num, locked);
+				boardCell(g, bx + cw + c * cw, by + row * ch, cw, ch, String.valueOf(num), pocketColor(num), "straight:" + num, locked);
 			}
 		}
 		for (int row = 0; row < 3; row++) {
-			boardCell(g, mx, my, bx + cw * 13, by + row * ch, 24, ch, "2:1", 0xFF14532D, "column:" + (3 - row), locked);
+			boardCell(g, bx + cw * 13, by + row * ch, 24, ch, "2:1", 0xFF14532D, "column:" + (3 - row), locked);
 		}
 		for (int d = 0; d < 3; d++) {
-			boardCell(g, mx, my, bx + cw + d * cw * 4, by + ch * 3, cw * 4, ch, (d == 0 ? "1st" : d == 1 ? "2nd" : "3rd") + " 12", 0xFF14532D, "dozen:" + (d + 1), locked);
+			boardCell(g, bx + cw + d * cw * 4, by + ch * 3, cw * 4, ch, (d == 0 ? "1st" : d == 1 ? "2nd" : "3rd") + " 12", 0xFF14532D, "dozen:" + (d + 1), locked);
 		}
 		String[][] outs = {{"1-18", "low"}, {"Even", "even"}, {"Red", "red"}, {"Black", "black"}, {"Odd", "odd"}, {"19-36", "high"}};
 		for (int o = 0; o < 6; o++) {
 			int col = o == 2 ? 0xFFB91C1C : o == 3 ? 0xFF16181D : 0xFF14532D;
-			boardCell(g, mx, my, bx + cw + o * cw * 2, by + ch * 4, cw * 2, ch, outs[o][0], col, outs[o][1] + ":0", locked);
+			boardCell(g, bx + cw + o * cw * 2, by + ch * 4, cw * 2, ch, outs[o][0], col, outs[o][1] + ":0", locked);
 		}
 		RoundRect.outline(g, bx, by, boardW, ch * 5, 3, 0x50FFFFFF, 0x30FFFFFF);
 		// chips
@@ -1110,43 +1073,41 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		for (int i = 0; i < CHIPS.length; i++) {
 			float x = bx + 30 + i * 30;
 			boolean sel = i == chip;
-			float lift = sel ? -2 : 0;
-			float ccy = ry + 11 + lift;
+			float ccy = ry + 11 + (sel ? -2 : 0);
 			if (sel) {
-				RoundRect.diagonal(g, x + 10 - 13.5f, ccy - 13.5f, 27, 27, 13.5f, primary, primary2);
+				RoundRect.fill(g, x + 10 - 13.5f, ccy - 13.5f, 27, 27, 13.5f, primary);
 			}
-			drawChip(g, x + 10, ccy, 11, CHIP_COLORS[i]);
-			centered(g, shortAmount(CHIPS[i]), x + 10, ccy - 6, 12, i == 0 || i == 4 ? 0xFF111111 : 0xFFFFFFFF, T.SMALL);
+			drawChip(g, x + 10, ccy, 11, i, CHIPS[i], 12);
 			final int idx = i;
 			hit(x - 2, ry - 4, 24, 30, () -> chip = idx);
 		}
-		long total = 0;
-		for (long v : bets.values()) {
-			total += v;
-		}
+		long total = sum(bets);
 		float ty = ry + 30;
 		label(g, "Total bet", bx, ty, 16, MUTED, T.BODY);
 		label(g, fmt(total), bx + tw("Total bet", T.BODY) + 6, ty, 16, total > 0 ? primary : FAINT, T.TITLE);
 		float ay = ty + 22;
-		float ax = bx;
-		ax = chipButton(g, mx, my, ax, ay, "Clear", !locked && !bets.isEmpty(), bets::clear);
-		ax = chipButton(g, mx, my, ax, ay, "Rebet", !locked && !lastBets.isEmpty(), () -> {
+		float ax = chipButton(g, bx, ay, "Clear", !locked && !bets.isEmpty(), bets::clear);
+		ax = chipButton(g, ax, ay, "Rebet", !locked && !lastBets.isEmpty(), () -> {
 			bets.clear();
 			bets.putAll(lastBets);
 		});
-		ax = chipButton(g, mx, my, ax, ay, "2x", !locked && !bets.isEmpty(), () -> bets.replaceAll((k, v) -> v * 2));
-		button(g, mx, my, ax, ay - 3, bx + boardW - ax, 30, rolling ? "Rolling..." : "Spin", !locked && !bets.isEmpty(), true, rolling ? null : "Space", this::spinRoulette);
+		ax = chipButton(g, ax, ay, "2x", !locked && !bets.isEmpty(), () -> bets.replaceAll((k, v) -> v * 2));
+		button(g, ax, ay - 3, bx + boardW - ax, 30, rolling ? "Rolling..." : "Spin", !locked && !bets.isEmpty(), true, rolling ? null : "Space", this::spinRoulette);
 		label(g, "Left click adds a chip, right click removes one. 1-6 picks a chip.", bx, ay + 30, 12, FAINT, T.SMALL);
 	}
 
-	private void boardCell(GuiGraphicsExtractor g, int mx, int my, float x, float y, float w, float h, String lbl, int color, String key, boolean locked) {
-		boolean hot = !locked && hovered(mx, my, x, y, w, h);
-		boolean winner = !rolling && rouletteNumber >= 0 && time - rouletteDoneAt < 8f && wins(key, rouletteNumber);
-		int fill = hot ? mixColor(color, 0xFFFFFFFF, 0.2f) : color;
-		if (winner) {
-			fill = mixColor(color, primary, 0.45f + 0.25f * (float) Math.sin(time * 8f));
+	/** The last roll's result is still on show. */
+	private boolean showResult() {
+		return !rolling && rouletteNumber >= 0 && time - rouletteDoneAt < 8f;
+	}
+
+	private void boardCell(GuiGraphicsExtractor g, float x, float y, float w, float h, String lbl, int color, String key, boolean locked) {
+		boolean hot = !locked && hovered(x, y, w, h);
+		int fill = hot ? mix(color, 0xFFFFFFFF, 0.2f) : color;
+		if (showResult() && wins(key, rouletteNumber)) {
+			fill = mix(color, primary, 0.45f + 0.25f * (float) Math.sin(time * 8f));
 		}
-		GuiDraw.fillGradient(g, x, y, w, h, mixColor(fill, 0xFFFFFFFF, 0.08f), mixColor(fill, 0xFF000000, 0.12f));
+		GuiDraw.fillGradient(g, x, y, w, h, mix(fill, 0xFFFFFFFF, 0.08f), mix(fill, 0xFF000000, 0.12f));
 		GuiDraw.border(g, x, y, w, h, 0x40FFFFFF, 0.5f);
 		Long amount = bets.get(key);
 		if (amount != null && amount > 0) {
@@ -1156,8 +1117,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 					ci = i;
 				}
 			}
-			drawChip(g, x + w / 2f, y + h / 2f, 7.5f, CHIP_COLORS[ci]);
-			centered(g, shortAmount(amount), x + w / 2f, y + h / 2f - 5, 10, ci == 0 || ci == 4 ? 0xFF111111 : 0xFFFFFFFF, T.SMALL);
+			drawChip(g, x + w / 2f, y + h / 2f, 7.5f, ci, amount, 10);
 		} else {
 			centered(g, lbl, x + w / 2f, y, h, 0xFFFFFFFF, lbl.length() > 2 ? T.SMALL : T.BODY);
 		}
@@ -1166,40 +1126,32 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				bets.merge(key, CHIPS[chip], Long::sum);
 			}
 		}, () -> {
-			if (locked) {
-				return;
-			}
-			Long now = bets.get(key);
-			if (now != null) {
-				long rest = now - CHIPS[chip];
-				if (rest <= 0) {
-					bets.remove(key);
-				} else {
-					bets.put(key, rest);
-				}
+			if (!locked) {
+				bets.computeIfPresent(key, (k, v) -> v > CHIPS[chip] ? v - CHIPS[chip] : null);
 			}
 		}));
 	}
 
-	private boolean wins(String key, int n) {
+	private static boolean wins(String key, int n) {
 		String[] p = key.split(":");
 		int v = Integer.parseInt(p[1]);
-		return switch (p[0]) {
-			case "straight" -> v == n;
-			case "red" -> n != 0 && isRed(n);
-			case "black" -> n != 0 && !isRed(n);
-			case "odd" -> n != 0 && n % 2 == 1;
-			case "even" -> n != 0 && n % 2 == 0;
-			case "low" -> n >= 1 && n <= 18;
+		if (p[0].equals("straight")) {
+			return v == n;
+		}
+		return n != 0 && switch (p[0]) {
+			case "red" -> isRed(n);
+			case "black" -> !isRed(n);
+			case "odd" -> n % 2 == 1;
+			case "even" -> n % 2 == 0;
+			case "low" -> n <= 18;
 			case "high" -> n >= 19;
-			case "dozen" -> n != 0 && (n - 1) / 12 + 1 == v;
-			case "column" -> n != 0 && (n - 1) % 3 + 1 == v;
+			case "dozen" -> (n - 1) / 12 + 1 == v;
+			case "column" -> (n - 1) % 3 + 1 == v;
 			default -> false;
 		};
 	}
 
 	private void spinRoulette() {
-		long total = 0;
 		JsonArray arr = new JsonArray();
 		for (Map.Entry<String, Long> e : bets.entrySet()) {
 			String[] p = e.getKey().split(":");
@@ -1208,9 +1160,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			b.addProperty("value", Integer.parseInt(p[1]));
 			b.addProperty("amount", e.getValue());
 			arr.add(b);
-			total += e.getValue();
 		}
-		if (total > spendable()) {
+		long staked = sum(bets);
+		if (staked > spendable()) {
 			setStatus(debtMessage(), true);
 			return;
 		}
@@ -1221,34 +1173,27 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		rouletteNumber = -1;
 		rouletteWin = 0;
 		planned = false;
-		if (rouletteNumber < 0 && ballRadius < 0.9f) {
+		if (ballRadius < 0.9f) {
 			// first spin: the ball starts on the rim
 			ballRadius = BALL_RIM;
 		}
 		launchFrom = ballRadius;
 		launchAt = time;
 		lastBets = new LinkedHashMap<>(bets);
-		balance -= total;
-		final long staked = total;
-		CasinoApi.call("/roulette", body).thenAccept(r -> Minecraft.getInstance().execute(() -> {
+		balance -= staked;
+		call("/roulette", body, r -> {
 			busy = false;
 			if (!r.ok()) {
 				rolling = false;
-				applyAccount(r.body(), false);
-				if (r.body() == null) {
-					balance += staked;
-				}
-				setStatus(r.error(), true);
+				failed(r, staked);
 				return;
 			}
-			int number = r.body().get("number").getAsInt();
-			planRoll(number);
-			rouletteNumber = -1;
-			pendingNumber = number;
+			pendingNumber = r.body().get("number").getAsInt();
+			planRoll();
 			pendingBalance = r.body().get("balance").getAsLong();
 			pendingBalanceAt = rollStart + ROLL_TIME;
 			rouletteWinPending = r.body().get("win").getAsLong();
-		}));
+		});
 	}
 
 	private int pendingNumber = -1;
@@ -1266,6 +1211,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final float LAND_TIME = 4.1f;
 	private static final float BALL_RIM = 1.04f;
 	private static final float BALL_POCKET = 0.74f;
+	private static final float TAU = (float) (Math.PI * 2);
 	private float wheelVel = WHEEL_IDLE;
 	private float ballVel;
 	private boolean planned;
@@ -1274,26 +1220,21 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private float planB0;
 	private float planBv0;
 	private float planB1;
-	private float planPocket;
 	private float launchFrom = BALL_RIM;
 	private float launchAt;
 
-	private void planRoll(int number) {
+	private void planRoll() {
 		rollStart = time;
 		planned = true;
 		planW0 = wheelAngle;
 		planWv0 = wheelVel;
 		planB0 = ballAngle;
 		planBv0 = ballVel;
-		planPocket = pocketAngle(number);
-		float wheelLand = wheelAt(LAND_TIME);
-		float wheelVelLand = wheelVelAt(LAND_TIME);
 		// land after roughly the distance the average speed covers, on the right pocket
-		float guess = planB0 + (planBv0 + wheelVelLand) * 0.5f * LAND_TIME;
-		float target = wheelLand + planPocket;
-		float tau = (float) (Math.PI * 2);
+		float guess = planB0 + (planBv0 + wheelVelAt(LAND_TIME)) * 0.5f * LAND_TIME;
+		float target = wheelAt(LAND_TIME) + pocketAngle(pendingNumber);
 		// rounded towards more travel, so the ball never has to run backwards to make it
-		planB1 = target + (float) Math.floor((guess - target) / tau) * tau;
+		planB1 = target + (float) Math.floor((guess - target) / TAU) * TAU;
 	}
 
 	private float wheelAt(float s) {
@@ -1307,7 +1248,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return s >= ROLL_TIME ? WHEEL_IDLE : planWv0 + (WHEEL_IDLE - planWv0) * s / ROLL_TIME;
 	}
 
-	private void advanceWheel(float dt) {
+	private void advanceWheel() {
 		if (!rolling) {
 			wheelVel += (WHEEL_IDLE - wheelVel) * Math.min(1f, dt * 3f);
 			wheelAngle += dt * wheelVel;
@@ -1331,7 +1272,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float s = time - rollStart;
 		wheelAngle = wheelAt(s);
 		wheelVel = wheelVelAt(s);
-		float tau = (float) (Math.PI * 2);
 		if (s < LAND_TIME) {
 			float u = s / LAND_TIME;
 			float u2 = u * u;
@@ -1347,28 +1287,26 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			ballRadius = BALL_RIM + (BALL_POCKET - BALL_RIM) * fall + Math.abs(bounce);
 		} else {
 			// in the pocket: it turns with the wheel
-			float landWheel = wheelAt(LAND_TIME);
-			ballAngle = planB1 + (wheelAngle - landWheel);
+			ballAngle = planB1 + (wheelAngle - wheelAt(LAND_TIME));
 			ballVel = wheelVel;
 			ballRadius = BALL_POCKET;
 		}
 		if (s >= ROLL_TIME) {
 			rolling = false;
 			planned = false;
-			wheelAngle = floorModF(wheelAngle, tau);
+			wheelAngle = floorModF(wheelAngle, TAU);
 			rouletteNumber = pendingNumber;
 			rouletteDoneAt = time;
 			rouletteWin = rouletteWinPending;
 			rouletteHistory.add(0, String.valueOf(rouletteNumber));
 			while (rouletteHistory.size() > 9) {
-				rouletteHistory.remove(rouletteHistory.size() - 1);
+				rouletteHistory.removeLast();
 			}
 			if (rouletteWin > 0) {
 				burstCoins(cx0() + 77, cy0() + 82, rouletteWin >= 10L * Math.max(1, sum(lastBets)) ? 50 : 18);
-				setStatus(rouletteNumber + " " + colorName(rouletteNumber) + ". You won " + fmt(rouletteWin) + ".", false);
-			} else {
-				setStatus(rouletteNumber + " " + colorName(rouletteNumber) + ". No win.", false);
 			}
+			String color = rouletteNumber == 0 ? "green" : isRed(rouletteNumber) ? "red" : "black";
+			setStatus(rouletteNumber + " " + color + (rouletteWin > 0 ? ". You won " + fmt(rouletteWin) + "." : ". No win."), false);
 			bets.clear();
 		}
 	}
@@ -1377,7 +1315,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return t * t * (3f - 2f * t);
 	}
 
-	private float pocketAngle(int number) {
+	private static float pocketAngle(int number) {
 		for (int i = 0; i < WHEEL.length; i++) {
 			if (WHEEL[i] == number) {
 				return (float) (i * Math.PI * 2 / WHEEL.length);
@@ -1394,8 +1332,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float inner = r * 0.55f;
 		int bands = 6;
 		for (int i = 0; i < WHEEL.length; i++) {
-			int n = WHEEL[i];
-			int col = n == 0 ? 0xFF15803D : isRed(n) ? 0xFFB91C1C : 0xFF16181D;
+			int col = pocketColor(WHEEL[i]);
 			float a = wheelAngle + i * seg - (float) Math.PI / 2f;
 			for (int b = 0; b < bands; b++) {
 				float r0 = inner + (r - inner) * b / bands;
@@ -1420,7 +1357,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		GuiDraw.circle(g, cx, cy, inner, 0xFF5A3418);
 		GuiDraw.circle(g, cx, cy, inner * 0.72f, 0xFF7A4A22);
 		for (int k = 0; k < 4; k++) {
-			float a = wheelAngle * 1f + k * (float) Math.PI / 2f;
+			float a = wheelAngle + k * (float) Math.PI / 2f;
 			GuiDraw.stroke(g, cx, cy, cx + (float) Math.cos(a) * inner * 0.7f, cy + (float) Math.sin(a) * inner * 0.7f, 2.4f, 0xFFD4AF37);
 		}
 		GuiDraw.circle(g, cx, cy, 4, 0xFFD4AF37);
@@ -1435,21 +1372,19 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	// ================================================================== send
 
-	private void drawSend(GuiGraphicsExtractor g, int mx, int my, int y, int h) {
-		int x0 = cx0();
+	private void drawSend(GuiGraphicsExtractor g, int x0, int y) {
 		int cw = (CW - 10) / 2;
-		card(g, x0, y, cw, h);
+		card(g, x0, y, cw, CH);
 		float x = x0 + 14;
 		float w = cw - 28;
 		label(g, "Send chips", x, y + 10, 16, TEXT, T.TITLE);
-		label(g, "Player", x, y + 32, 12, MUTED, T.SMALL);
-		field(g, mx, my, 2, x, y + 45, w, "Minecraft name");
-		label(g, "Amount", x, y + 76, 12, MUTED, T.SMALL);
-		field(g, mx, my, 3, x, y + 89, w, "0");
-		button(g, mx, my, x, y + 122, w, 28, "Send", !busy && !fields[2].isBlank() && parse(fields[3]) > 0, true, null, this::sendChips);
-		label(g, fitText("Arrives right away. New players start with 1,000.", w, T.SMALL), x, y + 154, 12, MUTED, T.SMALL);
-		RoundRect.fill(g, x, y + 172, w, 1, 0.5f, withA(TEXT, 0x16));
-		label(g, "Inbox", x, y + 178, 12, MUTED, T.SMALL);
+		caption(g, "Player", x, y + 32);
+		field(g, 2, x, y + 45, w, "Minecraft name");
+		caption(g, "Amount", x, y + 76);
+		field(g, 3, x, y + 89, w, "0");
+		button(g, x, y + 122, w, 28, "Send", canSend(), true, null, this::sendChips);
+		caption(g, fitText("Arrives right away. New players start with 1,000.", w, T.SMALL), x, y + 154);
+		section(g, "Inbox", x, y + 172, w);
 		if (inbox.isEmpty()) {
 			label(g, "Nothing yet", x, y + 192, 12, FAINT, T.BODY);
 		}
@@ -1458,24 +1393,24 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 
 		int lx = x0 + cw + 10;
-		card(g, lx, y, cw, h);
+		card(g, lx, y, cw, CH);
 		label(g, "Leaderboard", lx + 14, y + 10, 16, TEXT, T.TITLE);
 		float rw = tw("Refresh", T.BODY) + 20;
-		chipButton(g, mx, my, lx + cw - 12 - rw, y + 6, "Refresh", !busy, this::refreshTop);
+		chipButton(g, lx + cw - 12 - rw, y + 6, "Refresh", !busy, this::refreshTop);
 		float rowH = 19;
 		for (int i = 0; i < top10.size(); i++) {
 			String[] row = top10.get(i);
 			float ry = y + 36 + i * (rowH + 1);
 			boolean me = row[0].equalsIgnoreCase(name);
 			if (me) {
-				RoundRect.horizontal(g, lx + 8, ry, cw - 16, rowH, rowH / 2f, withA(primary, 0x40), withA(primary2, 0x14));
+				RoundRect.horizontal(g, lx + 8, ry, cw - 16, rowH, rowH / 2f, withAlpha(primary, 0x40), withAlpha(primary, 0x14));
 			} else if ((i & 1) == 0) {
-				RoundRect.fill(g, lx + 8, ry, cw - 16, rowH, rowH / 2f, withA(TEXT, 0x06));
+				RoundRect.fill(g, lx + 8, ry, cw - 16, rowH, rowH / 2f, withAlpha(TEXT, 0x06));
 			}
 			int medal = i == 0 ? GOLD : i == 1 ? 0xFFC9D1DB : i == 2 ? 0xFFD08A4A : 0;
 			float mcx = lx + 20;
 			if (medal != 0) {
-				RoundRect.vertical(g, mcx - 7, ry + rowH / 2f - 7, 14, 14, 7, mixColor(medal, 0xFFFFFFFF, 0.25f), mixColor(medal, 0xFF000000, 0.15f));
+				RoundRect.vertical(g, mcx - 7, ry + rowH / 2f - 7, 14, 14, 7, mix(medal, 0xFFFFFFFF, 0.25f), mix(medal, 0xFF000000, 0.15f));
 			}
 			centered(g, String.valueOf(i + 1), mcx, ry, rowH, medal != 0 ? 0xFF15110A : MUTED, T.SMALL);
 			label(g, fitText(row[0], cw - 100, T.BODY), lx + 34, ry, rowH, me ? primary : TEXT, T.BODY);
@@ -1486,57 +1421,70 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 	}
 
+	private boolean canSend() {
+		return !busy && !fields[2].isBlank() && parse(fields[3]) > 0;
+	}
+
 	private void sendChips() {
 		long amount = parse(fields[3]);
-		String to = fields[2].trim();
 		JsonObject body = new JsonObject();
-		body.addProperty("to", to);
+		body.addProperty("to", fields[2].trim());
 		body.addProperty("amount", amount);
 		busy = true;
-		CasinoApi.call("/send", body).thenAccept(r -> Minecraft.getInstance().execute(() -> {
+		call("/send", body, r -> {
 			busy = false;
-			applyAccount(r.body(), false);
 			if (!r.ok()) {
-				setStatus(r.error(), true);
+				failed(r, 0);
 				return;
 			}
-			setStatus("Sent " + fmt(amount) + " chips to " + str(r.body(), "to") + ".", false);
+			applyAccount(r.body(), false);
+			setStatus("Sent " + fmt(amount) + " chips to " + Json.string(r.body(), "to") + ".", false);
 			fields[3] = "";
 			refreshTop();
-		}));
+		});
 	}
 
 	private void refreshTop() {
-		CasinoApi.call("/top", new JsonObject()).thenAccept(r -> Minecraft.getInstance().execute(() -> {
+		call("/top", new JsonObject(), r -> {
 			if (!r.ok()) {
 				return;
 			}
 			top10.clear();
 			for (JsonElement e : r.body().getAsJsonArray("top")) {
 				JsonObject o = e.getAsJsonObject();
-				top10.add(new String[] {str(o, "name"), fmt(o.get("balance").getAsLong())});
+				top10.add(new String[] {Json.string(o, "name"), fmt(o.get("balance").getAsLong())});
 			}
 			applyAccount(r.body(), false);
-		}));
+		});
 	}
 
 	// ================================================================== shared widgets
 
+	/** Small muted text over a field or list. */
+	private void caption(GuiGraphicsExtractor g, String s, float x, float y) {
+		label(g, s, x, y, 12, MUTED, T.SMALL);
+	}
+
+	/** A dividing line with the caption of what follows under it. */
+	private void section(GuiGraphicsExtractor g, String s, float x, float y, float w) {
+		RoundRect.fill(g, x, y, w, 1, 0.5f, withAlpha(TEXT, 0x16));
+		caption(g, s, x, y + 6);
+	}
+
 	private static final String[] QUICK = {"1/2", "2x", "+100", "Max"};
 
 	/** Bet field with the quick buttons in a row under it. */
-	private void betField(GuiGraphicsExtractor g, int mx, int my, int idx, float x, float y, float w) {
-		field(g, mx, my, idx, x, y, w, "Bet");
-		float by = y + 30;
+	private void betField(GuiGraphicsExtractor g, int idx, float x, float y, float w) {
+		field(g, idx, x, y, w, "Bet");
 		float bw = (w - 3 * 5) / 4f;
 		for (int i = 0; i < QUICK.length; i++) {
-			quickButton(g, mx, my, idx, i, x + i * (bw + 5), by, bw, 20);
+			quickButton(g, idx, i, x + i * (bw + 5), y + 30, bw, 20);
 		}
 	}
 
-	private void quickButton(GuiGraphicsExtractor g, int mx, int my, int idx, int k, float x, float y, float w, float h) {
-		boolean hot = hovered(mx, my, x, y, w, h);
-		box(g, x, y, w, h, hot ? containerHigh : container, hot ? dev.stray.client.ui.SignatureLook.LINE_HOT : line);
+	private void quickButton(GuiGraphicsExtractor g, int idx, int k, float x, float y, float w, float h) {
+		boolean hot = hovered(x, y, w, h);
+		box(g, x, y, w, h, hot ? PICKED : RAISED, hot ? LINE_HOT : LINE);
 		centered(g, QUICK[k], x + w / 2f, y, h, hot ? TEXT : MUTED, T.BODY);
 		hit(x, y, w, h, () -> {
 			long v = parse(fields[idx]);
@@ -1551,11 +1499,11 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		});
 	}
 
-	private void field(GuiGraphicsExtractor g, int mx, int my, int idx, float x, float y, float w, String placeholder) {
+	private void field(GuiGraphicsExtractor g, int idx, float x, float y, float w, String placeholder) {
 		float h = 24;
 		boolean focused = focus == idx;
-		boolean hot = hovered(mx, my, x, y, w, h);
-		dev.stray.client.ui.SignatureLook.field(g, x, y, w, h, hot, focused);
+		boolean hot = hovered(x, y, w, h);
+		SignatureLook.field(g, x, y, w, h, hot, focused);
 		String value = fields[idx];
 		boolean empty = value.isEmpty();
 		String shown = empty ? placeholder : (idx == 2 ? value : sum(value) ? value + " = " + grouped(value) : grouped(value));
@@ -1571,17 +1519,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	 * Material button: primary is the accent gradient with on-primary text, secondary a tonal
 	 * surface. A key hint sits in its own small chip after the label.
 	 */
-	private void button(GuiGraphicsExtractor g, int mx, int my, float x, float y, float w, float h, String lbl, boolean on, boolean primaryStyle, String hint, Runnable action) {
-		boolean hot = on && hovered(mx, my, x, y, w, h);
-		int tc;
-		if (!on) {
-			box(g, x, y, w, h, surface, line);
-			tc = FAINT;
-		} else {
-			int edge = primaryStyle ? primary : hot ? dev.stray.client.ui.SignatureLook.LINE_HOT : line;
-			box(g, x, y, w, h, hot ? containerHigh : container, edge);
-			tc = TEXT;
-		}
+	private void button(GuiGraphicsExtractor g, float x, float y, float w, float h, String lbl, boolean on, boolean primaryStyle, String hint, Runnable action) {
+		boolean hot = on && hovered(x, y, w, h);
+		int tc = on ? TEXT : FAINT;
+		box(g, x, y, w, h, !on ? BG : hot ? PICKED : RAISED, on && primaryStyle ? primary : hot ? LINE_HOT : LINE);
 		T fontSize = h >= 28 ? T.TITLE : T.BODY;
 		float labelW = tw(lbl, fontSize);
 		if (hint != null && on) {
@@ -1592,7 +1533,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			label(g, lbl, sx, y, h, tc, fontSize);
 			float hx = sx + labelW + 6;
 			float hy = y + (h - hh) / 2f;
-			RoundRect.fill(g, hx, hy, hw, hh, 2, containerHigh);
+			RoundRect.fill(g, hx, hy, hw, hh, 2, PICKED);
 			centered(g, hint, hx + hw / 2f, hy, hh, MUTED, T.SMALL);
 		} else {
 			centered(g, lbl, x + w / 2f, y, h, tc, fontSize);
@@ -1603,33 +1544,24 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	}
 
 	/** A small tonal pill button sized to its label. Returns the x after it (with a gap). */
-	private float chipButton(GuiGraphicsExtractor g, int mx, int my, float x, float y, String lbl, boolean on, Runnable action) {
-		float h = 24;
+	private float chipButton(GuiGraphicsExtractor g, float x, float y, String lbl, boolean on, Runnable action) {
 		float w = tw(lbl, T.BODY) + 20;
-		button(g, mx, my, x, y, w, h, lbl, on, false, null, action);
+		button(g, x, y, w, 24, lbl, on, false, null, action);
 		return x + w + 6;
 	}
 
-	private float badge(GuiGraphicsExtractor g, float x, float y, float h, String lbl, int from, int to, int fg) {
-		float w = badgeWidth(lbl, h);
-		RoundRect.horizontal(g, x, y, w, h, CR, from, to);
-		centered(g, lbl, x + w / 2f, y, h, fg, T.BODY);
-		return x + w;
-	}
-
-	private float badgeWidth(String lbl, float h) {
-		return tw(lbl, T.BODY) + h;
-	}
-
-	private void drawChip(GuiGraphicsExtractor g, float cx, float cy, float r, int color) {
+	/** A chip of the kind {@code index} with an amount on it, written in a line {@code textH} high. */
+	private void drawChip(GuiGraphicsExtractor g, float cx, float cy, float r, int index, long amount, float textH) {
+		int color = CHIP_COLORS[index];
 		GuiDraw.circle(g, cx, cy + 1, r, 0x70000000);
 		GuiDraw.circle(g, cx, cy, r, color);
-		GuiDraw.circle(g, cx, cy, r * 0.72f, mixColor(color, 0xFFFFFFFF, 0.25f));
+		GuiDraw.circle(g, cx, cy, r * 0.72f, mix(color, 0xFFFFFFFF, 0.25f));
 		GuiDraw.circle(g, cx, cy, r * 0.58f, color);
 		for (int k = 0; k < 4; k++) {
 			float a = k * (float) Math.PI / 2f + 0.4f;
 			GuiDraw.circle(g, cx + (float) Math.cos(a) * r * 0.86f, cy + (float) Math.sin(a) * r * 0.86f, r * 0.13f, 0xE0FFFFFF);
 		}
+		centered(g, shortAmount(amount), cx, cy - textH / 2f, textH, index == 0 || index == 4 ? 0xFF111111 : 0xFFFFFFFF, T.SMALL);
 	}
 
 	private void drawChevron(GuiGraphicsExtractor g, float x, float y, int color, boolean right) {
@@ -1648,7 +1580,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 	}
 
-	private void updateCoins(GuiGraphicsExtractor g, float dt) {
+	private void updateCoins(GuiGraphicsExtractor g) {
 		for (int i = coins.size() - 1; i >= 0; i--) {
 			float[] c = coins.get(i);
 			c[0] += c[2] * dt;
@@ -1661,22 +1593,19 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				continue;
 			}
 			float a = Math.min(1f, c[4]);
-			float wobble = Math.abs((float) Math.cos(c[5]));
-			GuiDraw.circle(g, c[0], c[1], 3.2f * Math.max(0.3f, wobble), alpha(GOLD, a));
-			GuiDraw.circle(g, c[0], c[1], 2f * Math.max(0.3f, wobble), alpha(0xFFFFE9A8, a));
+			float wobble = Math.max(0.3f, Math.abs((float) Math.cos(c[5])));
+			GuiDraw.circle(g, c[0], c[1], 3.2f * wobble, fade(GOLD, a));
+			GuiDraw.circle(g, c[0], c[1], 2f * wobble, fade(0xFFFFE9A8, a));
 		}
 	}
 
 	// ================================================================== input
 
 	private record Hit(float x, float y, float w, float h, Runnable left, Runnable right) {
-		Hit(float x, float y, float w, float h, Runnable left) {
-			this(x, y, w, h, left, null);
-		}
 	}
 
 	private void hit(float x, float y, float w, float h, Runnable action) {
-		hits.add(new Hit(x, y, w, h, action));
+		hits.add(new Hit(x, y, w, h, action, null));
 	}
 
 	@Override
@@ -1687,7 +1616,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit h = hits.get(i);
 			if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h) {
-				Runnable r = dev.stray.client.input.MouseButtons.right(event) ? h.right : h.left;
+				Runnable r = MouseButtons.right(event) ? h.right : h.left;
 				if (r != null) {
 					r.run();
 					return true;
@@ -1705,7 +1634,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			if (key == InputConstants.KEY_LEFT || key == InputConstants.KEY_RIGHT || key == InputConstants.KEY_HOME || key == InputConstants.KEY_END) {
 				return true;
 			}
-			if (dev.stray.client.ui.TextKeys.key(event, field(focus))) {
+			if (TextKeys.key(event, field(focus))) {
 				return true;
 			}
 			if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
@@ -1715,7 +1644,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 					spin();
 				} else if (f == 1 && !busy) {
 					deal();
-				} else if (f >= 2 && !busy && !fields[2].isBlank() && parse(fields[3]) > 0) {
+				} else if (f >= 2 && canSend()) {
 					sendChips();
 				}
 				return true;
@@ -1735,14 +1664,14 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		if (busy) {
 			return false;
 		}
-		String phase = bj == null ? "none" : str(bj, "phase");
+		String phase = Json.string(bj, "phase");
 		boolean animating = time < lastCardTime() + 0.1f;
 		if (key == InputConstants.KEY_SPACE) {
 			if (tab == 0 && !spinning && spendable() > 0) {
 				spin();
 				return true;
 			}
-			if (tab == 1 && !animating && (bj == null || "done".equals(phase)) && spendable() > 0) {
+			if (tab == 1 && !animating && (bj == null || phase.equals("done")) && spendable() > 0) {
 				deal();
 				return true;
 			}
@@ -1753,17 +1682,17 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			return false;
 		}
 		if (tab == 1 && !animating) {
-			if ("player".equals(phase)) {
+			if (phase.equals("player")) {
 				switch (key) {
 					case InputConstants.KEY_H -> act("hit");
 					case InputConstants.KEY_S -> act("stand");
 					case InputConstants.KEY_D -> {
-						if (bj.get("canDouble").getAsBoolean()) {
+						if (can("Double")) {
 							act("double");
 						}
 					}
 					case InputConstants.KEY_P -> {
-						if (bj.get("canSplit").getAsBoolean()) {
+						if (can("Split")) {
 							act("split");
 						}
 					}
@@ -1773,7 +1702,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				}
 				return true;
 			}
-			if ("insurance".equals(phase) && (key == InputConstants.KEY_Y || key == InputConstants.KEY_N)) {
+			if (phase.equals("insurance") && (key == InputConstants.KEY_Y || key == InputConstants.KEY_N)) {
 				act(key == InputConstants.KEY_Y ? "insurance" : "noinsurance");
 				return true;
 			}
@@ -1790,7 +1719,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		if (focus < 0) {
 			return super.charTyped(event);
 		}
-		if (dev.stray.client.ui.TextKeys.takeSelection(field(focus).key())) {
+		if (TextKeys.takeSelection(field(focus).key())) {
 			fields[focus] = "";
 		}
 		String s = event.codepointAsString();
@@ -1801,7 +1730,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 			}
 		} else if (s.matches("[0-9]") && v.length() < (sum(v) ? 24 : 12)) {
 			fields[focus] = (v.equals("0") ? "" : v) + s;
-		} else if ((s.equals("k") || s.equals("K")) && !v.isEmpty() && Character.isDigit(v.charAt(v.length() - 1)) && v.length() < (sum(v) ? 21 : 9)) {
+		} else if (s.equalsIgnoreCase("k") && !v.isEmpty() && Character.isDigit(v.charAt(v.length() - 1)) && v.length() < (sum(v) ? 21 : 9)) {
 			fields[focus] = v + "000";
 		} else if (s.matches("[-+*/().xX]") && v.length() < 24) {
 			fields[focus] = (v.equals("0") ? "" : v) + s;
@@ -1810,18 +1739,23 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	}
 
 	/** Field {@code index} for the shared text keys: names take [A-Za-z0-9_], amounts take digits. */
-	private dev.stray.client.ui.TextKeys.Field field(int index) {
+	private TextKeys.Field field(int index) {
 		boolean name = index == 2;
-		return new dev.stray.client.ui.TextKeys.Field(
+		return new TextKeys.Field(
 			"casino-" + index,
 			() -> fields[index],
 			v -> fields[index] = v,
 			name ? 16 : 12,
-			raw -> dev.stray.client.ui.TextKeys.singleLine(raw).replaceAll(name ? "[^A-Za-z0-9_]" : "[^0-9]", "")
+			raw -> TextKeys.singleLine(raw).replaceAll(name ? "[^A-Za-z0-9_]" : "[^0-9]", "")
 		);
 	}
 
 	// ================================================================== account
+
+	/** Asks the server, then hands the answer to the screen on the render thread. */
+	private static void call(String path, JsonObject body, Consumer<CasinoApi.Result> then) {
+		CasinoApi.call(path, body).thenAccept(r -> Minecraft.getInstance().execute(() -> then.accept(r)));
+	}
 
 	private void applyAccount(JsonObject body, boolean first) {
 		if (body == null) {
@@ -1832,14 +1766,15 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 		if (body.has("balance") && body.get("balance").isJsonPrimitive()) {
 			balance = body.get("balance").getAsLong();
-			pendingBalance = Long.MIN_VALUE;
+			pendingBalance = UNKNOWN;
 			if (first) {
 				shownBalance = balance;
 			}
 		}
-		if (body.has("inbox") && body.get("inbox").isJsonArray()) {
-			for (JsonElement e : body.getAsJsonArray("inbox")) {
-				String t = str(e.getAsJsonObject(), "text");
+		JsonArray news = Json.array(body, "inbox");
+		if (news != null) {
+			for (JsonElement e : news) {
+				String t = Json.string(e.getAsJsonObject(), "text");
 				inbox.add(0, t);
 				Minecraft client = Minecraft.getInstance();
 				if (client.player != null) {
@@ -1847,9 +1782,10 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				}
 			}
 		}
-		if (body.has("blackjack") && body.get("blackjack").isJsonObject() && bj == null) {
+		JsonObject open = Json.object(body, "blackjack");
+		if (open != null && bj == null) {
 			// a hand left open last time
-			showBlackjack(body.getAsJsonObject("blackjack"), false);
+			showBlackjack(open, false);
 		}
 	}
 
@@ -1871,9 +1807,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private static Component comp(String s, T t) {
 		return switch (t) {
-			case SMALL -> dev.stray.client.ui.MenuFont.shadowSmall(s);
-			case BODY -> dev.stray.client.ui.MenuFont.shadow(s);
-			case TITLE -> dev.stray.client.ui.MenuFont.shadowTitle(s);
+			case SMALL -> MenuFont.shadowSmall(s);
+			case BODY -> MenuFont.shadow(s);
+			case TITLE -> MenuFont.shadowTitle(s);
 		};
 	}
 
@@ -1923,7 +1859,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private void icon(GuiGraphicsExtractor g, String code, float x, float boxY, float boxH, int color) {
 		g.pose().pushMatrix();
 		g.pose().translate(snap(x), snap(boxY + (boxH - 9f) / 2f));
-		GuiDraw.text(g, font, Component.literal(code).withStyle(dev.stray.client.ui.MenuFont.ICON), 0, 0, color, false);
+		GuiDraw.text(g, font, Component.literal(code).withStyle(MenuFont.ICON), 0, 0, color, false);
 		g.pose().popMatrix();
 	}
 
@@ -1943,12 +1879,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		GuiDraw.text(g, font, s, x, y, scale, color, false);
 	}
 
-	private float glyphWidth(String s) {
-		return font.width(s);
-	}
-
-	private static boolean hovered(double mx, double my, float x, float y, float w, float h) {
-		return mx >= x && mx < x + w && my >= y && my < y + h;
+	private boolean hovered(float x, float y, float w, float h) {
+		return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
 	}
 
 	private static boolean isRed(int n) {
@@ -1960,8 +1892,9 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return false;
 	}
 
-	private static String colorName(int n) {
-		return n == 0 ? "green" : isRed(n) ? "red" : "black";
+	/** A number's colour on the wheel and the board. */
+	private static int pocketColor(int n) {
+		return n == 0 ? 0xFF15803D : isRed(n) ? 0xFFB91C1C : 0xFF16181D;
 	}
 
 	/** Whether an amount is typed as a sum, like 5*64. */
@@ -1971,7 +1904,7 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 
 	private static long parse(String s) {
 		try {
-			return s == null || s.isBlank() ? 0 : sum(s) ? Math.max(0, dev.stray.client.util.MathText.whole(s, false, 0)) : Long.parseLong(s.trim());
+			return s == null || s.isBlank() ? 0 : sum(s) ? Math.max(0, MathText.whole(s, false, 0)) : Long.parseLong(s.trim());
 		} catch (NumberFormatException e) {
 			return 0;
 		}
@@ -2014,12 +1947,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		return String.valueOf(v);
 	}
 
-	private static String str(JsonObject o, String key) {
-		return o != null && o.has(key) && o.get(key).isJsonPrimitive() ? o.get(key).getAsString() : "";
-	}
-
 	private static String untilNextDaily(JsonObject body) {
-		if (body == null || !body.has("nextDaily")) {
+		if (!body.has("nextDaily")) {
 			return "tomorrow";
 		}
 		long ms = body.get("nextDaily").getAsLong() - System.currentTimeMillis();
@@ -2029,26 +1958,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		long h = ms / 3_600_000L;
 		long m = (ms / 60_000L) % 60;
 		return "in " + (h > 0 ? h + "h " : "") + m + "m";
-	}
-
-	private static int withA(int color, int a) {
-		return (a << 24) | (color & 0xFFFFFF);
-	}
-
-	private static int alpha(int color, float a) {
-		int base = (color >>> 24) & 0xFF;
-		return (Math.round(base * Math.max(0f, Math.min(1f, a))) << 24) | (color & 0xFFFFFF);
-	}
-
-	private static int mixColor(int a, int b, float t) {
-		t = Math.max(0f, Math.min(1f, t));
-		int ar = (a >> 16) & 0xFF;
-		int ag = (a >> 8) & 0xFF;
-		int ab = a & 0xFF;
-		int br = (b >> 16) & 0xFF;
-		int bg = (b >> 8) & 0xFF;
-		int bb = b & 0xFF;
-		return (a & 0xFF000000) | (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
 	}
 
 	private static float easeOutBack(float t) {

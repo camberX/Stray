@@ -4,11 +4,16 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.StrayClient;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.autoleap.AutoRag;
 import dev.stray.client.farming.FarmKeys;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import dev.stray.client.input.MouseButtons;
+
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * Toggles between two loadout slots, or three when TriSwap is on, without showing the loadouts menu.
@@ -20,7 +25,7 @@ public final class LoadoutSwap {
 	private static final int WAIT_TICKS = 40;
 	private static boolean wasHeld;
 	private static boolean releaseAttack;
-	private static KeyMapping[] released;
+	private static KeyMapping[] released = {};
 	private static Phase phase = Phase.IDLE;
 	private static int waited;
 	private static int queued = -1;
@@ -60,7 +65,7 @@ public final class LoadoutSwap {
 	 * still before this tick's movement packet.
 	 */
 	public static void onStart(Minecraft client) {
-		if (client == null || client.options == null || phase != Phase.HELD) {
+		if (phase != Phase.HELD) {
 			return;
 		}
 		suppress(client);
@@ -79,50 +84,43 @@ public final class LoadoutSwap {
 	 * and movement packets. Skipped while a screen is open.
 	 */
 	public static void preKeybinds(Minecraft client) {
-		if (client == null || client.options == null) {
-			return;
+		switch (phase) {
+			case RESTORE -> {
+				restore(client);
+				phase = Phase.IDLE;
+			}
+			case RELEASED -> {
+				suppress(client);
+				phase = Phase.RESTORE;
+			}
+			case HELD -> suppress(client);
+			case IDLE -> startPressedOrQueued(client);
 		}
-		if (phase == Phase.RESTORE) {
-			restore(client);
-			phase = Phase.IDLE;
-			return;
-		}
-		if (phase == Phase.RELEASED) {
-			suppress(client);
-			phase = Phase.RESTORE;
-			return;
-		}
-		if (phase == Phase.HELD) {
-			suppress(client);
-			return;
-		}
+	}
+
+	private static void startPressedOrQueued(Minecraft client) {
 		boolean down = held();
 		boolean press = down && !wasHeld;
 		wasHeld = down;
+		if (client.gui.screen() != null || client.player == null) {
+			return;
+		}
 		if (queued >= 0) {
-			if (client.gui.screen() != null || client.player == null || dev.stray.client.dungeon.autoleap.AutoRag.menuJob()) {
-				return;
+			if (!AutoRag.menuJob()) {
+				int index = queued;
+				queued = -1;
+				start(client, index);
 			}
-			int index = queued;
-			queued = -1;
-			start(client, index);
 			return;
 		}
-		if (!press || client.gui.screen() != null || client.player == null || !StrayConfig.get().loadoutsEnabled) {
-			return;
+		int next = press && StrayConfig.get().loadoutsEnabled ? nextSlot() : -1;
+		if (next >= 0) {
+			start(client, next);
 		}
-		int next = nextSlot();
-		if (next < 0) {
-			return;
-		}
-		start(client, next);
 	}
 
 	/** Keeps the released keys up after farm keys relatch attack. */
 	public static void afterFarmKeys(Minecraft client) {
-		if (client == null || client.options == null) {
-			return;
-		}
 		if (phase == Phase.HELD || phase == Phase.RELEASED) {
 			suppress(client);
 		}
@@ -135,14 +133,9 @@ public final class LoadoutSwap {
 
 	private static void start(Minecraft client, int index) {
 		LoadoutsScreen.armHidden(index);
-		boolean pause = FarmKeys.enabled()
-			&& (FarmKeys.breaking() || client.options.keyAttack.isDown() || moving(client.options));
-		if (pause) {
-			capture(client);
-		} else {
-			released = null;
-			releaseAttack = false;
-		}
+		boolean farming = FarmKeys.enabled();
+		releaseAttack = farming && (FarmKeys.breaking() || client.options.keyAttack.isDown());
+		released = farming ? heldMoveKeys(client.options) : new KeyMapping[0];
 		LoadoutsCommands.openHidden();
 		suppress(client);
 		waited = 0;
@@ -154,15 +147,13 @@ public final class LoadoutSwap {
 		if (!OdinClicks.bound(OdinClicks.parseKey(config.loadoutSwapKey))) {
 			return -1;
 		}
-		int[] cycle = cycle(config);
+		List<Integer> cycle = cycle(config);
 		int current = LoadoutsScreen.selectedIndex();
 		int next;
 		if (!config.loadoutSwapTri) {
-			int first = cycle[0];
-			int second = cycle.length > 1 ? cycle[1] : first;
-			if (first == second) {
-				next = first;
-			} else if (current == first) {
+			int first = cycle.getFirst();
+			int second = cycle.getLast();
+			if (current == first) {
 				next = second;
 			} else if (current == second) {
 				next = first;
@@ -171,97 +162,34 @@ public final class LoadoutSwap {
 			}
 			config.loadoutSwapNextIsB = next == first && first != second;
 		} else {
-			int pos = indexOf(cycle, current);
-			int nextPos = pos >= 0 ? (pos + 1) % cycle.length : Math.floorMod(config.loadoutSwapCursor, cycle.length);
-			next = cycle[nextPos];
-			config.loadoutSwapCursor = (nextPos + 1) % cycle.length;
+			int pos = cycle.indexOf(current);
+			int nextPos = pos >= 0 ? (pos + 1) % cycle.size() : Math.floorMod(config.loadoutSwapCursor, cycle.size());
+			next = cycle.get(nextPos);
+			config.loadoutSwapCursor = (nextPos + 1) % cycle.size();
 		}
 		config.save();
 		return next;
 	}
 
 	/** Loadout indexes, in press order, with duplicates dropped. */
-	private static int[] cycle(StrayConfig config) {
-		int first = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotA) - 1;
-		int second = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotB) - 1;
-		if (!config.loadoutSwapTri) {
-			return first == second ? new int[] {first} : new int[] {first, second};
-		}
-		int third = StrayConfig.clampLoadoutSwapSlot(config.loadoutSwapSlotC) - 1;
-		int[] raw = {first, second, third};
-		int count = 0;
-		int[] unique = new int[3];
-		for (int slot : raw) {
-			if (indexOf(unique, slot, count) >= 0) {
-				continue;
-			}
-			unique[count++] = slot;
-		}
-		int[] cycle = new int[count];
-		System.arraycopy(unique, 0, cycle, 0, count);
-		return cycle;
-	}
-
-	private static int indexOf(int[] values, int slot) {
-		return indexOf(values, slot, values.length);
-	}
-
-	private static int indexOf(int[] values, int slot, int length) {
-		for (int i = 0; i < length; i++) {
-			if (values[i] == slot) {
-				return i;
-			}
-		}
-		return -1;
+	private static List<Integer> cycle(StrayConfig config) {
+		int[] slots = {config.loadoutSwapSlotA, config.loadoutSwapSlotB, config.loadoutSwapSlotC};
+		return IntStream.of(slots).limit(config.loadoutSwapTri ? 3 : 2)
+			.map(slot -> StrayConfig.clampLoadoutSwapSlot(slot) - 1).distinct().boxed().toList();
 	}
 
 	private static boolean held() {
 		return StrayClient.menuKeyHeld(StrayConfig.get().loadoutSwapKey);
 	}
 
-	private static boolean moving(Options options) {
-		return options.keyUp.isDown()
-			|| options.keyDown.isDown()
-			|| options.keyLeft.isDown()
-			|| options.keyRight.isDown()
-			|| options.keyJump.isDown()
-			|| options.keySprint.isDown()
-			|| options.keyShift.isDown();
-	}
-
-	private static void capture(Minecraft client) {
-		Options options = client.options;
-		releaseAttack = FarmKeys.breaking() || options.keyAttack.isDown();
-		KeyMapping[] keys = {
-			options.keyUp,
-			options.keyDown,
-			options.keyLeft,
-			options.keyRight,
-			options.keyJump,
-			options.keySprint,
-			options.keyShift
-		};
-		int count = 0;
-		for (KeyMapping key : keys) {
-			if (key.isDown()) {
-				count++;
-			}
-		}
-		released = new KeyMapping[count];
-		int index = 0;
-		for (KeyMapping key : keys) {
-			if (key.isDown()) {
-				released[index++] = key;
-			}
-		}
+	private static KeyMapping[] heldMoveKeys(Options options) {
+		return Stream.of(options.keyUp, options.keyDown, options.keyLeft, options.keyRight, options.keyJump, options.keySprint, options.keyShift)
+			.filter(KeyMapping::isDown).toArray(KeyMapping[]::new);
 	}
 
 	private static void suppress(Minecraft client) {
 		if (releaseAttack) {
 			client.options.keyAttack.setDown(false);
-		}
-		if (released == null) {
-			return;
 		}
 		for (KeyMapping key : released) {
 			key.setDown(false);
@@ -269,26 +197,21 @@ public final class LoadoutSwap {
 	}
 
 	private static void restore(Minecraft client) {
-		if (releaseAttack && (FarmKeys.breaking() || physical(client, client.options.keyAttack))) {
+		if (releaseAttack && (FarmKeys.breaking() || physical(client.options.keyAttack))) {
 			client.options.keyAttack.setDown(true);
 		}
-		if (released != null) {
-			for (KeyMapping key : released) {
-				if (physical(client, key)) {
-					key.setDown(true);
-				}
+		for (KeyMapping key : released) {
+			if (physical(key)) {
+				key.setDown(true);
 			}
 		}
-		released = null;
+		released = new KeyMapping[0];
 		releaseAttack = false;
 	}
 
-	private static boolean physical(Minecraft client, KeyMapping mapping) {
-		if (client.getWindow() == null || mapping == null) {
-			return false;
-		}
+	private static boolean physical(KeyMapping mapping) {
 		InputConstants.Key key = InputConstants.getKey(mapping.saveString());
-		if (key == null || key.equals(InputConstants.UNKNOWN)) {
+		if (key.equals(InputConstants.UNKNOWN)) {
 			return false;
 		}
 		return switch (key.getType()) {

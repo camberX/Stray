@@ -1,9 +1,12 @@
 package dev.stray.client.render;
 
+import dev.stray.Edition;
 import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ClientLevelAccessor;
+import dev.stray.client.slayer.SlayerWorld;
 import dev.stray.client.util.Sight;
+import dev.stray.client.util.Text;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.client.Minecraft;
@@ -28,7 +31,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Pattern;
 
 /**
  * Marks matching mobs for the entity-outline buffer. A custom post shader
@@ -44,14 +46,12 @@ public final class MobGlowRenderer {
 	private static final double HOLOGRAM_XZ = 1.25;
 	private static final double HOLOGRAM_XZ_SQ = HOLOGRAM_XZ * HOLOGRAM_XZ;
 	private static final double HOLOGRAM_UP = 8.0;
-	private static final Pattern STRIP = Pattern.compile("§.");
 	private static List<String> cachedIds;
 	private static Set<EntityType<?>> cachedTypes = Set.of();
 	private static final Object NAME_LOCK = new Object();
 	private static volatile int nameTick = Integer.MIN_VALUE;
 	private static volatile String nameNeedle = "";
 	private static volatile Set<Integer> nameIds = Set.of();
-	private static final Map<UUID, String> remembered = new ConcurrentHashMap<>();
 	private static final Map<Integer, String> packetLabels = new ConcurrentHashMap<>();
 	/** Each entity's own name from its packets, without its passengers' (the base of a merged label). */
 	private static final Map<Integer, String> ownLabels = new ConcurrentHashMap<>();
@@ -65,9 +65,6 @@ public final class MobGlowRenderer {
 	private static final Int2IntOpenHashMap COLOR_CACHE = new Int2IntOpenHashMap();
 
 	private MobGlowRenderer() {
-	}
-
-	public static void init() {
 	}
 
 	/**
@@ -85,7 +82,6 @@ public final class MobGlowRenderer {
 			nameNeedle = "";
 			nameIds = Set.of();
 			COLOR_CACHE.clear();
-			remembered.clear();
 			packetLabels.clear();
 			ownLabels.clear();
 			EspMobPrint.clear();
@@ -96,26 +92,15 @@ public final class MobGlowRenderer {
 		if (label == null || label.isBlank()) {
 			return;
 		}
-		packetLabels.put(entityId, label.toLowerCase(Locale.ROOT));
-		ownLabels.put(entityId, label.toLowerCase(Locale.ROOT));
+		String name = label.toLowerCase(Locale.ROOT);
+		packetLabels.put(entityId, name);
+		ownLabels.put(entityId, name);
 		nameTick = Integer.MIN_VALUE;
-		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || client.player == null) {
-			return;
-		}
-		Entity entity = client.level.getEntity(entityId);
-		if (entity == null) {
-			return;
-		}
-		attachName(client, entity, packetLabels.get(entityId));
 	}
 
 	public static void onPassengersPacket(int vehicleId, int[] passengerIds) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
-			return;
-		}
-		Entity vehicle = client.level.getEntity(vehicleId);
+		Entity vehicle = client.level == null ? null : client.level.getEntity(vehicleId);
 		if (vehicle == null || isHologram(vehicle)) {
 			return;
 		}
@@ -125,16 +110,11 @@ public final class MobGlowRenderer {
 		if (passengerIds != null) {
 			for (int id : passengerIds) {
 				String extra = packetLabels.getOrDefault(id, "");
-				Entity passenger = client.level.getEntity(id);
-				if (extra.isEmpty() && passenger != null) {
-					extra = labelOf(passenger);
-				}
-				combined = joinLabels(combined, extra);
+				combined = joinLabels(combined, extra.isEmpty() ? labelOf(client.level.getEntity(id)) : extra);
 			}
 		}
 		if (!combined.isEmpty()) {
 			packetLabels.put(vehicleId, combined);
-			remembered.put(vehicle.getUUID(), combined);
 			nameTick = Integer.MIN_VALUE;
 		}
 	}
@@ -172,28 +152,20 @@ public final class MobGlowRenderer {
 	}
 
 	public static boolean glowEnabled() {
-		return StrayConfig.get().anyGlow() || dev.stray.client.slayer.SlayerWorld.glowActive();
+		return StrayConfig.get().anyGlow() || SlayerWorld.glowActive();
 	}
 
 	public static int outlineColor(Entity entity) {
 		StrayConfig config = StrayConfig.get();
-		if (!glowEnabled() || entity == null) {
-			return 0;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null || entity == client.player) {
+		if (!glowEnabled() || entity == null || client.player == null || client.level == null || entity == client.player
+			|| hasVanillaGlow(entity)) {
 			return 0;
 		}
-		if (hasVanillaGlow(entity)) {
-			return 0;
-		}
-		int slayer = dev.stray.client.slayer.SlayerWorld.glow(entity);
+		int slayer = SlayerWorld.glow(entity);
 		if (slayer != 0) {
 			// Stray Legit: slayer glow only on what you can see.
-			if (dev.stray.Edition.LEGIT && Sight.occluded(client, client.gameRenderer.mainCamera().position(), entity.getEyePosition())) {
-				return 0;
-			}
-			return slayer;
+			return Edition.LEGIT && Sight.occluded(client, client.gameRenderer.mainCamera().position(), entity.getEyePosition()) ? 0 : slayer;
 		}
 		if (!config.anyGlow() || !isEspTarget(entity, client.player)) {
 			return 0;
@@ -217,13 +189,10 @@ public final class MobGlowRenderer {
 		if (client.player == null || entity == null || entity == client.player) {
 			return false;
 		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.slayer.SlayerWorld.glow(entity) != 0) {
+		if (!Edition.LEGIT && SlayerWorld.glow(entity) != 0) {
 			return true;
 		}
-		if (!StrayConfig.get().anyGlow() || !isEspTarget(entity, client.player)) {
-			return false;
-		}
-		EntityVisuals visuals = outlineVisuals(entity);
+		EntityVisuals visuals = StrayConfig.get().anyGlow() && isEspTarget(entity, client.player) ? outlineVisuals(entity) : null;
 		return visuals != null
 			&& (visuals.glowEnabled && visuals.glowThroughWalls || visuals.hazed() && visuals.hazeThroughWalls);
 	}
@@ -303,9 +272,7 @@ public final class MobGlowRenderer {
 	}
 
 	public static int packColor(int rgb, float opacity) {
-		float clamped = StrayConfig.clamp(opacity, 0.15f, 0.90f);
-		int alpha = Math.round(clamped * 255f);
-		return (alpha << 24) | (rgb & 0xFFFFFF);
+		return RenderCompat.argb(rgb, StrayConfig.clamp(opacity, 0.15f, 0.90f));
 	}
 
 	public static boolean listed(EntityType<?> type) {
@@ -314,29 +281,16 @@ public final class MobGlowRenderer {
 
 	/** Catalog / nametag glow targets, not starred dungeon mobs. */
 	public static boolean catalogOrNametag(Entity entity) {
-		if (entity == null || entity.isRemoved()) {
-			return false;
-		}
-		if (isHologram(entity)) {
-			return false;
-		}
-		if (entity instanceof LivingEntity living && !living.isAlive()) {
-			return false;
-		}
-		return listed(entity.getType()) || nametagHit(entity);
+		return entity != null && markable(entity) && (listed(entity.getType()) || nametagHit(entity));
+	}
+
+	/** Something alive (or never alive), not a hologram. */
+	private static boolean markable(Entity entity) {
+		return !entity.isRemoved() && !isHologram(entity) && !(entity instanceof LivingEntity living && !living.isAlive());
 	}
 
 	private static boolean isEspTarget(Entity entity, Entity player) {
-		if (entity == null || entity == player || entity.isRemoved() || hasVanillaGlow(entity)) {
-			return false;
-		}
-		if (isHologram(entity)) {
-			return false;
-		}
-		if (entity instanceof LivingEntity living && !living.isAlive()) {
-			return false;
-		}
-		return outlineVisuals(entity) != null;
+		return entity != null && entity != player && !hasVanillaGlow(entity) && markable(entity) && outlineVisuals(entity) != null;
 	}
 
 	private static Set<EntityType<?>> selectedTypes() {
@@ -358,20 +312,11 @@ public final class MobGlowRenderer {
 		return types;
 	}
 
-	private static boolean nametagHit(Entity entity) {
-		List<String> needles = needles();
-		if (needles.isEmpty()) {
-			return false;
-		}
-		refreshNameIds(needles);
-		return nameIds.contains(entity.getId());
-	}
-
 	/**
 	 * {@link StrayConfig#nametagEspNeedles()} re-normalizes and copies the
 	 * label list on every call, so only ask it once per tick.
 	 */
-	private static List<String> needles() {
+	private static boolean nametagHit(Entity entity) {
 		Minecraft client = Minecraft.getInstance();
 		int tick = client.player == null ? 0 : client.player.tickCount;
 		synchronized (NAME_LOCK) {
@@ -380,20 +325,14 @@ public final class MobGlowRenderer {
 				cachedNeedles = StrayConfig.get().nametagEspNeedles();
 				cachedNeedleKey = String.join("\n", cachedNeedles);
 			}
-			return cachedNeedles;
-		}
-	}
-
-	private static void refreshNameIds(List<String> needles) {
-		Minecraft client = Minecraft.getInstance();
-		int tick = client.player == null ? 0 : client.player.tickCount;
-		synchronized (NAME_LOCK) {
-			String key = needles == cachedNeedles ? cachedNeedleKey : String.join("\n", needles);
-			if (tick == nameTick && key.equals(nameNeedle)) {
-				return;
+			if (cachedNeedles.isEmpty()) {
+				return false;
 			}
-			rebuildNameIds(client, needles, tick, key);
+			if (tick != nameTick || !cachedNeedleKey.equals(nameNeedle)) {
+				rebuildNameIds(client, cachedNeedles, tick, cachedNeedleKey);
+			}
 		}
+		return nameIds.contains(entity.getId());
 	}
 
 	private static void rebuildNameIds(Minecraft client, List<String> needles, int tick, String key) {
@@ -404,29 +343,16 @@ public final class MobGlowRenderer {
 			return;
 		}
 		Set<Integer> ids = new HashSet<>();
-		Set<UUID> seen = new HashSet<>();
 		Map<UUID, String> plates = new HashMap<>();
 		for (Entity entity : allEntities(client)) {
-			if (entity == null || entity == client.player) {
-				continue;
+			String live = entity != null && entity != client.player && isHologram(entity) ? labelOf(entity) : "";
+			Entity owner = live.isEmpty() ? null : ownerOf(client, entity);
+			if (owner != null) {
+				plates.merge(owner.getUUID(), live, MobGlowRenderer::joinLabels);
 			}
-			seen.add(entity.getUUID());
-			if (!isHologram(entity)) {
-				continue;
-			}
-			String live = labelOf(entity);
-			if (live.isEmpty()) {
-				continue;
-			}
-			Entity owner = ownerOf(client, entity);
-			if (owner == null) {
-				continue;
-			}
-			plates.merge(owner.getUUID(), live, MobGlowRenderer::joinLabels);
-			remembered.put(owner.getUUID(), plates.get(owner.getUUID()));
 		}
 		for (Entity entity : allEntities(client)) {
-			if (!isMob(entity) || hasVanillaGlow(entity)) {
+			if (!isMob(entity) || hasVanillaGlow(entity) || !(entity instanceof LivingEntity living)) {
 				continue;
 			}
 			String plate = plates.getOrDefault(entity.getUUID(), "");
@@ -434,42 +360,18 @@ public final class MobGlowRenderer {
 			for (String n : needles) {
 				boolean named = textHasNeedle(plate, n) || nameMatches(entity, n);
 				boolean otherName = hasOtherName(plate, n);
-				if (otherName && entity instanceof LivingEntity living) {
+				if (otherName) {
 					EspMobPrint.forget(n, living);
-				}
-				if (named && !otherName && entity instanceof LivingEntity living) {
+				} else if (named) {
 					EspMobPrint.learn(n, living);
 				}
-				boolean copy = !otherName && entity instanceof LivingEntity living && EspMobPrint.matches(n, living);
-				if (named || copy) {
-					hit = true;
-				}
+				hit |= named || !otherName && EspMobPrint.matches(n, living);
 			}
 			if (hit) {
 				ids.add(entity.getId());
 			}
 		}
-		remembered.keySet().removeIf(uuid -> !seen.contains(uuid));
 		nameIds = ids;
-	}
-
-	private static void attachName(Minecraft client, Entity named, String live) {
-		String label = live == null || live.isEmpty() ? labelOf(named) : live;
-		if (label.isEmpty()) {
-			return;
-		}
-		if (isMob(named)) {
-			remembered.put(named.getUUID(), label);
-			return;
-		}
-		if (!isHologram(named)) {
-			return;
-		}
-		Entity owner = ownerOf(client, named);
-		if (owner == null) {
-			return;
-		}
-		remembered.merge(owner.getUUID(), label, MobGlowRenderer::joinLabels);
 	}
 
 	private static Entity ownerOf(Minecraft client, Entity hologram) {
@@ -513,22 +415,17 @@ public final class MobGlowRenderer {
 				return true;
 			}
 		}
-		Entity vehicle = entity.getVehicle();
-		return vehicle != null && labelContains(vehicle, needle);
+		return labelContains(entity.getVehicle(), needle);
 	}
 
 	private static boolean hasOtherName(String plate, String needle) {
-		return plate != null && !plate.isEmpty() && looksLikeNameplate(plate) && !textHasNeedle(plate, needle);
+		return looksLikeNameplate(plate) && !textHasNeedle(plate, needle);
 	}
 
 	private static boolean looksLikeNameplate(String text) {
-		String trimmed = text == null ? "" : text.trim();
-		if (trimmed.length() < 3) {
-			return false;
-		}
 		int letters = 0;
-		for (int i = 0; i < trimmed.length(); i++) {
-			if (Character.isLetter(trimmed.charAt(i))) {
+		for (int i = 0; i < text.length(); i++) {
+			if (Character.isLetter(text.charAt(i))) {
 				letters++;
 			}
 		}
@@ -539,23 +436,13 @@ public final class MobGlowRenderer {
 		return textHasNeedle(labelOf(entity), needle);
 	}
 
+	/** Whether the needle is in the text as whole words. */
 	private static boolean textHasNeedle(String text, String needle) {
-		if (text == null || needle == null || text.isEmpty() || needle.isEmpty()) {
-			return false;
-		}
-		int from = 0;
-		while (from <= text.length() - needle.length()) {
-			int at = text.indexOf(needle, from);
-			if (at < 0) {
-				return false;
-			}
-			boolean before = at == 0 || !isWordChar(text.charAt(at - 1));
+		for (int at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
 			int end = at + needle.length();
-			boolean after = end >= text.length() || !isWordChar(text.charAt(end));
-			if (before && after) {
+			if ((at == 0 || !isWordChar(text.charAt(at - 1))) && (end >= text.length() || !isWordChar(text.charAt(end)))) {
 				return true;
 			}
-			from = at + 1;
 		}
 		return false;
 	}
@@ -565,16 +452,10 @@ public final class MobGlowRenderer {
 	}
 
 	private static String joinLabels(String left, String right) {
-		if (left == null || left.isEmpty()) {
-			return right == null ? "" : right;
-		}
-		if (right == null || right.isEmpty() || left.contains(right)) {
+		if (left.contains(right)) {
 			return left;
 		}
-		if (right.contains(left)) {
-			return right;
-		}
-		return left + " " + right;
+		return right.contains(left) ? right : left + " " + right;
 	}
 
 	private static double xzDistSq(Entity a, Entity b) {
@@ -589,7 +470,7 @@ public final class MobGlowRenderer {
 		}
 		StringBuilder out = new StringBuilder();
 		String packet = packetLabels.get(entity.getId());
-		if (packet != null && !packet.isEmpty()) {
+		if (packet != null) {
 			out.append(packet);
 		}
 		append(out, entity.getCustomName());
@@ -622,7 +503,7 @@ public final class MobGlowRenderer {
 		if (text == null) {
 			return;
 		}
-		String raw = STRIP.matcher(text.getString()).replaceAll("").toLowerCase(Locale.ROOT).trim();
+		String raw = Text.strip(text.getString()).toLowerCase(Locale.ROOT).trim();
 		if (raw.isEmpty()) {
 			return;
 		}
@@ -640,7 +521,6 @@ public final class MobGlowRenderer {
 
 	private static boolean isHologram(Entity entity) {
 		return entity.getType() == EntityTypes.ARMOR_STAND
-			|| entity.getType() == EntityTypes.TEXT_DISPLAY
 			|| entity instanceof Display.TextDisplay;
 	}
 

@@ -3,7 +3,6 @@ package dev.stray.client.visual;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.stray.Stray;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
@@ -18,7 +17,6 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -75,7 +73,7 @@ public final class NoammLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		textureReady = true;
 		NativeImage image = new NativeImage(1, 1, false);
 		image.setPixel(0, 0, -1);
-		Minecraft.getInstance().getTextureManager().register(WHITE, new DynamicTexture(() -> "stray-noamm-halo", image));
+		Images.register(WHITE, "stray-noamm-halo", image);
 	}
 
 	private static final class Halo extends EntityModel<AvatarRenderState> {

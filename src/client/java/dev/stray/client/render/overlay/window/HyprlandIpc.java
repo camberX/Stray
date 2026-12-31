@@ -81,26 +81,24 @@ final class HyprlandIpc {
 			return;
 		}
 		stop = false;
-		Thread thread = new Thread(() -> {
+		follower = new Thread(() -> {
 			long pid = ProcessHandle.current().pid();
 			while (!stop) {
+				long pause = 100L;
 				try {
 					place = read(pid);
-					Thread.sleep(100L);
+				} catch (Exception ignored) {
+					pause = 500L;
+				}
+				try {
+					Thread.sleep(pause);
 				} catch (InterruptedException e) {
 					return;
-				} catch (Exception ignored) {
-					try {
-						Thread.sleep(500L);
-					} catch (InterruptedException e) {
-						return;
-					}
 				}
 			}
 		}, "Stray-Hyprland");
-		thread.setDaemon(true);
-		follower = thread;
-		thread.start();
+		follower.setDaemon(true);
+		follower.start();
 	}
 
 	private static Place read(long pid) {

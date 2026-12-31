@@ -1,6 +1,7 @@
 package dev.stray.client.combat;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.stray.client.cs2.Cs2Viewmodel;
 import dev.stray.client.mixin.KeyMappingAccessor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -21,67 +22,51 @@ public final class OdinClicks {
 	}
 
 	public static void rightClick() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null) {
-			return;
-		}
-		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyUse).stray$boundKey();
-		KeyMapping.set(key, true);
-		KeyMapping.click(key);
-		KeyMapping.set(key, false);
-		dev.stray.client.cs2.Cs2Viewmodel.clicked();
+		click(Minecraft.getInstance().options.keyUse);
+		Cs2Viewmodel.clicked();
 	}
 
 	public static void leftClick() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null) {
-			return;
-		}
-		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyAttack).stray$boundKey();
+		click(Minecraft.getInstance().options.keyAttack);
+	}
+
+	private static void click(KeyMapping mapping) {
+		InputConstants.Key key = boundKey(mapping);
 		KeyMapping.set(key, true);
 		KeyMapping.click(key);
 		KeyMapping.set(key, false);
 	}
 
+	private static InputConstants.Key boundKey(KeyMapping mapping) {
+		return ((KeyMappingAccessor) mapping).stray$boundKey();
+	}
+
 	public static void holdAttack() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null) {
-			return;
-		}
-		KeyMapping.set(((KeyMappingAccessor) client.options.keyAttack).stray$boundKey(), true);
+		KeyMapping.set(boundKey(Minecraft.getInstance().options.keyAttack), true);
 	}
 
 	/** Attack goes back to whatever the physical attack button is doing. */
 	public static void releaseAttack() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null) {
-			return;
-		}
-		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyAttack).stray$boundKey();
+		InputConstants.Key key = boundKey(Minecraft.getInstance().options.keyAttack);
 		KeyMapping.set(key, isPressed(key));
 	}
 
 	/** Presses the use key and keeps it down, like a finger on the button. */
 	public static void holdUse() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null || client.options.keyUse.isDown()) {
-			return;
+		KeyMapping use = Minecraft.getInstance().options.keyUse;
+		if (!use.isDown()) {
+			KeyMapping.set(boundKey(use), true);
+			KeyMapping.click(boundKey(use));
 		}
-		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyUse).stray$boundKey();
-		KeyMapping.set(key, true);
-		KeyMapping.click(key);
 	}
 
 	/** Use goes back to whatever the physical use button is doing. */
 	public static void releaseUse() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.options == null) {
-			return;
-		}
-		InputConstants.Key key = ((KeyMappingAccessor) client.options.keyUse).stray$boundKey();
+		KeyMapping use = Minecraft.getInstance().options.keyUse;
+		InputConstants.Key key = boundKey(use);
 		boolean pressed = isPressed(key);
 		KeyMapping.set(key, pressed);
-		if (!pressed && client.options.keyUse.isDown()) {
+		if (!pressed && use.isDown()) {
 			// "Use: Toggle" in the controls: a second press lets go.
 			KeyMapping.set(key, true);
 		}
@@ -90,13 +75,9 @@ public final class OdinClicks {
 	public static void guiClick(int id, int index, int button, ContainerInput clickType) {
 		Minecraft client = Minecraft.getInstance();
 		Player player = client.player;
-		if (player == null) {
-			return;
+		if (player != null && client.gameMode != null) {
+			client.gameMode.handleContainerInput(id, index, button, clickType, player);
 		}
-		if (client.gameMode == null) {
-			return;
-		}
-		client.gameMode.handleContainerInput(id, index, button, clickType, player);
 	}
 
 	public static CompoundTag customData(ItemStack stack) {
@@ -107,29 +88,14 @@ public final class OdinClicks {
 		return customData(stack).getString("id").orElse("");
 	}
 
-	public static String nullableId(ItemStack stack) {
-		return customData(stack).getString("id").orElse(null);
-	}
-
-	public static String nullableUuid(ItemStack stack) {
-		return customData(stack).getString("uuid").orElse(null);
-	}
-
 	public static String held() {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player == null) {
 			return null;
 		}
 		ItemStack held = client.player.getMainHandItem();
-		String uuid = nullableUuid(held);
-		if (uuid != null) {
-			return uuid;
-		}
-		String id = nullableId(held);
-		if (id != null) {
-			return id;
-		}
-		return held.getHoverName().getString();
+		CompoundTag data = customData(held);
+		return data.getString("uuid").or(() -> data.getString("id")).orElseGet(() -> held.getHoverName().getString());
 	}
 
 	public static boolean hasGlint(ItemStack stack) {
@@ -140,14 +106,13 @@ public final class OdinClicks {
 		if (value == null) {
 			return "";
 		}
-		int len = value.length();
 		if (value.indexOf('§') == -1) {
 			return value;
 		}
-		char[] out = new char[len];
+		char[] out = new char[value.length()];
 		int outPos = 0;
 		int i = 0;
-		while (i < len) {
+		while (i < value.length()) {
 			char c = value.charAt(i);
 			if (c == '§') {
 				i += 2;

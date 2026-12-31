@@ -2,8 +2,6 @@ package dev.stray.client.ui;
 
 import dev.stray.client.item.AutoLoadout;
 import dev.stray.client.item.ChatTrigger;
-import dev.stray.client.render.GuiDraw;
-import dev.stray.client.util.TextFit;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,8 +13,10 @@ public class AutoLoadoutScreen extends ChatTriggerScreen {
 	private static final int PER_ROW = 4;
 	private static final float BOX_H = 24f;
 
+	private int hovered;
+
 	public AutoLoadoutScreen(Screen parent) {
-		super("Auto loadout", "auto-loadout", parent);
+		super("loadout", parent);
 	}
 
 	@Override
@@ -25,7 +25,7 @@ public class AutoLoadoutScreen extends ChatTriggerScreen {
 	}
 
 	@Override
-	protected List<ChatTrigger> triggers() {
+	protected List<ChatTrigger> setup() {
 		return AutoLoadout.setup().triggers;
 	}
 
@@ -35,53 +35,31 @@ public class AutoLoadoutScreen extends ChatTriggerScreen {
 	}
 
 	@Override
-	protected String nothingPicked() {
-		return "No loadout picked";
-	}
-
-	@Override
 	protected float picker(float x, float y, float w, int rows) {
 		AutoLoadout.Setup setup = AutoLoadout.setup();
 		y = section(selected == null ? "Loadout for the new trigger" : "Loadout · " + selected.name, x, y);
-		int count = setup.pages * AutoLoadout.PER_PAGE;
-		int lines = count / PER_ROW;
-		float step = BOX_H + CELL_GAP;
-		float after = 8f + 12f + 12f + 4f + BUTTON;
-		int fits = Math.max(2, (int) ((room(y, after) + CELL_GAP) / step));
-		float h = Math.min(lines, Math.min(Math.min(rows, 6), fits)) * step - CELL_GAP;
-		float top = y;
 		float boxW = (w - CELL_GAP * (PER_ROW - 1)) / PER_ROW;
-		int[] hot = {0};
-		scrollArea("loadouts", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h, (ax, ay, aw) -> {
-			for (int i = 0; i < count; i++) {
-				int number = i + 1;
-				float cx = ax + (i % PER_ROW) * (boxW + CELL_GAP);
-				float cy = ay + (i / PER_ROW) * step;
-				if (cy + BOX_H < top || cy > top + h) {
-					continue;
-				}
-				String value = Integer.toString(number);
-				boolean over = mouseY >= top && mouseY < top + h && hovered(cx, cy, boxW, BOX_H);
-				boolean picked = value.equals(pick);
-				card(cx, cy, boxW, BOX_H, over, picked);
-				ItemStack icon = AutoLoadout.icon(number);
-				if (icon.isEmpty()) {
-					text(value, cx + (boxW - textWidth(value)) * 0.5f, cy, BOX_H, picked || over ? TEXT : MUTED);
-				} else {
-					graphics.item(icon, Math.round(cx + 5f), Math.round(cy + (BOX_H - 16f) * 0.5f));
-					text(value, cx + boxW - 7f - textWidth(value), cy, BOX_H, picked || over ? TEXT : MUTED);
-				}
-				hit(cx, cy, boxW, BOX_H, () -> pick(value));
-				if (over) {
-					hot[0] = number;
-				}
+		hovered = 0;
+		y = grid("loadouts", setup.pages * AutoLoadout.PER_PAGE, PER_ROW, boxW, BOX_H, Math.min(rows, 6), x, y, w, (i, cx, cy, hot) -> {
+			int number = i + 1;
+			String value = Integer.toString(number);
+			boolean picked = value.equals(pick);
+			card(cx, cy, boxW, BOX_H, hot, picked);
+			ItemStack icon = AutoLoadout.icon(number);
+			float tx = cx + (boxW - textWidth(value)) * 0.5f;
+			if (!icon.isEmpty()) {
+				graphics.item(icon, Math.round(cx + 5f), Math.round(cy + (BOX_H - 16f) * 0.5f));
+				tx = cx + boxW - 7f - textWidth(value);
 			}
-			return ay + lines * step - CELL_GAP;
+			text(value, tx, cy, BOX_H, picked || hot ? TEXT : MUTED);
+			hit(cx, cy, boxW, BOX_H, () -> pick(value));
+			if (hot) {
+				hovered = number;
+			}
 		});
-		y += h + 8f;
-		int shown = hot[0] > 0 ? hot[0] : AutoLoadout.number(pick);
+		int shown = hovered > 0 ? hovered : AutoLoadout.number(pick);
 		if (shown > 0) {
-			GuiDraw.small(graphics, font, TextFit.small(font, AutoLoadout.label(shown), (int) w), x, y, TEXT);
+			smallFit(AutoLoadout.label(shown), w, x, y, TEXT);
 		} else {
 			hint("Click the loadout to swap to.", x, y, w, false);
 		}

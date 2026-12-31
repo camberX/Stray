@@ -1,6 +1,12 @@
 package dev.stray.client.net;
 
+import dev.stray.Edition;
 import dev.stray.Stray;
+import dev.stray.client.dungeon.AutoI4;
+import dev.stray.client.dungeon.LagTracker;
+import dev.stray.client.dungeon.P3StartTimer;
+import dev.stray.client.dungeon.RunSplits;
+import dev.stray.client.dungeon.m4.M4;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundKeepAlivePacket;
@@ -59,15 +65,13 @@ public final class ServerTicks {
 			resetWorld();
 			return;
 		}
-		if (packet instanceof ClientboundPingPacket ping) {
-			if (ping.getId() != 0) {
-				pinglessBursts = 0;
-				worldHasPings = true;
-				anchorGameTime = -1L;
-				usingPings = true;
-				post(1);
-				return;
-			}
+		if (packet instanceof ClientboundPingPacket ping && ping.getId() != 0) {
+			pinglessBursts = 0;
+			worldHasPings = true;
+			anchorGameTime = -1L;
+			usingPings = true;
+			post(1);
+			return;
 		}
 		if (usingPings) {
 			if (worldHasPings || now - lastBurst <= BURST_WINDOW) {
@@ -103,7 +107,7 @@ public final class ServerTicks {
 			return;
 		}
 		long deficit = gameTime - anchorGameTime - postedTicks;
-		if (deficit < -MAX_CORRECTION || deficit > MAX_CORRECTION) {
+		if (Math.abs(deficit) > MAX_CORRECTION) {
 			reset();
 			return;
 		}
@@ -126,19 +130,19 @@ public final class ServerTicks {
 		Minecraft.getInstance().execute(() -> {
 			for (int i = 0; i < n; i++) {
 				seen++;
-				dev.stray.client.dungeon.LagTracker.serverTick(at);
-				dev.stray.client.dungeon.m4.M4.serverTick();
-				if (!dev.stray.Edition.LEGIT) {
-					dev.stray.client.dungeon.AutoI4.serverTick();
+				LagTracker.serverTick(at);
+				M4.serverTick();
+				if (!Edition.LEGIT) {
+					AutoI4.serverTick();
 				}
-				dev.stray.client.dungeon.RunSplits.serverTick();
-				dev.stray.client.dungeon.P3StartTimer.serverTick();
+				RunSplits.serverTick();
+				P3StartTimer.serverTick();
 			}
 		});
 	}
 
 	private static void resetWorld() {
-		Minecraft.getInstance().execute(dev.stray.client.dungeon.LagTracker::resetWorld);
+		Minecraft.getInstance().execute(LagTracker::resetWorld);
 		worldHasPings = false;
 		usingPings = true;
 		pinglessBursts = 0;

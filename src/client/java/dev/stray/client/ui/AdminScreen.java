@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.stray.client.admin.OwnerApi;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.util.Json;
 import dev.stray.client.visual.DevTag;
 import dev.stray.client.visual.NickHider;
 import dev.stray.client.visual.ShopCape;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * The desk of stray.gay in the game: who is online, the listed players and what they have, chips
@@ -51,8 +53,6 @@ public final class AdminScreen extends SubScreen {
 	private final Runnable unlocked;
 
 	private int tab;
-	private String status = "";
-	private boolean failed;
 	private int busy;
 	private List<String> online;
 	private long onlineAt;
@@ -114,12 +114,10 @@ public final class AdminScreen extends SubScreen {
 	}
 
 	private float login(float x, float y, float w) {
-		y = field(password, null, 0f, x, y, w) + GAP;
+		y = field(password, x, y, w) + GAP;
 		y = hint("Asked once per game start. It is never saved.", x, y, w, false) + 2f;
-		y = buttons(x, y, w, new Object[0][], new Object[][] {
-			{"Cancel", Style.SECONDARY, (Runnable) this::onClose},
-			{busy > 0 ? "Checking…" : "Unlock", Style.PRIMARY, busy > 0 || password.get().isEmpty() ? null : (Runnable) this::submit}
-		});
+		y = buttons(x, y, w, List.of(), secondary("Cancel", this::onClose),
+			primary(busy > 0 ? "Checking…" : "Unlock", busy > 0 || password.get().isEmpty() ? null : this::submit));
 		return status.isEmpty() ? y : hint(status, x, y + 6f, w, failed);
 	}
 
@@ -134,7 +132,7 @@ public final class AdminScreen extends SubScreen {
 			text(name, rx + 8f, ry, rh, TEXT);
 			if (find(name) != null) {
 				String listed = "Listed";
-				tag(listed, rx + rw - 8f - Math.max(18f, GuiDraw.smallWidth(font, listed) + 10f), ry, rh, MUTED);
+				tag(listed, rx + rw - 8f - tagWidth(listed), ry, rh, MUTED);
 			}
 			hit(rx, ry, rw, rh, () -> {
 				show(1);
@@ -153,7 +151,7 @@ public final class AdminScreen extends SubScreen {
 			return;
 		}
 		float bw = buttonWidth("Add");
-		field(search, null, 0f, x, y, w - bw - GAP);
+		field(search, x, y, w - bw - GAP);
 		String typed = search.get().trim();
 		button("Add", x + w - bw, y, bw, Style.PRIMARY, typed.isEmpty() || find(typed) != null ? null
 			: () -> edit("POST", "/api/whitelist", with("name", typed), "Added " + typed + "."));
@@ -175,7 +173,7 @@ public final class AdminScreen extends SubScreen {
 				player.tag.isEmpty() ? null : "Tag", player.cape ? "Cape" : null};
 			for (String mark : marks) {
 				if (mark != null) {
-					right -= Math.max(18f, GuiDraw.smallWidth(font, mark) + 10f);
+					right -= tagWidth(mark);
 					tag(mark, right, ry, rh, TEXT);
 					right -= 3f;
 				}
@@ -192,9 +190,6 @@ public final class AdminScreen extends SubScreen {
 	/** One listed player and everything the desk can set for them. */
 	private float player(float x, float y, float w) {
 		Player player = open;
-		if (player == null) {
-			return y;
-		}
 		button("Back", x, y, Style.SECONDARY, () -> {
 			open = null;
 			search.focus();
@@ -290,8 +285,8 @@ public final class AdminScreen extends SubScreen {
 		float add = buttonWidth("Give");
 		float set = buttonWidth("Set to");
 		float amountW = 100f;
-		field(chipsPlayer, null, 0f, x, y, w - add - set - amountW - GAP * 3f);
-		field(chipsAmount, null, 0f, x + w - add - set - amountW - GAP * 2f, y, amountW);
+		field(chipsPlayer, x, y, w - add - set - amountW - GAP * 3f);
+		field(chipsAmount, x + w - add - set - amountW - GAP * 2f, y, amountW);
 		boolean ready = !chipsPlayer.get().isBlank() && chipsAmount.get().trim().matches("-?\\d{1,12}");
 		button("Give", x + w - add - set - GAP, y, add, Style.PRIMARY, ready ? () -> adjust("add") : null);
 		button("Set to", x + w - set, y, set, Style.SECONDARY, ready ? () -> adjust("set") : null);
@@ -385,8 +380,9 @@ public final class AdminScreen extends SubScreen {
 			});
 			return;
 		}
-		if (tab == 1 && open == null && players != null && find(search.get().trim()) != null) {
-			open(find(search.get().trim()));
+		Player found = find(search.get().trim());
+		if (tab == 1 && open == null && found != null) {
+			open(found);
 		}
 	}
 
@@ -431,11 +427,6 @@ public final class AdminScreen extends SubScreen {
 	}
 
 	// ------------------------------------------------------------------ stray.gay
-
-	private void say(String message, boolean error) {
-		status = message;
-		failed = error;
-	}
 
 	/** A body about the open player, with one more value. */
 	private JsonObject with(String key, Object value) {
@@ -484,13 +475,7 @@ public final class AdminScreen extends SubScreen {
 
 	private void loadOnline() {
 		onlineAt = System.currentTimeMillis();
-		run("POST", "/api/online", null, null, null, json -> {
-			List<String> names = new ArrayList<>();
-			for (JsonElement name : array(json, "names")) {
-				names.add(name.getAsString());
-			}
-			online = names;
-		});
+		run("POST", "/api/online", null, null, null, json -> online = rows(json, "names", JsonElement::getAsString));
 	}
 
 	private void loadPlayers() {
@@ -498,16 +483,13 @@ public final class AdminScreen extends SubScreen {
 	}
 
 	private void readPlayers(JsonObject json) {
-		List<Player> next = new ArrayList<>();
-		for (JsonElement element : array(json, "players")) {
+		List<Player> next = rows(json, "players", element -> {
 			JsonObject p = element.getAsJsonObject();
-			JsonObject wings = p.has("wings") && p.get("wings").isJsonObject() ? p.getAsJsonObject("wings") : new JsonObject();
-			JsonObject ears = p.has("ears") && p.get("ears").isJsonObject() ? p.getAsJsonObject("ears") : new JsonObject();
-			String uuid = string(p, "uuid");
-			String name = string(p, "name");
-			next.add(new Player(uuid, name.isEmpty() ? uuid : name, bool(p, "cape"), string(p, "tag"), string(wings, "style"),
-				Math.max(0, DevTag.rgb(string(wings, "rgb"))), string(ears, "style"), bool(p, "chest"), bool(p, "bypass"), (int) number(p, "retryIn"), string(p, "note")));
-		}
+			JsonObject wings = Json.object(p, "wings");
+			String uuid = Json.string(p, "uuid");
+			return new Player(uuid, nameOf(p), Json.bool(p, "cape"), Json.string(p, "tag"), Json.string(wings, "style"),
+				Math.max(0, DevTag.rgb(Json.string(wings, "rgb"))), Json.string(Json.object(p, "ears"), "style"), Json.bool(p, "chest"), Json.bool(p, "bypass"), (int) number(p, "retryIn"), Json.string(p, "note"));
+		});
 		next.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
 		players = next;
 		if (open != null) {
@@ -522,12 +504,10 @@ public final class AdminScreen extends SubScreen {
 	private void loadChips() {
 		chips = List.of();
 		run("POST", "/api/casino/admin/list", null, null, null, json -> {
-			List<Chips> next = new ArrayList<>();
-			for (JsonElement element : array(json, "players")) {
+			chips = rows(json, "players", element -> {
 				JsonObject p = element.getAsJsonObject();
-				next.add(new Chips(string(p, "name").isEmpty() ? string(p, "uuid") : string(p, "name"), number(p, "balance")));
-			}
-			chips = next;
+				return new Chips(nameOf(p), number(p, "balance"));
+			});
 		});
 	}
 
@@ -537,7 +517,7 @@ public final class AdminScreen extends SubScreen {
 		body.addProperty("amount", Long.parseLong(chipsAmount.get().trim()));
 		body.addProperty("mode", mode);
 		run("POST", "/api/casino/admin", body, null, null, json -> {
-			say(string(json, "name") + " now has " + String.format(Locale.ROOT, "%,d", number(json, "balance")) + " chips.", false);
+			say(Json.string(json, "name") + " now has " + String.format(Locale.ROOT, "%,d", number(json, "balance")) + " chips.", false);
 			loadChips();
 		});
 	}
@@ -552,25 +532,27 @@ public final class AdminScreen extends SubScreen {
 			routes = List.of();
 		}
 		run("POST", "/api/routes/admin", body, null, remove == null ? null : "Route removed.", json -> {
-			List<Route> next = new ArrayList<>();
-			for (JsonElement element : array(json, "routes")) {
+			routes = rows(json, "routes", element -> {
 				JsonObject r = element.getAsJsonObject();
-				next.add(new Route(string(r, "id"), string(r, "name"), string(r, "author"), (int) number(r, "rooms"), (int) number(r, "points")));
-			}
-			routes = next;
+				return new Route(Json.string(r, "id"), Json.string(r, "name"), Json.string(r, "author"), (int) number(r, "rooms"), (int) number(r, "points"));
+			});
 		});
 	}
 
-	private static JsonArray array(JsonObject json, String key) {
-		return json.has(key) && json.get(key).isJsonArray() ? json.getAsJsonArray(key) : new JsonArray();
+	private static <T> List<T> rows(JsonObject json, String key, Function<JsonElement, T> read) {
+		List<T> out = new ArrayList<>();
+		JsonArray array = Json.array(json, key);
+		if (array != null) {
+			for (JsonElement element : array) {
+				out.add(read.apply(element));
+			}
+		}
+		return out;
 	}
 
-	private static String string(JsonObject json, String key) {
-		return json.has(key) && json.get(key).isJsonPrimitive() ? json.get(key).getAsString() : "";
-	}
-
-	private static boolean bool(JsonObject json, String key) {
-		return json.has(key) && json.get(key).isJsonPrimitive() && json.get(key).getAsBoolean();
+	private static String nameOf(JsonObject player) {
+		String name = Json.string(player, "name");
+		return name.isEmpty() ? Json.string(player, "uuid") : name;
 	}
 
 	private static long number(JsonObject json, String key) {

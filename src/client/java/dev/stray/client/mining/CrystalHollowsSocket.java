@@ -5,13 +5,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.util.Json;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
-import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +37,6 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 	}
 
 	static void tick(String serverId) {
-		if (serverId == null || serverId.isBlank()) {
-			return;
-		}
 		HyskyAuth.refreshIfNeeded();
 		if (!HyskyAuth.ready()) {
 			return;
@@ -50,7 +47,7 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 		}
 		if (!serverId.equals(subscribedServer)) {
 			if (!subscribedServer.isEmpty()) {
-				send(unsubscribe(subscribedServer));
+				send(envelope("unsubscribe", subscribedServer));
 			}
 			send(subscribe(serverId));
 			subscribedServer = serverId;
@@ -59,7 +56,7 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 
 	static void disconnect() {
 		if (open() && !subscribedServer.isEmpty()) {
-			send(unsubscribe(subscribedServer));
+			send(envelope("unsubscribe", subscribedServer));
 		}
 		subscribedServer = "";
 		WebSocket current = socket;
@@ -78,7 +75,7 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 	}
 
 	private static void connect() {
-		if (socket != null || !HyskyAuth.ready()) {
+		if (socket != null) {
 			return;
 		}
 		try {
@@ -104,10 +101,6 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 		return payload;
 	}
 
-	private static JsonObject unsubscribe(String serverId) {
-		return envelope("unsubscribe", serverId);
-	}
-
 	private static JsonObject envelope(String type, String serverId) {
 		JsonObject payload = new JsonObject();
 		payload.addProperty("type", type);
@@ -118,10 +111,9 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 
 	private static void send(JsonObject payload) {
 		WebSocket current = socket;
-		if (current == null) {
-			return;
+		if (current != null) {
+			current.sendText(payload.toString(), true);
 		}
-		current.sendText(payload.toString(), true);
 	}
 
 	@Override
@@ -140,11 +132,6 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 	}
 
 	@Override
-	public CompletionStage<?> onPing(WebSocket webSocket, ByteBuffer message) {
-		return WebSocket.Listener.super.onPing(webSocket, message);
-	}
-
-	@Override
 	public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
 		socket = null;
 		subscribedServer = "";
@@ -160,94 +147,52 @@ final class CrystalHollowsSocket implements WebSocket.Listener {
 	private static void handle(String raw) {
 		try {
 			JsonObject json = JsonParser.parseString(raw).getAsJsonObject();
-			if (!json.has("type") || !json.has("service")) {
-				return;
-			}
-			if (!"CRYSTAL_WAYPOINTS".equals(json.get("service").getAsString())) {
-				return;
-			}
-			String type = json.get("type").getAsString();
-			if (!json.has("message") || json.get("message").isJsonNull()) {
-				return;
-			}
+			String type = Json.string(json, "type");
 			JsonElement message = json.get("message");
-			Minecraft client = Minecraft.getInstance();
+			if (message == null || !"CRYSTAL_WAYPOINTS".equals(Json.string(json, "service"))) {
+				return;
+			}
+			List<Incoming> batch = new ArrayList<>();
 			if ("initialMessage".equals(type) && message.isJsonArray()) {
-				List<Incoming> batch = new ArrayList<>();
-				JsonArray array = message.getAsJsonArray();
-				for (JsonElement element : array) {
-					Incoming incoming = parse(element.getAsJsonObject());
-					if (incoming != null) {
-						batch.add(incoming);
-					}
-				}
-				if (!batch.isEmpty()) {
-					client.execute(() -> CrystalHollows.acceptSocket(batch));
+				for (JsonElement element : message.getAsJsonArray()) {
+					parse(element.getAsJsonObject(), batch);
 				}
 			} else if ("response".equals(type) && message.isJsonObject()) {
-				Incoming incoming = parse(message.getAsJsonObject());
-				if (incoming != null) {
-					client.execute(() -> CrystalHollows.acceptSocket(List.of(incoming)));
-				}
+				parse(message.getAsJsonObject(), batch);
+			}
+			if (!batch.isEmpty()) {
+				Minecraft.getInstance().execute(() -> CrystalHollows.acceptSocket(batch));
 			}
 		} catch (Exception e) {
 			Stray.LOGGER.debug("Crystal Hollows websocket parse failed", e);
 		}
 	}
 
-	private static Incoming parse(JsonObject object) {
-		String name = "";
-		if (object.has("name") && object.get("name").isJsonPrimitive()) {
-			name = object.get("name").getAsString();
-		} else if (object.has("location") && object.get("location").isJsonPrimitive()) {
-			name = object.get("location").getAsString();
+	private static void parse(JsonObject object, List<Incoming> out) {
+		String key = object.has("name") && object.get("name").isJsonPrimitive() ? "name" : "location";
+		CrystalStructure structure = CrystalStructure.fromWire(Json.string(object, key));
+		BlockPos pos = structure == null ? null : coordinates(object);
+		if (pos != null) {
+			out.add(new Incoming(structure, pos));
 		}
-		CrystalStructure structure = CrystalStructure.fromWire(name);
-		if (structure == null) {
-			return null;
-		}
-		BlockPos pos = coordinates(object);
-		if (pos == null) {
-			return null;
-		}
-		return new Incoming(structure, pos);
 	}
 
 	private static BlockPos coordinates(JsonObject object) {
-		if (object.has("coordinates")) {
-			BlockPos pos = coordinates(object.get("coordinates"));
-			if (pos != null) {
-				return pos;
-			}
+		JsonElement at = object.get("coordinates");
+		BlockPos pos = null;
+		if (at instanceof JsonArray array && array.size() >= 3) {
+			pos = new BlockPos(array.get(0).getAsInt(), array.get(1).getAsInt(), array.get(2).getAsInt());
+		} else if (at instanceof JsonObject inner) {
+			pos = coordinatesFromObject(inner);
 		}
-		return coordinatesFromObject(object);
-	}
-
-	private static BlockPos coordinates(JsonElement element) {
-		if (element == null || element.isJsonNull()) {
-			return null;
-		}
-		if (element.isJsonArray()) {
-			JsonArray array = element.getAsJsonArray();
-			if (array.size() < 3) {
-				return null;
-			}
-			return new BlockPos(array.get(0).getAsInt(), array.get(1).getAsInt(), array.get(2).getAsInt());
-		}
-		if (element.isJsonObject()) {
-			return coordinatesFromObject(element.getAsJsonObject());
-		}
-		return null;
+		return pos != null ? pos : coordinatesFromObject(object);
 	}
 
 	private static BlockPos coordinatesFromObject(JsonObject object) {
 		Integer x = coord(object, "x", "X");
 		Integer y = coord(object, "y", "Y");
 		Integer z = coord(object, "z", "Z");
-		if (x == null || y == null || z == null) {
-			return null;
-		}
-		return new BlockPos(x, y, z);
+		return x == null || y == null || z == null ? null : new BlockPos(x, y, z);
 	}
 
 	private static Integer coord(JsonObject object, String... keys) {

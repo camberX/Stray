@@ -2,6 +2,7 @@ package dev.stray.client.slayer;
 
 import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.hud.StrayTitle;
 import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -38,7 +39,7 @@ public final class SlayerAlerts {
 
 	/** Shows the alert panel for a number of ticks. */
 	public static void title(String text, int rgb, int ticks) {
-		dev.stray.client.hud.StrayTitle.show(text, rgb, ticks * 50);
+		StrayTitle.show(text, rgb, ticks * 50);
 	}
 
 	public static void chat(String text) {
@@ -49,19 +50,18 @@ public final class SlayerAlerts {
 	}
 
 	public static void sound(SoundEvent event, float pitch, float volume) {
-		Minecraft client = Minecraft.getInstance();
-		client.getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
+		Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
 	}
 
 	/** Plays a sound several times, a few ticks apart. */
-	public static void repeatSound(SoundEvent event, int times) {
+	private static void repeatSound(SoundEvent event, int times) {
 		pendingSound = event;
 		pendingSounds = times;
 		soundTick = 0;
 	}
 
 	public static void tick() {
-		if (pendingSounds > 0 && pendingSound != null && soundTick++ % 2 == 0) {
+		if (pendingSounds > 0 && soundTick++ % 2 == 0) {
 			sound(pendingSound, 1.5f, 0.8f);
 			pendingSounds--;
 		}
@@ -78,7 +78,7 @@ public final class SlayerAlerts {
 
 	public static void onProgress(String progress) {
 		SlayerSettings s = settings();
-		if (!s.alerts || !s.spawnSoon || !SlayerApi.plausibleArea() || !SlayerApi.hasQuest()) {
+		if (!s.alerts || !s.spawnSoon || !SlayerApi.plausibleArea()) {
 			return;
 		}
 		Matcher m = PROGRESS.matcher(progress + " ");
@@ -90,16 +90,13 @@ public final class SlayerAlerts {
 			return;
 		}
 		double completion = SlayerApi.parseShort(m.group(1)) / total;
-		if (completion > s.spawnSoonPercent / 100.0) {
-			if (!warnedSoon || (s.spawnSoonRepeat && completion != lastCompletion)) {
-				sound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.8f);
-				chat("Slayer boss soon!");
-				title("Slayer boss soon!", 0xFFFF55, 40);
-				warnedSoon = true;
-			}
-		} else {
-			warnedSoon = false;
+		boolean soon = completion > s.spawnSoonPercent / 100.0;
+		if (soon && (!warnedSoon || s.spawnSoonRepeat && completion != lastCompletion)) {
+			sound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.8f);
+			chat("Slayer boss soon!");
+			title("Slayer boss soon!", 0xFFFF55, 40);
 		}
+		warnedSoon = soon;
 		lastCompletion = completion;
 	}
 
@@ -144,9 +141,7 @@ public final class SlayerAlerts {
 		SlayerType active = SlayerApi.type();
 		if (active != null && active != areaType) {
 			warn("Wrong slayer!", "Wrong slayer selected! You have " + active.displayName + " selected and you are in a " + areaType.displayName + " area!");
-			return;
-		}
-		if (needQuest) {
+		} else if (needQuest) {
 			warn("New slayer quest!", "Start a new slayer quest! " + needReason);
 		}
 	}

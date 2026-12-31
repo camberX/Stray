@@ -16,7 +16,6 @@ public class CommandShortcutScreen extends SubScreen {
 		CommandShortcuts.normalize(StrayConfig.get());
 	}
 
-
 	@Override
 	protected void save() {
 		StrayConfig.get().save();
@@ -26,22 +25,17 @@ public class CommandShortcutScreen extends SubScreen {
 	protected float body(float x, float y, float w) {
 		StrayConfig config = StrayConfig.get();
 		CommandShortcuts.normalize(config);
-		y = toggleRow("Pass arguments", config.commandShortcutsPassArgs, x, y, w, v -> {
-			config.commandShortcutsPassArgs = v;
-			config.save();
-		});
+		y = savedToggle("Pass arguments", config.commandShortcutsPassArgs, x, y, w, v -> config.commandShortcutsPassArgs = v);
 		y = divider(x, y, w);
 
 		List<StrayConfig.CommandShortcut> rows = config.commandShortcuts;
 		y = section("Shortcuts", x, y);
-		// Fields, hint and buttons below the list.
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
 		float aliasCol = 0f;
 		for (StrayConfig.CommandShortcut row : rows) {
 			aliasCol = Math.max(aliasCol, textWidth("/" + row.alias));
 		}
 		float col = Math.min(aliasCol + 12f, w * 0.38f);
-		y = list("shortcuts", rows.size(), 22f, x, y, w, listHeight(y, after, 22f, Math.min(rows.size(), 6), 2), "No shortcuts yet: add one below", (i, rx, ry, rw, rh, hot) -> {
+		y = list("shortcuts", rows.size(), 22f, 6, TWO_FIELDS, x, y, w, "No shortcuts yet: add one below", (i, rx, ry, rw, rh, hot) -> {
 			StrayConfig.CommandShortcut row = rows.get(i);
 			boolean editing = row.alias.equals(alias.get()) && !alias.get().isEmpty();
 			card(rx, ry, rw, rh, hot, editing);
@@ -59,11 +53,8 @@ public class CommandShortcutScreen extends SubScreen {
 
 		float labelW = labelColumn("Alias", "Run");
 		y = field(alias, "Alias", labelW, x, y, w) + GAP;
-		y = field(command, "Run", labelW, x, y, w) + 4f;
-		y += 8f;
-		return buttons(x, y, w,
-			new Object[][] {{"Clear", Style.SECONDARY, (Runnable) this::clearFields}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {"Add", Style.PRIMARY, (Runnable) this::submit}});
+		y = field(command, "Run", labelW, x, y, w) + 12f;
+		return editorButtons(x, y, w);
 	}
 
 	@Override
@@ -73,7 +64,8 @@ public class CommandShortcutScreen extends SubScreen {
 		}
 	}
 
-	private void clearFields() {
+	@Override
+	protected void clearFields() {
 		alias.set("");
 		command.set("");
 		alias.focus();

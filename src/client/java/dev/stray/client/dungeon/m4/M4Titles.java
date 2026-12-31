@@ -1,5 +1,7 @@
 package dev.stray.client.dungeon.m4;
 
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.hud.StrayTitle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -10,7 +12,7 @@ import java.util.regex.Pattern;
 /** BirdAddon's Titles: own titles for bear and bow moments, optionally hiding Hypixel's. */
 public final class M4Titles {
 	private static final Pattern BOW_MISS = Pattern.compile("^\\[CROWD] [^:]+: (Yeah!!! Keep dodging them Thorn!|[A-Za-z0-9_]+ missed the shot! No way!! Hahaha|My goodness, [A-Za-z0-9_]+ really can't aim!!|Alright those humans are a joke, missing easy shots like that\\.\\.\\.|[A-Za-z0-9_]+ has no thumbs!)$");
-	private static final String BOW_PICKUP = "You picked up the Spirit Bow! Use it to attack Thorn!";
+	static final String BOW_PICKUP = "You picked up the Spirit Bow! Use it to attack Thorn!";
 
 	private static int pickupTime = -10_000;
 	/** Set while we show our own title, so hiding Hypixel's titles lets it through. */
@@ -19,57 +21,29 @@ public final class M4Titles {
 	private M4Titles() {
 	}
 
-	private static boolean on() {
-		return M4.config().titles;
-	}
-
 	/** False while Hypixel's titles should be hidden. */
 	public static boolean allowServer() {
-		return allowServerTitle();
+		return own || !M4.config().titles || !M4.config().titlesHideDefault || !M4.inBoss();
 	}
 
-	static boolean allowServerTitle() {
-		return own || !on() || !M4.config().titlesHideDefault || !M4.inBoss();
-	}
-
-	static void title(String text) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui == null || text == null || text.isEmpty()) {
+	/** Shows one of our titles when titles and this one ({@code on}) are on. */
+	static void title(boolean on, String text) {
+		if (!M4.config().titles || !on || Minecraft.getInstance().gui == null || text == null || text.isEmpty()) {
 			return;
 		}
 		own = true;
 		try {
-			dev.stray.client.hud.StrayTitle.show(Component.literal(text), Component.empty(), (Math.max(1, M4.config().titleDurationTicks) + 5) * 50);
+			StrayTitle.show(Component.literal(text), Component.empty(), (Math.max(1, M4.config().titleDurationTicks) + 5) * 50);
 		} finally {
 			own = false;
 		}
 	}
 
-	static void onBearSpawnStart() {
-		if (on() && M4.config().titleBearTimer) {
-			title(M4.config().bearTimerText);
-		}
-	}
-
-	static void onBearSpawn() {
-		if (on() && M4.config().titleBearSpawned) {
-			title(M4.config().bearSpawnedTitleText);
-		}
-	}
-
-	static void onBearKill() {
-		if (on() && M4.config().titleBearKilled) {
-			title(M4.config().bearKilledText);
-		}
-	}
-
 	static void serverTick(Minecraft client) {
-		if (!on() || !M4.config().titleDisintegrate || client.player == null || !M4.inBoss()) {
-			return;
-		}
 		// The bow disintegrates 400 ticks after pickup; at 280 there are 6 seconds left to shoot.
-		if (M4.timer - pickupTime > 280 && holdsSpiritBow(client.player.getInventory())) {
-			title(M4.config().disintegrateText);
+		if (M4.config().titles && M4.config().titleDisintegrate && client.player != null
+			&& M4.timer - pickupTime > 280 && holdsSpiritBow(client.player.getInventory())) {
+			title(true, M4.config().disintegrateText);
 		}
 	}
 
@@ -80,18 +54,10 @@ public final class M4Titles {
 		M4Config config = M4.config();
 		if (message.equals(BOW_PICKUP)) {
 			pickupTime = M4.timer;
-			if (on()) {
-				boolean tank = M4.myClass() == dev.stray.client.dungeon.DungeonParty.DungeonClass.TANK;
-				if (tank && config.titleTankPickup) {
-					title(config.tankPickupText);
-				} else if (!tank && config.titlePickup) {
-					title(config.pickupText);
-				}
-			}
+			boolean tank = M4.myClass() == DungeonClass.TANK;
+			title(tank ? config.titleTankPickup : config.titlePickup, tank ? config.tankPickupText : config.pickupText);
 		}
-		if (on() && config.titleMiss && BOW_MISS.matcher(message).matches()) {
-			title(config.missText);
-		}
+		title(config.titleMiss && BOW_MISS.matcher(message).matches(), config.missText);
 	}
 
 	static void onWorldLoad() {

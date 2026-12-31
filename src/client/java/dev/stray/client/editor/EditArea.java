@@ -2,6 +2,7 @@ package dev.stray.client.editor;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 
@@ -29,10 +30,7 @@ public final class EditArea {
 		if (SkyblockLocation.onHypixel) {
 			if (SkyblockLocation.inDungeon) {
 				int floor = SkyblockLocation.dungeonFloor;
-				if (floor <= 0) {
-					return null;
-				}
-				return "dungeon_" + (SkyblockLocation.dungeonMaster ? "m" : "f") + floor;
+				return floor <= 0 ? null : "dungeon_" + (SkyblockLocation.dungeonMaster ? "m" : "f") + floor;
 			}
 			Matcher kuudra = KUUDRA.matcher(SkyblockLocation.poi == null ? "" : SkyblockLocation.poi);
 			if (kuudra.find()) {
@@ -40,10 +38,7 @@ public final class EditArea {
 			}
 			if (SkyblockLocation.inSkyblock) {
 				String area = SkyblockLocation.area;
-				if (area == null || area.isBlank()) {
-					return null;
-				}
-				return "island_" + slug(area);
+				return area == null || area.isBlank() ? null : "island_" + slug(area);
 			}
 			return "hypixel_" + dimension(client);
 		}
@@ -56,8 +51,7 @@ public final class EditArea {
 			return "world_" + slug(client.getSingleplayerServer().getWorldData().getLevelName()) + "_" + dimension(client);
 		}
 		ServerData server = client.getCurrentServer();
-		String host = server == null ? "server" : server.ip;
-		return "server_" + slug(host) + "_" + dimension(client);
+		return "server_" + slug(server == null ? "server" : server.ip) + "_" + dimension(client);
 	}
 
 	/** "f7", "m7" (or "off"): the floor to edit as while off Hypixel. Returns the message. */
@@ -106,7 +100,7 @@ public final class EditArea {
 	}
 
 	static String slug(String raw) {
-		String value = raw == null ? "" : dev.stray.client.util.Text.strip(raw).toLowerCase(Locale.ROOT).trim();
+		String value = raw == null ? "" : Text.strip(raw).toLowerCase(Locale.ROOT).trim();
 		StringBuilder out = new StringBuilder();
 		for (int i = 0; i < value.length() && out.length() < 48; i++) {
 			char c = value.charAt(i);

@@ -19,7 +19,6 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
@@ -62,7 +61,6 @@ public final class CommandRings {
 	private static final float TAG_H = 14f;
 	private static final float PAD_X = 8f;
 	private static final Map<String, List<Ring>> SAVED = new LinkedHashMap<>();
-	private static boolean loaded;
 	private static boolean dirty;
 	private static String lastIsland = "";
 
@@ -75,11 +73,7 @@ public final class CommandRings {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
 	}
 
-	public static boolean enabled() {
-		return StrayConfig.get().commandRingsEnabled;
-	}
-
-	public static boolean visible() {
+	private static boolean visible() {
 		StrayConfig config = StrayConfig.get();
 		return config.commandRingsEnabled && config.commandRingsRender;
 	}
@@ -93,14 +87,10 @@ public final class CommandRings {
 	}
 
 	public static void clear() {
-		String island = IslandSaves.key();
-		List<Ring> rings = SAVED.get(island);
-		if (rings == null || rings.isEmpty()) {
-			return;
+		if (!here().isEmpty()) {
+			SAVED.remove(IslandSaves.key());
+			touch();
 		}
-		rings.clear();
-		SAVED.remove(island);
-		touch();
 	}
 
 	public static void onWorldChange() {
@@ -108,18 +98,11 @@ public final class CommandRings {
 	}
 
 	public static String place(String rawCommand, float radius) {
-		if (rawCommand == null) {
-			return "Need a command.";
-		}
-		String command = rawCommand.trim();
-		if (command.startsWith("/")) {
-			command = command.substring(1).trim();
-		}
+		String command = clean(rawCommand);
 		if (command.isEmpty()) {
 			return "Need a command.";
 		}
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
+		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null) {
 			return "Join a world first.";
 		}
@@ -129,7 +112,7 @@ public final class CommandRings {
 			config.save();
 		}
 		float size = StrayConfig.clamp(radius, 0.5f, 16f);
-		List<Ring> rings = mutableHere();
+		List<Ring> rings = SAVED.computeIfAbsent(IslandSaves.key(), ignored -> new ArrayList<>());
 		if (rings.size() >= MAX) {
 			rings.removeFirst();
 		}
@@ -139,47 +122,51 @@ public final class CommandRings {
 		return "Ring " + rings.size() + " on " + IslandSaves.label() + ": /" + command + "  " + format(size) + "m";
 	}
 
+	/** A command without its leading slash. */
+	private static String clean(String raw) {
+		String command = raw.trim();
+		return command.startsWith("/") ? command.substring(1).trim() : command;
+	}
+
+	/** Removes a ring by its number in the list, which starts at 1. */
 	public static boolean remove(int index) {
-		List<Ring> rings = mutableHere();
-		if (index < 1 || index > rings.size()) {
+		if (index > here().size()) {
 			return false;
 		}
-		rings.remove(index - 1);
-		dropIslandIfEmpty(rings);
-		touch();
+		take(index - 1);
 		return true;
 	}
 
+	private static Ring take(int index) {
+		List<Ring> rings = here();
+		Ring removed = rings.remove(index);
+		if (rings.isEmpty()) {
+			SAVED.remove(IslandSaves.key());
+		}
+		touch();
+		return removed;
+	}
+
 	public static String removeNearest() {
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
+		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null) {
 			return "Join a world first.";
 		}
-		List<Ring> rings = mutableHere();
+		List<Ring> rings = here();
 		if (rings.isEmpty()) {
 			return "No rings on " + IslandSaves.label() + ".";
 		}
-		double x = player.getX();
-		double y = player.getY();
-		double z = player.getZ();
 		int best = 0;
 		double bestDist = Double.MAX_VALUE;
 		for (int i = 0; i < rings.size(); i++) {
 			Ring ring = rings.get(i);
-			double dx = x - ring.x;
-			double dy = y - ring.y;
-			double dz = z - ring.z;
-			double dist = dx * dx + dy * dy + dz * dz;
+			double dist = player.distanceToSqr(ring.x, ring.y, ring.z);
 			if (dist < bestDist) {
 				bestDist = dist;
 				best = i;
 			}
 		}
-		Ring removed = rings.remove(best);
-		dropIslandIfEmpty(rings);
-		touch();
-		return "Removed nearest ring: /" + removed.command;
+		return "Removed nearest ring: /" + take(best).command;
 	}
 
 	public static void tick(Minecraft client) {
@@ -195,7 +182,7 @@ public final class CommandRings {
 		double x = player.getX();
 		double y = player.getY();
 		double z = player.getZ();
-		boolean allow = enabled() && client.level != null && client.gui.screen() == null;
+		boolean allow = StrayConfig.get().commandRingsEnabled && client.level != null && client.gui.screen() == null;
 		for (Ring ring : rings) {
 			double dx = x - ring.x;
 			double dz = z - ring.z;
@@ -208,15 +195,13 @@ public final class CommandRings {
 				continue;
 			}
 			ring.inside = sameHeight;
-			if (!sameHeight) {
-				continue;
-			}
-			if (allow && ring.armed) {
-				ring.armed = false;
-				run(client, ring);
-			} else {
+			if (sameHeight) {
 				// Already standing in it (placed here, menu open, or feature off): do not fire.
+				boolean fire = allow && ring.armed;
 				ring.armed = false;
+				if (fire) {
+					run(client, ring);
+				}
 			}
 		}
 	}
@@ -257,8 +242,9 @@ public final class CommandRings {
 			float sx = (float) ((ndc.x * 0.5 + 0.5) * graphics.guiWidth());
 			float sy = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
 			float scale = NametagRenderer.distanceScale(Math.sqrt(distSq));
-			Component name = ring.nameLabel();
-			Component meters = ring.metersLabel();
+			ring.updateLabels();
+			Component name = ring.nameLabel;
+			Component meters = ring.metersLabel;
 			float nameW = font.width(name);
 			float distW = font.width(meters);
 			float w = nameW + 5f + distW + PAD_X * 2f;
@@ -269,7 +255,7 @@ public final class CommandRings {
 			}
 			float left = -w * 0.5f;
 			float top = -2f - TAG_H;
-			GuiDraw.panel(graphics, left, top, w, TAG_H, 5, Theme.WINDOW, ring.inside ? Theme.ACCENT : Theme.LINE);
+			GuiDraw.roundedFine(graphics, left, top, w, TAG_H, 5, Theme.WINDOW);
 			GuiDraw.text(graphics, font, name, left + PAD_X, GuiDraw.middle(top, TAG_H), 0xFF000000 | rgb, false);
 			GuiDraw.text(graphics, font, meters, left + PAD_X + nameW + 5f, GuiDraw.middle(top, TAG_H), Anim.fade(Theme.MUTED, 1f), false);
 			graphics.pose().popMatrix();
@@ -315,8 +301,7 @@ public final class CommandRings {
 		for (int i = 0; i <= SEGMENTS; i += step) {
 			Vec3 point = new Vec3(ring.x + COS[i] * ring.radius, y, ring.z + SIN[i] * ring.radius);
 			if (prev != null) {
-				GizmoProperties gizmo = Gizmos.rect(center, prev, point, center, style);
-				gizmo.setAlwaysOnTop();
+				Gizmos.rect(center, prev, point, center, style).setAlwaysOnTop();
 			}
 			prev = point;
 		}
@@ -328,17 +313,13 @@ public final class CommandRings {
 		for (int i = 0; i <= SEGMENTS; i += step) {
 			Vec3 point = new Vec3(ring.x + COS[i] * radius, y, ring.z + SIN[i] * radius);
 			if (prev != null) {
-				GizmoProperties gizmo = Gizmos.line(prev, point, color, width);
-				gizmo.setAlwaysOnTop();
+				Gizmos.line(prev, point, color, width).setAlwaysOnTop();
 			}
 			prev = point;
 		}
 	}
 
 	private static void run(Minecraft client, Ring ring) {
-		if (client.player == null || client.player.connection == null) {
-			return;
-		}
 		try {
 			client.player.connection.sendCommand(ring.command);
 		} catch (RuntimeException ignored) {
@@ -373,48 +354,21 @@ public final class CommandRings {
 			this.radius = radius;
 			this.command = command;
 			this.inside = placedNow;
-			this.armed = false;
 		}
 
 		/** Labels made for another HUD font are made again. */
-		private void checkFont() {
-			if (labelFont != MenuFont.hudFontVersion()) {
+		void updateLabels() {
+			if (nameLabel == null || labelFont != MenuFont.hudFontVersion()) {
 				labelFont = MenuFont.hudFontVersion();
-				nameLabel = null;
-				metersLabel = null;
-			}
-		}
-
-		Component nameLabel() {
-			checkFont();
-			if (nameLabel == null) {
 				nameLabel = MenuFont.hudText("/" + command);
-			}
-			return nameLabel;
-		}
-
-		Component metersLabel() {
-			checkFont();
-			if (metersLabel == null) {
 				metersLabel = MenuFont.hudText(format(radius) + "m");
 			}
-			return metersLabel;
-		}
-	}
-
-	private static void dropIslandIfEmpty(List<Ring> rings) {
-		if (rings.isEmpty()) {
-			SAVED.remove(IslandSaves.key());
 		}
 	}
 
 	private static List<Ring> here() {
 		List<Ring> rings = SAVED.get(IslandSaves.key());
 		return rings == null ? List.of() : rings;
-	}
-
-	private static List<Ring> mutableHere() {
-		return SAVED.computeIfAbsent(IslandSaves.key(), ignored -> new ArrayList<>());
 	}
 
 	private static void syncIsland() {
@@ -435,19 +389,10 @@ public final class CommandRings {
 	}
 
 	private static void load() {
-		if (loaded) {
-			return;
-		}
-		loaded = true;
-		SAVED.clear();
 		JsonObject islands = IslandSaves.readIslands(FILE);
 		for (String island : islands.keySet()) {
-			JsonArray list = islands.getAsJsonArray(island);
-			if (list == null) {
-				continue;
-			}
 			List<Ring> rings = new ArrayList<>();
-			for (JsonElement element : list) {
+			for (JsonElement element : islands.getAsJsonArray(island)) {
 				Ring ring = read(element);
 				if (ring != null) {
 					rings.add(ring);
@@ -460,30 +405,19 @@ public final class CommandRings {
 	}
 
 	private static Ring read(JsonElement element) {
-		if (element == null || !element.isJsonObject()) {
+		if (!element.isJsonObject()) {
 			return null;
 		}
 		JsonObject object = element.getAsJsonObject();
 		if (!object.has("x") || !object.has("y") || !object.has("z") || !object.has("command")) {
 			return null;
 		}
-		String command = object.get("command").getAsString().trim();
-		if (command.startsWith("/")) {
-			command = command.substring(1).trim();
-		}
+		String command = clean(object.get("command").getAsString());
 		if (command.isEmpty()) {
 			return null;
 		}
-		float radius = object.has("radius") ? object.get("radius").getAsFloat() : 2f;
-		radius = StrayConfig.clamp(radius, 0.5f, 16f);
-		return new Ring(
-			object.get("x").getAsDouble(),
-			object.get("y").getAsDouble(),
-			object.get("z").getAsDouble(),
-			radius,
-			command,
-			false
-		);
+		float radius = StrayConfig.clamp(object.has("radius") ? object.get("radius").getAsFloat() : 2f, 0.5f, 16f);
+		return new Ring(object.get("x").getAsDouble(), object.get("y").getAsDouble(), object.get("z").getAsDouble(), radius, command, false);
 	}
 
 	private static void save() {

@@ -27,76 +27,14 @@ public final class Theme {
 	public static int DANGER = 0xFFE8B86D;
 	public static int WARN = 0xFFF5C16C;
 
-	public static final Swatch[] PRESETS = {
-		new Swatch("Cyan", 0x2FB5FF),
-		new Swatch("Blue", 0x4D8DFF),
-		new Swatch("Purple", 0xA78BFA),
-		new Swatch("Pink", 0xF472B6),
-		new Swatch("Red", 0xFB7185),
-		new Swatch("Orange", 0xFB923C),
-		new Swatch("Green", 0x34D399),
-		new Swatch("White", 0xE5E7EB)
-	};
-
-	public static final Swatch[] PANE_PRESETS = {
-		new Swatch("Night", 0x0B0E14),
-		new Swatch("Slate", 0x151922),
-		new Swatch("Navy", 0x0E1828),
-		new Swatch("Steel", 0x1C222C),
-		new Swatch("Olive", 0x14180F),
-		new Swatch("Wine", 0x1C1418),
-		new Swatch("Black", 0x0A0A0C),
-		new Swatch("Graphite", 0x22262E)
-	};
-
 	private Theme() {
 	}
 
+	/** Stray: near-black, hairlines, warm off-white text, the chosen accent. */
 	public static void refresh() {
-		ShadowLook.look();
-		int accent = StrayConfig.get().themeAccentRgb & 0xFFFFFF;
-		int pane = StrayConfig.get().themePaneRgb & 0xFFFFFF;
-		if (pane == 0) {
-			pane = 0x0B0E14;
-		}
-
-		float opacity = StrayConfig.clamp(StrayConfig.get().themePaneOpacity, 0.20f, 1f);
-		int paneA = Math.round(opacity * 255);
-		float hudOpacity = StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f);
-		int hudA = Math.round(hudOpacity * 255);
-
-		ACCENT = 0xFF000000 | accent;
-		ACCENT_DIM = 0xFF000000 | mix(accent, pane, 0.42f);
-		int glass = ControlChrome.paneRgb();
-		int pill = ControlChrome.pillRgb();
-		WINDOW_SOLID = 0xFF000000 | glass;
-		WINDOW = ControlChrome.windowFill();
-		SHEET = Theme.withAlpha(glass, 210);
-		CARD = ControlChrome.cardFill();
-		CARD_HOVER = Theme.withAlpha(pill, Math.min(255, ((ControlChrome.cardFill() >>> 24) & 0xFF) + 28));
-		LINE = Theme.withAlpha(0xFFFFFF, ControlChrome.darkText() ? 48 : 32);
-		TRACK = ControlChrome.TRACK;
-		PANEL = ControlChrome.searchFill();
-		HUD_WINDOW = ControlChrome.hudFill();
-		HUD_LINE = LINE;
-		HUD_LINE_NEUTRAL = HUD_LINE;
-		HUD_TRACK = TRACK;
-		HUD_CARD = CARD;
-		HUD_CARD_HOVER = CARD_HOVER;
-		OFF = Theme.withAlpha(mix(pill, 0x000000, 0.25f), 160);
-		TEXT = ControlChrome.text();
-		MUTED = ControlChrome.muted();
-		HEADER = TEXT;
-		shadow(hudOpacity, opacity);
-		look();
-		applyAccentOutlines(ACCENT & 0xFFFFFF);
-	}
-
-	/** uid? and Expressive repaint every shared colour after Shadow's: the whole UI follows the look. */
-	private static void look() {
-		// Stray: near-black, hairlines, warm off-white text, the chosen accent.
+		StrayConfig config = StrayConfig.get();
 		int accent = SignatureLook.accent();
-		int hudA = Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 255);
+		int hudA = Math.round(StrayConfig.clamp(config.hudOpacity, 0.20f, 1f) * 255);
 		ACCENT = accent;
 		ACCENT_DIM = withAlpha(accent, 0x66);
 		WINDOW = withAlpha(SignatureLook.BG, 0xF5);
@@ -118,65 +56,10 @@ public final class Theme {
 		HEADER = SignatureLook.TEXT;
 		OFF = SignatureLook.FAINT;
 		ShadowLook.look();
-	}
-
-	/** Shadow style: see-through black, faint white lines, white and gray text. */
-	private static void shadow(float hudOpacity, float opacity) {
-		ShadowLook.refresh();
-		HUD_WINDOW = ShadowLook.FILL;
-		HUD_LINE = ShadowLook.LINE;
-		HUD_LINE_NEUTRAL = HUD_LINE;
-		HUD_TRACK = 0x14FFFFFF;
-		HUD_CARD = ShadowLook.CARD;
-		HUD_CARD_HOVER = ShadowLook.CARD_HOVER;
-		WINDOW = ShadowLook.FILL;
-		SHEET = ShadowLook.fill(Math.max(opacity, 0.92f));
-		CARD = ShadowLook.CARD;
-		CARD_HOVER = ShadowLook.CARD_HOVER;
-		LINE = ShadowLook.LINE;
-		TRACK = 0x14FFFFFF;
-		PANEL = 0x10000000;
-		OFF = 0xFF3A424C;
-		TEXT = ShadowLook.TEXT;
-		MUTED = ShadowLook.MUTED;
-		HEADER = ShadowLook.TEXT;
-	}
-
-	private static void applyAccentOutlines(int accent) {
-		if (!StrayConfig.get().accentOutlines) {
-			return;
+		if (config.accentOutlines) {
+			LINE = withAlpha(accent, Math.max(LINE >>> 24, 150));
+			HUD_LINE = withAlpha(accent, Math.max(HUD_LINE >>> 24, 150));
 		}
-		int lineA = Math.max((LINE >>> 24) & 0xFF, 150);
-		int hudA = Math.max((HUD_LINE >>> 24) & 0xFF, 150);
-		LINE = withAlpha(accent, lineA);
-		HUD_LINE = withAlpha(accent, hudA);
-	}
-
-	public static void applyPreset(Swatch swatch) {
-		StrayConfig config = StrayConfig.get();
-		config.themeAccentRgb = swatch.rgb;
-		config.themePreset = swatch.name.toLowerCase();
-		refresh();
-	}
-
-	public static void applyCustom(int rgb) {
-		StrayConfig config = StrayConfig.get();
-		config.themeAccentRgb = rgb & 0xFFFFFF;
-		config.themePreset = "custom";
-		refresh();
-	}
-
-	public static void applyPane(int rgb) {
-		StrayConfig config = StrayConfig.get();
-		config.themePaneRgb = rgb & 0xFFFFFF;
-		if (config.themePaneRgb == 0) {
-			config.themePaneRgb = 0x0B0E14;
-		}
-		refresh();
-	}
-
-	public static void applyPanePreset(Swatch swatch) {
-		applyPane(swatch.rgb);
 	}
 
 	public static int withAlpha(int color, int alpha) {
@@ -184,7 +67,7 @@ public final class Theme {
 	}
 
 	public static int mix(int fromRgb, int toRgb, float t) {
-		t = Math.max(0f, Math.min(1f, t));
+		t = StrayConfig.clamp(t, 0f, 1f);
 		int r = lerp((fromRgb >> 16) & 0xFF, (toRgb >> 16) & 0xFF, t);
 		int g = lerp((fromRgb >> 8) & 0xFF, (toRgb >> 8) & 0xFF, t);
 		int b = lerp(fromRgb & 0xFF, toRgb & 0xFF, t);
@@ -193,8 +76,5 @@ public final class Theme {
 
 	private static int lerp(int from, int to, float t) {
 		return Math.round(from + (to - from) * t);
-	}
-
-	public record Swatch(String name, int rgb) {
 	}
 }

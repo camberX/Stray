@@ -30,22 +30,18 @@ public final class MarketSearch {
 		if (config == null || !config.marketSearch || !SkyblockLocation.inSkyblock) {
 			return screen;
 		}
-		if (screen instanceof AbstractContainerScreen<?>) {
-			Boolean bazaar = market(screen);
+		Boolean menu = market(screen);
+		if (menu != null) {
+			// Loads the prices while you are still looking at the menu.
+			MarketIndex.all(menu);
+		}
+		if (screen instanceof AbstractSignEditScreen sign && searchSign(((SignEditScreenAccessor) sign).stray$messages())) {
+			Boolean bazaar = market(Minecraft.getInstance().gui.screen());
 			if (bazaar != null) {
-				// Loads the prices while you are still looking at the menu.
-				MarketIndex.all(bazaar);
+				return new MarketSearchScreen(bazaar, sign);
 			}
-			return screen;
 		}
-		if (!(screen instanceof AbstractSignEditScreen sign)) {
-			return screen;
-		}
-		Boolean bazaar = market(Minecraft.getInstance().gui.screen());
-		if (bazaar == null || !searchSign(((SignEditScreenAccessor) sign).stray$messages())) {
-			return screen;
-		}
-		return new MarketSearchScreen(bazaar, sign);
+		return screen;
 	}
 
 	/** True for the bazaar, false for the auction house, null for anything else. */

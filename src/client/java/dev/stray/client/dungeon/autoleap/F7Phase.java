@@ -8,6 +8,7 @@ import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -83,24 +84,21 @@ public final class F7Phase {
 			return Phase.UNKNOWN;
 		}
 		double y = player.getY();
-		if (y > 210) {
-			return Phase.P1;
-		}
-		if (y > 155) {
-			return Phase.P2;
-		}
-		if (y > 100) {
-			return Phase.P3;
-		}
-		if (y > 45) {
-			return Phase.P4;
-		}
-		return Phase.P5;
+		return y > 210 ? Phase.P1 : y > 155 ? Phase.P2 : y > 100 ? Phase.P3 : y > 45 ? Phase.P4 : Phase.P5;
 	}
 
 	public static boolean inPhaseAt(Phase target) {
 		return phaseAt(Minecraft.getInstance().player) == target;
 	}
+
+	/** The P3 sections and the Core area: min x, max x, min z, max z. The first that fits counts. */
+	private static final int[][] STAGE_AREAS = {
+		{89, 113, 30, 122},
+		{19, 111, 121, 145},
+		{-6, 19, 51, 143},
+		{-2, 90, 27, 51},
+		{41, 68, 59, 117}
+	};
 
 	/** The P3 section you stand in (1-4, 5 the Core area), 0 elsewhere. */
 	public static int stageAt(Player player) {
@@ -109,20 +107,11 @@ public final class F7Phase {
 		}
 		double x = player.getX();
 		double z = player.getZ();
-		if (x >= 89 && x <= 113 && z >= 30 && z <= 122) {
-			return 1;
-		}
-		if (x >= 19 && x <= 111 && z >= 121 && z <= 145) {
-			return 2;
-		}
-		if (x >= -6 && x <= 19 && z >= 51 && z <= 143) {
-			return 3;
-		}
-		if (x >= -2 && x <= 90 && z >= 27 && z <= 51) {
-			return 4;
-		}
-		if (x >= 41 && x <= 68 && z >= 59 && z <= 117) {
-			return 5;
+		for (int i = 0; i < STAGE_AREAS.length; i++) {
+			int[] area = STAGE_AREAS[i];
+			if (x >= area[0] && x <= area[1] && z >= area[2] && z <= area[3]) {
+				return i + 1;
+			}
 		}
 		return 0;
 	}
@@ -131,11 +120,9 @@ public final class F7Phase {
 		if (client.level != lastLevel) {
 			lastLevel = client.level;
 			sawBoss = false;
-			reset();
+			enter(Phase.UNKNOWN, 0);
 		}
-		if (bossNow()) {
-			sawBoss = true;
-		}
+		sawBoss |= bossNow();
 		// Missed the phase's chat line (it came before the boss room was known, or you joined
 		// late): take it from your height, like quoi. P3 needs its own line (the sections).
 		if (inF7Boss()) {
@@ -150,13 +137,9 @@ public final class F7Phase {
 		}
 	}
 
-	private static void reset() {
-		phase = Phase.UNKNOWN;
-		stage = 0;
-		resetStage();
-	}
-
-	private static void resetStage() {
+	private static void enter(Phase newPhase, int newStage) {
+		phase = newPhase;
+		stage = newStage;
 		current = 0;
 		total = 0;
 		gate = false;
@@ -171,54 +154,35 @@ public final class F7Phase {
 			return;
 		}
 		switch (plain) {
-			case "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!" -> {
-				phase = Phase.P1;
-				stage = 0;
-				resetStage();
-				return;
-			}
-			case "[BOSS] Storm: Pathetic Maxor, just like expected." -> {
-				phase = Phase.P2;
-				return;
-			}
-			case "[BOSS] Goldor: Who dares trespass into my domain?" -> {
-				phase = Phase.P3;
-				stage = 1;
-				resetStage();
-				return;
-			}
+			case "[BOSS] Maxor: WELL! WELL! WELL! LOOK WHO'S HERE!" -> enter(Phase.P1, 0);
+			case "[BOSS] Storm: Pathetic Maxor, just like expected." -> phase = Phase.P2;
+			case "[BOSS] Goldor: Who dares trespass into my domain?" -> enter(Phase.P3, 1);
 			case "[BOSS] Necron: Finally, I heard so much about you. The Eye likes you very much.",
-				"[BOSS] Necron: You went further than any human before, congratulations." -> {
-				phase = Phase.P4;
-				stage = 0;
-				resetStage();
-				return;
-			}
+				"[BOSS] Necron: You went further than any human before, congratulations." -> enter(Phase.P4, 0);
 			case "[BOSS] Necron: All this, for nothing..." -> {
 				if (SkyblockLocation.dungeonMaster) {
 					phase = Phase.P5;
 				}
-				return;
 			}
 			case "The Core entrance is opening!" -> {
 				int old = stage;
-				stage = 5;
-				resetStage();
+				enter(phase, 5);
 				if (old >= 1 && old <= 4) {
 					fire(old, true);
 				}
-				return;
 			}
 			default -> {
-				if (plain.startsWith("[BOSS] Wither King:") && phase != Phase.P5) {
+				if (plain.startsWith("[BOSS] Wither King:")) {
 					phase = Phase.P5;
-					return;
+				} else if (phase == Phase.P3 && stage >= 1 && stage <= 4) {
+					onTask(plain);
 				}
 			}
 		}
-		if (phase != Phase.P3 || stage < 1 || stage > 4) {
-			return;
-		}
+	}
+
+	/** Chat in the P3 sections: tasks done and gates destroyed. */
+	private static void onTask(String plain) {
 		Matcher m = TASK.matcher(plain);
 		if (m.matches()) {
 			current = Integer.parseInt(m.group(2));
@@ -231,18 +195,15 @@ public final class F7Phase {
 		if ("The gate has been destroyed!".equals(plain)) {
 			gate = true;
 		}
-		boolean done = total > 0 && current == total;
-		if (done && (gate || stage == 4) && stage < 4) {
-			int old = stage;
-			stage++;
-			resetStage();
-			fire(old, true);
+		if (total > 0 && current == total && gate && stage < 4) {
+			enter(phase, stage + 1);
+			fire(stage - 1, true);
 		}
 	}
 
 	/** M7: the Wither King's boss bar starts phase 5. */
 	public static void onBossBar(String name) {
-		if (inF7Boss() && phase == Phase.P4 && name != null && name.toLowerCase(java.util.Locale.ROOT).contains("wither king")) {
+		if (inF7Boss() && phase == Phase.P4 && name != null && name.toLowerCase(Locale.ROOT).contains("wither king")) {
 			phase = Phase.P5;
 		}
 	}

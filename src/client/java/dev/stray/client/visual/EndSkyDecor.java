@@ -150,29 +150,14 @@ public final class EndSkyDecor {
 		Matrix4fStack modelView = RenderSystem.getModelViewStack();
 		modelView.pushMatrix();
 		modelView.mul(pose.last().pose());
-		GpuBufferSlice opaque = RenderSystem.getDynamicUniforms().writeTransform(
-			modelView,
-			new Vector4f(1f, 1f, 1f, 1f),
-			new Vector3f(),
-			new Matrix4f()
-		);
+		GpuBufferSlice opaque = transform(modelView, 1f, 1f);
 
 		// Exact linear cross-fade: frame A keeps its full alpha (occlusion) but its
 		// colour is scaled by 1-t, then frame B's colour scaled by t is added on
 		// top. Blending B over A with alpha would brighten the glow mid-fade.
 		boolean fading = holeB != null;
-		GpuBufferSlice fadeA = RenderSystem.getDynamicUniforms().writeTransform(
-			modelView,
-			new Vector4f(1f - blend, 1f - blend, 1f - blend, 1f),
-			new Vector3f(),
-			new Matrix4f()
-		);
-		GpuBufferSlice fadeB = RenderSystem.getDynamicUniforms().writeTransform(
-			modelView,
-			new Vector4f(blend, blend, blend, 0f),
-			new Vector3f(),
-			new Matrix4f()
-		);
+		GpuBufferSlice fadeA = transform(modelView, 1f - blend, 1f);
+		GpuBufferSlice fadeB = transform(modelView, blend, 0f);
 
 		var indexBuf = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
 		GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -231,6 +216,10 @@ public final class EndSkyDecor {
 		}
 	}
 
+	private static GpuBufferSlice transform(Matrix4fStack modelView, float light, float alpha) {
+		return RenderSystem.getDynamicUniforms().writeTransform(modelView, new Vector4f(light, light, light, alpha), new Vector3f(), new Matrix4f());
+	}
+
 	private static GpuTextureView view(Minecraft client, Identifier id) {
 		AbstractTexture texture = client.getTextureManager().getTexture(id);
 		return texture == null ? null : texture.getTextureView();
@@ -238,21 +227,17 @@ public final class EndSkyDecor {
 
 	private static synchronized void ensurePipeline() {
 		if (pipeline == null) {
-			pipeline = RenderPipelinesInvoker.stray$register(
-				texturedPipeline("pipeline/end_sky_textured", BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA)
-			);
+			pipeline = texturedPipeline("pipeline/end_sky_textured", BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA);
 		}
 		if (addPipeline == null) {
-			addPipeline = RenderPipelinesInvoker.stray$register(
-				texturedPipeline("pipeline/end_sky_additive", new BlendFunction(BlendFactor.ONE, BlendFactor.ONE))
-			);
+			addPipeline = texturedPipeline("pipeline/end_sky_additive", new BlendFunction(BlendFactor.ONE, BlendFactor.ONE));
 		}
 	}
 
 	private static RenderPipeline texturedPipeline(String location, BlendFunction blend) {
-		return RenderCompat.guiBlit(Stray.id(location), Identifier.withDefaultNamespace("core/position_tex_color"), blend)
-			.withCull(false)
-			.build();
+		return RenderPipelinesInvoker.stray$register(
+			RenderCompat.guiBlit(Stray.id(location), Identifier.withDefaultNamespace("core/position_tex_color"), blend).withCull(false).build()
+		);
 	}
 
 	/** Six cube faces followed by the black hole patch quad. */
@@ -260,9 +245,8 @@ public final class EndSkyDecor {
 		try (ByteBufferBuilder bytes = ByteBufferBuilder.exactlySized(28 * DefaultVertexFormat.POSITION_TEX_COLOR.getVertexSize())) {
 			BufferBuilder buf = new BufferBuilder(bytes, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
 			for (Face face : FACES) {
-				Vector3f right = face.right();
 				// Image row 0 is the top of the face (+up), matching the offline bake.
-				quad(buf, face.normal, right, face.up, 1f, 1f);
+				quad(buf, face.normal, face.right(), face.up, 1f);
 			}
 			Vector3f hole = Axis.XP.rotation(-TILT).transform(new Vector3f(WORLD_HOLE)).normalize();
 			Vector3f holeUp = new Vector3f(0f, 1f, 0f);
@@ -273,22 +257,18 @@ public final class EndSkyDecor {
 			Vector3f holeX = new Vector3f(holeUp).cross(hole).normalize();
 			Vector3f holeY = new Vector3f(hole).cross(holeX);
 			float tanC = (float) (Math.sqrt(1.0 - CONE_COS * CONE_COS) / CONE_COS);
-			quad(buf, hole, holeX, holeY, tanC, tanC);
+			quad(buf, hole, holeX, holeY, tanC);
 			try (MeshData mesh = buf.buildOrThrow()) {
-				return RenderSystem.getDevice().createBuffer(
-					() -> "stray end sky quads",
-					GpuBuffer.USAGE_VERTEX,
-					mesh.vertexBuffer()
-				);
+				return RenderSystem.getDevice().createBuffer(() -> "stray end sky quads", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
 			}
 		}
 	}
 
-	private static void quad(BufferBuilder buf, Vector3f center, Vector3f right, Vector3f up, float halfW, float halfH) {
-		corner(buf, center, right, up, -halfW, halfH, 0f, 0f);
-		corner(buf, center, right, up, halfW, halfH, 1f, 0f);
-		corner(buf, center, right, up, halfW, -halfH, 1f, 1f);
-		corner(buf, center, right, up, -halfW, -halfH, 0f, 1f);
+	private static void quad(BufferBuilder buf, Vector3f center, Vector3f right, Vector3f up, float half) {
+		corner(buf, center, right, up, -half, half, 0f, 0f);
+		corner(buf, center, right, up, half, half, 1f, 0f);
+		corner(buf, center, right, up, half, -half, 1f, 1f);
+		corner(buf, center, right, up, -half, -half, 0f, 1f);
 	}
 
 	private static void corner(BufferBuilder buf, Vector3f center, Vector3f right, Vector3f up, float x, float y, float u, float v) {

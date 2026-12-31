@@ -24,7 +24,7 @@ public final class MenuSwapTest {
 	private enum Step { IDLE, SWAP_USE, AWAIT_OPEN, AWAIT_CLOSE, SWAP_BACK }
 
 	private static Step step = Step.IDLE;
-	private static int previousSlot = -1;
+	private static int previousSlot;
 	private static int waitTicks;
 
 	private MenuSwapTest() {
@@ -70,11 +70,8 @@ public final class MenuSwapTest {
 	/** Tick start, before keys are handled (no screen open). */
 	public static void beforeKeybinds(Minecraft client) {
 		LocalPlayer player = client.player;
-		if (step == Step.IDLE || player == null || client.gameMode == null || client.gui.screen() != null) {
-			return;
-		}
-		if (!SlotGuard.canSwap()) {
-			// A slot change already went out this tick: next tick.
+		// When a slot change already went out this tick: next tick.
+		if (step == Step.IDLE || player == null || client.gameMode == null || client.gui.screen() != null || !SlotGuard.canSwap()) {
 			return;
 		}
 		switch (step) {
@@ -94,19 +91,16 @@ public final class MenuSwapTest {
 				previousSlot = player.getInventory().getSelectedSlot();
 				// As a number key and a right click in one tick: useItem sends the slot first.
 				player.getInventory().setSelectedSlot(MENU_SLOT);
-				dev.stray.client.net.SlotGuard.markSwapped();
+				SlotGuard.markSwapped();
 				client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
 				message("§aSwapped to slot 9 and used §f" + stack.getHoverName().getString() + " §ain one tick. Swapping back after you close the menu.");
 				step = Step.AWAIT_OPEN;
 				waitTicks = 0;
 			}
 			case SWAP_BACK -> {
-				if (previousSlot >= 0 && previousSlot < 9) {
-					player.getInventory().setSelectedSlot(previousSlot);
-					dev.stray.client.net.SlotGuard.markSwapped();
-				}
+				player.getInventory().setSelectedSlot(previousSlot);
+				SlotGuard.markSwapped();
 				message("§aSwapped back to slot " + (previousSlot + 1) + ".");
-				previousSlot = -1;
 				step = Step.IDLE;
 			}
 			default -> {
@@ -117,8 +111,6 @@ public final class MenuSwapTest {
 	/** World change: stop. */
 	public static void reset() {
 		step = Step.IDLE;
-		waitTicks = 0;
-		previousSlot = -1;
 	}
 
 	private static void message(String text) {

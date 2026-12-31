@@ -47,51 +47,34 @@ public final class MapUtils {
 		byte[] colors = data.colors;
 		int length = 0;
 		int start = 0;
-		int foundStart = 0;
-		int foundLength = 0;
 		for (int i = 0; i < colors.length; i++) {
 			if (colors[i] == 30) {
 				if (length == 0) {
 					start = i;
 				}
 				length++;
+			} else if (length >= 16) {
+				break;
 			} else {
-				if (length >= 16) {
-					foundStart = start;
-					foundLength = length;
-					break;
-				}
 				length = 0;
 			}
 		}
-		if (foundLength == 0) {
-			foundStart = start;
-			foundLength = length;
-		}
-		if (foundLength != 16 && foundLength != 18) {
+		if (length != 16 && length != 18) {
 			return false;
 		}
-		mapRoomSize = foundLength;
-		int floor = SkyblockLocation.dungeonFloor;
-		switch (floor) {
-			case 0 -> {
-				startX = 22;
-				startZ = 22;
-			}
-			case 1 -> {
-				startX = 22;
-				startZ = 11;
-			}
-			case 2, 3 -> {
-				startX = 11;
-				startZ = 11;
-			}
-			default -> {
-				startX = (foundStart & 127) % (mapRoomSize + 4);
-				startZ = (foundStart >> 7) % (mapRoomSize + 4);
-			}
-		}
-		coordMultiplier = (mapRoomSize + 4.0) / Scanner.ROOM_SIZE;
+		mapRoomSize = length;
+		int cell = mapRoomSize + 4;
+		startX = switch (SkyblockLocation.dungeonFloor) {
+			case 0, 1 -> 22;
+			case 2, 3 -> 11;
+			default -> (start & 127) % cell;
+		};
+		startZ = switch (SkyblockLocation.dungeonFloor) {
+			case 0 -> 22;
+			case 1, 2, 3 -> 11;
+			default -> (start >> 7) % cell;
+		};
+		coordMultiplier = (double) cell / Scanner.ROOM_SIZE;
 		HotbarScanner.calibrate();
 		calibrated = true;
 		return true;

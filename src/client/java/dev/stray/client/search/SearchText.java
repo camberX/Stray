@@ -1,5 +1,6 @@
 package dev.stray.client.search;
 
+import java.util.Locale;
 import java.util.function.ToIntFunction;
 
 /** The text a search sends, and how it goes onto Hypixel's sign. */
@@ -21,10 +22,7 @@ public final class SearchText {
 	public static String compose(String name, int stars, int level) {
 		String text = level > 0 ? "[Lvl " + level + "] " + name : name;
 		if (stars > 0) {
-			text += " " + STAR.repeat(Math.min(5, stars));
-			if (stars > 5) {
-				text += (char) (FIRST_MASTER + Math.min(stars, 10) - 6);
-			}
+			text += " " + STAR.repeat(Math.min(5, stars)) + (stars > 5 ? star(Math.min(stars, 10)) : "");
 		}
 		return text;
 	}
@@ -40,7 +38,7 @@ public final class SearchText {
 	public static Lines lines(String text, boolean stars, ToIntFunction<String> width, int max) {
 		text = text.trim();
 		// Hypixel's sign takes a text that starts with "null" for an empty one.
-		if (text.toLowerCase(java.util.Locale.ROOT).startsWith("null")) {
+		if (text.toLowerCase(Locale.ROOT).startsWith("null")) {
 			text = "\"" + text + "\"";
 		}
 		String left = text;

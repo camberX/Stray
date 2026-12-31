@@ -4,20 +4,22 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.stray.Stray;
 import dev.stray.client.util.Json;
 
 import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -36,11 +38,6 @@ public final class AttributeShards {
 	private static final String BAZAAR = "https://api.hypixel.net/v2/skyblock/bazaar";
 	private static final long REFRESH_MS = 10 * 60_000L;
 	private static final long RETRY_MS = 60_000L;
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-		.followRedirects(HttpClient.Redirect.NORMAL)
-		.connectTimeout(Duration.ofSeconds(8))
-		.build();
-
 	/** One attribute: its shard's Bazaar id and name, the attribute, rarity and shards for level 10. */
 	public record Shard(String bazaarId, String name, String attribute, String rarity, int need, String key) {
 	}
@@ -73,31 +70,22 @@ public final class AttributeShards {
 
 	/** Reads the profile's consumed attributes and hunting box (with the rest of the profile). */
 	public static void parse(String profileId, JsonObject member) {
-		if (profileId == null || profileId.isBlank() || member == null) {
-			return;
-		}
 		Map<String, Integer> used = new HashMap<>();
-		JsonObject attributes = Json.object(member, "attributes");
-		JsonObject stacks = attributes == null ? null : Json.object(attributes, "stacks");
+		JsonObject stacks = Json.object(Json.object(member, "attributes"), "stacks");
 		if (stacks != null) {
 			for (Map.Entry<String, JsonElement> entry : stacks.entrySet()) {
-				if (entry.getValue().isJsonPrimitive()) {
-					used.put(entry.getKey().toLowerCase(Locale.ROOT), entry.getValue().getAsInt());
+				if (entry.getValue() instanceof JsonPrimitive count) {
+					used.put(entry.getKey().toLowerCase(Locale.ROOT), count.getAsInt());
 				}
 			}
 		}
 		Map<String, Integer> box = new HashMap<>();
-		JsonObject shards = Json.object(member, "shards");
-		JsonArray owned = shards == null ? null : Json.array(shards, "owned");
+		JsonArray owned = Json.array(Json.object(member, "shards"), "owned");
 		if (owned != null) {
 			for (JsonElement element : owned) {
-				if (!element.isJsonObject()) {
-					continue;
-				}
-				JsonObject shard = element.getAsJsonObject();
-				String type = Json.string(shard, "type");
+				String type = element instanceof JsonObject shard ? Json.string(shard, "type") : "";
 				if (!type.isBlank()) {
-					box.merge("SHARD_" + type.toUpperCase(Locale.ROOT), (int) Json.num(shard, "amount_owned"), Integer::sum);
+					box.merge("SHARD_" + type.toUpperCase(Locale.ROOT), (int) Json.num(element.getAsJsonObject(), "amount_owned"), Integer::sum);
 				}
 			}
 		}
@@ -124,14 +112,17 @@ public final class AttributeShards {
 		return 0;
 	}
 
-	/** Starts loading the shard list and prices (the profile viewer calls it when it opens). */
+	/** Starts loading the shard list and prices when they are missing or old (the profile viewer calls it when it opens). */
 	public static void prefetch() {
-		ensureLoaded();
+		if (!loading && System.currentTimeMillis() >= nextLoad) {
+			loading = true;
+			CompletableFuture.runAsync(AttributeShards::load);
+		}
 	}
 
 	/** Every attribute shard; empty until the list has loaded. */
 	public static List<Shard> shards() {
-		ensureLoaded();
+		prefetch();
 		return table;
 	}
 
@@ -145,7 +136,7 @@ public final class AttributeShards {
 	 * The same list comes back until the profile or the prices change, so callers can keep work on it.
 	 */
 	public static List<Row> rows(String profileId) {
-		ensureLoaded();
+		prefetch();
 		List<Shard> shards = table;
 		Map<String, Book> prices = books;
 		if (shards.isEmpty() || prices.isEmpty()) {
@@ -188,13 +179,6 @@ public final class AttributeShards {
 
 	// ------------------------------------------------------------------ loading
 
-	private static void ensureLoaded() {
-		if (!loading && System.currentTimeMillis() >= nextLoad) {
-			loading = true;
-			CompletableFuture.runAsync(AttributeShards::load);
-		}
-	}
-
 	private static void load() {
 		boolean complete = false;
 		try {
@@ -233,14 +217,14 @@ public final class AttributeShards {
 		Map<String, Integer> need = new HashMap<>();
 		for (Map.Entry<String, JsonElement> entry : levelling.entrySet()) {
 			int total = 0;
-			if (entry.getValue().isJsonArray()) {
-				for (JsonElement step : entry.getValue().getAsJsonArray()) {
+			if (entry.getValue() instanceof JsonArray steps) {
+				for (JsonElement step : steps) {
 					total += step.getAsInt();
 				}
 			}
 			need.put(entry.getKey().toUpperCase(Locale.ROOT), total);
 		}
-		java.util.Set<String> skip = new java.util.HashSet<>();
+		Set<String> skip = new HashSet<>();
 		JsonArray unconsumable = Json.array(root, "unconsumable_attributes");
 		if (unconsumable != null) {
 			for (JsonElement element : unconsumable) {
@@ -249,21 +233,16 @@ public final class AttributeShards {
 		}
 		List<Shard> out = new ArrayList<>();
 		for (JsonElement element : attributes) {
-			if (!element.isJsonObject()) {
+			if (!(element instanceof JsonObject a)) {
 				continue;
 			}
-			JsonObject a = element.getAsJsonObject();
 			String id = Json.string(a, "bazaarName");
 			String rarity = Json.string(a, "rarity").toUpperCase(Locale.ROOT);
 			String internal = Json.string(a, "internalName");
 			if (id.isBlank() || skip.contains(id) || !need.containsKey(rarity) || internal.isBlank()) {
 				continue;
 			}
-			String key = internal.replace("ATTRIBUTE_SHARD_", "");
-			int semi = key.indexOf(';');
-			if (semi >= 0) {
-				key = key.substring(0, semi);
-			}
+			String key = internal.replace("ATTRIBUTE_SHARD_", "").split(";", 2)[0];
 			out.add(new Shard(id, Json.string(a, "displayName"), Json.string(a, "abilityName"), rarity, need.get(rarity), key.toLowerCase(Locale.ROOT)));
 		}
 		return List.copyOf(out);
@@ -276,10 +255,9 @@ public final class AttributeShards {
 		}
 		Map<String, Book> out = new HashMap<>();
 		for (Map.Entry<String, JsonElement> entry : products.entrySet()) {
-			if (!entry.getKey().startsWith("SHARD_") || !entry.getValue().isJsonObject()) {
+			if (!entry.getKey().startsWith("SHARD_") || !(entry.getValue() instanceof JsonObject product)) {
 				continue;
 			}
-			JsonObject product = entry.getValue().getAsJsonObject();
 			// buy_summary: the sell offers an instant buy takes, cheapest first.
 			JsonArray offers = Json.array(product, "buy_summary");
 			int n = offers == null ? 0 : offers.size();
@@ -290,9 +268,7 @@ public final class AttributeShards {
 				prices[i] = Json.num(offer, "pricePerUnit");
 				amounts[i] = (int) Json.num(offer, "amount");
 			}
-			JsonObject quick = Json.object(product, "quick_status");
-			double topOrder = quick == null ? 0 : Json.num(quick, "sellPrice");
-			out.put(entry.getKey(), new Book(prices, amounts, topOrder));
+			out.put(entry.getKey(), new Book(prices, amounts, Json.num(Json.object(product, "quick_status"), "sellPrice")));
 		}
 		return Map.copyOf(out);
 	}
@@ -302,14 +278,12 @@ public final class AttributeShards {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(Duration.ofSeconds(20))
 				.header("User-Agent", "Stray")
-				.GET()
 				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> response = SkyblockPvApi.HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 			if (response.statusCode() != 200) {
 				return null;
 			}
-			JsonElement root = JsonParser.parseString(response.body());
-			return root.isJsonObject() ? root.getAsJsonObject() : null;
+			return JsonParser.parseString(response.body()) instanceof JsonObject root ? root : null;
 		} catch (Exception e) {
 			if (e instanceof InterruptedException) {
 				Thread.currentThread().interrupt();

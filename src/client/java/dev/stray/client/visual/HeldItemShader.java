@@ -1,5 +1,6 @@
 package dev.stray.client.visual;
 
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -65,6 +66,7 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 public final class HeldItemShader {
 	private static final Identifier FILL_PIPELINE_ID = Stray.id("pipeline/held_item");
@@ -73,9 +75,8 @@ public final class HeldItemShader {
 	private static final Identifier BLADE_PIPELINE_ID = Stray.id("pipeline/cs2_blade");
 	private static final Identifier KNIFE_MASK_PIPELINE_ID = Stray.id("pipeline/cs2_knife_mask");
 	private static final Identifier FILL_SHADER_ID = Stray.id("core/held_item");
-	private static final Identifier SILHOUETTE_SHADER_ID = Stray.id("post/held_item_silhouette");
-	private static final Identifier ROWDIST_SHADER_ID = Stray.id("post/held_item_rowdist");
-	private static final Identifier ESP_BLIT_SHADER_ID = Stray.id("post/fill_esp_blit");
+	/** Parts of a pipeline's path for layers the fill leaves alone. */
+	private static final String[] NOT_FILLED = {"glint", "crumbling", "shadow", "text", "lines", "particle"};
 	private static final Function<Identifier, RenderType> FILL_TYPES = Util.memoize(HeldItemShader::createFillType);
 	private static final Function<Identifier, RenderType> PLAYER_FILL_TYPES = Util.memoize(HeldItemShader::createPlayerFillType);
 	private static final Function<Identifier, RenderType> ESP_FILL_TYPES = Util.memoize(HeldItemShader::createEspFillType);
@@ -139,9 +140,8 @@ public final class HeldItemShader {
 	}
 
 	public static boolean playerFillThroughWalls() {
-		EntityVisuals visuals = fill();
-		if (visuals != null) {
-			return visuals.shaderThroughWalls;
+		if (fillVisuals != null) {
+			return fillVisuals.shaderThroughWalls;
 		}
 		StrayConfig config = StrayConfig.get();
 		return config.playerVisuals.shaderEnabled && config.playerVisuals.shaderThroughWalls
@@ -163,10 +163,7 @@ public final class HeldItemShader {
 	}
 
 	public static boolean shouldFillThroughWalls(Entity entity) {
-		if (!shouldFillEntity(entity)) {
-			return false;
-		}
-		return StrayConfig.get().visuals(EntityKind.of(entity)).shaderThroughWalls;
+		return shouldFillEntity(entity) && StrayConfig.get().visuals(EntityKind.of(entity)).shaderThroughWalls;
 	}
 
 	public static boolean shouldFill(LivingEntityRenderState state) {
@@ -206,10 +203,6 @@ public final class HeldItemShader {
 		}
 	}
 
-	private static EntityVisuals fill() {
-		return fillVisuals;
-	}
-
 	private static EntityVisuals fillOrPlayer() {
 		if (fillVisuals != null) {
 			return fillVisuals;
@@ -225,19 +218,19 @@ public final class HeldItemShader {
 	}
 
 	public static boolean isPlayerFillPipeline(RenderPipeline value) {
-		return value != null && ESP_FILL_PIPELINE_ID.equals(value.getLocation());
+		return is(value, ESP_FILL_PIPELINE_ID);
 	}
 
 	public static boolean isFillPipeline(RenderPipeline value) {
-		if (value == null) {
-			return false;
-		}
-		Identifier location = value.getLocation();
-		return FILL_PIPELINE_ID.equals(location) || ESP_FILL_PIPELINE_ID.equals(location) || BLADE_PIPELINE_ID.equals(location);
+		return is(value, FILL_PIPELINE_ID) || isPlayerFillPipeline(value) || isBladePipeline(value);
+	}
+
+	private static boolean is(RenderPipeline value, Identifier location) {
+		return value != null && location.equals(value.getLocation());
 	}
 
 	public static boolean isMaskPipeline(RenderPipeline value) {
-		return value != null && MASK_PIPELINE_ID.equals(value.getLocation());
+		return is(value, MASK_PIPELINE_ID);
 	}
 
 	public static boolean isPipeline(RenderPipeline value) {
@@ -248,49 +241,17 @@ public final class HeldItemShader {
 		if (fillPipeline != null) {
 			return;
 		}
-		fillPipeline = itemPipeline(FILL_PIPELINE_ID, 0.1f, true);
-		espFillPipeline = itemPipeline(ESP_FILL_PIPELINE_ID, 0.5f, true, "ESP_FILL");
-		maskPipeline = itemPipeline(MASK_PIPELINE_ID, 0.1f, false, "COVERAGE_MASK");
-		bladePipeline = bladePipeline();
-		knifeMaskPipeline = buildKnifeMaskPipeline();
+		fillPipeline = itemPipeline(FILL_PIPELINE_ID, 0.1f, true, false);
+		espFillPipeline = itemPipeline(ESP_FILL_PIPELINE_ID, 0.5f, true, false, "ESP_FILL");
+		maskPipeline = itemPipeline(MASK_PIPELINE_ID, 0.1f, false, false, "COVERAGE_MASK");
+		bladePipeline = itemPipeline(BLADE_PIPELINE_ID, 0.1f, true, true);
+		//? if >=26.3 {
+		knifeMaskPipeline = itemPipeline(KNIFE_MASK_PIPELINE_ID, 0.1f, false, true, "COVERAGE_MASK");
+		//?} else {
+		/*knifeMaskPipeline = itemPipeline(KNIFE_MASK_PIPELINE_ID, 0.1f, true, true, "COVERAGE_MASK");*///?}
 	}
 
 	/** The held item mask, skinned on the GPU like the CS2 knife it covers. */
-	private static RenderPipeline buildKnifeMaskPipeline() {
-		return RenderPipelinesInvoker.stray$register(RenderPipeline.builder()
-			.withLocation(KNIFE_MASK_PIPELINE_ID)
-			.withVertexShader(FILL_SHADER_ID)
-			.withFragmentShader(FILL_SHADER_ID)
-			.withBindGroupLayout(BindGroupLayouts.GLOBALS)
-			.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-			.withBindGroupLayout(BindGroupLayouts.FOG)
-			.withBindGroupLayout(BindGroupLayouts.LIGHTING)
-			.withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
-			.withBindGroupLayout(BindGroupLayout.builder()
-				//? if >=26.3 {
-				.withUniform("Sampler3", UniformType.COMBINED_IMAGE_SAMPLER)
-				.withUniform("Sampler4", UniformType.COMBINED_IMAGE_SAMPLER)
-				//?} else {
-				/*.withSampler("Sampler3")
-				.withSampler("Sampler4")*///?}
-				.build())
-			.withBindGroupLayout(BindGroupLayout.builder()
-				.withUniform("KnifeBones", UniformType.UNIFORM_BUFFER)
-				.build())
-			.withVertexBinding(0, DefaultVertexFormat.ENTITY)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withDepthStencilState(DepthStencilState.DEFAULT)
-			.withShaderDefine("ALPHA_CUTOUT", 0.1f)
-			//? if <26.3 {
-			/*.withShaderDefine("PORTAL_LAYERS", 15)*///?}
-			.withShaderDefine("COVERAGE_MASK")
-			.withShaderDefine("CS2_GPU_SKIN")
-			.withColorTargetState(ColorTargetState.DEFAULT)
-			.withCull(false)
-			.build());
-	}
-
 	public static RenderPipeline knifeMaskPipeline() {
 		ensureRegistered();
 		return knifeMaskPipeline;
@@ -301,47 +262,11 @@ public final class HeldItemShader {
 	 * the mask color) a CS2 knife with this albedo is drawn into; otherwise {@code null}.
 	 */
 	public static PreparedRenderType knifeMaskBatch(Identifier albedo) {
-		if (!maskThisFrame || albedo == null) {
-			return null;
-		}
-		return maskRenderType(albedo).prepare();
+		return maskThisFrame && albedo != null ? maskRenderType(albedo).prepare() : null;
 	}
 
-	/** CS2 knife blade: the item fill shader, skinned on the GPU from the KnifeBones buffer. */
-	private static RenderPipeline bladePipeline() {
-		return RenderPipelinesInvoker.stray$register(RenderPipeline.builder()
-			.withLocation(BLADE_PIPELINE_ID)
-			.withVertexShader(FILL_SHADER_ID)
-			.withFragmentShader(FILL_SHADER_ID)
-			.withBindGroupLayout(BindGroupLayouts.GLOBALS)
-			.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-			.withBindGroupLayout(BindGroupLayouts.FOG)
-			.withBindGroupLayout(BindGroupLayouts.LIGHTING)
-			.withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
-			.withBindGroupLayout(BindGroupLayout.builder()
-				//? if >=26.3 {
-				.withUniform("Sampler3", UniformType.COMBINED_IMAGE_SAMPLER)
-				.withUniform("Sampler4", UniformType.COMBINED_IMAGE_SAMPLER)
-				//?} else {
-				/*.withSampler("Sampler3")
-				.withSampler("Sampler4")*///?}
-				.build())
-			.withBindGroupLayout(BindGroupLayout.builder()
-				.withUniform("KnifeBones", UniformType.UNIFORM_BUFFER)
-				.build())
-			.withVertexBinding(0, DefaultVertexFormat.ENTITY)
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withDepthStencilState(DepthStencilState.DEFAULT)
-			.withShaderDefine("ALPHA_CUTOUT", 0.1f)
-			.withShaderDefine("PORTAL_LAYERS", 15)
-			.withShaderDefine("CS2_GPU_SKIN")
-			.withColorTargetState(ColorTargetState.DEFAULT)
-			.withCull(false)
-			.build());
-	}
-
-	private static RenderPipeline itemPipeline(Identifier location, float alphaCutout, boolean portal, String... defines) {
+	/** The item fill shader; {@code knife} for a CS2 knife's blade or mask, skinned on the GPU from the KnifeBones buffer. */
+	private static RenderPipeline itemPipeline(Identifier location, float alphaCutout, boolean portal, boolean knife, String... defines) {
 		RenderPipeline.Builder builder = RenderPipeline.builder()
 			.withLocation(location)
 			.withVertexShader(FILL_SHADER_ID)
@@ -361,7 +286,7 @@ public final class HeldItemShader {
 				.withSampler("Sampler4")*///?}
 				.build())
 			.withVertexBinding(0, DefaultVertexFormat.ENTITY)
-			.withPrimitiveTopology(PrimitiveTopology.QUADS)
+			.withPrimitiveTopology(knife ? PrimitiveTopology.TRIANGLES : PrimitiveTopology.QUADS)
 			.withDepthStencilState(DepthStencilState.DEFAULT)
 			.withShaderDefine("ALPHA_CUTOUT", alphaCutout)
 			.withColorTargetState(ColorTargetState.DEFAULT)
@@ -372,6 +297,10 @@ public final class HeldItemShader {
 		for (String define : defines) {
 			builder.withShaderDefine(define);
 		}
+		if (knife) {
+			builder.withBindGroupLayout(BindGroupLayout.builder().withUniform("KnifeBones", UniformType.UNIFORM_BUFFER).build())
+				.withShaderDefine("CS2_GPU_SKIN");
+		}
 		return RenderPipelinesInvoker.stray$register(builder.build());
 	}
 
@@ -381,7 +310,7 @@ public final class HeldItemShader {
 	}
 
 	public static boolean isBladePipeline(RenderPipeline value) {
-		return value != null && BLADE_PIPELINE_ID.equals(value.getLocation());
+		return is(value, BLADE_PIPELINE_ID);
 	}
 
 	public static RenderType wrap(RenderType original, Iterable<BakedQuad> quads) {
@@ -389,10 +318,7 @@ public final class HeldItemShader {
 			return original;
 		}
 		Identifier atlas = atlas(original, quads);
-		if (playerFill()) {
-			return fillType(atlas);
-		}
-		return FILL_TYPES.apply(atlas);
+		return playerFill() ? fillType(atlas) : FILL_TYPES.apply(atlas);
 	}
 
 	public static RenderType wrapPlayerItem(RenderType original, Iterable<BakedQuad> quads) {
@@ -406,17 +332,10 @@ public final class HeldItemShader {
 		if (handItem) {
 			return wrapHandModel(original);
 		}
-		if (!playerFill() || original == null || original.isOutline() || isPipeline(original.pipeline())) {
+		if (!playerFill() || original == null || original.isOutline() || isPipeline(original.pipeline()) || !compatibleLayer(original)) {
 			return original;
 		}
-		if (!compatibleLayer(original)) {
-			return original;
-		}
-		Identifier atlas = sampler0(original);
-		if (atlas == null) {
-			return original;
-		}
-		return wrapFill(original, atlas);
+		return wrapFill(original, sampler0(original));
 	}
 
 	private static RenderType wrapHandModel(RenderType original) {
@@ -453,8 +372,7 @@ public final class HeldItemShader {
 		if (!maskThisFrame || collector == null || pose == null || skin == null || part == null) {
 			return;
 		}
-		ensureRegistered();
-		collector.submitModelPart(part, pose, MASK_TYPES.apply(skin), light, OverlayTexture.NO_OVERLAY, null);
+		collector.submitModelPart(part, pose, maskRenderType(skin), light, OverlayTexture.NO_OVERLAY, null);
 	}
 
 	/** The mask for a model that was just submitted with the fill, or null when it needs none. */
@@ -464,40 +382,47 @@ public final class HeldItemShader {
 			return null;
 		}
 		Identifier atlas = sampler0(original);
-		if (atlas == null) {
-			return null;
-		}
-		ensureRegistered();
-		return MASK_TYPES.apply(atlas);
+		return atlas == null ? null : maskRenderType(atlas);
 	}
 
 	public static void beginFillEsp() {
 		FILL_ITEMS.clear();
 		espThisFrame = false;
 		beginPlayerMask();
-		if (!playerFillThroughWalls()) {
-			return;
+		RenderTarget main = mainTarget();
+		if (main != null && playerFillThroughWalls()) {
+			espTarget = sized(espTarget, "stray fill esp", main);
+			espThisFrame = clear(espTarget);
 		}
-		Minecraft client = Minecraft.getInstance();
-		RenderTarget main = client.gameRenderer.mainRenderTarget();
-		if (main == null || main.width <= 0 || main.height <= 0) {
-			return;
+	}
+
+	/** The game's own target, null while it has no size. */
+	private static RenderTarget mainTarget() {
+		RenderTarget main = Minecraft.getInstance().gameRenderer.mainRenderTarget();
+		return main == null || main.width <= 0 || main.height <= 0 ? null : main;
+	}
+
+	private static RenderTarget sized(RenderTarget target, String label, RenderTarget main) {
+		if (target == null) {
+			return RenderCompat.colorDepthTarget(label, main.width, main.height);
 		}
-		if (espTarget == null) {
-			espTarget = RenderCompat.colorDepthTarget("stray fill esp", main.width, main.height);
-		} else if (espTarget.width != main.width || espTarget.height != main.height) {
-			espTarget.resize(main.width, main.height);
+		if (target.width != main.width || target.height != main.height) {
+			target.resize(main.width, main.height);
 		}
-		if (espTarget.getColorTexture() == null) {
-			return;
+		return target;
+	}
+
+	private static boolean clear(RenderTarget target) {
+		if (target.getColorTexture() == null) {
+			return false;
 		}
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		if (espTarget.getDepthTexture() != null) {
-			encoder.clearColorAndDepthTextures(espTarget.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT, espTarget.getDepthTexture(), 0.0);
+		if (target.getDepthTexture() != null) {
+			encoder.clearColorAndDepthTextures(target.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT, target.getDepthTexture(), 0.0);
 		} else {
-			encoder.clearColorTexture(espTarget.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT);
+			encoder.clearColorTexture(target.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT);
 		}
-		espThisFrame = true;
+		return true;
 	}
 
 	public static void compositeFillEsp() {
@@ -511,22 +436,32 @@ public final class HeldItemShader {
 			return;
 		}
 		ensureEspBlitPipeline();
+		screenPass(RenderSystem.getDevice().createCommandEncoder(), () -> "stray fill esp blit", main, espBlitPipeline, null, espTarget, null);
+	}
+
+	/** Draws {@code in} (and {@code rows}) into {@code target} with a fullscreen shader. */
+	private static void screenPass(CommandEncoder encoder, Supplier<String> label, RenderTarget target, RenderPipeline pipeline,
+		GpuBufferSlice transforms, RenderTarget in, RenderTarget rows) {
 		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		try (RenderPass pass = encoder.createRenderPass(
-			() -> "stray fill esp blit",
-			main.getColorTextureView(),
-			Optional.empty()
-		)) {
+		try (RenderPass pass = encoder.createRenderPass(label, target.getColorTextureView(), Optional.empty())) {
 			//? if >=26.3 {
-			pass.setPipeline(RenderSystem.getCompiledPipeline(espBlitPipeline));
+			pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
 			//?} else {
-			/*pass.setPipeline(espBlitPipeline);*///?}
+			/*pass.setPipeline(pipeline);*///?}
 			RenderSystem.bindDefaultUniforms(pass);
+			if (transforms != null) {
+				pass.setUniform("DynamicTransforms", transforms);
+			}
 			//? if >=26.3 {
-			pass.setUniform("InSampler", espTarget.getColorTextureView(), nearest);
+			pass.setUniform("InSampler", in.getColorTextureView(), nearest);
 			//?} else {
-			/*pass.bindTexture("InSampler", espTarget.getColorTextureView(), nearest);*///?}
+			/*pass.bindTexture("InSampler", in.getColorTextureView(), nearest);*///?}
+			if (rows != null) {
+				//? if >=26.3 {
+				pass.setUniform("RowSampler", rows.getColorTextureView(), nearest);
+				//?} else {
+				/*pass.bindTexture("RowSampler", rows.getColorTextureView(), nearest);*///?}
+			}
 			pass.draw(3, 1, 0, 0);
 		}
 	}
@@ -535,26 +470,12 @@ public final class HeldItemShader {
 		//? if >=26.3 {
 		dev.stray.client.cs2.render.KnifeGpu.clearMasks();
 		//?}
-		maskThisFrame = false;
-		if (!active() || !StrayConfig.get().heldItemShaderSilhouette) {
-			return;
-		}
-		if (!prepareMaskTarget()) {
-			return;
-		}
-		maskThisFrame = true;
+		maskThisFrame = active() && StrayConfig.get().heldItemShaderSilhouette && prepareMaskTarget();
 	}
 
 	public static void beginPlayerMask() {
-		playerMaskThisFrame = false;
 		playerMaskDepthReady = false;
-		if (!playerFillActive() || !StrayConfig.get().anyShaderSilhouette()) {
-			return;
-		}
-		if (!prepareMaskTarget()) {
-			return;
-		}
-		playerMaskThisFrame = true;
+		playerMaskThisFrame = playerFillActive() && StrayConfig.get().anyShaderSilhouette() && prepareMaskTarget();
 	}
 
 	public static void capturePlayerMaskDepth() {
@@ -614,32 +535,17 @@ public final class HeldItemShader {
 	}
 
 	private static boolean prepareMaskTarget() {
-		Minecraft client = Minecraft.getInstance();
-		RenderTarget main = client.gameRenderer.mainRenderTarget();
-		if (main == null || main.width <= 0 || main.height <= 0) {
+		RenderTarget main = mainTarget();
+		if (main == null) {
 			return false;
 		}
-		if (maskTarget == null) {
-			maskTarget = RenderCompat.colorDepthTarget("stray held item mask", main.width, main.height);
-		} else if (maskTarget.width != main.width || maskTarget.height != main.height) {
-			maskTarget.resize(main.width, main.height);
-		}
-		if (maskTarget.getColorTexture() == null) {
-			return false;
-		}
-		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
-		if (maskTarget.getDepthTexture() != null) {
-			encoder.clearColorAndDepthTextures(maskTarget.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT, maskTarget.getDepthTexture(), 0.0);
-		} else {
-			encoder.clearColorTexture(maskTarget.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT);
-		}
-		return true;
+		maskTarget = sized(maskTarget, "stray held item mask", main);
+		return clear(maskTarget);
 	}
 
 	public static RenderType maskRenderType(Identifier atlas) {
 		ensureRegistered();
-		Identifier texture = atlas == null ? TextureAtlas.LOCATION_ITEMS : atlas;
-		return MASK_TYPES.apply(texture);
+		return MASK_TYPES.apply(atlas == null ? TextureAtlas.LOCATION_ITEMS : atlas);
 	//? if >=26.3 {
 	}
 
@@ -737,46 +643,11 @@ public final class HeldItemShader {
 			new Vector3f(thickness, 0f, 0f),
 			new Matrix4f()
 		);
-		GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 		// The disc dilation is separable: a per-row nearest-distance pass, then a
 		// vertical combine. 2 * (2r+1) reads per pixel instead of (2r+1)^2.
-		try (RenderPass pass = encoder.createRenderPass(
-			() -> label + " row distance",
-			rowTarget.getColorTextureView(),
-			Optional.empty()
-		)) {
-			//? if >=26.3 {
-			pass.setPipeline(RenderSystem.getCompiledPipeline(rowDistPipeline));
-			//?} else {
-			/*pass.setPipeline(rowDistPipeline);*///?}
-			RenderSystem.bindDefaultUniforms(pass);
-			pass.setUniform("DynamicTransforms", transforms);
-			//? if >=26.3 {
-			pass.setUniform("InSampler", maskTarget.getColorTextureView(), nearest);
-			//?} else {
-			/*pass.bindTexture("InSampler", maskTarget.getColorTextureView(), nearest);*///?}
-			pass.draw(3, 1, 0, 0);
-		}
-		try (RenderPass pass = encoder.createRenderPass(
-			() -> label + " silhouette",
-			main.getColorTextureView(),
-			Optional.empty()
-		)) {
-			//? if >=26.3 {
-			pass.setPipeline(RenderSystem.getCompiledPipeline(silhouettePipeline));
-			//?} else {
-			/*pass.setPipeline(silhouettePipeline);*///?}
-			RenderSystem.bindDefaultUniforms(pass);
-			pass.setUniform("DynamicTransforms", transforms);
-			//? if >=26.3 {
-			pass.setUniform("InSampler", maskTarget.getColorTextureView(), nearest);
-			pass.setUniform("RowSampler", rowTarget.getColorTextureView(), nearest);
-			//?} else {
-			/*pass.bindTexture("InSampler", maskTarget.getColorTextureView(), nearest);
-			pass.bindTexture("RowSampler", rowTarget.getColorTextureView(), nearest);*///?}
-			pass.draw(3, 1, 0, 0);
-		}
+		screenPass(encoder, () -> label + " row distance", rowTarget, rowDistPipeline, transforms, maskTarget, null);
+		screenPass(encoder, () -> label + " silhouette", main, silhouettePipeline, transforms, maskTarget, rowTarget);
 	}
 
 	public static Vector4fc colorModulator(RenderPipeline pipeline) {
@@ -792,12 +663,11 @@ public final class HeldItemShader {
 	}
 
 	private static Vector4f packColor(int rgb, float fill) {
-		return new Vector4f(
-			((rgb >> 16) & 0xFF) / 255f,
-			((rgb >> 8) & 0xFF) / 255f,
-			(rgb & 0xFF) / 255f,
-			StrayConfig.clamp(fill, 0.08f, 0.85f)
-		);
+		return color(rgb, StrayConfig.clamp(fill, 0.08f, 0.85f));
+	}
+
+	private static Vector4f color(int rgb, float alpha) {
+		return new Vector4f(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);
 	}
 
 	public static Vector4fc outlineColorModulator() {
@@ -805,46 +675,31 @@ public final class HeldItemShader {
 	}
 
 	private static Vector4fc outlineColorModulator(boolean playerFill) {
-		StrayConfig config = StrayConfig.get();
-		int rgb = playerFill ? fillOrPlayer().shaderOutlineRgb : config.heldItemShaderOutlineRgb;
-		return new Vector4f(
-			((rgb >> 16) & 0xFF) / 255f,
-			((rgb >> 8) & 0xFF) / 255f,
-			(rgb & 0xFF) / 255f,
-			1f
-		);
+		return color(playerFill ? fillOrPlayer().shaderOutlineRgb : StrayConfig.get().heldItemShaderOutlineRgb, 1f);
 	}
 
 	private static float silhouetteThickness(boolean playerFill) {
-		StrayConfig config = StrayConfig.get();
-		if (playerFill) {
-			return StrayConfig.clamp(fillOrPlayer().shaderOutline, 0.15f, 1.50f);
-		}
-		return StrayConfig.clamp(config.heldItemShaderOutline, 0.15f, 1.50f);
+		return thickness(playerFill ? fillOrPlayer().shaderOutline : StrayConfig.get().heldItemShaderOutline);
+	}
+
+	private static float thickness(float outline) {
+		return StrayConfig.clamp(outline, 0.15f, 1.50f);
 	}
 
 	public static Vector3fc modelOffset(RenderPipeline pipeline) {
 		StrayConfig config = StrayConfig.get();
 		if (isBladePipeline(pipeline)) {
-			return new Vector3f(
-				StrayConfig.clamp(config.heldItemShaderOutline, 0.15f, 1.50f),
-				StrayConfig.clamp(config.cs2BladeShaderSmoke, 0.10f, 1.50f),
-				StrayConfig.shaderStyleIndex(config.cs2BladeShaderStyle)
-			);
+			return offset(config.heldItemShaderOutline, config.cs2BladeShaderSmoke, StrayConfig.shaderStyleIndex(config.cs2BladeShaderStyle));
 		}
 		if (playerFillUniforms(pipeline)) {
 			EntityVisuals visuals = fillOrPlayer();
-			return new Vector3f(
-				StrayConfig.clamp(visuals.shaderOutline, 0.15f, 1.50f),
-				StrayConfig.clamp(visuals.shaderSmoke, 0.10f, 1.50f),
-				visuals.shaderStyleIndex()
-			);
+			return offset(visuals.shaderOutline, visuals.shaderSmoke, visuals.shaderStyleIndex());
 		}
-		return new Vector3f(
-			StrayConfig.clamp(config.heldItemShaderOutline, 0.15f, 1.50f),
-			StrayConfig.clamp(config.heldItemShaderSmoke, 0.10f, 1.50f),
-			config.heldItemShaderStyleIndex()
-		);
+		return offset(config.heldItemShaderOutline, config.heldItemShaderSmoke, config.heldItemShaderStyleIndex());
+	}
+
+	private static Vector3f offset(float outline, float smoke, float style) {
+		return new Vector3f(thickness(outline), StrayConfig.clamp(smoke, 0.10f, 1.50f), style);
 	}
 
 	private static boolean playerFillUniforms(RenderPipeline pipeline) {
@@ -861,7 +716,6 @@ public final class HeldItemShader {
 	}
 *///?}
 	private static Identifier atlas(RenderType original, Iterable<BakedQuad> quads) {
-		Identifier atlas = TextureAtlas.LOCATION_ITEMS;
 		Identifier own = sampler0(original);
 		if (ItemTint.isGrey(own)) {
 			return own;
@@ -879,7 +733,7 @@ public final class HeldItemShader {
 				}
 			}
 		}
-		return atlas;
+		return TextureAtlas.LOCATION_ITEMS;
 	}
 
 	private static boolean compatibleLayer(RenderType original) {
@@ -890,13 +744,13 @@ public final class HeldItemShader {
 		Identifier location = pipeline.getLocation();
 		if (location != null) {
 			String path = location.getPath();
-			if (path.contains("glint") || path.contains("crumbling") || path.contains("shadow")
-				|| path.contains("text") || path.contains("lines") || path.contains("particle")) {
-				return false;
+			for (String part : NOT_FILLED) {
+				if (path.contains(part)) {
+					return false;
+				}
 			}
 		}
-		String name = original.toString();
-		if (name.contains("glint")) {
+		if (original.toString().contains("glint")) {
 			return false;
 		}
 		ensureRegistered();
@@ -907,32 +761,28 @@ public final class HeldItemShader {
 	/** The texture a render type draws with. */
 	public static Identifier sampler0(RenderType original) {
 		RenderSetup setup = ((RenderTypeAccessor) (Object) original).stray$setup();
-		if (setup == null) {
-			return null;
-		}
-		var textures = ((RenderSetupAccessor) (Object) setup).stray$textures();
-		if (textures == null) {
-			return null;
-		}
-		Object sampler = textures.get("Sampler0");
-		if (sampler == null) {
-			return null;
-		}
-		return ((RenderSetupTextureBindingAccessor) sampler).stray$location();
+		var textures = setup == null ? null : ((RenderSetupAccessor) (Object) setup).stray$textures();
+		Object sampler = textures == null ? null : textures.get("Sampler0");
+		return sampler == null ? null : ((RenderSetupTextureBindingAccessor) sampler).stray$location();
+	}
+
+	/** What all the types here share; the item's own texture (Sampler0) is still to be added. */
+	private static RenderSetup.RenderSetupBuilder itemSetup(RenderPipeline pipeline) {
+		return RenderSetup.builder(pipeline)
+			.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
+			.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
+			.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
+			.useLightmap()
+			.setOutline(RenderSetup.OutlineProperty.NONE);
 	}
 
 	private static RenderType createFillType(Identifier atlas) {
 		ensureRegistered();
 		return RenderTypeAccessor.stray$create(
 			"stray_held_item",
-			RenderSetup.builder(fillPipeline)
+			itemSetup(fillPipeline)
 				.withTexture("Sampler0", atlas)
-				.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-				.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
-				.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
-				.useLightmap()
 				.affectsCrumbling()
-				.setOutline(RenderSetup.OutlineProperty.NONE)
 				.createRenderSetup()
 		);
 	}
@@ -941,16 +791,11 @@ public final class HeldItemShader {
 		ensureRegistered();
 		return RenderType.create(
 			"stray_cs2_blade",
-			RenderSetup.builder(bladePipeline)
+			itemSetup(bladePipeline)
 				// Nearest with wrap: the knife's BLADE_CUT reads the same texel to leave these pixels out.
 				.withTexture("Sampler0", texture, () -> RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST))
-				.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-				.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
-				.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
-				.useLightmap()
 				//? if <26.3 {
 				/*.setOutputTarget(MASK_OUTPUT)*///?}
-				.setOutline(RenderSetup.OutlineProperty.NONE)
 				.createRenderSetup()
 		);
 	}
@@ -959,12 +804,8 @@ public final class HeldItemShader {
 		ensureRegistered();
 		return RenderTypeAccessor.stray$create(
 			"stray_player_fill",
-			RenderSetup.builder(espFillPipeline)
+			itemSetup(espFillPipeline)
 				.withTexture("Sampler0", atlas)
-				.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-				.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
-				.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
-				.useLightmap()
 				.affectsCrumbling()
 				.setOutline(RenderSetup.OutlineProperty.AFFECTS_OUTLINE)
 				.createRenderSetup()
@@ -975,12 +816,8 @@ public final class HeldItemShader {
 		ensureRegistered();
 		return RenderTypeAccessor.stray$create(
 			"stray_fill_esp",
-			RenderSetup.builder(espFillPipeline)
+			itemSetup(espFillPipeline)
 				.withTexture("Sampler0", atlas)
-				.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-				.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
-				.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
-				.useLightmap()
 				.affectsCrumbling()
 				//? if <26.3 {
 				/*.setOutputTarget(ESP_OUTPUT)*///?}
@@ -993,15 +830,10 @@ public final class HeldItemShader {
 		ensureRegistered();
 		return RenderTypeAccessor.stray$create(
 			"stray_held_item_mask",
-			RenderSetup.builder(maskPipeline)
+			itemSetup(maskPipeline)
 				.withTexture("Sampler0", atlas)
-				.withTexture("Sampler1", ItemFeatureRenderer.ENCHANTED_GLINT_ITEM)
-				.withTexture("Sampler3", AbstractEndPortalRenderer.END_SKY_LOCATION)
-				.withTexture("Sampler4", AbstractEndPortalRenderer.END_PORTAL_LOCATION)
-				.useLightmap()
 				//? if <26.3 {
 				/*.setOutputTarget(MASK_OUTPUT)*///?}
-				.setOutline(RenderSetup.OutlineProperty.NONE)
 				.createRenderSetup()
 		);
 	}
@@ -1010,12 +842,12 @@ public final class HeldItemShader {
 		if (silhouettePipeline != null) {
 			return;
 		}
-		rowDistPipeline = RenderCompat.screenQuad(Stray.id("pipeline/held_item_rowdist"), ROWDIST_SHADER_ID)
+		rowDistPipeline = RenderCompat.screenQuad(Stray.id("pipeline/held_item_rowdist"), Stray.id("post/held_item_rowdist"))
 			.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
 			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
 			.withColorTargetState(RenderCompat.opaqueTarget())
 			.build();
-		silhouettePipeline = RenderCompat.screenQuad(Stray.id("pipeline/held_item_silhouette"), SILHOUETTE_SHADER_ID)
+		silhouettePipeline = RenderCompat.screenQuad(Stray.id("pipeline/held_item_silhouette"), Stray.id("post/held_item_silhouette"))
 			.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
 			.withBindGroupLayout(RenderCompat.sampler("RowSampler"))
 			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
@@ -1027,7 +859,7 @@ public final class HeldItemShader {
 		if (espBlitPipeline != null) {
 			return;
 		}
-		espBlitPipeline = RenderCompat.screenQuad(Stray.id("pipeline/fill_esp_blit"), ESP_BLIT_SHADER_ID)
+		espBlitPipeline = RenderCompat.screenQuad(Stray.id("pipeline/fill_esp_blit"), Stray.id("post/fill_esp_blit"))
 			.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
 			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
 			.build();

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.LeapMenu;
+import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.CameraAccessor;
 import dev.stray.client.mixin.GameRendererAccessor;
 import net.minecraft.client.Camera;
@@ -70,7 +71,7 @@ public final class PovCapture {
 	/** Only in the boss room (or the leap test), where the POV is worth the extra drawing. */
 	public static boolean wanted() {
 		return StrayConfig.get().leapPov && LeapMenu.active()
-			&& (dev.stray.client.location.SkyblockLocation.inBoss || LeapMenu.testMode());
+			&& (SkyblockLocation.inBoss || LeapMenu.testMode());
 	}
 
 	public static void render(DeltaTracker delta) {
@@ -79,9 +80,7 @@ public final class PovCapture {
 		}
 		if (!wanted()) {
 			for (int i = 0; i < READY.length; i++) {
-				READY[i] = false;
-				STALE[i] = false;
-				OWNER[i] = null;
+				reset(i, null);
 			}
 			return;
 		}
@@ -89,8 +88,7 @@ public final class PovCapture {
 		int index = -1;
 		for (int step = 0; step < 4; step++) {
 			int i = (next + step) % 4;
-			LeapMenu.Entry entry = entries[i];
-			if (entry != null && entry.player().entity != null && !entry.player().entity.isRemoved()) {
+			if (entries[i] != null && !gone(entries[i])) {
 				index = i;
 				break;
 			}
@@ -100,18 +98,28 @@ public final class PovCapture {
 			String name = entry == null ? null : entry.player().name;
 			if (name == null || !name.equals(OWNER[i])) {
 				// Another teammate (or nobody) on this panel now: the old frame isn't theirs.
-				READY[i] = false;
-				STALE[i] = false;
-				OWNER[i] = name;
+				reset(i, name);
 			}
 			// Out of range: keep the last frame, marked stale, until they're back.
-			STALE[i] = READY[i] && (entry.player().entity == null || entry.player().entity.isRemoved());
+			STALE[i] = READY[i] && gone(entry);
 		}
 		if (index < 0) {
 			return;
 		}
 		next = (index + 1) % 4;
 		capture(index, entries[index].player().entity, delta);
+	}
+
+	/** Out of the server's range right now. */
+	private static boolean gone(LeapMenu.Entry entry) {
+		return entry.player().entity == null || entry.player().entity.isRemoved();
+	}
+
+	/** Empties a panel for its new owner. */
+	private static void reset(int index, String owner) {
+		READY[index] = false;
+		STALE[index] = false;
+		OWNER[index] = owner;
 	}
 
 	private static void capture(int index, AbstractClientPlayer target, DeltaTracker delta) {
@@ -150,8 +158,7 @@ public final class PovCapture {
 		float yaw = target.getViewYRot(partial);
 		float pitch = target.getViewXRot(partial);
 		float fov = Mth.clamp(client.options.fov().get().floatValue(), 30f, 110f);
-		float near = Camera.PROJECTION_Z_NEAR;
-		float far = savedFar;
+		GameRendererAccessor game = (GameRendererAccessor) renderer;
 		boolean swapped = false;
 		capturing = true;
 		subject = target;
@@ -159,28 +166,26 @@ public final class PovCapture {
 			access.stray$detached(true);
 			access.stray$setPosition(new Vec3(x, y, z));
 			access.stray$setRotation(yaw, pitch);
-			access.stray$setupPerspective(near, far, fov, w, h);
+			access.stray$setupPerspective(Camera.PROJECTION_Z_NEAR, savedFar, fov, w, h);
 			boolean zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
 			Matrix4f view = camera.getViewRotationMatrix(new Matrix4f());
-			Matrix4f proj = new Matrix4f().perspective((float) Math.toRadians(fov), w / (float) h, near, far, zeroToOne);
+			Matrix4f proj = new Matrix4f().perspective((float) Math.toRadians(fov), w / (float) h, Camera.PROJECTION_Z_NEAR, savedFar, zeroToOne);
 			Frustum frustum = new Frustum(view, proj);
 			frustum.prepare(x, y, z);
 			access.stray$cullFrustum(frustum);
-			GameRendererAccessor game = (GameRendererAccessor) renderer;
-			FogRenderer fog = game.stray$fogRenderer();
 			TARGETS[index] = ensure(TARGETS[index], w, h);
 			if (projection == null) {
 				projection = new ProjectionMatrixBuffer("stray-leap-pov");
 			}
 			game.stray$mainRenderTarget(TARGETS[index]);
 			swapped = true;
-			drawPass(client, renderer, game, fog, camera, state, delta, partial, proj);
+			drawPass(client, renderer, game, camera, state, delta, partial, proj);
 			READY[index] = TARGETS[index].getColorTextureView() != null;
 		} catch (RuntimeException ignored) {
 			READY[index] = false;
 		} finally {
 			if (swapped) {
-				((GameRendererAccessor) renderer).stray$mainRenderTarget(main);
+				game.stray$mainRenderTarget(main);
 			}
 			access.stray$detached(savedDetached);
 			access.stray$setPosition(savedPos);
@@ -195,7 +200,7 @@ public final class PovCapture {
 			/*camera.extractRenderState(state, partial);*///?}
 			if (savedFog != null) {
 				state.fogData = savedFog;
-				((GameRendererAccessor) renderer).stray$fogRenderer().updateBuffer(savedFog);
+				game.stray$fogRenderer().updateBuffer(savedFog);
 			}
 			if (projection != null) {
 				RenderSystem.setProjectionMatrix(projection.getBuffer(savedProjection), ProjectionType.PERSPECTIVE);
@@ -209,7 +214,6 @@ public final class PovCapture {
 		Minecraft client,
 		GameRenderer renderer,
 		GameRendererAccessor game,
-		FogRenderer fog,
 		Camera camera,
 		CameraRenderState state,
 		DeltaTracker delta,
@@ -223,6 +227,7 @@ public final class PovCapture {
 		if (state.projectionMatrix != null) {
 			state.projectionMatrix.set(proj);
 		}
+		FogRenderer fog = game.stray$fogRenderer();
 		FogData povFog = fog.setupFog(
 			camera,
 			client.options.getEffectiveRenderDistance(),
@@ -263,13 +268,12 @@ public final class PovCapture {
 	}
 
 	private static MainTarget ensure(MainTarget target, int w, int h) {
-		if (target != null && target.width == w && target.height == h && target.getColorTextureView() != null) {
-			return target;
-		}
 		if (target != null) {
+			if (target.width == w && target.height == h && target.getColorTextureView() != null) {
+				return target;
+			}
 			target.destroyBuffers();
 		}
 		return new MainTarget(w, h);
 	}
-
 }

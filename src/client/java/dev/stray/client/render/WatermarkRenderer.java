@@ -1,16 +1,19 @@
 package dev.stray.client.render;
 
+import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.MenuFont;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class WatermarkRenderer {
 	public static final float HEIGHT = 18;
@@ -18,40 +21,17 @@ public final class WatermarkRenderer {
 	private WatermarkRenderer() {
 	}
 
-	public static void init() {
-	}
-
-	public static float height() {
-		return HEIGHT;
-	}
-
 	public static float occupiedHeight() {
-		StrayConfig config = StrayConfig.get();
-		return config.watermarkEnabled ? height() * HudLayout.scale(HudLayout.Id.WATERMARK) + 8 : 0;
+		return StrayConfig.get().watermarkEnabled ? HEIGHT * HudLayout.scale(HudLayout.Id.WATERMARK) + 8 : 0;
 	}
 
-	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return;
+	static void extract(GuiGraphicsExtractor graphics) {
+		if (!HudLayout.hudOff() && StrayConfig.get().watermarkEnabled) {
+			Font font = Minecraft.getInstance().font;
+			HudLayout.begin(graphics, font, HudLayout.Id.WATERMARK);
+			drawPanels(graphics, font);
+			HudLayout.end(graphics);
 		}
-		StrayConfig config = StrayConfig.get();
-		if (!config.watermarkEnabled) {
-			return;
-		}
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.WATERMARK, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(graphics, box);
-		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.WATERMARK));
-	}
-
-	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale) {
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		if (scale != 1.0f) {
-			graphics.pose().scale(scale, scale);
-		}
-		drawPanels(graphics, font);
-		graphics.pose().popMatrix();
 	}
 
 	/**
@@ -59,7 +39,7 @@ public final class WatermarkRenderer {
 	 * as a 0, so 87 and 91 fps take the same room, and when the digit count does change
 	 * (99 to 100 fps) the width eases there instead of snapping.
 	 */
-	private static final java.util.Map<String, double[]> STABLE = new java.util.HashMap<>();
+	private static final Map<String, double[]> STABLE = new HashMap<>();
 
 	/**
 	 * Measured every call on purpose. A cache here froze widths taken before the TTF glyphs
@@ -112,43 +92,39 @@ public final class WatermarkRenderer {
 	// ---- Panels: a flat grey box, "stray" in the accent, the stats in white with
 	// one-pixel rules between them.
 
+	private static final String BRAND = "stray.";
 	private static final float PN_PAD = 7f;
 	private static final float PN_GAP = 13f;
 
-	/** Modern writes the name in lower case; Minecraft as the game writes names. */
-	private static String brandText() {
-		return "stray.";
-	}
-
 	private static float panelsWidth(Font font) {
-		float w = PN_PAD + font.width(MenuFont.shadow(brandText()));
+		float w = PN_PAD + font.width(MenuFont.shadow(BRAND));
 		List<String> parts = shadowParts();
 		for (int i = 0; i < parts.size(); i++) {
-			w += PN_GAP + stableWidth(font, MenuFont.shadow(parts.get(i)), i < PART_KEYS.length ? PART_KEYS[i] : "shadow:" + i);
+			w += PN_GAP + stableWidth(font, MenuFont.shadow(parts.get(i)), PART_KEYS[i]);
 		}
 		return w + PN_PAD;
 	}
 
 	private static void drawPanels(GuiGraphicsExtractor graphics, Font font) {
 		List<String> parts = shadowParts();
-		Component brand = MenuFont.shadow(brandText());
+		Component brand = MenuFont.shadow(BRAND);
 		float w = panelsWidth(font);
 		if (HudChrome.background()) {
-			HudGlow.around(graphics, 0, 0, w, HEIGHT, dev.stray.client.ui.SignatureLook.WINDOW_R, 1f);
-			dev.stray.client.ui.SignatureLook.panel(graphics, 0, 0, w, HEIGHT, dev.stray.client.ui.Theme.HUD_WINDOW);
+			HudGlow.around(graphics, 0, 0, w, HEIGHT, SignatureLook.WINDOW_R, 1f);
+			SignatureLook.panel(graphics, 0, 0, w, HEIGHT, Theme.HUD_WINDOW);
 		}
 		float textY = Math.round(GuiDraw.middle(0, HEIGHT));
 		// "stray" in the text colour, the dot in the accent.
 		Component word = MenuFont.shadow("stray");
-		GuiDraw.text(graphics, font, word, PN_PAD, textY, dev.stray.client.ui.SignatureLook.TEXT, false);
-		GuiDraw.text(graphics, font, MenuFont.shadow("."), PN_PAD + font.width(word), textY, dev.stray.client.ui.SignatureLook.accent(), false);
+		GuiDraw.text(graphics, font, word, PN_PAD, textY, SignatureLook.TEXT, false);
+		GuiDraw.text(graphics, font, MenuFont.shadow("."), PN_PAD + font.width(word), textY, SignatureLook.accent(), false);
 		float x = PN_PAD + font.width(brand);
 		for (int i = 0; i < parts.size(); i++) {
 			Component text = MenuFont.shadow(parts.get(i));
-			GuiDraw.fillSmooth(graphics, x + PN_GAP * 0.5f - 0.5f, 5f, 1f, HEIGHT - 10f, dev.stray.client.ui.SignatureLook.LINE);
+			GuiDraw.fillSmooth(graphics, x + PN_GAP * 0.5f - 0.5f, 5f, 1f, HEIGHT - 10f, SignatureLook.LINE);
 			x += PN_GAP;
-			GuiDraw.text(graphics, font, text, x, textY, dev.stray.client.ui.SignatureLook.SOFT, false);
-			x += stableWidth(font, text, i < PART_KEYS.length ? PART_KEYS[i] : "shadow:" + i);
+			GuiDraw.text(graphics, font, text, x, textY, SignatureLook.SOFT, false);
+			x += stableWidth(font, text, PART_KEYS[i]);
 		}
 	}
 
@@ -157,7 +133,6 @@ public final class WatermarkRenderer {
 
 	public static float width(Font font) {
 		Minecraft client = Minecraft.getInstance();
-		StrayConfig config = StrayConfig.get();
 		int tick = client.player == null ? -1 : client.player.tickCount;
 		if (tick == widthTick && widthCache > 0f) {
 			return widthCache;
@@ -167,5 +142,4 @@ public final class WatermarkRenderer {
 		widthCache = w;
 		return w;
 	}
-
 }

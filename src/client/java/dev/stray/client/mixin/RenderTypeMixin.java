@@ -2,8 +2,11 @@ package dev.stray.client.mixin;
 
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import dev.stray.client.cs2.render.KnifeGpu;
 import dev.stray.client.visual.HeldItemShader;
+import dev.stray.client.visual.SpaceRoofGpu;
 import net.minecraft.client.renderer.DynamicGpuData;
+import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -39,8 +42,8 @@ public class RenderTypeMixin {
 
 	/** CS2 knives: remember the prepared knife batch so the knife's GPU draw can be attached to it. */
 	@Inject(method = "prepare", at = @At("RETURN"))
-	private void stray$knifePrepared(CallbackInfoReturnable<net.minecraft.client.renderer.rendertype.PreparedRenderType> cir) {
-		dev.stray.client.cs2.render.KnifeGpu.prepared((RenderType) (Object) this, cir.getReturnValue());
-		dev.stray.client.visual.SpaceRoofGpu.prepared((RenderType) (Object) this, cir.getReturnValue());
+	private void stray$knifePrepared(CallbackInfoReturnable<PreparedRenderType> cir) {
+		KnifeGpu.prepared((RenderType) (Object) this, cir.getReturnValue());
+		SpaceRoofGpu.prepared((RenderType) (Object) this, cir.getReturnValue());
 	}
 }

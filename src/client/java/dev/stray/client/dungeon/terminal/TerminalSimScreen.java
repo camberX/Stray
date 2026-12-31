@@ -1,5 +1,6 @@
 package dev.stray.client.dungeon.terminal;
 
+import dev.stray.client.input.MouseButtons;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -42,7 +43,7 @@ final class TerminalSimScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (dev.stray.client.input.MouseButtons.left(event)) {
+		if (MouseButtons.left(event)) {
 			TerminalSession.mouseDragged(event.x(), event.y());
 		}
 		return true;
@@ -60,10 +61,7 @@ final class TerminalSimScreen extends Screen {
 			onClose();
 			return true;
 		}
-		if (TerminalSession.keyPressed(event)) {
-			return true;
-		}
-		return super.keyPressed(event);
+		return TerminalSession.keyPressed(event) || super.keyPressed(event);
 	}
 
 	@Override

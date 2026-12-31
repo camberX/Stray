@@ -7,7 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,11 +40,10 @@ public final class SlayerKills {
 	}
 
 	public static void onProgress(String progress) {
-		Matcher m = PROGRESS.matcher(progress == null ? "" : progress);
+		Matcher m = PROGRESS.matcher(progress);
 		if (m.find()) {
-			double current = SlayerApi.parseShort(m.group(1));
 			max = SlayerApi.parseShort(m.group(2));
-			missing = max - current;
+			missing = max - SlayerApi.parseShort(m.group(1));
 		} else {
 			missing = -1;
 		}
@@ -67,10 +65,7 @@ public final class SlayerKills {
 		}
 		for (PlayerInfo info : client.getConnection().getListedOnlinePlayers()) {
 			Component display = info.getTabListDisplayName();
-			if (display == null) {
-				continue;
-			}
-			Matcher m = TAB_WISDOM.matcher(Text.strip(display.getString()));
+			Matcher m = TAB_WISDOM.matcher(display == null ? "" : Text.strip(display.getString()));
 			if (m.find()) {
 				tabWisdom = SlayerApi.parseShort(m.group(1));
 				return;
@@ -81,7 +76,7 @@ public final class SlayerKills {
 	public static Snapshot snapshot() {
 		SlayerType type = SlayerApi.type();
 		SlayerType area = SlayerApi.areaType() != null ? SlayerApi.areaType() : type;
-		if (area == null || type == null || missing < 0 || max <= 0) {
+		if (type == null || missing < 0 || max <= 0) {
 			return new Snapshot("", List.of(), -1, tabWisdom >= 0);
 		}
 		List<SlayerData.Mob> mobs = new ArrayList<>(SlayerData.normalMobs(area, SkyblockLocation.poi));
@@ -94,8 +89,7 @@ public final class SlayerKills {
 			boolean overkill = xp > max;
 			// A single kill can give at most 75% of the quest.
 			xp = Math.min(xp, max * 0.75);
-			long kills = (long) Math.ceil(missing / xp);
-			lines.add(new Line(mob, xp, kills, overkill));
+			lines.add(new Line(mob, xp, (long) Math.ceil(missing / xp), overkill));
 		}
 		lines.sort(Comparator.comparingLong(Line::kills).reversed());
 		return new Snapshot("Remaining " + area.displayName + " " + SlayerApi.tier() + " kills", lines, missing, tabWisdom >= 0);
@@ -107,18 +101,13 @@ public final class SlayerKills {
 		if (client.player == null) {
 			return wisdom;
 		}
-		ItemStack held = client.player.getMainHandItem();
-		int weapon = SlayerData.weaponWisdom(type, ItemIds.skyblockId(held));
+		int weapon = SlayerData.weaponWisdom(type, ItemIds.skyblockId(client.player.getMainHandItem()));
 		if (weapon >= 0) {
 			wisdom += weapon;
 			int habanero = 0;
-			for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+			for (EquipmentSlot slot : SlayerBosses.ARMOR) {
 				int level = NeuIds.enchant(client.player.getItemBySlot(slot), "ultimate_habanero_tactics");
-				if (level == 4) {
-					habanero += 1;
-				} else if (level >= 5) {
-					habanero += 2;
-				}
+				habanero += Math.max(0, Math.min(2, level - 3));
 			}
 			wisdom += habanero * SlayerData.habaneroPerLevel();
 		}
@@ -127,9 +116,6 @@ public final class SlayerKills {
 
 	private static double championBonus() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return 0;
-		}
-		return SlayerData.champion(NeuIds.enchant(client.player.getMainHandItem(), "champion"));
+		return client.player == null ? 0 : SlayerData.champion(NeuIds.enchant(client.player.getMainHandItem(), "champion"));
 	}
 }

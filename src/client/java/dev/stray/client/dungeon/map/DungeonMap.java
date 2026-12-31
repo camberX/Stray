@@ -1,7 +1,11 @@
 package dev.stray.client.dungeon.map;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty.Member;
 import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.dungeon.SecretWaypoints;
+import dev.stray.client.dungeon.WitherDoorEsp;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -19,6 +23,7 @@ import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,7 +62,7 @@ public final class DungeonMap {
 	}
 
 	public static boolean cheater() {
-		return !dev.stray.Edition.LEGIT && StrayConfig.get().dungeonMapCheater;
+		return !Edition.LEGIT && StrayConfig.get().dungeonMapCheater;
 	}
 
 	public static void tick(Minecraft client) {
@@ -102,33 +107,30 @@ public final class DungeonMap {
 		DungeonTree.resetRooms();
 		PLAYERS.clear();
 		DungeonScore.reset();
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.WitherDoorEsp.reset();
-			dev.stray.client.dungeon.SecretWaypoints.reset();
+		if (!Edition.LEGIT) {
+			WitherDoorEsp.reset();
+			SecretWaypoints.reset();
 		}
 		maxPuzzleCount = 0;
 	}
 
 	private static void syncPlayers(Minecraft client) {
-		String self = client.getUser() == null ? "" : client.getUser().getName();
-		List<DungeonParty.Member> team = DungeonParty.all();
+		String self = DungeonParty.selfName();
+		List<Member> team = DungeonParty.all();
 		if (!team.isEmpty()) {
 			Set<String> names = new HashSet<>();
-			for (DungeonParty.Member member : team) {
+			for (Member member : team) {
 				names.add(member.name);
 			}
 			PLAYERS.keySet().retainAll(names);
 		}
-		for (DungeonParty.Member member : team) {
+		for (Member member : team) {
 			MapPlayer player = PLAYERS.computeIfAbsent(member.name, MapPlayer::new);
 			player.clazz = member.clazz;
 			player.skin = member.skin;
 			player.dead = member.dead;
-			player.entity = member.entity;
 			player.self = member.name.equals(self);
-			if (player.self) {
-				player.entity = client.player;
-			}
+			player.entity = player.self ? client.player : member.entity;
 		}
 	}
 
@@ -164,11 +166,8 @@ public final class DungeonMap {
 	}
 
 	private static void updateRooms(Minecraft client, MapItemSavedData data) {
-		if (SkyblockLocation.inBoss) {
-			return;
-		}
 		MapPlayer self = self();
-		if (self != null && self.dead) {
+		if (SkyblockLocation.inBoss || self != null && self.dead) {
 			return;
 		}
 		HotbarScanner.updateMap(data);
@@ -199,29 +198,11 @@ public final class DungeonMap {
 				if (mapTile instanceof DoorTile m && room instanceof DoorTile r && m.type == DoorType.WITHER && r.type != DoorType.WITHER) {
 					r.type = m.type;
 				}
-				if (room instanceof DoorTile door && (door.type == DoorType.ENTRANCE || door.type == DoorType.WITHER || door.type == DoorType.BLOOD)) {
+				if (room instanceof DoorTile door && door.type != DoorType.NORMAL) {
 					if (mapTile instanceof DoorTile m && m.type == DoorType.WITHER) {
 						door.opened = false;
 					} else if (!door.opened) {
-						if (Scanner.loaded(client.level, door.x >> 4, door.z >> 4)) {
-							BlockState state = client.level.getBlockState(new BlockPos(door.x, 69, door.z));
-							if (state.isAir() || state.is(Blocks.BARRIER)) {
-								door.opened = true;
-							}
-						} else if (mapTile instanceof DoorTile m && m.state() == RoomState.DISCOVERED) {
-							if (door.type == DoorType.BLOOD) {
-								for (Tile tile : Scanner.GRID) {
-									if (tile instanceof RoomTile r && r.data.type() == RoomType.BLOOD) {
-										if (r.state() != RoomState.UNOPENED) {
-											door.opened = true;
-										}
-										break;
-									}
-								}
-							} else {
-								door.opened = true;
-							}
-						}
+						door.opened = open(client.level, door, mapTile);
 					}
 				}
 			}
@@ -229,24 +210,37 @@ public final class DungeonMap {
 		SpecialColumn.update();
 	}
 
+	/** Whether a door is open now: by its blocks when they are loaded, else by what the map item shows. */
+	private static boolean open(ClientLevel level, DoorTile door, Tile mapTile) {
+		if (Scanner.loaded(level, door.x >> 4, door.z >> 4)) {
+			BlockState state = level.getBlockState(new BlockPos(door.x, 69, door.z));
+			return state.isAir() || state.is(Blocks.BARRIER);
+		}
+		if (!(mapTile instanceof DoorTile) || mapTile.state() != RoomState.DISCOVERED) {
+			return false;
+		}
+		if (door.type != DoorType.BLOOD) {
+			return true;
+		}
+		for (Tile tile : Scanner.GRID) {
+			if (tile instanceof RoomTile r && r.data.type() == RoomType.BLOOD) {
+				return r.state() != RoomState.UNOPENED;
+			}
+		}
+		return false;
+	}
+
 	private static void updatePlayers(MapItemSavedData data) {
 		Map<String, MapDecoration> decorations = decorations(data);
 		if (decorations == null) {
 			return;
 		}
-		List<MapPlayer> living = new ArrayList<>();
-		MapPlayer self = null;
-		for (MapPlayer player : PLAYERS.values()) {
-			if (player.self) {
-				self = player;
-			} else if (!player.dead) {
-				living.add(player);
-			}
-		}
+		List<MapPlayer> living = teammates();
+		MapPlayer self = self();
 		// The markers are numbered in tab-list order. The party is read from an unordered set of
 		// tab entries, so its order can differ, which put the wrong head on a marker.
-		List<String> order = dev.stray.client.dungeon.DungeonParty.tabOrder(Minecraft.getInstance());
-		living.sort(java.util.Comparator.comparingInt(p -> {
+		List<String> order = DungeonParty.tabOrder(Minecraft.getInstance());
+		living.sort(Comparator.comparingInt(p -> {
 			int at = order.indexOf(p.name);
 			return at < 0 ? Integer.MAX_VALUE : at;
 		}));
@@ -258,19 +252,14 @@ public final class DungeonMap {
 				}
 				continue;
 			}
-			if (!key.isEmpty() && Character.isDigit(key.charAt(key.length() - 1))) {
-				int index = key.charAt(key.length() - 1) - '0';
-				if (index < living.size()) {
-					living.get(index).icon = key;
-				}
+			char last = key.isEmpty() ? ' ' : key.charAt(key.length() - 1);
+			if (Character.isDigit(last) && last - '0' < living.size()) {
+				living.get(last - '0').icon = key;
 			}
 		}
 		for (MapPlayer player : PLAYERS.values()) {
-			if (player.dead) {
-				continue;
-			}
 			MapDecoration decoration = decorations.get(player.icon);
-			if (decoration != null) {
+			if (decoration != null && !player.dead) {
 				player.target((decoration.x() + 128) >> 1, (decoration.y() + 128) >> 1, decoration.rot() * 22.5f);
 			}
 		}
@@ -311,7 +300,7 @@ public final class DungeonMap {
 		int[] grid = Scanner.roomGrid(client.player.getX(), client.player.getZ());
 		if (Scanner.GRID[grid[1] * 11 + grid[0]] instanceof RoomTile tile && !"Unknown".equals(tile.data.name())
 			&& tile.uniqueRoom != null && tile.data.secrets() == max) {
-			tile.uniqueRoom.setFoundSecrets(found);
+			tile.uniqueRoom.foundSecrets = found;
 		}
 	}
 
@@ -324,20 +313,25 @@ public final class DungeonMap {
 		return null;
 	}
 
-	/** Heads to draw: living teammates, then yourself on top. */
-	public static List<MapPlayer> heads() {
+	/** Everyone alive but yourself. */
+	private static List<MapPlayer> teammates() {
 		List<MapPlayer> out = new ArrayList<>();
-		MapPlayer self = null;
 		for (MapPlayer player : PLAYERS.values()) {
-			if (player.self) {
-				self = player;
-			} else if (!player.dead && player.placed()) {
+			if (!player.self && !player.dead) {
 				out.add(player);
 			}
 		}
-		if (self != null && self.placed()) {
+		return out;
+	}
+
+	/** Heads to draw: living teammates, then yourself on top. */
+	public static List<MapPlayer> heads() {
+		List<MapPlayer> out = teammates();
+		MapPlayer self = self();
+		if (self != null) {
 			out.add(self);
 		}
+		out.removeIf(player -> !player.placed());
 		return out;
 	}
 }

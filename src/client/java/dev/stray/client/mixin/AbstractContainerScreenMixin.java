@@ -1,23 +1,44 @@
 package dev.stray.client.mixin;
 
+import dev.stray.Edition;
+import dev.stray.client.EditionGate;
+import dev.stray.client.dungeon.LeapMenu;
+import dev.stray.client.dungeon.LeapMenuView;
+import dev.stray.client.dungeon.terminal.TerminalSession;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.farming.AutoDna;
 import dev.stray.client.farming.GardenPlots;
+import dev.stray.client.item.ForgeOwned;
 import dev.stray.client.item.StoragePreview;
+import dev.stray.client.menu.AuctionTotal;
+import dev.stray.client.menu.AutoHarp;
+import dev.stray.client.menu.ContainerValue;
+import dev.stray.client.menu.DungeonStatsPanel;
+import dev.stray.client.menu.ExperimentSolver;
+import dev.stray.client.menu.StorageOverlay;
+import dev.stray.client.menu.TalismanGuide;
+import dev.stray.client.mining.Commissions;
+import dev.stray.client.mining.HotmPlan;
+import dev.stray.client.mining.HotmPresets;
+import dev.stray.client.slayer.SlayerFx;
 import dev.stray.client.ui.ChestFillers;
 import dev.stray.client.ui.ContainerChrome;
+import dev.stray.client.value.LowestBinLore;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import com.mojang.blaze3d.platform.InputConstants;
 
 @Mixin(AbstractContainerScreen.class)
 public class AbstractContainerScreenMixin {
@@ -26,68 +47,58 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "extractRenderState", at = @At("HEAD"), cancellable = true)
 	private void stray$hideLoadoutSwap(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
-		if (dev.stray.client.EditionGate.hideDefaultChest((AbstractContainerScreen<?>) (Object) this)) {
-			ci.cancel();
-			return;
-		}
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
-		if (!dev.stray.Edition.LEGIT) {
+		if (EditionGate.hideDefaultChest(screen)) {
+			ci.cancel();
+			return;
+		}
+		if (!Edition.LEGIT) {
 			// Auto Harp: click notes on time, checked every frame.
-			dev.stray.client.menu.AutoHarp.frame();
+			AutoHarp.frame();
 		}
-		if (dev.stray.client.menu.StorageOverlay.handles(screen)) {
-			dev.stray.client.menu.StorageOverlay.render(screen, graphics, mouseX, mouseY);
-			dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
+		if (StorageOverlay.handles(screen)) {
+			StorageOverlay.render(screen, graphics, mouseX, mouseY);
+			ContainerValue.extract(screen, graphics, mouseX, mouseY);
 			ci.cancel();
 			return;
 		}
-		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu(screen)) {
-			dev.stray.client.dungeon.LeapMenu.updateLeapMenu();
-			dev.stray.client.dungeon.LeapMenuView.render(graphics, screen.width, screen.height);
+		if (LeapMenu.isLeapMenu(screen)) {
+			LeapMenu.updateLeapMenu();
+			LeapMenuView.render(graphics, screen.width, screen.height);
 			ci.cancel();
 			return;
 		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles(screen)) {
-			dev.stray.client.dungeon.terminal.TerminalSession.render(graphics, screen.width, screen.height, mouseX, mouseY);
+		if (!Edition.LEGIT && TerminalSession.handles(screen)) {
+			TerminalSession.render(graphics, screen.width, screen.height, mouseX, mouseY);
 			ci.cancel();
 		}
 	}
 
 	@Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.menu.ContainerValue.mouseReleased() | dev.stray.client.menu.AuctionTotal.mouseReleased()
-			| dev.stray.client.menu.TalismanGuide.mouseReleased() | dev.stray.client.menu.DungeonStatsPanel.mouseReleased()
-			| dev.stray.client.mining.HotmPlan.mouseReleased()) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (ContainerValue.mouseReleased() | AuctionTotal.mouseReleased() | TalismanGuide.mouseReleased()
+			| DungeonStatsPanel.mouseReleased() | HotmPlan.mouseReleased()
+			|| HotmPresets.mouseReleased(screen) || StorageOverlay.handles(screen)) {
 			cir.setReturnValue(true);
 			return;
 		}
-		if (dev.stray.client.mining.HotmPresets.mouseReleased((AbstractContainerScreen<?>) (Object) this)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
-			dev.stray.client.dungeon.terminal.TerminalSession.mouseReleased();
+		if (!Edition.LEGIT && TerminalSession.handles(screen)) {
+			TerminalSession.mouseReleased();
 			cir.setReturnValue(true);
 		}
 	}
 
 	@Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
 	private void stray$terminalDrag(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.mining.HotmPresets.mouseDragged((AbstractContainerScreen<?>) (Object) this, event)) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (HotmPresets.mouseDragged(screen, event) || StorageOverlay.handles(screen)) {
 			cir.setReturnValue(true);
 			return;
 		}
-		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
-			if (dev.stray.client.input.MouseButtons.left(event)) {
-				dev.stray.client.dungeon.terminal.TerminalSession.mouseDragged(event.x(), event.y());
+		if (!Edition.LEGIT && TerminalSession.handles(screen)) {
+			if (MouseButtons.left(event)) {
+				TerminalSession.mouseDragged(event.x(), event.y());
 			}
 			cir.setReturnValue(true);
 		}
@@ -99,8 +110,8 @@ public class AbstractContainerScreenMixin {
 		cancellable = true
 	)
 	private void stray$blockDnaClose(Slot slot, int slotId, int button, ContainerInput type, CallbackInfo ci) {
-		if ((!dev.stray.Edition.LEGIT && AutoDna.shouldBlock(slotId)) || dev.stray.client.slayer.SlayerFx.blockClick((AbstractContainerScreen<?>) (Object) this, slot)
-			|| dev.stray.client.menu.ExperimentSolver.onClick((AbstractContainerScreen<?>) (Object) this, slot)) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if ((!Edition.LEGIT && AutoDna.shouldBlock(slotId)) || SlayerFx.blockClick(screen, slot) || ExperimentSolver.onClick(screen, slot)) {
 			ci.cancel();
 		}
 	}
@@ -119,65 +130,42 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
 	private void stray$bookCombineEnter(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.mining.HotmPresets.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)
-			&& dev.stray.client.menu.StorageOverlay.keyPressed((AbstractContainerScreen<?>) (Object) this, event)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)
-			&& dev.stray.client.dungeon.terminal.TerminalSession.keyPressed(event)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu((AbstractContainerScreen<?>) (Object) this)
-			&& dev.stray.client.dungeon.LeapMenu.keyPressed(event.key())) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.value.LowestBinLore.openSales((AbstractContainerScreen<?>) (Object) this, com.mojang.blaze3d.platform.InputConstants.getKey(event))) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (HotmPresets.keyPressed(screen, event)
+			|| StorageOverlay.handles(screen) && StorageOverlay.keyPressed(screen, event)
+			|| !Edition.LEGIT && TerminalSession.handles(screen) && TerminalSession.keyPressed(event)
+			|| LeapMenu.isLeapMenu(screen) && LeapMenu.keyPressed(event.key())
+			|| LowestBinLore.openSales(screen, InputConstants.getKey(event))) {
 			cir.setReturnValue(true);
 		}
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-		if (!dev.stray.client.input.MouseButtons.left(event) && !dev.stray.client.input.MouseButtons.right(event)
-			&& dev.stray.client.value.LowestBinLore.openSales((AbstractContainerScreen<?>) (Object) this,
-				com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(event.button()))) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (!MouseButtons.left(event) && !MouseButtons.right(event) && LowestBinLore.openSales(screen, InputConstants.Type.MOUSE.getOrCreate(event.button()))
+			|| ContainerValue.mouseClicked(screen, event.x(), event.y())
+			|| AuctionTotal.mouseClicked(screen, event.x(), event.y())
+			|| TalismanGuide.mouseClicked(screen, event)
+			|| DungeonStatsPanel.mouseClicked(screen, event)
+			|| HotmPlan.mouseClicked(screen, event)
+			|| HotmPresets.mouseClicked(screen, event)) {
 			cir.setReturnValue(true);
 			return;
 		}
-		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
-			|| dev.stray.client.menu.AuctionTotal.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
-			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)
-			|| dev.stray.client.menu.DungeonStatsPanel.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)
-			|| dev.stray.client.mining.HotmPlan.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.mining.HotmPresets.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)) {
-			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
+		if (StorageOverlay.handles(screen)) {
 			// Normally the mouse handler takes the click first; reaching this means it didn't.
-			dev.stray.client.menu.StorageOverlay.debug("press reached the screen instead of the mouse handler");
-			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseClicked((AbstractContainerScreen<?>) (Object) this, event, doubled));
+			StorageOverlay.debug("press reached the screen instead of the mouse handler");
+			cir.setReturnValue(StorageOverlay.mouseClicked(screen, event, doubled));
 			return;
 		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles((AbstractContainerScreen<?>) (Object) this)) {
-			dev.stray.client.dungeon.terminal.TerminalSession.mouseClicked(event.x(), event.y());
+		if (!Edition.LEGIT && TerminalSession.handles(screen)) {
+			TerminalSession.mouseClicked(event.x(), event.y());
 			cir.setReturnValue(true);
 			return;
 		}
-		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu((AbstractContainerScreen<?>) (Object) this)
-			&& dev.stray.client.dungeon.LeapMenu.mouseClicked(event.button())) {
+		if (LeapMenu.isLeapMenu(screen) && LeapMenu.mouseClicked(event.button())) {
 			cir.setReturnValue(true);
-			return;
 		}
 	}
 
@@ -190,8 +178,8 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "extractSlot", at = @At("TAIL"))
 	private void stray$experimentSolver(GuiGraphicsExtractor graphics, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
-		dev.stray.client.menu.ExperimentSolver.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
-		dev.stray.client.mining.Commissions.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
+		ExperimentSolver.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
+		Commissions.drawSlot((AbstractContainerScreen<?>) (Object) this, graphics, slot);
 	}
 
 	@Inject(method = "extractSlotHighlightBack", at = @At("HEAD"), cancellable = true)
@@ -204,27 +192,26 @@ public class AbstractContainerScreenMixin {
 	@Inject(method = "extractSlotHighlightFront", at = @At("HEAD"), cancellable = true)
 	private void stray$hoverOutline(GuiGraphicsExtractor graphics, CallbackInfo ci) {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
-		if (!ContainerChrome.applies(screen)) {
-			return;
+		if (ContainerChrome.applies(screen)) {
+			ContainerChrome.hover(graphics, hoveredSlot);
+			ci.cancel();
 		}
-		ContainerChrome.hover(graphics, hoveredSlot);
-		ci.cancel();
 	}
 
 	@Inject(method = "extractTooltip", at = @At("HEAD"), cancellable = true)
 	private void stray$containerOverlay(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
 		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
 		GardenPlots.extract(screen, graphics, mouseX, mouseY);
-		dev.stray.client.mining.HotmPresets.extract(screen, graphics, mouseX, mouseY);
-		dev.stray.client.mining.HotmPlan.extract(screen, graphics, mouseX, mouseY);
-		dev.stray.client.menu.ContainerValue.extract(screen, graphics, mouseX, mouseY);
-		dev.stray.client.menu.AuctionTotal.extract(screen, graphics);
-		dev.stray.client.item.ForgeOwned.extract(screen, graphics);
-		dev.stray.client.menu.TalismanGuide.extract(screen, graphics, mouseX, mouseY);
-		dev.stray.client.menu.DungeonStatsPanel.extract(screen, graphics, mouseX, mouseY);
-		net.minecraft.world.item.ItemStack card = dev.stray.client.menu.ExperimentSolver.remembered(screen, hoveredSlot);
+		HotmPresets.extract(screen, graphics, mouseX, mouseY);
+		HotmPlan.extract(screen, graphics, mouseX, mouseY);
+		ContainerValue.extract(screen, graphics, mouseX, mouseY);
+		AuctionTotal.extract(screen, graphics);
+		ForgeOwned.extract(screen, graphics);
+		TalismanGuide.extract(screen, graphics, mouseX, mouseY);
+		DungeonStatsPanel.extract(screen, graphics, mouseX, mouseY);
+		ItemStack card = ExperimentSolver.remembered(screen, hoveredSlot);
 		if (card != null && screen.getMenu().getCarried().isEmpty()) {
-			graphics.setTooltipForNextFrame(net.minecraft.client.Minecraft.getInstance().font, card, mouseX, mouseY);
+			graphics.setTooltipForNextFrame(Minecraft.getInstance().font, card, mouseX, mouseY);
 			ci.cancel();
 			return;
 		}
@@ -235,14 +222,12 @@ public class AbstractContainerScreenMixin {
 
 	@Inject(method = "mouseScrolled", at = @At("HEAD"), cancellable = true)
 	private void stray$storageScroll(double x, double y, double scrollX, double scrollY, CallbackInfoReturnable<Boolean> cir) {
-		if (dev.stray.client.menu.ContainerValue.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)
-			|| dev.stray.client.menu.TalismanGuide.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)
-			|| dev.stray.client.menu.DungeonStatsPanel.mouseScrolled((AbstractContainerScreen<?>) (Object) this, x, y, scrollY)) {
+		AbstractContainerScreen<?> screen = (AbstractContainerScreen<?>) (Object) this;
+		if (ContainerValue.mouseScrolled(screen, x, y, scrollY) || TalismanGuide.mouseScrolled(screen, x, y, scrollY)
+			|| DungeonStatsPanel.mouseScrolled(screen, x, y, scrollY)) {
 			cir.setReturnValue(true);
-			return;
-		}
-		if (dev.stray.client.menu.StorageOverlay.handles((AbstractContainerScreen<?>) (Object) this)) {
-			cir.setReturnValue(dev.stray.client.menu.StorageOverlay.mouseScrolled(scrollY));
+		} else if (StorageOverlay.handles(screen)) {
+			cir.setReturnValue(StorageOverlay.mouseScrolled(scrollY));
 		}
 	}
 }

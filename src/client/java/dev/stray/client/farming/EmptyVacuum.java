@@ -9,13 +9,15 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import dev.stray.client.input.MouseButtons;
+
+import java.util.stream.Stream;
 
 /**
  * Keybind: {@code /call Philip} while a farming tool is held, then one click on
@@ -33,7 +35,7 @@ public final class EmptyVacuum {
 	private static int menuTicks;
 	private static boolean wasHeld;
 	private static boolean releaseAttack;
-	private static KeyMapping[] released;
+	private static KeyMapping[] released = {};
 	private static Phase phase = Phase.IDLE;
 
 	private enum Phase {
@@ -53,12 +55,8 @@ public final class EmptyVacuum {
 	public static void reset() {
 		waiting = 0;
 		menuTicks = 0;
-		Minecraft client = Minecraft.getInstance();
-		if (phase != Phase.IDLE && client != null && client.options != null) {
-			restore(client);
-		} else {
-			released = null;
-			releaseAttack = false;
+		if (phase != Phase.IDLE) {
+			restore(Minecraft.getInstance());
 		}
 		phase = Phase.IDLE;
 		wasHeld = held();
@@ -69,49 +67,30 @@ public final class EmptyVacuum {
 	 * and movement packets. Skipped while a screen is open.
 	 */
 	public static void preKeybinds(Minecraft client) {
-		if (client == null || client.options == null) {
-			return;
+		switch (phase) {
+			case RESTORE -> {
+				restore(client);
+				phase = Phase.IDLE;
+			}
+			case RELEASED -> {
+				suppress(client);
+				phase = Phase.RESTORE;
+			}
+			case HELD -> suppress(client);
+			case IDLE -> poll(client, false);
 		}
-		if (phase == Phase.RESTORE) {
-			restore(client);
-			phase = Phase.IDLE;
-			return;
-		}
-		if (phase == Phase.RELEASED) {
-			suppress(client);
-			phase = Phase.RESTORE;
-			return;
-		}
-		if (phase == Phase.HELD) {
-			suppress(client);
-			return;
-		}
-		boolean down = held();
-		boolean press = down && !wasHeld;
-		wasHeld = down;
-		if (!press || client.gui.screen() != null || client.player == null) {
-			return;
-		}
-		begin(client);
 	}
 
 	/** Keeps the released keys up after farm keys relatch attack. */
 	public static void afterFarmKeys(Minecraft client) {
-		if (client == null || client.options == null) {
-			return;
-		}
 		if (phase == Phase.HELD || phase == Phase.RELEASED) {
 			suppress(client);
 		}
 	}
 
 	public static void poll(Minecraft client, boolean ignore) {
-		if (phase != Phase.IDLE) {
-			wasHeld = held();
-			return;
-		}
 		boolean down = held();
-		if (!ignore && down && !wasHeld && client.gui.screen() == null) {
+		if (phase == Phase.IDLE && !ignore && down && !wasHeld && client.gui.screen() == null) {
 			begin(client);
 		}
 		wasHeld = down;
@@ -119,80 +98,38 @@ public final class EmptyVacuum {
 
 	/** Runs at tick start, before movement, so the menu click is not post. */
 	public static void onStart(Minecraft client) {
-		if (phase == Phase.HELD && client != null && client.options != null) {
+		if (phase == Phase.HELD) {
 			suppress(client);
 		}
 		if (waiting <= 0) {
 			return;
 		}
 		waiting--;
-		if (client.player == null || client.level == null) {
+		AbstractContainerScreen<?> screen = pesthunterScreen(client);
+		boolean done = client.player == null || client.level == null;
+		if (!done && screen == null) {
+			menuTicks = 0;
+		} else if (!done) {
+			if (menuTicks == 0) {
+				armPause(client.options);
+			}
+			if (menuTicks < StrayConfig.clamp(StrayConfig.get().emptyVacuumDelay, 1, 10)) {
+				menuTicks++;
+			} else {
+				done = clickBag(screen);
+			}
+		}
+		if (done || waiting <= 0) {
 			waiting = 0;
 			menuTicks = 0;
-			finish();
-			return;
-		}
-		if (!pesthunterOpen(client)) {
-			menuTicks = 0;
-			if (waiting <= 0) {
-				finish();
+			if (phase == Phase.HELD) {
+				phase = Phase.RELEASED;
 			}
-			return;
-		}
-		if (menuTicks == 0) {
-			armPause(client);
-		}
-		int delay = StrayConfig.clamp(StrayConfig.get().emptyVacuumDelay, 1, 10);
-		if (menuTicks < delay) {
-			menuTicks++;
-			if (waiting <= 0) {
-				finish();
-			}
-			return;
-		}
-		if (clickBag(client) || waiting <= 0) {
-			waiting = 0;
-			menuTicks = 0;
-			finish();
 		}
 	}
 
 	private static void begin(Minecraft client) {
-		if (client.player == null || !FarmingHud.holdingTool(client.player)) {
-			return;
-		}
-		call(client);
-		waiting = WAIT_TICKS;
-		menuTicks = 0;
-	}
-
-	/** First tick the Pesthunter chest is open. Keys stay down until then. */
-	private static void armPause(Minecraft client) {
-		if (phase != Phase.IDLE || client.options == null) {
-			return;
-		}
-		boolean pause = FarmKeys.enabled()
-			&& (FarmKeys.breaking() || client.options.keyAttack.isDown() || moving(client.options));
-		if (!pause) {
-			return;
-		}
-		capture(client);
-		suppress(client);
-		phase = Phase.HELD;
-	}
-
-	private static void finish() {
-		if (phase == Phase.HELD) {
-			phase = Phase.RELEASED;
-		}
-	}
-
-	private static boolean held() {
-		return StrayClient.menuKeyHeld(StrayConfig.get().emptyVacuumKey);
-	}
-
-	private static void call(Minecraft client) {
-		if (client.player == null || client.player.connection == null) {
+		if (!FarmingHud.holdingTool(client.player)) {
 			return;
 		}
 		try {
@@ -203,59 +140,17 @@ public final class EmptyVacuum {
 			} catch (RuntimeException ignoredToo) {
 			}
 		}
+		waiting = WAIT_TICKS;
+		menuTicks = 0;
 	}
 
-	private static boolean pesthunterOpen(Minecraft client) {
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-			return false;
+	/** First tick the Pesthunter chest is open. Keys stay down until then. */
+	private static void armPause(Options options) {
+		if (phase != Phase.IDLE || !FarmKeys.enabled()) {
+			return;
 		}
-		if (!(screen.getMenu() instanceof ChestMenu)) {
-			return false;
-		}
-		String title = plain(screen.getTitle() == null ? "" : screen.getTitle().getString());
-		return MENU.equalsIgnoreCase(title);
-	}
-
-	private static boolean clickBag(Minecraft client) {
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-			return false;
-		}
-		if (!(screen.getMenu() instanceof ChestMenu chest)) {
-			return false;
-		}
-		if (!pesthunterOpen(client)) {
-			return false;
-		}
-		int size = chest.getContainer().getContainerSize();
-		for (int i = 0; i < size && i < chest.slots.size(); i++) {
-			Slot slot = chest.getSlot(i);
-			ItemStack stack = slot.getItem();
-			if (stack.isEmpty() || !stack.is(Items.HOPPER_MINECART)) {
-				continue;
-			}
-			if (!BAG.equalsIgnoreCase(plain(stack.getHoverName().getString()))) {
-				continue;
-			}
-			((AbstractContainerScreenInvoker) screen).stray$slotClicked(slot, slot.index, 0, ContainerInput.PICKUP);
-			return true;
-		}
-		return false;
-	}
-
-	private static boolean moving(Options options) {
-		return options.keyUp.isDown()
-			|| options.keyDown.isDown()
-			|| options.keyLeft.isDown()
-			|| options.keyRight.isDown()
-			|| options.keyJump.isDown()
-			|| options.keySprint.isDown()
-			|| options.keyShift.isDown();
-	}
-
-	private static void capture(Minecraft client) {
-		Options options = client.options;
 		releaseAttack = FarmKeys.breaking() || options.keyAttack.isDown();
-		KeyMapping[] keys = {
+		released = Stream.of(
 			options.keyUp,
 			options.keyDown,
 			options.keyLeft,
@@ -263,28 +158,40 @@ public final class EmptyVacuum {
 			options.keyJump,
 			options.keySprint,
 			options.keyShift
-		};
-		int count = 0;
-		for (KeyMapping key : keys) {
-			if (key.isDown()) {
-				count++;
+		).filter(KeyMapping::isDown).toArray(KeyMapping[]::new);
+		if (releaseAttack || released.length > 0) {
+			suppress(Minecraft.getInstance());
+			phase = Phase.HELD;
+		}
+	}
+
+	private static boolean held() {
+		return StrayClient.menuKeyHeld(StrayConfig.get().emptyVacuumKey);
+	}
+
+	private static AbstractContainerScreen<?> pesthunterScreen(Minecraft client) {
+		return client.gui.screen() instanceof AbstractContainerScreen<?> screen
+			&& screen.getMenu() instanceof ChestMenu
+			&& MENU.equalsIgnoreCase(plain(screen.getTitle())) ? screen : null;
+	}
+
+	private static boolean clickBag(AbstractContainerScreen<?> screen) {
+		ChestMenu chest = (ChestMenu) screen.getMenu();
+		int size = Math.min(chest.getContainer().getContainerSize(), chest.slots.size());
+		for (int i = 0; i < size; i++) {
+			Slot slot = chest.getSlot(i);
+			ItemStack stack = slot.getItem();
+			if (stack.is(Items.HOPPER_MINECART) && BAG.equalsIgnoreCase(plain(stack.getHoverName()))) {
+				((AbstractContainerScreenInvoker) screen).stray$slotClicked(slot, slot.index, 0, ContainerInput.PICKUP);
+				return true;
 			}
 		}
-		released = new KeyMapping[count];
-		int index = 0;
-		for (KeyMapping key : keys) {
-			if (key.isDown()) {
-				released[index++] = key;
-			}
-		}
+		return false;
 	}
 
 	private static void suppress(Minecraft client) {
 		if (releaseAttack) {
 			client.options.keyAttack.setDown(false);
-		}
-		if (released == null) {
-			return;
 		}
 		for (KeyMapping key : released) {
 			key.setDown(false);
@@ -292,40 +199,23 @@ public final class EmptyVacuum {
 	}
 
 	private static void restore(Minecraft client) {
-		if (releaseAttack && (FarmKeys.breaking() || physical(client, client.options.keyAttack))) {
+		if (releaseAttack && (FarmKeys.breaking() || physical(client.options.keyAttack))) {
 			client.options.keyAttack.setDown(true);
 		}
-		if (released != null) {
-			for (KeyMapping key : released) {
-				if (physical(client, key)) {
-					key.setDown(true);
-				}
+		for (KeyMapping key : released) {
+			if (physical(key)) {
+				key.setDown(true);
 			}
 		}
-		released = null;
+		released = new KeyMapping[0];
 		releaseAttack = false;
 	}
 
-	private static boolean physical(Minecraft client, KeyMapping mapping) {
-		if (client.getWindow() == null || mapping == null) {
-			return false;
-		}
-		InputConstants.Key key = InputConstants.getKey(mapping.saveString());
-		if (key == null || key.equals(InputConstants.UNKNOWN)) {
-			return false;
-		}
-		return switch (key.getType()) {
-			case KEYBOARD -> InputConstants.isKeyDown(key.getValue());
-			case MOUSE -> MouseButtons.down(key.getValue());
-			default -> false;
-		};
+	private static boolean physical(KeyMapping mapping) {
+		return FarmKeys.physicalDown(InputConstants.getKey(mapping.saveString()));
 	}
 
-	private static String plain(String text) {
-		if (text == null) {
-			return "";
-		}
-		String stripped = ChatFormatting.stripFormatting(text);
-		return stripped == null ? "" : stripped.trim();
+	private static String plain(Component text) {
+		return ChatFormatting.stripFormatting(text.getString()).trim();
 	}
 }

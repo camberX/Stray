@@ -1,6 +1,5 @@
 package dev.stray.client.dungeon.autoleap;
 
-import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.Packet;
 
@@ -82,11 +81,6 @@ public final class SwingCheck {
 	}
 
 	private static void say(String text) {
-		Minecraft client = Minecraft.getInstance();
-		client.execute(() -> {
-			if (client.player != null) {
-				client.player.sendSystemMessage(Chat.line(text));
-			}
-		});
+		Minecraft.getInstance().execute(() -> LeapRunner.tell(text));
 	}
 }

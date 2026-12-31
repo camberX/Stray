@@ -1,5 +1,6 @@
 package dev.stray.client.dungeon.map;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -8,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
@@ -121,7 +123,7 @@ public final class Rooms {
 				download = "no room list in the download";
 				return;
 			}
-			if (!load(new InputStreamReader(new java.io.ByteArrayInputStream(json), StandardCharsets.UTF_8), "downloaded")) {
+			if (!load(new InputStreamReader(new ByteArrayInputStream(json), StandardCharsets.UTF_8), "downloaded")) {
 				download = "downloaded list unreadable";
 				return;
 			}
@@ -146,13 +148,12 @@ public final class Rooms {
 		Map<Integer, RoomData> cores = new HashMap<>();
 		Map<String, RoomData> names = new HashMap<>();
 		for (JsonElement element : root.getAsJsonArray()) {
-			if (!element.isJsonObject()) {
+			if (!(element instanceof JsonObject obj)) {
 				continue;
 			}
-			JsonObject obj = element.getAsJsonObject();
 			List<Integer> list = new ArrayList<>();
-			if (obj.has("cores") && obj.get("cores").isJsonArray()) {
-				for (JsonElement core : obj.getAsJsonArray("cores")) {
+			if (obj.get("cores") instanceof JsonArray numbers) {
+				for (JsonElement core : numbers) {
 					list.add(core.getAsInt());
 				}
 			}
@@ -186,11 +187,11 @@ public final class Rooms {
 		}
 		Map<String, List<BlockPos>> out = new HashMap<>();
 		for (Map.Entry<String, JsonElement> kind : element.getAsJsonObject().entrySet()) {
-			if (!kind.getValue().isJsonArray()) {
+			if (!(kind.getValue() instanceof JsonArray spots)) {
 				continue;
 			}
 			List<BlockPos> list = new ArrayList<>();
-			for (JsonElement spot : kind.getValue().getAsJsonArray()) {
+			for (JsonElement spot : spots) {
 				JsonObject at = spot.getAsJsonObject();
 				list.add(new BlockPos(num(at, "x"), num(at, "y"), num(at, "z")));
 			}

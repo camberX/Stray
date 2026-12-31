@@ -95,13 +95,6 @@ public final class ChatPresets {
 	/** True when {@code name} came from a preset, with or without a number after it. */
 	public static boolean isPresetName(String name) {
 		String plain = name.replaceFirst(" \\d+$", "");
-		for (Group group : GROUPS) {
-			for (Preset preset : group.presets()) {
-				if (preset.name().equals(plain)) {
-					return true;
-				}
-			}
-		}
-		return false;
+		return GROUPS.stream().flatMap(group -> group.presets().stream()).anyMatch(preset -> preset.name().equals(plain));
 	}
 }

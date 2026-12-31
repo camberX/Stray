@@ -4,12 +4,24 @@ import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.util.Chat;
+import dev.stray.client.visual.NickHider;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.util.StringUtil;
+import net.minecraft.world.entity.player.Player;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class ProfileCommands {
 	private ProfileCommands() {
@@ -35,38 +47,36 @@ public final class ProfileCommands {
 				.executes(context -> open(StringArgumentType.getString(context, "player"))));
 	}
 
-	private static final java.util.regex.Pattern MC_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9_]{3,16}");
+	private static final Pattern MC_NAME = Pattern.compile("[A-Za-z0-9_]{3,16}");
 	/** SkyBlock tab lines: "[392] Name ♲", "[280] ◆ [MVP+] Name". */
-	private static final java.util.regex.Pattern TAB_LINE = java.util.regex.Pattern.compile(
+	private static final Pattern TAB_LINE = Pattern.compile(
 		"^\\[\\d{1,3}\\] (?:\\S{1,2} )?(?:\\[[^\\]]{1,24}\\] )*([A-Za-z0-9_]{3,16})\\b");
 
 	/**
 	 * Names for tab completion: you, your party, the players around you and the tab list (on
 	 * SkyBlock the names are read from its lines, since its entries are not the real players).
 	 */
-	public static java.util.List<String> knownNames() {
+	public static List<String> knownNames() {
 		Minecraft client = Minecraft.getInstance();
-		java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
-		names.add(dev.stray.client.visual.NickHider.realName());
-		for (dev.stray.client.dungeon.DungeonParty.Member member : dev.stray.client.dungeon.DungeonParty.all()) {
+		Set<String> names = new LinkedHashSet<>();
+		names.add(NickHider.realName());
+		for (DungeonParty.Member member : DungeonParty.all()) {
 			names.add(member.name);
 		}
 		if (client.level != null) {
-			for (net.minecraft.world.entity.player.Player player : client.level.players()) {
-				java.util.UUID id = player.getUUID();
-				if (id.version() == 4 || !dev.stray.client.location.SkyblockLocation.onHypixel) {
+			for (Player player : client.level.players()) {
+				if (player.getUUID().version() == 4 || !SkyblockLocation.onHypixel) {
 					names.add(player.getGameProfile().name());
 				}
 			}
 		}
 		if (client.getConnection() != null) {
-			for (net.minecraft.client.multiplayer.PlayerInfo info : client.getConnection().getOnlinePlayers()) {
-				if (info.getProfile().id().version() == 4 || !dev.stray.client.location.SkyblockLocation.onHypixel) {
+			for (PlayerInfo info : client.getConnection().getOnlinePlayers()) {
+				if (info.getProfile().id().version() == 4 || !SkyblockLocation.onHypixel) {
 					names.add(info.getProfile().name());
 				}
 				if (info.getTabListDisplayName() != null) {
-					String line = net.minecraft.util.StringUtil.stripColor(info.getTabListDisplayName().getString()).trim();
-					java.util.regex.Matcher m = TAB_LINE.matcher(line);
+					Matcher m = TAB_LINE.matcher(StringUtil.stripColor(info.getTabListDisplayName().getString()).trim());
 					if (m.find()) {
 						names.add(m.group(1));
 					}
@@ -74,7 +84,7 @@ public final class ProfileCommands {
 			}
 		}
 		names.removeIf(name -> name == null || !MC_NAME.matcher(name).matches());
-		java.util.List<String> sorted = new java.util.ArrayList<>(names);
+		List<String> sorted = new ArrayList<>(names);
 		sorted.sort(String.CASE_INSENSITIVE_ORDER);
 		return sorted;
 	}
@@ -87,51 +97,39 @@ public final class ProfileCommands {
 		if (message.startsWith("/")) {
 			message = message.substring(1).trim();
 		}
-		if (message.isEmpty()) {
-			return false;
-		}
-		int split = -1;
-		for (int i = 0; i < message.length(); i++) {
-			if (Character.isWhitespace(message.charAt(i))) {
-				split = i;
-				break;
-			}
-		}
-		String cmd = (split < 0 ? message : message.substring(0, split)).toLowerCase(Locale.ROOT);
+		String cmd = firstWord(message).toLowerCase(Locale.ROOT);
 		if (!"pv".equals(cmd) && !"profile".equals(cmd)) {
 			return false;
 		}
-		String name = split < 0 ? "" : message.substring(split).trim();
-		if (!name.isEmpty()) {
-			int end = 0;
-			while (end < name.length() && !Character.isWhitespace(name.charAt(end))) {
-				end++;
-			}
-			name = name.substring(0, end);
-		}
-		open(name);
+		open(firstWord(message.substring(cmd.length()).trim()));
 		return true;
+	}
+
+	private static String firstWord(String text) {
+		int end = 0;
+		while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
+			end++;
+		}
+		return text.substring(0, end);
 	}
 
 	public static int open(String name) {
 		Minecraft client = Minecraft.getInstance();
 		if (name == null || name.isBlank()) {
 			// No name: your own profile, not whoever you looked up last.
-			name = dev.stray.client.visual.NickHider.realName();
+			name = NickHider.realName();
 		}
 		String target = name;
 		if (!StrayConfig.get().profileViewerEnabled) {
-			client.gui.hud.getChat().addClientSystemMessage(
-				Chat.line("Turn on Profile viewer in Menus.")
-			);
+			client.gui.hud.getChat().addClientSystemMessage(Chat.line("Turn on Profile viewer in Menus."));
 			return 0;
 		}
 		client.execute(() -> {
 			if (client.gui.screen() instanceof ProfileViewerScreen screen) {
 				screen.lookup(target);
-				return;
+			} else {
+				client.gui.setScreen(new ProfileViewerScreen(target));
 			}
-			client.gui.setScreen(new ProfileViewerScreen(target));
 		});
 		return Command.SINGLE_SUCCESS;
 	}

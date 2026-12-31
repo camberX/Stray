@@ -10,6 +10,8 @@ import net.minecraft.network.chat.contents.PlainTextContents;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.util.FormattedCharSequence;
 
+import java.util.Optional;
+
 public final class NickHider {
 	/** How deep this thread is inside a rewrite (a plain counter, so reading it allocates nothing). */
 	private static final class Depth {
@@ -31,14 +33,7 @@ public final class NickHider {
 	}
 
 	public static boolean active() {
-		if (DEPTH.get().value > 0) {
-			return false;
-		}
-		StrayConfig config = StrayConfig.get();
-		if (!config.nickEnabled) {
-			return false;
-		}
-		return !realName().isEmpty();
+		return DEPTH.get().value == 0 && StrayConfig.get().nickEnabled && !realName().isEmpty();
 	}
 
 	public static void resume() {
@@ -48,18 +43,13 @@ public final class NickHider {
 
 	public static String realName() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player != null) {
-			String name = client.player.getGameProfile().name();
-			return name == null ? "" : name;
-		}
-		String name = client.getGameProfile().name();
+		String name = (client.player != null ? client.player.getGameProfile() : client.getGameProfile()).name();
 		return name == null ? "" : name;
 	}
 
 	public static String plainNick() {
 		refreshCache();
-		String nick = cachedPlain;
-		return nick.isEmpty() ? realName() : nick;
+		return cachedPlain.isEmpty() ? realName() : cachedPlain;
 	}
 
 	public static Component formattedNick() {
@@ -72,10 +62,7 @@ public final class NickHider {
 			return text;
 		}
 		String name = realName();
-		if (name.isEmpty() || !containsName(text, name)) {
-			return text;
-		}
-		return replaceName(text, name, plainNick());
+		return indexOfName(text, name, 0) < 0 ? text : replaceName(text, name, plainNick());
 	}
 
 	private static Component rewriteSelf(Component component) {
@@ -83,7 +70,7 @@ public final class NickHider {
 			return component;
 		}
 		String name = realName();
-		if (name.isEmpty() || !containsName(component.getString(), name)) {
+		if (indexOfName(component.getString(), name, 0) < 0) {
 			return component;
 		}
 		DEPTH.get().value++;
@@ -140,26 +127,10 @@ public final class NickHider {
 	}
 
 	/** Reused per thread: the characters and styles of the sequence being checked. */
-	private static final class Buf {
-		int[] cps = new int[128];
-		Style[] styles = new Style[128];
-		int len;
-
-		void add(int cp, Style style) {
-			if (len == cps.length) {
-				cps = java.util.Arrays.copyOf(cps, len * 2);
-				styles = java.util.Arrays.copyOf(styles, len * 2);
-			}
-			cps[len] = cp;
-			styles[len] = style;
-			len++;
-		}
-	}
-
-	private static final ThreadLocal<Buf> BUF = ThreadLocal.withInitial(Buf::new);
+	private static final ThreadLocal<StyledText> BUF = ThreadLocal.withInitial(() -> new StyledText(128));
 	private static String nickRunsFor = null;
-	private static int[] nickCps = new int[0];
-	private static Style[] nickStyles = new Style[0];
+	/** The nick with only the styles it sets itself. */
+	private static StyledText nickRuns;
 
 	/**
 	 * The last stop before text is drawn: titles, the scoreboard and anything else that reaches
@@ -171,89 +142,46 @@ public final class NickHider {
 			return sequence;
 		}
 		String name = realName();
-		int n = name.length();
-		if (n == 0) {
-			return sequence;
-		}
-		Buf buf = BUF.get();
-		buf.len = 0;
-		sequence.accept((index, style, cp) -> {
-			buf.add(cp, style);
-			return true;
-		});
-		int first = find(buf, name, 0);
-		if (first < 0) {
+		StyledText in = BUF.get();
+		in.len = 0;
+		sequence.accept(in);
+		int at = find(in, name, 0);
+		if (at < 0) {
 			return sequence;
 		}
 		refreshNickRuns();
-		int size = buf.len;
-		int[] outCps = new int[size + 16];
-		Style[] outStyles = new Style[size + 16];
-		int out = 0;
+		StyledText out = new StyledText(in.len + 16);
 		int i = 0;
-		int at = first;
-		while (i < size) {
+		while (i < in.len) {
 			if (i == at) {
-				Style base = buf.styles[i];
-				for (int k = 0; k < nickCps.length; k++) {
-					if (out == outCps.length) {
-						outCps = java.util.Arrays.copyOf(outCps, out * 2);
-						outStyles = java.util.Arrays.copyOf(outStyles, out * 2);
-					}
-					outCps[out] = nickCps[k];
-					outStyles[out] = nickStyles[k].applyTo(base);
-					out++;
-				}
-				i += n;
-				at = find(buf, name, i);
-				continue;
+				out.add(nickRuns, in.styles[i]);
+				i += name.length();
+				at = find(in, name, i);
+			} else {
+				out.add(in.cps[i], in.styles[i]);
+				i++;
 			}
-			if (out == outCps.length) {
-				outCps = java.util.Arrays.copyOf(outCps, out * 2);
-				outStyles = java.util.Arrays.copyOf(outStyles, out * 2);
-			}
-			outCps[out] = buf.cps[i];
-			outStyles[out] = buf.styles[i];
-			out++;
-			i++;
 		}
-		int count = out;
-		int[] cps = outCps;
-		Style[] styles = outStyles;
-		return sink -> {
-			for (int k = 0; k < count; k++) {
-				if (!sink.accept(k, styles[k], cps[k])) {
-					return false;
-				}
-			}
-			return true;
-		};
+		return out;
 	}
 
 	/** Start of the next whole-word match of {@code name} in the buffer from {@code from}, or -1. */
-	private static int find(Buf buf, String name, int from) {
+	private static int find(StyledText buf, String name, int from) {
 		int n = name.length();
 		for (int start = from; start + n <= buf.len; start++) {
-			boolean match = true;
-			for (int k = 0; k < n; k++) {
-				if (buf.cps[start + k] != name.charAt(k)) {
-					match = false;
-					break;
-				}
+			int k = 0;
+			while (k < n && buf.cps[start + k] == name.charAt(k)) {
+				k++;
 			}
-			if (!match) {
-				continue;
-			}
-			boolean left = start == 0 || !nameCodePoint(buf.cps[start - 1]);
-			boolean right = start + n >= buf.len || !nameCodePoint(buf.cps[start + n]);
-			if (left && right) {
+			if (k == n && (start == 0 || !nameChar(buf.cps[start - 1])) && (start + n == buf.len || !nameChar(buf.cps[start + n]))) {
 				return start;
 			}
 		}
 		return -1;
 	}
 
-	private static boolean nameCodePoint(int cp) {
+	/** Letters, digits and underscores: what a name (or a whole word) is made of. */
+	static boolean nameChar(int cp) {
 		return Character.isLetterOrDigit(cp) || cp == '_';
 	}
 
@@ -264,17 +192,15 @@ public final class NickHider {
 		if (key.equals(nickRunsFor)) {
 			return;
 		}
-		Buf runs = new Buf();
+		StyledText runs = new StyledText(128);
 		nick.visit((style, text) -> {
-			text.codePoints().forEach(cp -> runs.add(cp, style));
-			return java.util.Optional.empty();
+			runs.add(text, style);
+			return Optional.empty();
 		}, Style.EMPTY);
 		if (runs.len == 0) {
-			String plain = realName();
-			plain.codePoints().forEach(cp -> runs.add(cp, Style.EMPTY));
+			runs.add(realName(), Style.EMPTY);
 		}
-		nickCps = java.util.Arrays.copyOf(runs.cps, runs.len);
-		nickStyles = java.util.Arrays.copyOf(runs.styles, runs.len);
+		nickRuns = runs;
 		nickRunsFor = key;
 	}
 
@@ -355,21 +281,13 @@ public final class NickHider {
 			Object[] args = trans.getArgs();
 			Object[] next = new Object[args.length];
 			for (int i = 0; i < args.length; i++) {
-				Object arg = args[i];
-				if (arg instanceof Component nested) {
-					next[i] = rewriteTree(nested, name);
-				} else if (arg instanceof String text) {
-					next[i] = replaceName(text, name, plainNick());
-				} else {
-					next[i] = arg;
-				}
+				next[i] = switch (args[i]) {
+					case Component nested -> rewriteTree(nested, name);
+					case String text -> replaceName(text, name, plainNick());
+					case null, default -> args[i];
+				};
 			}
-			String fallback = trans.getFallback();
-			if (fallback == null) {
-				out = Component.translatable(trans.getKey(), next).setStyle(component.getStyle());
-			} else {
-				out = Component.translatableWithFallback(trans.getKey(), fallback, next).setStyle(component.getStyle());
-			}
+			out = Component.translatableWithFallback(trans.getKey(), trans.getFallback(), next).setStyle(component.getStyle());
 		} else {
 			out = component.plainCopy().setStyle(component.getStyle());
 		}
@@ -381,66 +299,46 @@ public final class NickHider {
 
 	private static void appendReplaced(MutableComponent out, String text, Style style, String name) {
 		int cursor = 0;
-		while (cursor <= text.length()) {
-			int at = indexOfName(text, name, cursor);
-			if (at < 0) {
-				if (cursor < text.length()) {
-					out.append(Component.literal(text.substring(cursor)).setStyle(style));
-				}
-				return;
-			}
+		int at;
+		while ((at = indexOfName(text, name, cursor)) >= 0) {
 			if (at > cursor) {
 				out.append(Component.literal(text.substring(cursor, at)).setStyle(style));
 			}
 			out.append(formattedNick().copy());
 			cursor = at + name.length();
 		}
+		if (cursor < text.length()) {
+			out.append(Component.literal(text.substring(cursor)).setStyle(style));
+		}
 	}
 
 	private static String replaceName(String text, String name, String nick) {
 		StringBuilder out = new StringBuilder(text.length());
 		int cursor = 0;
-		while (true) {
-			int at = indexOfName(text, name, cursor);
-			if (at < 0) {
-				out.append(text, cursor, text.length());
-				return out.toString();
-			}
-			out.append(text, cursor, at);
-			out.append(nick);
+		int at;
+		while ((at = indexOfName(text, name, cursor)) >= 0) {
+			out.append(text, cursor, at).append(nick);
 			cursor = at + name.length();
 		}
-	}
-
-	private static boolean containsName(String text, String name) {
-		return indexOfName(text, name, 0) >= 0;
+		return out.append(text, cursor, text.length()).toString();
 	}
 
 	private static int indexOfName(String text, String name, int from) {
-		int at = from;
-		while (true) {
-			at = text.indexOf(name, at);
-			if (at < 0) {
-				return -1;
-			}
-			boolean left = at == 0 || !nameChar(text.charAt(at - 1));
-			boolean right = at + name.length() >= text.length() || !nameChar(text.charAt(at + name.length()));
-			if (left && right) {
+		int at = text.indexOf(name, from);
+		while (at >= 0) {
+			int end = at + name.length();
+			if ((at == 0 || !nameChar(text.charAt(at - 1))) && (end == text.length() || !nameChar(text.charAt(end)))) {
 				return at;
 			}
-			at += name.length();
+			at = text.indexOf(name, end);
 		}
-	}
-
-	private static boolean nameChar(char value) {
-		return Character.isLetterOrDigit(value) || value == '_';
+		return -1;
 	}
 
 	private static void flush(MutableComponent root, StringBuilder buffer, Style style) {
-		if (buffer.isEmpty()) {
-			return;
+		if (!buffer.isEmpty()) {
+			root.append(Component.literal(buffer.toString()).setStyle(style));
+			buffer.setLength(0);
 		}
-		root.append(Component.literal(buffer.toString()).setStyle(style));
-		buffer.setLength(0);
 	}
 }

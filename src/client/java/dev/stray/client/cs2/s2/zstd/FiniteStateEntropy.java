@@ -13,137 +13,64 @@
  */
 package dev.stray.client.cs2.s2.zstd;
 
-import static dev.stray.client.cs2.s2.zstd.BitInputStream.peekBits;
-import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_INT;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
 import static dev.stray.client.cs2.s2.zstd.Util.verify;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.ARRAY_BYTE_BASE_OFFSET;
 
 final class FiniteStateEntropy
 {
     public static final int MAX_SYMBOL = 255;
-    public static final int MAX_TABLE_LOG = 12;
     public static final int MIN_TABLE_LOG = 5;
-
-    private static final short UNASSIGNED = -2;
 
     private FiniteStateEntropy()
     {
     }
 
-    public static int decompress(FiniteStateEntropy.Table table, final Object inputBase, final long inputAddress, final long inputLimit, byte[] outputBuffer)
+    public static int decompress(Table table, byte[] input, int start, int end, byte[] output)
     {
-        final Object outputBase = outputBuffer;
-        final long outputAddress = ARRAY_BYTE_BASE_OFFSET;
-        final long outputLimit = outputAddress + outputBuffer.length;
+        int position = 0;
 
-        long input = inputAddress;
-        long output = outputAddress;
-
-        // initialize bit stream
-        BitInputStream.Initializer initializer = new BitInputStream.Initializer(inputBase, input, inputLimit);
-        initializer.initialize();
-        int bitsConsumed = initializer.getBitsConsumed();
-        long currentAddress = initializer.getCurrentAddress();
-        long bits = initializer.getBits();
-
-        // initialize first FSE stream
-        int state1 = (int) peekBits(bitsConsumed, bits, table.log2Size);
-        bitsConsumed += table.log2Size;
-
-        BitInputStream.Loader loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-        loader.load();
-        bits = loader.getBits();
-        bitsConsumed = loader.getBitsConsumed();
-        currentAddress = loader.getCurrentAddress();
-
-        // initialize second FSE stream
-        int state2 = (int) peekBits(bitsConsumed, bits, table.log2Size);
-        bitsConsumed += table.log2Size;
-
-        loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-        loader.load();
-        bits = loader.getBits();
-        bitsConsumed = loader.getBitsConsumed();
-        currentAddress = loader.getCurrentAddress();
+        // initialize the bit stream and the two FSE streams
+        BitInputStream bits = new BitInputStream(input, start, end);
+        int state1 = bits.read(table.log2Size);
+        bits.load();
+        int state2 = bits.read(table.log2Size);
+        bits.load();
 
         byte[] symbols = table.symbol;
-        byte[] numbersOfBits = table.numberOfBits;
-        int[] newStates = table.newState;
 
         // decode 4 symbols per loop
-        while (output <= outputLimit - 4) {
-            int numberOfBits;
-
-            UNSAFE.putByte(outputBase, output, symbols[state1]);
-            numberOfBits = numbersOfBits[state1];
-            state1 = (int) (newStates[state1] + peekBits(bitsConsumed, bits, numberOfBits));
-            bitsConsumed += numberOfBits;
-
-            UNSAFE.putByte(outputBase, output + 1, symbols[state2]);
-            numberOfBits = numbersOfBits[state2];
-            state2 = (int) (newStates[state2] + peekBits(bitsConsumed, bits, numberOfBits));
-            bitsConsumed += numberOfBits;
-
-            UNSAFE.putByte(outputBase, output + 2, symbols[state1]);
-            numberOfBits = numbersOfBits[state1];
-            state1 = (int) (newStates[state1] + peekBits(bitsConsumed, bits, numberOfBits));
-            bitsConsumed += numberOfBits;
-
-            UNSAFE.putByte(outputBase, output + 3, symbols[state2]);
-            numberOfBits = numbersOfBits[state2];
-            state2 = (int) (newStates[state2] + peekBits(bitsConsumed, bits, numberOfBits));
-            bitsConsumed += numberOfBits;
-
-            output += SIZE_OF_INT;
-
-            loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-            boolean done = loader.load();
-            bitsConsumed = loader.getBitsConsumed();
-            bits = loader.getBits();
-            currentAddress = loader.getCurrentAddress();
-            if (done) {
+        while (position <= output.length - 4) {
+            for (int i = 0; i < 2; i++) {
+                output[position++] = symbols[state1];
+                state1 = table.next(state1, bits);
+                output[position++] = symbols[state2];
+                state2 = table.next(state2, bits);
+            }
+            if (bits.load()) {
                 break;
             }
         }
 
         while (true) {
-            verify(output <= outputLimit - 2, input, "Output buffer is too small");
-            UNSAFE.putByte(outputBase, output++, symbols[state1]);
-            int numberOfBits = numbersOfBits[state1];
-            state1 = (int) (newStates[state1] + peekBits(bitsConsumed, bits, numberOfBits));
-            bitsConsumed += numberOfBits;
-
-            loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-            loader.load();
-            bitsConsumed = loader.getBitsConsumed();
-            bits = loader.getBits();
-            currentAddress = loader.getCurrentAddress();
-
-            if (loader.isOverflow()) {
-                UNSAFE.putByte(outputBase, output++, symbols[state2]);
+            verify(position <= output.length - 2, start, "Output buffer is too small");
+            output[position++] = symbols[state1];
+            state1 = table.next(state1, bits);
+            bits.load();
+            if (bits.isOverflow()) {
+                output[position++] = symbols[state2];
                 break;
             }
 
-            verify(output <= outputLimit - 2, input, "Output buffer is too small");
-            UNSAFE.putByte(outputBase, output++, symbols[state2]);
-            int numberOfBits1 = numbersOfBits[state2];
-            state2 = (int) (newStates[state2] + peekBits(bitsConsumed, bits, numberOfBits1));
-            bitsConsumed += numberOfBits1;
-
-            loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-            loader.load();
-            bitsConsumed = loader.getBitsConsumed();
-            bits = loader.getBits();
-            currentAddress = loader.getCurrentAddress();
-
-            if (loader.isOverflow()) {
-                UNSAFE.putByte(outputBase, output++, symbols[state1]);
+            verify(position <= output.length - 2, start, "Output buffer is too small");
+            output[position++] = symbols[state2];
+            state2 = table.next(state2, bits);
+            bits.load();
+            if (bits.isOverflow()) {
+                output[position++] = symbols[state1];
                 break;
             }
         }
 
-        return (int) (output - outputAddress);
+        return position;
     }
 
     public static final class Table
@@ -155,23 +82,29 @@ final class FiniteStateEntropy
 
         public Table(int log2Capacity)
         {
-            int capacity = 1 << log2Capacity;
-            newState = new int[capacity];
-            symbol = new byte[capacity];
-            numberOfBits = new byte[capacity];
+            this(log2Capacity, new int[1 << log2Capacity], new byte[1 << log2Capacity], new byte[1 << log2Capacity]);
         }
 
         public Table(int log2Size, int[] newState, byte[] symbol, byte[] numberOfBits)
         {
-            int size = 1 << log2Size;
-            if (newState.length != size || symbol.length != size || numberOfBits.length != size) {
-                throw new IllegalArgumentException("Expected arrays to match provided size");
-            }
-
             this.log2Size = log2Size;
             this.newState = newState;
             this.symbol = symbol;
             this.numberOfBits = numberOfBits;
+        }
+
+        /** The state after this one, taking its bits from the stream. */
+        int next(int state, BitInputStream bits)
+        {
+            return newState[state] + bits.read(numberOfBits[state]);
+        }
+
+        void setRle(byte value)
+        {
+            log2Size = 0;
+            symbol[0] = value;
+            newState[0] = 0;
+            numberOfBits[0] = 0;
         }
     }
 }

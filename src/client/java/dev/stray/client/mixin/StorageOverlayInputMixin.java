@@ -1,5 +1,6 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.menu.ContainerValue;
 import dev.stray.client.menu.StorageOverlay;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -36,10 +37,9 @@ public abstract class StorageOverlayInputMixin {
 		MouseHandler mouse = (MouseHandler) (Object) this;
 		double x = mouse.getScaledXPos(client.getWindow());
 		double y = mouse.getScaledYPos(client.getWindow());
-		if (dev.stray.client.menu.ContainerValue.mouseClicked(screen, x, y)) {
-			return;
+		if (!ContainerValue.mouseClicked(screen, x, y)) {
+			StorageOverlay.click(screen, new MouseButtonEvent(x, y, info));
 		}
-		StorageOverlay.click(screen, new MouseButtonEvent(x, y, info));
 	}
 
 	@Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
@@ -49,10 +49,9 @@ public abstract class StorageOverlayInputMixin {
 			&& handle == client.getWindow().handle()) {
 			ci.cancel();
 			MouseHandler mouse = (MouseHandler) (Object) this;
-			if (dev.stray.client.menu.ContainerValue.mouseScrolled(screen, mouse.getScaledXPos(client.getWindow()), mouse.getScaledYPos(client.getWindow()), yOffset)) {
-				return;
+			if (!ContainerValue.mouseScrolled(screen, mouse.getScaledXPos(client.getWindow()), mouse.getScaledYPos(client.getWindow()), yOffset)) {
+				StorageOverlay.mouseScrolled(yOffset);
 			}
-			StorageOverlay.mouseScrolled(yOffset);
 		}
 	}
 }

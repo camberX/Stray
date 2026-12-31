@@ -6,22 +6,33 @@ import com.google.gson.JsonObject;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.IslandSaves;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.autoleap.LeapRunner;
+import dev.stray.client.dungeon.map.RoomState;
+import dev.stray.client.dungeon.map.Scanner;
+import dev.stray.client.dungeon.map.UniqueRoom;
+import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mining.SmoothRotate;
+import dev.stray.client.movement.Freecam;
+import dev.stray.client.net.SlotGuard;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.MobGlowRenderer;
+import dev.stray.client.render.PovCapture;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
@@ -30,18 +41,23 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3fc;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -91,7 +107,7 @@ public final class EtherwarpAim {
 	/** Index of the point to warp to next; past the end once the route is done. */
 	static int next;
 	/** Where you are in each room's route, kept until you leave the world or reset it. */
-	private static final Map<String, Integer> PROGRESS = new java.util.HashMap<>();
+	private static final Map<String, Integer> PROGRESS = new HashMap<>();
 
 	private EtherwarpAim() {
 	}
@@ -104,7 +120,7 @@ public final class EtherwarpAim {
 			glowThisFrame = glowing();
 			if (glowThisFrame) {
 				context.levelState().shouldShowEntityOutlines = true;
-				dev.stray.client.render.MobGlowRenderer.outlined(-1);
+				MobGlowRenderer.outlined(-1);
 			}
 		});
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
@@ -116,7 +132,7 @@ public final class EtherwarpAim {
 			BlockPos target = target();
 			List<BlockPos> points = RouteTools.glowPoints(live);
 			context.submitNodeCollector().submitCustomGeometry(context.poseStack(),
-				net.minecraft.client.renderer.rendertype.RenderTypes.outline(net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "textures/block/white_concrete.png")),
+				RenderTypes.outline(TerminalHighlight.WHITE),
 				(pose, consumer) -> {
 					for (int i = 0; i < points.size(); i++) {
 						if (!shown(i, config)) {
@@ -124,16 +140,10 @@ public final class EtherwarpAim {
 						}
 						BlockPos pos = points.get(i);
 						boolean isNext = pos.equals(target);
-						int rgb = (isNext ? config.etherwarpAimNextRgb : config.etherwarpAimRgb) & 0xFFFFFF;
 						// Like the terminal glow: 0.15-0.90 opacity. The glow pass treats fully
 						// opaque texels as vanilla glowing and leaves them out of the soft halo.
-						int fill = isNext ? config.etherwarpAimNextAlpha : config.etherwarpAimAlpha;
-						int alpha = Mth.clamp(fill * 2 + 50, 38, 229);
-						int color = alpha << 24 | rgb;
-						float x = (float) (pos.getX() - camera.x);
-						float y = (float) (pos.getY() - camera.y);
-						float z = (float) (pos.getZ() - camera.z);
-						box(consumer, pose, color, x, y, z, x + 1f, y + 1f, z + 1f);
+						int alpha = Mth.clamp(alpha(config, isNext) * 2 + 50, 38, 229);
+						TerminalHighlight.box(consumer, pose, alpha << 24 | rgb(config, isNext), pos, camera);
 					}
 					RouteTools.glowBreaks(camera, pose, consumer);
 				});
@@ -141,14 +151,21 @@ public final class EtherwarpAim {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
 	}
 
+	private static int rgb(StrayConfig config, boolean isNext) {
+		return (isNext ? config.etherwarpAimNextRgb : config.etherwarpAimRgb) & 0xFFFFFF;
+	}
+
+	private static int alpha(StrayConfig config, boolean isNext) {
+		return isNext ? config.etherwarpAimNextAlpha : config.etherwarpAimAlpha;
+	}
+
 	public static void onWorldChange() {
 		WaitPoints.clear();
 		DungeonRooms.reset();
+		resetRoute();
 		live = List.of();
 		liveKey = null;
-		next = 0;
 		PROGRESS.clear();
-		aimed = null;
 	}
 
 	/** Starts the route of the room you are in over from its first point. */
@@ -181,7 +198,7 @@ public final class EtherwarpAim {
 		DungeonRooms.update(client);
 		DungeonRooms.Room room = DungeonRooms.current();
 		String key = key(room);
-		if (key == null ? liveKey != null : !key.equals(liveKey)) {
+		if (!Objects.equals(key, liveKey)) {
 			// Another room: keep where you were in the old one, pick up where you were in this
 			// one (from the first point if new). Room detection can blink for a tick between
 			// cells; that must not throw the route back to point 1.
@@ -220,31 +237,28 @@ public final class EtherwarpAim {
 		}
 	}
 
+	/** In a run: the room on the map has its green check (every secret found). */
+	private static boolean secretsDone(DungeonRooms.Room room) {
+		if (room == null || !SkyblockLocation.inDungeon) {
+			return false;
+		}
+		UniqueRoom unique = Scanner.UNIQUE_ROOMS.get(room.name());
+		return unique != null && unique.mainRoom != null && unique.mainRoom.state() == RoomState.GREEN;
+	}
+
 	/**
 	 * Where a room's points are saved: its name (points relative to the room), or for places
 	 * outside known rooms the boss floor or island (points as they are). Null when they can't
 	 * be saved yet (a room whose turn isn't known, or between rooms in a run).
 	 */
-	/** In a run: the room on the map has its green check (every secret found). */
-	private static boolean secretsDone(DungeonRooms.Room room) {
-		if (room == null || !dev.stray.client.location.SkyblockLocation.inDungeon) {
-			return false;
-		}
-		dev.stray.client.dungeon.map.UniqueRoom unique = dev.stray.client.dungeon.map.Scanner.UNIQUE_ROOMS.get(room.name());
-		return unique != null && unique.mainRoom != null && unique.mainRoom.state() == dev.stray.client.dungeon.map.RoomState.GREEN;
-	}
-
 	static String key(DungeonRooms.Room room) {
 		if (room != null) {
 			return room.rotated() ? room.name() : null;
 		}
-		if (dev.stray.client.location.SkyblockLocation.inBoss) {
-			return "@boss:f" + dev.stray.client.location.SkyblockLocation.dungeonFloor;
+		if (SkyblockLocation.inBoss) {
+			return "@boss:f" + SkyblockLocation.dungeonFloor;
 		}
-		if (dev.stray.client.location.SkyblockLocation.inDungeon) {
-			return null;
-		}
-		return "@" + IslandSaves.key();
+		return SkyblockLocation.inDungeon ? null : "@" + IslandSaves.key();
 	}
 
 	// ------------------------------------------------------------------ click
@@ -266,25 +280,20 @@ public final class EtherwarpAim {
 			boolean done = swapBackNext && --swapBackIn <= 0
 				|| !swapBackNext && (!ready(client) || lookedAtPoint(client, player) == null && System.currentTimeMillis() - swappedAt > 400L);
 			if (done) {
-				if (!dev.stray.client.net.SlotGuard.canSwap()) {
+				if (!SlotGuard.canSwap()) {
 					// A slot change already went out this tick: swap back next tick.
 					return;
 				}
 				if (config.etherwarpAimSwapBack && swappedFrom < 9) {
 					// The same as pressing that hotbar number key.
-					player.getInventory().setSelectedSlot(swappedFrom);
-					dev.stray.client.net.SlotGuard.markSwapped();
+					LeapRunner.select(player, swappedFrom);
 				}
 				swappedFrom = -1;
 				swapBackNext = false;
 				return;
 			}
 		}
-		if (!ready(client) || WaitPoints.target() == null) {
-			aimed = null;
-			return;
-		}
-		BlockPos target = lookedAtPoint(client, player);
+		BlockPos target = ready(client) ? lookedAtPoint(client, player) : null;
 		if (target == null) {
 			aimed = null;
 			return;
@@ -301,24 +310,20 @@ public final class EtherwarpAim {
 		if (!holdingEther(player)) {
 			// Auto swap: pick up the etherwarp item now, click on a later tick.
 			int slot = etherSlot(player);
-			if (!config.etherwarpAimAutoSwap || slot < 0 || !dev.stray.client.net.SlotGuard.canSwap()) {
+			if (!config.etherwarpAimAutoSwap || slot < 0 || !SlotGuard.canSwap()) {
 				return;
 			}
 			if (swappedFrom < 0) {
 				swappedFrom = player.getInventory().getSelectedSlot();
 			}
 			swappedAt = now;
-			player.getInventory().setSelectedSlot(slot);
-			dev.stray.client.net.SlotGuard.markSwapped();
+			LeapRunner.select(player, slot);
 			// At least a tick between the swap and the click, and the delay from here.
 			aimedSince = now;
 			return;
 		}
-		if (now - aimedSince < waitMs) {
-			return;
-		}
 		// The use key on an entity uses the entity, not the item: wait until it is out of the way.
-		if (client.hitResult != null && client.hitResult.getType() == HitResult.Type.ENTITY) {
+		if (now - aimedSince < waitMs || client.hitResult != null && client.hitResult.getType() == HitResult.Type.ENTITY) {
 			return;
 		}
 		OdinClicks.rightClick();
@@ -337,7 +342,7 @@ public final class EtherwarpAim {
 	private static long retryWait(Minecraft client) {
 		int ping = 100;
 		if (client.getConnection() != null && client.player != null) {
-			net.minecraft.client.multiplayer.PlayerInfo info = client.getConnection().getPlayerInfo(client.player.getUUID());
+			PlayerInfo info = client.getConnection().getPlayerInfo(client.player.getUUID());
 			if (info != null && info.getLatency() > 0) {
 				ping = info.getLatency();
 			}
@@ -347,12 +352,7 @@ public final class EtherwarpAim {
 
 	/** The hotbar slot of an item with Ether Transmission, or -1. */
 	static int etherSlot(LocalPlayer player) {
-		for (int i = 0; i < 9; i++) {
-			if (hasEther(player.getInventory().getItem(i))) {
-				return i;
-			}
-		}
-		return -1;
+		return LeapRunner.hotbarSlot(player, EtherwarpAim::hasEther);
 	}
 
 	private static long delay(StrayConfig config) {
@@ -366,7 +366,7 @@ public final class EtherwarpAim {
 		return StrayConfig.get().etherwarpAim && player != null && client.level != null && client.gui.screen() == null
 			&& !player.isSpectator() && player.isShiftKeyDown()
 			&& (holdingEther(player) || StrayConfig.get().etherwarpAimAutoSwap && etherSlot(player) >= 0)
-			&& !dev.stray.client.movement.Freecam.active();
+			&& !Freecam.active();
 	}
 
 	public static boolean holdingEther(LocalPlayer player) {
@@ -374,10 +374,7 @@ public final class EtherwarpAim {
 	}
 
 	private static boolean hasEther(ItemStack stack) {
-		if (stack.isEmpty()) {
-			return false;
-		}
-		ItemLore lore = stack.get(DataComponents.LORE);
+		ItemLore lore = stack.isEmpty() ? null : stack.get(DataComponents.LORE);
 		if (lore == null) {
 			return false;
 		}
@@ -389,19 +386,27 @@ public final class EtherwarpAim {
 		return false;
 	}
 
+	/** What you would hit looking that way. */
 	static BlockHitResult ray(Minecraft client, LocalPlayer player, Vec3 look) {
 		Vec3 eye = player.getEyePosition();
 		Vec3 end = eye.add(look.scale(RANGE));
 		return client.level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
 	}
 
+	/** The block you would hit looking that way, or null. */
+	private static BlockPos rayBlock(Minecraft client, LocalPlayer player, Vec3 look) {
+		BlockHitResult hit = ray(client, player, look);
+		return hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+	}
+
 	private static BlockPos lookedAtPoint(Minecraft client, LocalPlayer player) {
-		BlockHitResult hit = ray(client, player, player.getViewVector(1f));
-		if (hit.getType() != HitResult.Type.BLOCK) {
-			return null;
-		}
 		BlockPos target = WaitPoints.target();
-		return target != null && hit.getBlockPos().equals(target) ? target : null;
+		return target != null && target.equals(rayBlock(client, player, player.getViewVector(1f))) ? target : null;
+	}
+
+	/** The angle between two directions of length 1, in degrees. */
+	private static double angle(Vec3 a, Vec3 b) {
+		return Math.toDegrees(Math.acos(Mth.clamp(a.dot(b), -1.0, 1.0)));
 	}
 
 	/** What the feature sees right now, for /stray debug dev etherwarp. */
@@ -420,14 +425,16 @@ public final class EtherwarpAim {
 		for (BlockPos pos : live) {
 			Vec3 to = Vec3.atCenterOf(pos).subtract(eye);
 			double d = to.length();
-			double angle = Math.toDegrees(Math.acos(Mth.clamp(look.dot(to.scale(1.0 / d)), -1.0, 1.0)));
-			BlockHitResult hit = ray(client, player, to.scale(1.0 / d));
-			near.append(String.format(Locale.ROOT, " [%s %.1f° %.0fm ray %s]", pos.toShortString(), angle, d, hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos().toShortString() : "miss"));
+			Vec3 way = to.scale(1.0 / d);
+			near.append(String.format(Locale.ROOT, " [%s %.1f° %.0fm ray %s]", pos.toShortString(), angle(look, way), d, name(rayBlock(client, player, way))));
 		}
-		BlockHitResult cross = ray(client, player, look);
-		near.append(" cross ").append(cross.getType() == HitResult.Type.BLOCK ? cross.getBlockPos().toShortString() : "miss");
+		near.append(" cross ").append(name(rayBlock(client, player, look)));
 		return where + " · key " + key(room) + " · " + live.size() + " live · sneak " + player.isShiftKeyDown()
 			+ " · ether " + holdingEther(player) + " · on point " + (looked != null) + " · ready " + ready(client) + " · next " + (next + 1) + "/" + live.size() + near;
+	}
+
+	private static String name(BlockPos hit) {
+		return hit == null ? "miss" : hit.toShortString();
 	}
 
 	// ------------------------------------------------------------------ magnet
@@ -439,21 +446,14 @@ public final class EtherwarpAim {
 		float dt = lastFrameNs == 0L ? 0f : Math.min(0.1f, (now - lastFrameNs) / 1.0e9f);
 		lastFrameNs = now;
 		StrayConfig config = StrayConfig.get();
-		if (dt <= 0f || !config.etherwarpAimAssist || !ready(client) || live.isEmpty()) {
-			restYaw = 0f;
-			restPitch = 0f;
-			return;
-		}
 		LocalPlayer player = client.player;
-		Vec3 eye = player.getEyePosition();
-		Vec3 look = player.getViewVector(1f);
-		Vec3 target = bestSpot(client, player, eye, look, config.etherwarpAimRange);
+		Vec3 target = dt <= 0f || !config.etherwarpAimAssist || !ready(client) ? null : bestSpot(client, player, config.etherwarpAimRange);
 		if (target == null) {
 			restYaw = 0f;
 			restPitch = 0f;
 			return;
 		}
-		SmoothRotate.Rotation want = SmoothRotate.to(eye, target);
+		SmoothRotate.Rotation want = SmoothRotate.to(player.getEyePosition(), target);
 		float yaw = player.getYRot();
 		float pitch = player.getXRot();
 		// Speed 1-100: the share of the way it moves each second (exponential, so it eases in).
@@ -478,7 +478,7 @@ public final class EtherwarpAim {
 	}
 
 	/** The angle one mouse count turns, like the game's mouse handling. */
-	private static double mouseStep(Minecraft client) {
+	static double mouseStep(Minecraft client) {
 		double sensitivity = client.options == null ? 0.5 : client.options.sensitivity().get();
 		double f = sensitivity * 0.6 + 0.2;
 		return Math.max(1.0E-4, f * f * f * 8.0 * 0.15);
@@ -495,11 +495,13 @@ public final class EtherwarpAim {
 	 * it. First the place on each face nearest to where you look, then a grid over the face, so
 	 * when part of a face is hidden it goes for the free part. Null when none is in range.
 	 */
-	private static Vec3 bestSpot(Minecraft client, LocalPlayer player, Vec3 eye, Vec3 look, double range) {
+	private static Vec3 bestSpot(Minecraft client, LocalPlayer player, double range) {
 		BlockPos target = WaitPoints.target();
 		if (target == null) {
 			return null;
 		}
+		Vec3 eye = player.getEyePosition();
+		Vec3 look = player.getViewVector(1f);
 		Vec3 center = Vec3.atCenterOf(target);
 		double dist = center.distanceTo(eye);
 		if (dist > RANGE || dist < 1.0) {
@@ -527,39 +529,36 @@ public final class EtherwarpAim {
 				continue;
 			}
 			beside.setWithOffset(target, face);
-			net.minecraft.world.level.block.state.BlockState there = client.level.getBlockState(beside);
-			if (net.minecraft.world.level.block.Block.isFaceFull(there.getCollisionShape(client.level, beside), face.getOpposite())) {
+			BlockState there = client.level.getBlockState(beside);
+			if (Block.isFaceFull(there.getCollisionShape(client.level, beside), face.getOpposite())) {
 				// Covered by the block next to it.
 				continue;
 			}
-			Direction.Axis[] across = acrossAxes(face.getAxis());
+			Direction.Axis first = face.getAxis() == Direction.Axis.X ? Direction.Axis.Y : Direction.Axis.X;
+			Direction.Axis second = face.getAxis() == Direction.Axis.Z ? Direction.Axis.Y : Direction.Axis.Z;
 			// Where your view crosses this face's plane, kept on the face.
 			double denom = look.dot(normal);
 			if (denom < -1.0E-4) {
 				double t = mid.subtract(eye).dot(normal) / denom;
 				if (t > 0) {
 					Vec3 cross = eye.add(look.scale(t)).subtract(mid);
-					double u = Mth.clamp(component(cross, across[0]), -edge, edge);
-					double v = Mth.clamp(component(cross, across[1]), -edge, edge);
-					addSpot(spots, eye, look, range, mid.add(axis(across[0], u)).add(axis(across[1], v)));
+					double u = Mth.clamp(cross.get(first), -edge, edge);
+					double v = Mth.clamp(cross.get(second), -edge, edge);
+					addSpot(spots, eye, look, range, mid.add(Vec3.ZERO.with(first, u)).add(Vec3.ZERO.with(second, v)));
 				}
 			}
 			// A grid over the face for when that place is hidden.
 			for (int a = -3; a <= 3; a++) {
 				for (int b = -3; b <= 3; b++) {
-					addSpot(spots, eye, look, range, mid.add(axis(across[0], a * edge / 3.0)).add(axis(across[1], b * edge / 3.0)));
+					addSpot(spots, eye, look, range, mid.add(Vec3.ZERO.with(first, a * edge / 3.0)).add(Vec3.ZERO.with(second, b * edge / 3.0)));
 				}
 			}
 		}
 		spots.sort((a, b) -> Double.compare(a[0], b[0]));
-		int rays = 0;
-		for (double[] spot : spots) {
-			if (rays++ >= MAX_RAYS) {
-				break;
-			}
+		for (int i = 0; i < Math.min(MAX_RAYS, spots.size()); i++) {
+			double[] spot = spots.get(i);
 			Vec3 at = new Vec3(spot[1], spot[2], spot[3]);
-			BlockHitResult hit = ray(client, player, at.subtract(eye).normalize());
-			if (hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(target)) {
+			if (target.equals(rayBlock(client, player, at.subtract(eye).normalize()))) {
 				return at;
 			}
 		}
@@ -567,35 +566,10 @@ public final class EtherwarpAim {
 	}
 
 	private static void addSpot(List<double[]> spots, Vec3 eye, Vec3 look, double range, Vec3 spot) {
-		Vec3 to = spot.subtract(eye).normalize();
-		double angle = Math.toDegrees(Math.acos(Mth.clamp(look.dot(to), -1.0, 1.0)));
+		double angle = angle(look, spot.subtract(eye).normalize());
 		if (angle <= range) {
 			spots.add(new double[] {angle, spot.x, spot.y, spot.z});
 		}
-	}
-
-	private static double component(Vec3 vec, Direction.Axis axis) {
-		return switch (axis) {
-			case X -> vec.x;
-			case Y -> vec.y;
-			case Z -> vec.z;
-		};
-	}
-
-	private static Direction.Axis[] acrossAxes(Direction.Axis axis) {
-		return switch (axis) {
-			case X -> new Direction.Axis[] {Direction.Axis.Y, Direction.Axis.Z};
-			case Y -> new Direction.Axis[] {Direction.Axis.X, Direction.Axis.Z};
-			case Z -> new Direction.Axis[] {Direction.Axis.X, Direction.Axis.Y};
-		};
-	}
-
-	private static Vec3 axis(Direction.Axis axis, double amount) {
-		return switch (axis) {
-			case X -> new Vec3(amount, 0, 0);
-			case Y -> new Vec3(0, amount, 0);
-			case Z -> new Vec3(0, 0, amount);
-		};
 	}
 
 	// ------------------------------------------------------------------ edit
@@ -607,22 +581,22 @@ public final class EtherwarpAim {
 			return false;
 		}
 		if (!config.etherwarpAim) {
-			chat("§7Edit mode is on, but §fEtherwarp aim §7itself is off: turn it on in Dungeons to add points.");
+			LeapRunner.tell("§7Edit mode is on, but §fEtherwarp aim §7itself is off: turn it on in Dungeons to add points.");
 			return true;
 		}
-		BlockHitResult hit = ray(client, client.player, client.player.getViewVector(1f));
-		if (hit.getType() != HitResult.Type.BLOCK) {
-			chat("§7Look at a block (within " + (int) RANGE + " blocks) to add a point.");
+		BlockPos hit = rayBlock(client, client.player, client.player.getViewVector(1f));
+		if (hit == null) {
+			LeapRunner.tell("§7Look at a block (within " + (int) RANGE + " blocks) to add a point.");
 			return true;
 		}
 		DungeonRooms.Room room = DungeonRooms.current();
 		String key = key(room);
 		if (key == null) {
-			chat(room == null ? "§7Not in a room: stand inside the room the point is for."
+			LeapRunner.tell(room == null ? "§7Not in a room: stand inside the room the point is for."
 				: "§7Can't tell which way this room is turned yet: walk in a bit and try again.");
 			return true;
 		}
-		BlockPos world = hit.getBlockPos().immutable();
+		BlockPos world = hit.immutable();
 		BlockPos stored = room == null ? world : room.toRoom(world);
 		Set<BlockPos> points = SAVED.computeIfAbsent(key, k -> new LinkedHashSet<>());
 		boolean added = RouteTools.add(points, stored);
@@ -636,7 +610,7 @@ public final class EtherwarpAim {
 		tick(client);
 		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_HAT.value(), added ? 1.4f : 0.8f, 0.6f));
 		String where = room == null ? key.replace("@", "") : room.name();
-		chat(added
+		LeapRunner.tell(added
 			? "§aPoint " + points.size() + " added §7in §f" + where
 			: "§cPoint removed §7in §f" + where + " §7(" + points.size() + " left)");
 		return true;
@@ -670,10 +644,11 @@ public final class EtherwarpAim {
 		RouteTools.drawBreaks();
 		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
-		if (!config.etherwarpAim || client.player == null || live.isEmpty()) {
-			return;
-		}
-		if (!showing(client.player)) {
+		int style = config.etherwarpAimStyle;
+		boolean outline = style == STYLE_OUTLINE_FILL || style == STYLE_OUTLINE;
+		boolean filled = style == STYLE_OUTLINE_FILL || style == STYLE_GLOW_FILL;
+		// With neither, only the glow pass draws the points.
+		if (!config.etherwarpAim || client.player == null || live.isEmpty() || !showing(client.player) || !outline && !filled) {
 			return;
 		}
 		BlockPos target = target();
@@ -684,26 +659,15 @@ public final class EtherwarpAim {
 			BlockPos pos = live.get(i);
 			boolean hot = pos.equals(aimed);
 			boolean isNext = pos.equals(target);
-			int color = (isNext ? config.etherwarpAimNextRgb : config.etherwarpAimRgb) & 0xFFFFFF;
-			int fill = Mth.clamp(isNext ? config.etherwarpAimNextAlpha : config.etherwarpAimAlpha, 0, 255);
+			int color = rgb(config, isNext);
+			int fill = Mth.clamp(alpha(config, isNext), 0, 255);
 			// The outline follows the opacity, a little stronger so the edges still read.
-			int line = Math.min(255, fill * 2 + 50);
-			int style = config.etherwarpAimStyle;
-			boolean outline = style == STYLE_OUTLINE_FILL || style == STYLE_OUTLINE;
-			boolean filled = style == STYLE_OUTLINE_FILL || style == STYLE_GLOW_FILL;
-			AABB bounds = new AABB(pos).inflate(hot || isNext ? 0.03 : 0.005);
-			GizmoProperties box;
-			if (outline && filled) {
-				box = Gizmos.cuboid(bounds, GizmoStyle.strokeAndFill(hot ? 0xFFFFFFFF : line << 24 | color, isNext ? 3f : 2f, fill << 24 | color));
-			} else if (outline) {
-				box = Gizmos.cuboid(bounds, GizmoStyle.stroke(hot ? 0xFFFFFFFF : line << 24 | color, isNext ? 3f : 2f));
-			} else if (filled) {
-				box = Gizmos.cuboid(bounds, GizmoStyle.fill(fill << 24 | color));
-			} else {
-				// Glow only: the glow pass draws it (see glow()).
-				continue;
-			}
-			box.setAlwaysOnTop();
+			int line = hot ? 0xFFFFFFFF : Math.min(255, fill * 2 + 50) << 24 | color;
+			float width = isNext ? 3f : 2f;
+			GizmoStyle look = !outline ? GizmoStyle.fill(fill << 24 | color)
+				: filled ? GizmoStyle.strokeAndFill(line, width, fill << 24 | color)
+				: GizmoStyle.stroke(line, width);
+			Gizmos.cuboid(new AABB(pos).inflate(hot || isNext ? 0.03 : 0.005), look).setAlwaysOnTop();
 		}
 	}
 
@@ -712,26 +676,7 @@ public final class EtherwarpAim {
 		Minecraft client = Minecraft.getInstance();
 		int style = config.etherwarpAimStyle;
 		return RouteTools.glow(config.etherwarpAim && (style == STYLE_GLOW_FILL || style == STYLE_GLOW) && client.player != null
-			&& !live.isEmpty() && showing(client.player) && !dev.stray.client.render.PovCapture.capturing());
-	}
-
-	static void box(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose, int color,
-			float x0, float y0, float z0, float x1, float y1, float z1) {
-		quad(consumer, pose, color, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1);
-		quad(consumer, pose, color, x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0);
-		quad(consumer, pose, color, x0, y0, z0, x0, y1, z0, x1, y1, z0, x1, y0, z0);
-		quad(consumer, pose, color, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1);
-		quad(consumer, pose, color, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0);
-		quad(consumer, pose, color, x1, y0, z0, x1, y1, z0, x1, y1, z1, x1, y0, z1);
-	}
-
-	private static void quad(com.mojang.blaze3d.vertex.VertexConsumer consumer, com.mojang.blaze3d.vertex.PoseStack.Pose pose, int color,
-			float x0, float y0, float z0, float x1, float y1, float z1,
-			float x2, float y2, float z2, float x3, float y3, float z3) {
-		consumer.addVertex(pose, x0, y0, z0).setUv(0f, 0f).setColor(color);
-		consumer.addVertex(pose, x1, y1, z1).setUv(1f, 0f).setColor(color);
-		consumer.addVertex(pose, x2, y2, z2).setUv(1f, 1f).setColor(color);
-		consumer.addVertex(pose, x3, y3, z3).setUv(0f, 1f).setColor(color);
+			&& !live.isEmpty() && showing(client.player) && !PovCapture.capturing());
 	}
 
 	/** Points show all the time, or with "only while holding" in edit mode and while you could warp (the item in hand, or in the hotbar with auto swap). */
@@ -789,10 +734,10 @@ public final class EtherwarpAim {
 	public static double reach(Minecraft client, double degrees) {
 		double a = Math.toRadians(degrees);
 		if (client.level != null && client.gameRenderer != null) {
-			net.minecraft.client.Camera camera = client.gameRenderer.mainCamera();
+			Camera camera = client.gameRenderer.mainCamera();
 			if (camera.isInitialized()) {
-				org.joml.Vector3fc forward = camera.forwardVector();
-				org.joml.Vector3fc up = camera.upVector();
+				Vector3fc forward = camera.forwardVector();
+				Vector3fc up = camera.upVector();
 				Vec3 dir = new Vec3(forward.x() * Math.cos(a) + up.x() * Math.sin(a),
 					forward.y() * Math.cos(a) + up.y() * Math.sin(a),
 					forward.z() * Math.cos(a) + up.z() * Math.sin(a));
@@ -831,12 +776,10 @@ public final class EtherwarpAim {
 
 	/** Each point's place in the route, over its block; the next one in its own colour. */
 	private static void numbers(GuiGraphicsExtractor graphics, Minecraft client, StrayConfig config) {
-		net.minecraft.client.Camera camera = client.gameRenderer.mainCamera();
+		Camera camera = client.gameRenderer.mainCamera();
 		if (!camera.isInitialized() || live.isEmpty()) {
 			return;
 		}
-		Vec3 cam = camera.position();
-		org.joml.Vector3fc forward = camera.forwardVector();
 		Font font = client.font;
 		BlockPos target = target();
 		for (int i = 0; i < live.size(); i++) {
@@ -844,13 +787,8 @@ public final class EtherwarpAim {
 				continue;
 			}
 			BlockPos pos = live.get(i);
-			Vec3 at = Vec3.atCenterOf(pos).add(0, 0.85, 0);
-			Vec3 rel = at.subtract(cam);
-			if (rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z() <= 0.1) {
-				continue;
-			}
-			Vec3 ndc = client.gameRenderer.projectPointToScreen(at);
-			if (Math.abs(ndc.x) > 1.1 || Math.abs(ndc.y) > 1.1) {
+			Vec3 ndc = TerminalHighlight.onScreen(client, camera, Vec3.atCenterOf(pos).add(0, 0.85, 0), 0.1, 1.1);
+			if (ndc == null) {
 				continue;
 			}
 			float x = (float) ((ndc.x * 0.5 + 0.5) * graphics.guiWidth());
@@ -859,7 +797,7 @@ public final class EtherwarpAim {
 			Component label = MenuFont.shadow(Integer.toString(i + 1));
 			float w = Math.max(14f, font.width(label) + 8f);
 			float h = 14f;
-			int color = 0xFF000000 | ((isNext ? config.etherwarpAimNextRgb : config.etherwarpAimRgb) & 0xFFFFFF);
+			int color = 0xFF000000 | rgb(config, isNext);
 			GuiDraw.roundedFine(graphics, x - w * 0.5f, y - h, w, h, h * 0.5f, isNext ? color : 0xC00B0E13);
 			GuiDraw.text(graphics, font, label, x - font.width(label) * 0.5f, Math.round(GuiDraw.middle(y - h, h)), isNext ? 0xFF0B0E13 : color, false);
 		}
@@ -896,17 +834,10 @@ public final class EtherwarpAim {
 		load();
 		int count = 0;
 		for (String key : rooms.keySet()) {
-			JsonElement element = rooms.get(key);
-			if (!element.isJsonArray() || key.isBlank() || key.length() > 64) {
+			if (key.isBlank() || key.length() > 64) {
 				continue;
 			}
-			Set<BlockPos> points = new LinkedHashSet<>();
-			for (JsonElement point : element.getAsJsonArray()) {
-				if (point.isJsonArray() && point.getAsJsonArray().size() == 3 && points.size() < 64) {
-					JsonArray xyz = point.getAsJsonArray();
-					points.add(new BlockPos(xyz.get(0).getAsInt(), xyz.get(1).getAsInt(), xyz.get(2).getAsInt()));
-				}
-			}
+			Set<BlockPos> points = points(rooms.get(key), 64);
 			if (!points.isEmpty()) {
 				SAVED.put(key, points);
 				PROGRESS.remove(key);
@@ -922,6 +853,19 @@ public final class EtherwarpAim {
 
 	// ------------------------------------------------------------------ storage
 
+	/** The first {@code max} points of a saved room; none when it isn't a list. */
+	private static Set<BlockPos> points(JsonElement room, int max) {
+		Set<BlockPos> points = new LinkedHashSet<>();
+		if (room instanceof JsonArray list) {
+			for (JsonElement point : list) {
+				if (point instanceof JsonArray xyz && xyz.size() == 3 && points.size() < max) {
+					points.add(new BlockPos(xyz.get(0).getAsInt(), xyz.get(1).getAsInt(), xyz.get(2).getAsInt()));
+				}
+			}
+		}
+		return points;
+	}
+
 	private static void load() {
 		if (loaded) {
 			return;
@@ -929,17 +873,7 @@ public final class EtherwarpAim {
 		loaded = true;
 		JsonObject rooms = IslandSaves.readIslands(FILE);
 		for (String key : rooms.keySet()) {
-			JsonElement element = rooms.get(key);
-			if (!element.isJsonArray()) {
-				continue;
-			}
-			Set<BlockPos> points = new LinkedHashSet<>();
-			for (JsonElement point : element.getAsJsonArray()) {
-				if (point.isJsonArray() && point.getAsJsonArray().size() == 3) {
-					JsonArray xyz = point.getAsJsonArray();
-					points.add(new BlockPos(xyz.get(0).getAsInt(), xyz.get(1).getAsInt(), xyz.get(2).getAsInt()));
-				}
-			}
+			Set<BlockPos> points = points(rooms.get(key), Integer.MAX_VALUE);
 			if (!points.isEmpty()) {
 				SAVED.put(key, points);
 			}
@@ -947,18 +881,6 @@ public final class EtherwarpAim {
 	}
 
 	static void save() {
-		JsonObject rooms = new JsonObject();
-		for (Map.Entry<String, Set<BlockPos>> entry : SAVED.entrySet()) {
-			JsonArray list = new JsonArray();
-			for (BlockPos pos : entry.getValue()) {
-				JsonArray xyz = new JsonArray();
-				xyz.add(pos.getX());
-				xyz.add(pos.getY());
-				xyz.add(pos.getZ());
-				list.add(xyz);
-			}
-			rooms.add(entry.getKey(), list);
-		}
-		IslandSaves.writeIslands(FILE, rooms);
+		IslandSaves.writeIslands(FILE, exportRooms());
 	}
 }

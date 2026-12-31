@@ -14,7 +14,7 @@
 package dev.stray.client.cs2.s2.zstd;
 
 import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_LONG;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getLong;
 import static dev.stray.client.cs2.s2.zstd.Util.highestBit;
 import static dev.stray.client.cs2.s2.zstd.Util.verify;
 
@@ -27,180 +27,86 @@ import static dev.stray.client.cs2.s2.zstd.Util.verify;
  */
 final class BitInputStream
 {
-    private BitInputStream()
-    {
-    }
+    private final byte[] input;
+    private final int start;
+    private int address;
+    private long bits;
+    private int bitsConsumed;
 
-    public static boolean isEndOfStream(long startAddress, long currentAddress, int bitsConsumed)
+    BitInputStream(byte[] input, int start, int end)
     {
-        return startAddress == currentAddress && bitsConsumed == Long.SIZE;
-    }
+        this.input = input;
+        this.start = start;
+        verify(end - start >= 1, start, "Bitstream is empty");
 
-    private static long readTail(Object inputBase, long inputAddress, int inputSize)
-    {
-        long bits = UNSAFE.getByte(inputBase, inputAddress) & 0xFF;
+        int lastByte = input[end - 1] & 0xFF;
+        verify(lastByte != 0, end, "Bitstream end mark not present");
 
-        switch (inputSize) {
-            case 7:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 6) & 0xFFL) << 48;
-            case 6:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 5) & 0xFFL) << 40;
-            case 5:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 4) & 0xFFL) << 32;
-            case 4:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 3) & 0xFFL) << 24;
-            case 3:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 2) & 0xFFL) << 16;
-            case 2:
-                bits |= (UNSAFE.getByte(inputBase, inputAddress + 1) & 0xFFL) << 8;
+        bitsConsumed = SIZE_OF_LONG - highestBit(lastByte);
+
+        int size = end - start;
+        if (size >= SIZE_OF_LONG) {  /* normal case */
+            address = end - SIZE_OF_LONG;
+            bits = getLong(input, address);
         }
-
-        return bits;
+        else {
+            address = start;
+            for (int i = 0; i < size; i++) {
+                bits |= (input[start + i] & 0xFFL) << (8 * i);
+            }
+            bitsConsumed += (SIZE_OF_LONG - size) * 8;
+        }
     }
 
     /**
-     * @return numberOfBits in the low-order bits of a long
+     * @return numberOfBits in the low-order bits, without consuming them
      */
-    public static long peekBits(int bitsConsumed, long bitContainer, int numberOfBits)
+    int peek(int numberOfBits)
     {
-        return (((bitContainer << bitsConsumed) >>> 1) >>> (63 - numberOfBits));
+        return (int) (((bits << bitsConsumed) >>> 1) >>> (63 - numberOfBits));
+    }
+
+    void skip(int numberOfBits)
+    {
+        bitsConsumed += numberOfBits;
+    }
+
+    int read(int numberOfBits)
+    {
+        int value = peek(numberOfBits);
+        bitsConsumed += numberOfBits;
+        return value;
     }
 
     /**
-     * numberOfBits must be > 0
+     * Refills the bits.
      *
-     * @return numberOfBits in the low-order bits of a long
+     * @return whether the start of the stream has been reached
      */
-    public static long peekBitsFast(int bitsConsumed, long bitContainer, int numberOfBits)
+    boolean load()
     {
-        return ((bitContainer << bitsConsumed) >>> (64 - numberOfBits));
+        if (isOverflow() || address == start) {
+            return true;
+        }
+
+        int consumedBytes = bitsConsumed >>> 3; // divide by 8
+        int bytes = Math.min(consumedBytes, address - start);
+        address -= bytes;
+        bitsConsumed -= bytes * 8;
+        bits = getLong(input, address);
+        return bytes < consumedBytes;
     }
 
-    static class Initializer
+    /**
+     * Whether more bits than the stream had were used, as of the last {@link #load()}.
+     */
+    boolean isOverflow()
     {
-        private final Object inputBase;
-        private final long startAddress;
-        private final long endAddress;
-        private long bits;
-        private long currentAddress;
-        private int bitsConsumed;
-
-        public Initializer(Object inputBase, long startAddress, long endAddress)
-        {
-            this.inputBase = inputBase;
-            this.startAddress = startAddress;
-            this.endAddress = endAddress;
-        }
-
-        public long getBits()
-        {
-            return bits;
-        }
-
-        public long getCurrentAddress()
-        {
-            return currentAddress;
-        }
-
-        public int getBitsConsumed()
-        {
-            return bitsConsumed;
-        }
-
-        public void initialize()
-        {
-            verify(endAddress - startAddress >= 1, startAddress, "Bitstream is empty");
-
-            int lastByte = UNSAFE.getByte(inputBase, endAddress - 1) & 0xFF;
-            verify(lastByte != 0, endAddress, "Bitstream end mark not present");
-
-            bitsConsumed = SIZE_OF_LONG - highestBit(lastByte);
-
-            int inputSize = (int) (endAddress - startAddress);
-            if (inputSize >= SIZE_OF_LONG) {  /* normal case */
-                currentAddress = endAddress - SIZE_OF_LONG;
-                bits = UNSAFE.getLong(inputBase, currentAddress);
-            }
-            else {
-                currentAddress = startAddress;
-                bits = readTail(inputBase, startAddress, inputSize);
-
-                bitsConsumed += (SIZE_OF_LONG - inputSize) * 8;
-            }
-        }
+        return bitsConsumed > Long.SIZE;
     }
 
-    static final class Loader
+    boolean isEndOfStream()
     {
-        private final Object inputBase;
-        private final long startAddress;
-        private long bits;
-        private long currentAddress;
-        private int bitsConsumed;
-        private boolean overflow;
-
-        public Loader(Object inputBase, long startAddress, long currentAddress, long bits, int bitsConsumed)
-        {
-            this.inputBase = inputBase;
-            this.startAddress = startAddress;
-            this.bits = bits;
-            this.currentAddress = currentAddress;
-            this.bitsConsumed = bitsConsumed;
-        }
-
-        public long getBits()
-        {
-            return bits;
-        }
-
-        public long getCurrentAddress()
-        {
-            return currentAddress;
-        }
-
-        public int getBitsConsumed()
-        {
-            return bitsConsumed;
-        }
-
-        public boolean isOverflow()
-        {
-            return overflow;
-        }
-
-        public boolean load()
-        {
-            if (bitsConsumed > 64) {
-                overflow = true;
-                return true;
-            }
-
-            else if (currentAddress == startAddress) {
-                return true;
-            }
-
-            int bytes = bitsConsumed >>> 3; // divide by 8
-            if (currentAddress >= startAddress + SIZE_OF_LONG) {
-                if (bytes > 0) {
-                    currentAddress -= bytes;
-                    bits = UNSAFE.getLong(inputBase, currentAddress);
-                }
-                bitsConsumed &= 0b111;
-            }
-            else if (currentAddress - bytes < startAddress) {
-                bytes = (int) (currentAddress - startAddress);
-                currentAddress = startAddress;
-                bitsConsumed -= bytes * SIZE_OF_LONG;
-                bits = UNSAFE.getLong(inputBase, startAddress);
-                return true;
-            }
-            else {
-                currentAddress -= bytes;
-                bitsConsumed -= bytes * SIZE_OF_LONG;
-                bits = UNSAFE.getLong(inputBase, currentAddress);
-            }
-
-            return false;
-        }
+        return address == start && bitsConsumed == Long.SIZE;
     }
 }

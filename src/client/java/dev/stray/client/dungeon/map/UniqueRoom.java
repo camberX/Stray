@@ -4,6 +4,7 @@ import dev.stray.client.config.StrayConfig;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IntSummaryStatistics;
 import java.util.List;
 import java.util.Map;
 
@@ -18,7 +19,7 @@ public final class UniqueRoom {
 	public final RoomData data;
 	public final String name;
 	public final String[] nameLines;
-	private int foundSecrets;
+	public int foundSecrets;
 	private boolean boundsDirty = true;
 	public float maxWidth;
 	public float maxHeight;
@@ -35,46 +36,25 @@ public final class UniqueRoom {
 		Scanner.secretCount += data.secrets();
 	}
 
-	public int foundSecrets() {
-		return foundSecrets;
-	}
-
-	public void setFoundSecrets(int value) {
-		foundSecrets = value;
-	}
-
 	/** Space the room's text may use, in map pixels. */
 	public void updateBounds(float roomSize, float gapSize) {
 		if (!boundsDirty) {
 			return;
 		}
 		boundsDirty = false;
-		float w = roomSize;
-		float h = roomSize;
-		if (data.shape() != RoomShape.SL && data.shape() != RoomShape.S1x1 && data.shape() != RoomShape.S2x2) {
-			int minX = Integer.MAX_VALUE;
-			int maxX = Integer.MIN_VALUE;
-			int minZ = Integer.MAX_VALUE;
-			int maxZ = Integer.MIN_VALUE;
-			for (RoomTile tile : tiles) {
-				minX = Math.min(minX, tile.x);
-				maxX = Math.max(maxX, tile.x);
-				minZ = Math.min(minZ, tile.z);
-				maxZ = Math.max(maxZ, tile.z);
-			}
-			int wide = (maxX - minX) / Scanner.ROOM_SIZE + 1;
-			int tall = (maxZ - minZ) / Scanner.ROOM_SIZE + 1;
-			w = wide * roomSize + Math.max(0, wide - 1) * gapSize;
-			h = tall * roomSize + Math.max(0, tall - 1) * gapSize;
+		RoomShape shape = data.shape();
+		maxWidth = shape == RoomShape.SL || shape == RoomShape.S2x2 ? roomSize * 2 : roomSize;
+		maxHeight = shape == RoomShape.S2x2 ? roomSize * 2 : roomSize;
+		if (shape != RoomShape.SL && shape != RoomShape.S1x1 && shape != RoomShape.S2x2) {
+			maxWidth = span(tiles.stream().mapToInt(tile -> tile.x).summaryStatistics(), roomSize, gapSize);
+			maxHeight = span(tiles.stream().mapToInt(tile -> tile.z).summaryStatistics(), roomSize, gapSize);
 		}
-		if (data.shape() == RoomShape.SL) {
-			w = roomSize * 2;
-		} else if (data.shape() == RoomShape.S2x2) {
-			w = roomSize * 2;
-			h = roomSize * 2;
-		}
-		maxWidth = w;
-		maxHeight = h;
+	}
+
+	/** The width of the cells between the first and the last position, with the gaps between them. */
+	private static float span(IntSummaryStatistics at, float roomSize, float gapSize) {
+		int gaps = (at.getMax() - at.getMin()) / Scanner.ROOM_SIZE;
+		return (gaps + 1) * roomSize + gaps * gapSize;
 	}
 
 	public void addTile(int x, int y, RoomTile tile) {
@@ -95,35 +75,35 @@ public final class UniqueRoom {
 		Map<Integer, Integer> columns = new HashMap<>();
 		Map<Integer, Integer> rows = new HashMap<>();
 		for (RoomTile t : tiles) {
-			if (t.isSeparator) {
-				continue;
+			if (!t.isSeparator) {
+				columns.merge(t.column(), 1, Integer::sum);
+				rows.merge(t.row(), 1, Integer::sum);
 			}
-			columns.merge(t.column(), 1, Integer::sum);
-			rows.merge(t.row(), 1, Integer::sum);
 		}
 		if (columns.isEmpty()) {
 			return;
 		}
 		List<Map.Entry<Integer, Integer>> xRooms = sorted(columns);
 		List<Map.Entry<Integer, Integer>> zRooms = sorted(rows);
-		if (zRooms.size() == 1 || !zRooms.get(0).getValue().equals(zRooms.get(1).getValue())) {
-			int sum = 0;
-			for (Map.Entry<Integer, Integer> e : xRooms) {
-				sum += e.getKey();
-			}
-			centerX = sum / xRooms.size();
+		if (oneMost(zRooms)) {
+			centerX = average(xRooms);
 			centerY = zRooms.get(0).getKey();
-		} else if (xRooms.size() == 1 || !xRooms.get(0).getValue().equals(xRooms.get(1).getValue())) {
-			int sum = 0;
-			for (Map.Entry<Integer, Integer> e : zRooms) {
-				sum += e.getKey();
-			}
+		} else if (oneMost(xRooms)) {
 			centerX = xRooms.get(0).getKey();
-			centerY = sum / zRooms.size();
+			centerY = average(zRooms);
 		} else {
-			centerX = (xRooms.get(0).getKey() + xRooms.get(1).getKey()) / 2;
-			centerY = (zRooms.get(0).getKey() + zRooms.get(1).getKey()) / 2;
+			centerX = average(xRooms.subList(0, 2));
+			centerY = average(zRooms.subList(0, 2));
 		}
+	}
+
+	/** Whether one row or column has more cells than every other. */
+	private static boolean oneMost(List<Map.Entry<Integer, Integer>> rooms) {
+		return rooms.size() == 1 || !rooms.get(0).getValue().equals(rooms.get(1).getValue());
+	}
+
+	private static int average(List<Map.Entry<Integer, Integer>> rooms) {
+		return rooms.stream().mapToInt(Map.Entry::getKey).sum() / rooms.size();
 	}
 
 	private static List<Map.Entry<Integer, Integer>> sorted(Map<Integer, Integer> counts) {

@@ -2,6 +2,7 @@ package dev.stray.client.compat;
 
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer;
 
+/** Only loaded with Sodium installed: Monochrome calls it by reflection. */
 public final class SodiumFocus {
 	private SodiumFocus() {
 	}

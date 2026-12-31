@@ -15,9 +15,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Optional Stray look for vanilla chat: one frost pane instead of per-line
@@ -57,8 +55,7 @@ public final class ChatChrome {
 	}
 
 	public static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config.themedChatEnabled;
+		return StrayConfig.get().themedChatEnabled;
 	}
 
 	public static boolean skipFill() {
@@ -66,10 +63,7 @@ public final class ChatChrome {
 	}
 
 	public static int usageLift() {
-		if (!enabled()) {
-			return 0;
-		}
-		return Math.round(INPUT_MARGIN + INPUT_H) - 12;
+		return enabled() ? Math.round(INPUT_MARGIN + INPUT_H) - 12 : 0;
 	}
 
 	public static int lineX(FormattedCharSequence text) {
@@ -242,12 +236,7 @@ public final class ChatChrome {
 			int shiftX = Math.round((easeOutExpo(t) - 1f) * width);
 			MOTION.put(line.content(), new Motion(shiftX, 1f));
 		}
-		Iterator<Map.Entry<GuiMessage.Line, Long>> it = BORN.entrySet().iterator();
-		while (it.hasNext()) {
-			if (!seen.containsKey(it.next().getKey())) {
-				it.remove();
-			}
-		}
+		BORN.keySet().retainAll(seen.keySet());
 		return count;
 	}
 
@@ -256,14 +245,9 @@ public final class ChatChrome {
 		return Math.round((1f - easeOutExpo(t)) * lineH * 0.8f);
 	}
 
+	/** {@code x} from 0 to 1. */
 	private static float easeOutExpo(float x) {
-		if (x <= 0f) {
-			return 0f;
-		}
-		if (x >= 1f) {
-			return 1f;
-		}
-		return 1f - (float) Math.pow(2.0, -10.0 * x);
+		return x >= 1f ? 1f : 1f - (float) Math.pow(2.0, -10.0 * x);
 	}
 
 	private record Motion(int shiftX, float alpha) {

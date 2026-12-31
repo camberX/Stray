@@ -1,11 +1,12 @@
 package dev.stray.client.media;
 
-import dev.stray.client.util.Text;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.util.Json;
+import dev.stray.client.util.Text;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -22,6 +23,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.ToIntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,21 +90,11 @@ public final class SpotifySmtc {
 		}
 
 		public String timeLabel() {
-			return format(this.displayPositionMs()) + " / " + format(this.durationMs);
+			return NowPlaying.clock(this.displayPositionMs()) + " / " + NowPlaying.clock(this.durationMs);
 		}
 
 		public float progress() {
-			if (this.durationMs <= 0) {
-				return 0f;
-			}
-			return Math.max(0f, Math.min(1f, this.displayPositionMs() / (float) this.durationMs));
-		}
-
-		private static String format(long millis) {
-			long total = Math.max(0, millis) / 1000;
-			long minutes = total / 60;
-			long seconds = total % 60;
-			return minutes + ":" + (seconds < 10 ? "0" : "") + seconds;
+			return this.durationMs <= 0 ? 0f : Math.max(0f, Math.min(1f, this.displayPositionMs() / (float) this.durationMs));
 		}
 	}
 
@@ -118,37 +110,22 @@ public final class SpotifySmtc {
 	}
 
 	public static Track live() {
-		Track value = INSTANCE.track.get();
-		return value == null ? Track.NONE : value;
+		return INSTANCE.track.get();
 	}
 
 	private void tickEnabled(boolean enabled) {
-		if (!enabled || !this.available) {
-			if (!enabled) {
-				this.stop();
-			}
+		if (!enabled) {
+			this.started = false;
+			this.reading = false;
+			this.generation++;
+			this.clearTrack();
 			return;
 		}
-		if (this.started) {
-			return;
-		}
-		if (System.currentTimeMillis() < this.nextStartAt) {
+		if (!this.available || this.started || System.currentTimeMillis() < this.nextStartAt) {
 			return;
 		}
 		this.started = true;
 		WORKER.execute(this::startProcess);
-	}
-
-	private void stop() {
-		this.started = false;
-		this.lastTrackKey = "";
-		this.cachedTrack = null;
-		this.cachedPlaying = null;
-		this.lastSmtcPos = -1L;
-		this.lastArtQuery = "";
-		this.reading = false;
-		this.generation++;
-		this.track.set(Track.NONE);
 	}
 
 	private NowPlaying asNowPlaying() {
@@ -157,18 +134,17 @@ public final class SpotifySmtc {
 			return this.cachedPlaying;
 		}
 		this.cachedTrack = value;
-		if (value == null || !value.active()) {
+		if (!value.active()) {
 			this.cachedPlaying = NowPlaying.none();
 			return this.cachedPlaying;
 		}
-		String title = value.title() == null || value.title().isBlank() ? "Unknown track" : value.title();
 		this.cachedPlaying = new NowPlaying(
-			title,
-			value.artist() == null ? "" : value.artist(),
-			value.album() == null ? "" : value.album(),
+			value.title().isBlank() ? "Unknown track" : value.title(),
+			value.artist(),
+			value.album(),
 			"Spotify",
 			"spotify",
-			value.coverUrl() == null ? "" : value.coverUrl(),
+			value.coverUrl(),
 			value.playing(),
 			value.positionMs(),
 			value.durationMs(),
@@ -179,7 +155,7 @@ public final class SpotifySmtc {
 	}
 
 	private void startProcess() {
-		if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+		if (!MediaKeys.windows()) {
 			this.track.set(Track.NONE);
 			this.available = false;
 			this.started = false;
@@ -194,9 +170,14 @@ public final class SpotifySmtc {
 		this.reading = true;
 		try {
 			// Reads the Windows media session in this thread (JNA, no helper process).
-			WindowsMediaSession.run(line -> {
-				if (mine == this.generation) {
-					this.consume(sanitize(line));
+			WindowsMediaSession.run(sample -> {
+				if (mine != this.generation) {
+					return;
+				}
+				if (sample == null) {
+					this.clearTrack();
+				} else {
+					this.apply(sample);
 				}
 			}, () -> this.reading && mine == this.generation);
 		} catch (Throwable exception) {
@@ -212,34 +193,6 @@ public final class SpotifySmtc {
 		}
 	}
 
-	private static String sanitize(String line) {
-		return line.replace("\uFEFF", "").replace("\0", "").trim();
-	}
-
-	private void consume(String line) {
-		if (line.isEmpty() || !line.startsWith("FK")) {
-			return;
-		}
-		if (line.equals("FK")) {
-			this.clearTrack();
-			return;
-		}
-		String[] parts = line.split("\t", -1);
-		if (parts.length < 5) {
-			return;
-		}
-		this.apply(
-			"Playing".equalsIgnoreCase(parts[1]),
-			parts[2],
-			parts[3],
-			parts.length > 7 ? parts[7] : "",
-			parts[4],
-			parts.length > 5 ? parseLong(parts[5]) : 0L,
-			parts.length > 6 ? parseLong(parts[6]) : 0L,
-			parts.length > 8 ? parts[8] : ""
-		);
-	}
-
 	private void clearTrack() {
 		this.track.set(Track.NONE);
 		this.lastTrackKey = "";
@@ -249,16 +202,18 @@ public final class SpotifySmtc {
 		this.lastArtQuery = "";
 	}
 
-	private void apply(boolean playing, String title, String smtcArtist, String albumArtist, String album, long incomingPos, long duration, String smtcCover) {
+	private void apply(WindowsMediaSession.Sample sample) {
+		String title = sample.title();
+		String smtcArtist = sample.artist();
+		String album = sample.album();
+		long incomingPos = sample.positionMs();
+		boolean playing = sample.playing();
 		String trackKey = title + "|" + smtcArtist + "|" + album;
 		Track previous = this.track.get();
 		long now = System.currentTimeMillis();
 		boolean sameTrack = previous.active() && trackKey.equals(this.lastTrackKey);
 		String cover = sameTrack ? previous.coverUrl() : "";
-		if (cover.isBlank() && smtcCover != null && !smtcCover.isBlank()) {
-			cover = smtcCover.trim();
-		}
-		String artist = mergeCredits(smtcArtist, albumArtist, title);
+		String artist = mergeCredits(smtcArtist, sample.albumArtist(), title);
 		if (sameTrack && richerCredits(previous.artist(), artist)) {
 			artist = previous.artist();
 		}
@@ -266,38 +221,25 @@ public final class SpotifySmtc {
 
 		long position = incomingPos;
 		long sampledAt = now;
-		if (sameTrack && playing && previous.playing()) {
-			boolean seeked = this.lastSmtcPos >= 0L && Math.abs(incomingPos - this.lastSmtcPos) >= 2000L;
-			if (!seeked) {
-				position = previous.positionMs();
-				sampledAt = previous.sampledAt();
-			}
+		boolean seeked = this.lastSmtcPos >= 0L && Math.abs(incomingPos - this.lastSmtcPos) >= 2000L;
+		if (sameTrack && playing && previous.playing() && !seeked) {
+			position = previous.positionMs();
+			sampledAt = previous.sampledAt();
 		}
-		if (sameTrack && duration <= 0L && previous.durationMs() > 0L) {
-			duration = previous.durationMs();
-		}
+		long duration = sameTrack && sample.durationMs() <= 0L ? previous.durationMs() : sample.durationMs();
 
 		String query = (smtcArtist + " " + title).trim().toLowerCase(Locale.ROOT);
 		boolean due = !query.isEmpty() && (!query.equals(this.lastArtQuery) || (cover.isBlank() && now - this.lastArtAttempt > 15_000L));
 		if (due) {
 			this.lastArtQuery = query;
 			this.lastArtAttempt = now;
-			final String lookupArtist = primaryArtist(smtcArtist.isBlank() ? artist : smtcArtist);
-			final String lookupAlbum = album;
-			COVER.execute(() -> this.fetchMetadata(query, title, lookupArtist, lookupAlbum));
+			String lookupArtist = primaryArtist(smtcArtist.isBlank() ? artist : smtcArtist);
+			COVER.execute(() -> this.fetchMetadata(query, title, lookupArtist, album));
 		}
 
 		this.lastSmtcPos = incomingPos;
 		this.track.set(new Track(true, playing, title, artist, album, position, duration, sampledAt, cover));
 		this.lastTrackKey = trackKey;
-	}
-
-	private static long parseLong(String value) {
-		try {
-			return Long.parseLong(value.trim());
-		} catch (NumberFormatException ignored) {
-			return 0L;
-		}
 	}
 
 	private void fetchMetadata(String queryKey, String title, String artist, String album) {
@@ -307,19 +249,14 @@ public final class SpotifySmtc {
 		String cover = "";
 		String credits = artist;
 		try {
-			String term = (artist + " " + title).trim();
-			JsonObject itunes = json("https://itunes.apple.com/search?media=music&entity=song&limit=25&term=" + URLEncoder.encode(term, StandardCharsets.UTF_8));
-			if (itunes != null && itunes.has("results") && !itunes.getAsJsonArray("results").isEmpty()) {
-				JsonObject song = bestItunes(itunes.getAsJsonArray("results"), title, artist, album);
-				if (song != null) {
-					if (song.has("artistName") && !song.get("artistName").isJsonNull()) {
-						credits = mergeCredits(credits, "", title);
-						credits = appendCredits(credits, song.get("artistName").getAsString());
-					}
-					if (song.has("artworkUrl100") && !song.get("artworkUrl100").isJsonNull()) {
-						cover = downloadCover(song.get("artworkUrl100").getAsString().replace("100x100bb", "600x600bb"));
-					}
+			JsonObject itunes = json("https://itunes.apple.com/search?media=music&entity=song&limit=25&term=" + encode((artist + " " + title).trim()));
+			JsonObject song = best(Json.array(itunes, "results"), row ->
+				matchScore(Json.string(row, "trackName"), Json.string(row, "artistName"), Json.string(row, "collectionName"), title, artist, album));
+			if (song != null) {
+				if (song.has("artistName")) {
+					credits = appendCredits(mergeCredits(credits, "", title), Json.string(song, "artistName"));
 				}
+				cover = downloadCover(Json.string(song, "artworkUrl100").replace("100x100bb", "600x600bb"));
 			}
 		} catch (Exception ignored) {
 		}
@@ -339,19 +276,12 @@ public final class SpotifySmtc {
 	}
 
 	private String downloadCover(String imageUrl) throws Exception {
-		if (imageUrl == null || imageUrl.isBlank()) {
+		if (imageUrl.isBlank()) {
 			return "";
 		}
 		Path file = Files.createTempFile("stray-cover-", ".jpg");
 		file.toFile().deleteOnExit();
-		HttpResponse<Path> response = HTTP.send(
-			HttpRequest.newBuilder(URI.create(imageUrl))
-				.timeout(Duration.ofSeconds(8))
-				.header("User-Agent", HTTP_UA)
-				.GET()
-				.build(),
-			HttpResponse.BodyHandlers.ofFile(file)
-		);
+		HttpResponse<Path> response = HTTP.send(request(imageUrl, 8), HttpResponse.BodyHandlers.ofFile(file));
 		if (response.statusCode() < 200 || response.statusCode() >= 300 || Files.size(file) < 64L) {
 			Files.deleteIfExists(file);
 			return "";
@@ -359,7 +289,7 @@ public final class SpotifySmtc {
 		// One cover on disk at a time: drop the previous track's file instead of piling them up until exit.
 		Path previous = this.lastCover;
 		this.lastCover = file;
-		if (previous != null && !previous.equals(file)) {
+		if (previous != null) {
 			try {
 				Files.deleteIfExists(previous);
 			} catch (Exception ignored) {
@@ -370,27 +300,25 @@ public final class SpotifySmtc {
 
 	private volatile Path lastCover;
 
+	/** Deezer's rows for a search, null when there are none. */
+	private static JsonArray searchDeezer(int limit, String query) throws Exception {
+		JsonArray rows = Json.array(json("https://api.deezer.com/search?limit=" + limit + "&q=" + encode(query)), "data");
+		return rows == null || rows.isEmpty() ? null : rows;
+	}
+
 	private String deezerCover(String title, String artist, String album) throws Exception {
-		JsonObject search = json("https://api.deezer.com/search?limit=15&q=" + URLEncoder.encode("track:\"" + title + "\" artist:\"" + artist + "\"", StandardCharsets.UTF_8));
-		if (search == null || !search.has("data") || search.getAsJsonArray("data").isEmpty()) {
-			search = json("https://api.deezer.com/search?limit=15&q=" + URLEncoder.encode(title + " " + artist, StandardCharsets.UTF_8));
+		JsonArray rows = searchDeezer(15, "track:\"" + title + "\" artist:\"" + artist + "\"");
+		if (rows == null) {
+			rows = searchDeezer(15, title + " " + artist);
 		}
-		if (search == null || !search.has("data") || search.getAsJsonArray("data").isEmpty()) {
-			return "";
-		}
-		JsonObject row = bestDeezer(search.getAsJsonArray("data"), title, artist, album);
-		if (row == null || !row.has("album") || !row.get("album").isJsonObject()) {
-			return "";
-		}
-		JsonObject albumJson = row.getAsJsonObject("album");
-		String url = text(albumJson, "cover_big");
-		if (url.isBlank()) {
-			url = text(albumJson, "cover_medium");
-		}
-		if (url.isBlank()) {
-			url = text(albumJson, "cover");
-		}
-		return downloadCover(url);
+		JsonObject found = best(rows, row -> matchScore(
+			Text.firstNonBlank(Json.string(row, "title_short"), Json.string(row, "title")),
+			Json.string(Json.object(row, "artist"), "name"),
+			Json.string(Json.object(row, "album"), "title"),
+			title, artist, album
+		));
+		JsonObject cover = Json.object(found, "album");
+		return downloadCover(Text.firstNonBlank(Json.string(cover, "cover_big"), Json.string(cover, "cover_medium"), Json.string(cover, "cover")));
 	}
 
 	private void patchMetadata(String queryKey, String credits, String cover) {
@@ -398,8 +326,7 @@ public final class SpotifySmtc {
 		if (!current.active() || !queryKey.equals(this.lastArtQuery)) {
 			return;
 		}
-		String artist = richerCredits(credits, current.artist()) ? credits : current.artist();
-		artist = String.join(", ", creditNames(artist));
+		String artist = String.join(", ", creditNames(richerCredits(credits, current.artist()) ? credits : current.artist()));
 		String art = !cover.isBlank() ? cover : current.coverUrl();
 		if (artist.equals(current.artist()) && art.equals(current.coverUrl())) {
 			return;
@@ -417,38 +344,19 @@ public final class SpotifySmtc {
 		));
 	}
 
-	private static JsonObject bestItunes(JsonArray results, String title, String artist, String album) {
+	/** The first row with the highest score, null when none reaches 100 (or there are no rows). */
+	private static JsonObject best(JsonArray rows, ToIntFunction<JsonObject> scorer) {
 		JsonObject best = null;
-		int bestScore = 0;
-		for (JsonElement element : results) {
-			JsonObject song = element.getAsJsonObject();
-			int score = matchScore(text(song, "trackName"), text(song, "artistName"), text(song, "collectionName"), title, artist, album);
-			if (score > bestScore) {
-				bestScore = score;
-				best = song;
-			}
-		}
-		return bestScore >= 100 ? best : null;
-	}
-
-	private static JsonObject bestDeezer(JsonArray results, String title, String artist, String album) {
-		JsonObject best = null;
-		int bestScore = 0;
-		for (JsonElement element : results) {
+		int bestScore = 99;
+		for (JsonElement element : rows == null ? new JsonArray() : rows) {
 			JsonObject row = element.getAsJsonObject();
-			String rowArtist = row.has("artist") && row.get("artist").isJsonObject() ? text(row.getAsJsonObject("artist"), "name") : "";
-			String rowAlbum = row.has("album") && row.get("album").isJsonObject() ? text(row.getAsJsonObject("album"), "title") : "";
-			String rowTitle = text(row, "title_short");
-			if (rowTitle.isBlank()) {
-				rowTitle = text(row, "title");
-			}
-			int score = matchScore(rowTitle, rowArtist, rowAlbum, title, artist, album);
+			int score = scorer.applyAsInt(row);
 			if (score > bestScore) {
 				bestScore = score;
 				best = row;
 			}
 		}
-		return bestScore >= 100 ? best : null;
+		return best;
 	}
 
 	private static int matchScore(String gotTitle, String gotArtist, String gotAlbum, String wantTitle, String wantArtist, String wantAlbum) {
@@ -457,20 +365,20 @@ public final class SpotifySmtc {
 		if (title.isEmpty() || needTitle.isEmpty()) {
 			return 0;
 		}
-		int score = 0;
+		int score;
 		if (title.equals(needTitle)) {
-			score += 100;
+			score = 100;
 		} else if (title.startsWith(needTitle) || needTitle.startsWith(title)) {
-			score += 70;
+			score = 70;
 		} else if (title.contains(needTitle) || needTitle.contains(title)) {
-			score += 40;
+			score = 40;
 		} else {
 			return 0;
 		}
 		String artist = normalize(gotArtist);
 		String needArtist = normalize(primaryArtist(wantArtist));
 		if (!needArtist.isEmpty() && !artist.isEmpty()) {
-			if (artist.equals(needArtist) || artist.contains(needArtist) || needArtist.contains(artist.split(" ")[0])) {
+			if (artist.contains(needArtist) || needArtist.contains(artist.split(" ")[0])) {
 				score += 50;
 			} else if (artistTokensOverlap(artist, needArtist)) {
 				score += 25;
@@ -480,10 +388,8 @@ public final class SpotifySmtc {
 		}
 		String album = coreTitle(gotAlbum);
 		String needAlbum = coreTitle(wantAlbum);
-		if (!needAlbum.isEmpty() && !album.isEmpty()) {
-			if (album.equals(needAlbum) || album.contains(needAlbum) || needAlbum.contains(album)) {
-				score += 40;
-			}
+		if (!needAlbum.isEmpty() && !album.isEmpty() && (album.contains(needAlbum) || needAlbum.contains(album))) {
+			score += 40;
 		}
 		return score;
 	}
@@ -499,46 +405,37 @@ public final class SpotifySmtc {
 
 	private static String primaryArtist(String artist) {
 		List<String> names = creditNames(artist);
-		return names.isEmpty() ? (artist == null ? "" : artist.trim()) : names.get(0);
+		return names.isEmpty() ? artist.trim() : names.get(0);
 	}
 
 	private static String coreTitle(String value) {
-		if (value == null || value.isBlank()) {
-			return "";
-		}
-		String text = value
+		return normalize(value
 			.replaceAll("(?i)\\s*[\\(\\[][^\\)\\]]*(?:feat\\.?|ft\\.?|featuring|with|from|official|audio|video|lyric|remaster|radio edit|slowed)[^\\)\\]]*[\\)\\]]", "")
 			.replaceAll("(?i)\\s+-\\s+(?:feat\\.?|ft\\.?|remastered|radio edit|slowed).*$", "")
-			.trim();
-		return normalize(text);
+			.trim());
 	}
 
-	private String deezerCredits(String title, String artist) throws Exception {
-		JsonObject search = json("https://api.deezer.com/search?limit=5&q=" + URLEncoder.encode(title + " " + artist, StandardCharsets.UTF_8));
-		if (search == null || !search.has("data") || search.getAsJsonArray("data").isEmpty()) {
+	private static String deezerCredits(String title, String artist) throws Exception {
+		JsonArray rows = searchDeezer(5, title + " " + artist);
+		if (rows == null) {
 			return "";
 		}
 		String wantTitle = normalize(title);
-		long id = -1L;
-		for (JsonElement element : search.getAsJsonArray("data")) {
+		JsonObject found = rows.get(0).getAsJsonObject();
+		for (JsonElement element : rows) {
 			JsonObject row = element.getAsJsonObject();
-			if (normalize(text(row, "title")).equals(wantTitle) || normalize(text(row, "title_short")).equals(wantTitle)) {
-				id = row.get("id").getAsLong();
+			if (normalize(Json.string(row, "title")).equals(wantTitle) || normalize(Json.string(row, "title_short")).equals(wantTitle)) {
+				found = row;
 				break;
 			}
 		}
-		if (id < 0L) {
-			id = search.getAsJsonArray("data").get(0).getAsJsonObject().get("id").getAsLong();
-		}
-		JsonObject track = json("https://api.deezer.com/track/" + id);
-		if (track == null) {
-			return "";
-		}
-		if (track.has("contributors") && track.get("contributors").isJsonArray()) {
+		JsonObject track = json("https://api.deezer.com/track/" + found.get("id").getAsLong());
+		JsonArray contributors = Json.array(track, "contributors");
+		if (contributors != null) {
 			List<String> names = new ArrayList<>();
-			for (JsonElement element : track.getAsJsonArray("contributors")) {
-				String name = text(element.getAsJsonObject(), "name");
-				if (!name.isBlank() && names.stream().noneMatch(existing -> existing.equalsIgnoreCase(name))) {
+			for (JsonElement element : contributors) {
+				String name = Json.string(element.getAsJsonObject(), "name");
+				if (!name.isBlank() && names.stream().noneMatch(name::equalsIgnoreCase)) {
 					names.add(name);
 				}
 			}
@@ -546,19 +443,23 @@ public final class SpotifySmtc {
 				return String.join(", ", names);
 			}
 		}
-		if (track.has("artist") && track.get("artist").isJsonObject()) {
-			return text(track.getAsJsonObject("artist"), "name");
-		}
-		return "";
+		return Json.string(Json.object(track, "artist"), "name");
 	}
 
-	private JsonObject json(String url) throws Exception {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-			.timeout(Duration.ofSeconds(6))
+	private static String encode(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+
+	private static HttpRequest request(String url, int seconds) {
+		return HttpRequest.newBuilder(URI.create(url))
+			.timeout(Duration.ofSeconds(seconds))
 			.header("User-Agent", HTTP_UA)
 			.GET()
 			.build();
-		HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+	}
+
+	private static JsonObject json(String url) throws Exception {
+		HttpResponse<String> response = HTTP.send(request(url, 6), HttpResponse.BodyHandlers.ofString());
 		if (response.statusCode() < 200 || response.statusCode() >= 300) {
 			return null;
 		}
@@ -570,72 +471,40 @@ public final class SpotifySmtc {
 	}
 
 	private static String featuredCredits(String title) {
-		if (title == null || title.isBlank()) {
-			return "";
-		}
 		Matcher featured = FEATURED.matcher(title);
-		String raw = featured.find() ? featured.group(1) : null;
-		if (raw == null) {
-			Matcher tail = FEATURED_TAIL.matcher(title);
-			if (tail.find()) {
-				raw = tail.group(1);
-			}
-		}
-		if (raw == null) {
-			return "";
-		}
+		Matcher tail = FEATURED_TAIL.matcher(title);
+		String raw = featured.find() ? featured.group(1) : tail.find() ? tail.group(1) : "";
 		raw = raw.replaceAll("(?i)\\s*[\\)\\]]\\s*$", "").trim();
 		if (isSingleArtistWithThe(raw)) {
 			return raw;
 		}
-		List<String> names = new ArrayList<>();
-		for (String part : CREDIT_SPLIT.split(raw)) {
-			addCredit(names, part);
-		}
-		return String.join(", ", names);
+		return String.join(", ", addCredits(new ArrayList<>(), CREDIT_SPLIT.split(raw)));
 	}
 
 	private static String appendCredits(String base, String extra) {
-		if (extra == null || extra.isBlank() || extra.equalsIgnoreCase("various artists") || extra.equalsIgnoreCase("va")) {
-			return String.join(", ", creditNames(base));
-		}
 		List<String> names = creditNames(base);
-		if (isSingleArtistWithThe(extra)) {
-			addCredit(names, extra);
-		} else if (extra.contains("&") || extra.contains(",") || extra.toLowerCase(Locale.ROOT).contains(" and ") || extra.toLowerCase(Locale.ROOT).contains(" x ")) {
-			for (String part : CREDIT_SPLIT.split(extra)) {
-				addCredit(names, part);
-			}
-		} else {
-			addCredit(names, extra);
-		}
-		return String.join(", ", names);
+		boolean several = !isSingleArtistWithThe(extra) && looksCollaborative(extra);
+		return String.join(", ", addCredits(names, several ? CREDIT_SPLIT.split(extra) : new String[]{extra}));
 	}
 
 	private static List<String> creditNames(String list) {
-		List<String> names = new ArrayList<>();
-		if (list == null || list.isBlank()) {
-			return names;
-		}
-		for (String part : list.split(",")) {
-			addCredit(names, part);
+		return addCredits(new ArrayList<>(), list.split(","));
+	}
+
+	/** Adds the names that are really artists and not in the list yet. */
+	private static List<String> addCredits(List<String> names, String[] more) {
+		for (String part : more) {
+			String name = part.trim();
+			if (!name.isBlank() && !name.equalsIgnoreCase("the") && !name.equalsIgnoreCase("various artists") && !name.equalsIgnoreCase("va")
+				&& names.stream().noneMatch(name::equalsIgnoreCase)) {
+				names.add(name);
+			}
 		}
 		return names;
 	}
 
-	private static void addCredit(List<String> names, String raw) {
-		String name = raw == null ? "" : raw.trim();
-		if (name.isBlank() || name.equalsIgnoreCase("the") || name.equalsIgnoreCase("various artists") || name.equalsIgnoreCase("va")) {
-			return;
-		}
-		if (names.stream().anyMatch(existing -> existing.equalsIgnoreCase(name))) {
-			return;
-		}
-		names.add(name);
-	}
-
 	private static boolean isSingleArtistWithThe(String extra) {
-		if (extra == null || extra.contains("&")) {
+		if (extra.contains("&")) {
 			return false;
 		}
 		int comma = extra.indexOf(',');
@@ -648,30 +517,15 @@ public final class SpotifySmtc {
 	}
 
 	private static boolean richerCredits(String candidate, String current) {
-		if (candidate == null || candidate.isBlank()) {
-			return false;
-		}
-		if (current == null || current.isBlank()) {
-			return true;
-		}
-		return creditNames(candidate).size() > creditNames(current).size();
+		return !candidate.isBlank() && (current.isBlank() || creditNames(candidate).size() > creditNames(current).size());
 	}
 
 	private static boolean looksCollaborative(String artist) {
-		if (artist == null || artist.isBlank()) {
-			return false;
-		}
-		return artist.contains(",") || artist.contains("&") || artist.toLowerCase(Locale.ROOT).contains(" and ") || artist.toLowerCase(Locale.ROOT).contains(" x ");
-	}
-
-	private static String text(JsonObject json, String key) {
-		return json != null && json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsString() : "";
+		String lower = artist.toLowerCase(Locale.ROOT);
+		return lower.contains(",") || lower.contains("&") || lower.contains(" and ") || lower.contains(" x ");
 	}
 
 	private static String normalize(String value) {
-		if (value == null) {
-			return "";
-		}
 		return Text.collapse(value.toLowerCase(Locale.ROOT)
 			.replace("\u2019", "")
 			.replace("\u2018", "")

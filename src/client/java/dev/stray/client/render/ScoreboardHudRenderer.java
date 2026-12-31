@@ -2,20 +2,18 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.MenuFont;
-import dev.stray.client.ui.Theme;
-import net.minecraft.client.DeltaTracker;
+import dev.stray.client.util.TabList;
+import dev.stray.client.visual.LobbyIdHider;
+import dev.stray.client.visual.OtherNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.numbers.StyledFormat;
-import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
-import net.minecraft.world.scores.TeamColor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,18 +33,16 @@ public final class ScoreboardHudRenderer {
 	private ScoreboardHudRenderer() {
 	}
 
-	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-		Minecraft client = Minecraft.getInstance();
-		Font font = client.font;
+	public static void extract(GuiGraphicsExtractor graphics) {
+		Font font = Minecraft.getInstance().font;
 		if (ScoreboardStrip.applies()) {
 			ScoreboardStrip.extract(graphics, font);
 			return;
 		}
 		Layout layout = layout(font);
-		if (layout.lines.isEmpty() && !HudLayout.editorOpen()) {
-			return;
+		if (!layout.lines.isEmpty() || HudLayout.editorOpen()) {
+			HudLayout.apply(graphics, font, HudLayout.Id.SCOREBOARD, () -> draw(graphics, font, layout));
 		}
-		HudLayout.apply(graphics, font, HudLayout.Id.SCOREBOARD, () -> draw(graphics, font, layout, 0, 0));
 	}
 
 	public static float drawWidth(Font font) {
@@ -59,36 +55,39 @@ public final class ScoreboardHudRenderer {
 
 	/** The sidebar's lines as the server sent them (own-name and lobby id settings applied), top first. */
 	static List<Component> rawLines() {
-		Minecraft client = Minecraft.getInstance();
-		Objective objective = client.level == null || client.player == null ? null : sidebar(client.level.getScoreboard(), client.player);
+		Objective objective = sidebar();
 		if (objective == null) {
 			return List.of();
 		}
 		List<Component> out = new ArrayList<>();
-		for (Component line : dev.stray.client.util.TabList.sidebarLines(objective.getScoreboard(), objective)) {
+		for (Component line : TabList.sidebarLines(objective.getScoreboard(), objective)) {
 			if (out.size() == MAX_ROWS) {
 				break;
 			}
-			out.add(dev.stray.client.visual.OtherNames.rewriteScoreboard(dev.stray.client.visual.LobbyIdHider.strip(line)));
+			out.add(shown(line));
 		}
 		return out;
 	}
 
-	private static void draw(GuiGraphicsExtractor graphics, Font font, Layout layout, float x, float y) {
-		HudChrome.panel(graphics, x, y, layout.w, layout.h, 6, Theme.WINDOW, Theme.LINE);
-		float ly = y + PAD;
+	/** A line with the own-name and lobby id settings applied. */
+	private static Component shown(Component line) {
+		return OtherNames.rewriteScoreboard(LobbyIdHider.strip(line));
+	}
+
+	private static void draw(GuiGraphicsExtractor graphics, Font font, Layout layout) {
+		HudChrome.panel(graphics, 0, 0, layout.w, layout.h);
+		float y = PAD;
 		if (layout.title != null) {
 			float tw = GuiDraw.hudWidth(font, layout.title);
-			GuiDraw.hud(graphics, font, layout.title, x + Math.round((layout.w - tw) / 2f), ly, 0xFFFFFFFF);
-			ly += HEAD + 2;
+			GuiDraw.hud(graphics, font, layout.title, Math.round((layout.w - tw) / 2f), y, 0xFFFFFFFF);
+			y += HEAD + 2;
 		}
 		for (Line line : layout.lines) {
-			GuiDraw.hud(graphics, font, line.name, x + PAD + 4, ly, 0xFFFFFFFF);
+			GuiDraw.hud(graphics, font, line.name, PAD + 4, y, 0xFFFFFFFF);
 			if (line.scoreWidth > 0) {
-				float sx = x + layout.w - PAD - 4 - line.scoreWidth;
-				GuiDraw.hud(graphics, font, line.score, sx, ly, 0xFFFFFFFF);
+				GuiDraw.hud(graphics, font, line.score, layout.w - PAD - 4 - line.scoreWidth, y, 0xFFFFFFFF);
 			}
-			ly += ROW;
+			y += ROW;
 		}
 	}
 
@@ -104,11 +103,7 @@ public final class ScoreboardHudRenderer {
 	}
 
 	private static Layout rebuild(Font font) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || client.player == null) {
-			return new Layout(Component.literal("Skyblock"), List.of(), MIN_W, EMPTY_H);
-		}
-		Objective objective = sidebar(client.level.getScoreboard(), client.player);
+		Objective objective = sidebar();
 		if (objective == null) {
 			return new Layout(Component.literal("Skyblock"), List.of(), MIN_W, EMPTY_H);
 		}
@@ -128,17 +123,10 @@ public final class ScoreboardHudRenderer {
 		return new Layout(title, lines, w, h);
 	}
 
-	private static Objective sidebar(Scoreboard scoreboard, LocalPlayer player) {
-		Objective objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
-		PlayerTeam team = scoreboard.getPlayersTeam(player.getScoreboardName());
-		DisplaySlot colored = team == null ? null : team.getColor().map(TeamColor::displaySlot).orElse(null);
-		if (colored != null) {
-			Objective teamObjective = scoreboard.getDisplayObjective(colored);
-			if (teamObjective != null) {
-				return teamObjective;
-			}
-		}
-		return objective;
+	private static Objective sidebar() {
+		Minecraft client = Minecraft.getInstance();
+		return client.level == null || client.player == null ? null
+			: TabList.sidebarObjective(client.level.getScoreboard(), client.player.getScoreboardName());
 	}
 
 	private static List<Line> lines(Scoreboard scoreboard, Objective objective, Font font) {
@@ -165,13 +153,12 @@ public final class ScoreboardHudRenderer {
 			}
 			PlayerScoreEntry entry = entries.get(i);
 			Component raw = entry.display() != null ? entry.display() : Component.literal(entry.owner());
-			Component name = MenuFont.applyBody(dev.stray.client.visual.OtherNames.rewriteScoreboard(dev.stray.client.visual.LobbyIdHider.strip(
-				PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), raw))));
-			Component score = MenuFont.applyBody(entry.formatValue(objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT)));
-			int scoreWidth = score.getString().isBlank() ? 0 : GuiDraw.hudWidth(font, score);
-			float width = GuiDraw.hudWidth(font, name) + 8 + scoreWidth;
 			Component vanillaName = PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), raw);
 			Component vanillaScore = entry.formatValue(objective.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT));
+			Component name = MenuFont.applyBody(shown(vanillaName));
+			Component score = MenuFont.applyBody(vanillaScore);
+			int scoreWidth = score.getString().isBlank() ? 0 : GuiDraw.hudWidth(font, score);
+			float width = GuiDraw.hudWidth(font, name) + 8 + scoreWidth;
 			int vanilla = font.width(vanillaName) + (vanillaScore.getString().isBlank() ? 0 : font.width(": ") + font.width(vanillaScore));
 			out.add(new Line(name, score, width, scoreWidth, vanilla));
 		}

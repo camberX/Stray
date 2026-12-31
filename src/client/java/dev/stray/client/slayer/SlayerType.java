@@ -13,51 +13,53 @@ import java.util.Set;
 
 /** The six slayer bosses, with the names Hypixel uses for them and their mini-bosses. */
 public enum SlayerType {
-	REVENANT("Revenant Horror", "REVENANT", "zombie", List.of("Atoned Horror"),
+	REVENANT("Revenant Horror", "Zombie", List.of("Atoned Horror"),
 		Set.of("Revenant Sycophant", "Revenant Champion", "Deformed Revenant", "Atoned Champion", "Atoned Revenant")),
-	TARANTULA("Tarantula Broodfather", "TARANTULA", "spider", List.of("Conjoined Brood"),
+	TARANTULA("Tarantula Broodfather", "Spider", List.of("Conjoined Brood"),
 		Set.of("Tarantula Vermin", "Tarantula Beast", "Mutant Tarantula", "Primordial Jockey", "Primordial Viscount")),
-	SVEN("Sven Packmaster", "SVEN", "wolf", List.of("Packmaster Soul"),
+	SVEN("Sven Packmaster", "Wolf", List.of("Packmaster Soul"),
 		Set.of("Pack Enforcer", "Sven Follower", "Sven Alpha", "Follower Soul", "Primal Soul")),
-	VOID("Voidgloom Seraph", "VOID", "enderman", List.of(),
+	VOID("Voidgloom Seraph", "Enderman", List.of(),
 		Set.of("Voidling Devotee", "Voidling Radical", "Voidcrazed Maniac")),
-	INFERNO("Inferno Demonlord", "INFERNO", "blaze", List.of(),
+	INFERNO("Inferno Demonlord", "Blaze", List.of(),
 		Set.of("Flare Demon", "Kindleheart Demon", "Burningsoul Demon")),
-	VAMPIRE("Bloodfiend", "VAMPIRE", "vampire", List.of("Riftstalker Bloodfiend"), Set.of());
+	VAMPIRE("Bloodfiend", "Vampire", List.of("Riftstalker Bloodfiend"), Set.of());
 
 	/** Name shown in the scoreboard quest line and on the boss. */
 	public final String displayName;
-	/** Key used by the slayer data (Slayer.json). */
-	public final String dataKey;
-	/** Name used by /rng. */
-	public final String rngName;
-	public final List<String> otherNames;
+	/** The mob it is named after in level messages ("Zombie Slayer LVL 5") and profiles. */
+	public final String mob;
+	private final List<String> otherNames;
 	public final Set<String> miniBosses;
 
-	SlayerType(String displayName, String dataKey, String rngName, List<String> otherNames, Set<String> miniBosses) {
+	SlayerType(String displayName, String mob, List<String> otherNames, Set<String> miniBosses) {
 		this.displayName = displayName;
-		this.dataKey = dataKey;
-		this.rngName = rngName;
+		this.mob = mob;
 		this.otherNames = otherNames;
 		this.miniBosses = miniBosses;
 	}
 
 	/** The type named in a line like "Voidgloom Seraph IV" (or null). */
 	public static SlayerType byName(String line) {
-		if (line == null || line.isEmpty()) {
-			return null;
-		}
 		for (SlayerType type : values()) {
-			if (line.contains(type.displayName)) {
+			if (type.named(line)) {
 				return type;
-			}
-			for (String other : type.otherNames) {
-				if (line.contains(other)) {
-					return type;
-				}
 			}
 		}
 		return null;
+	}
+
+	/** Whether a line has one of this boss's names in it. */
+	boolean named(String line) {
+		if (line.contains(displayName)) {
+			return true;
+		}
+		for (String other : otherNames) {
+			if (line.contains(other)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whether an entity is of the kind this boss (and its grind mobs) are. */

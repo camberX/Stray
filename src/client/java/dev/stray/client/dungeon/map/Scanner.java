@@ -79,8 +79,8 @@ public final class Scanner {
 		if (!hasScanned) {
 			for (int x = 0; x <= 10; x++) {
 				for (int z = 0; z <= 10; z++) {
-					int wx = START_X + x * (ROOM_SIZE >> 1);
-					int wz = START_Z + z * (ROOM_SIZE >> 1);
+					int wx = worldX(x);
+					int wz = worldZ(z);
 					if (!loaded(level, wx >> 4, wz >> 4)) {
 						allLoaded = false;
 						continue;
@@ -90,10 +90,7 @@ public final class Scanner {
 						continue;
 					}
 					int roof = highestY(level, wx, wz);
-					if (roof <= 0) {
-						continue;
-					}
-					Tile tile = scanTile(level, wx, wz, z, x, roof);
+					Tile tile = roof <= 0 ? null : scanTile(level, wx, wz, z, x, roof);
 					if (tile != null) {
 						setTile(z * 11 + x, tile);
 					}
@@ -101,9 +98,17 @@ public final class Scanner {
 			}
 		}
 		lastScan = System.currentTimeMillis();
-		if (allLoaded) {
-			hasScanned = true;
-		}
+		hasScanned = allLoaded;
+	}
+
+	/** The world x of a grid column's middle. */
+	static int worldX(int column) {
+		return START_X + column * (ROOM_SIZE >> 1);
+	}
+
+	/** The world z of a grid row's middle. */
+	static int worldZ(int row) {
+		return START_Z + row * (ROOM_SIZE >> 1);
 	}
 
 	public static void setTile(int index, Tile tile) {
@@ -128,45 +133,30 @@ public final class Scanner {
 			RoomTile tile = new RoomTile(x, z, data);
 			tile.addToUnique(row, column);
 			if (data.type() == RoomType.FAIRY) {
-				int counted = 0;
+				witherDoors++;
 				for (DoorTile door : DOOR_TILES) {
 					if (door.type == DoorType.WITHER && contains(door.roomTileIndices, row * 11 + column)) {
-						counted++;
+						witherDoors--;
 					}
 				}
-				witherDoors += 1 - counted;
 			}
 			return tile;
 		}
-		if (!rowEven && !columnEven) {
-			// Only the middle of a 2x2.
-			if (GRID[column - 1 + (row - 1) * 11] instanceof RoomTile room) {
-				RoomTile tile = new RoomTile(x, z, room.data);
-				tile.isSeparator = true;
-				tile.addToUnique(row, column);
-				return tile;
-			}
-			return null;
-		}
-		if (roof == 73 || roof == 74 || roof == 81 || roof == 82) {
+		// The middle of a 2x2 can't be a door.
+		boolean middle = !rowEven && !columnEven;
+		if (!middle && (roof == 73 || roof == 74 || roof == 81 || roof == 82)) {
 			DoorType type = DoorType.fromBlock(level.getBlockState(new BlockPos(x, 69, z)).getBlock());
 			DoorTile door = new DoorTile(x, z, type);
-			if (type == DoorType.WITHER) {
-				boolean fairy = false;
-				for (RoomTile room : door.roomTiles()) {
-					fairy |= room.data.type() == RoomType.FAIRY;
-				}
-				if (!fairy) {
-					witherDoors++;
-				}
+			if (type == DoorType.WITHER && door.roomTiles().stream().noneMatch(room -> room.data.type() == RoomType.FAIRY)) {
+				witherDoors++;
 			}
 			return door;
 		}
-		Tile before = GRID[rowEven ? row * 11 + column - 1 : (row - 1) * 11 + column];
+		Tile before = GRID[row * 11 + column - (rowEven ? 0 : 11) - (columnEven ? 0 : 1)];
 		if (!(before instanceof RoomTile room)) {
 			return null;
 		}
-		if (room.data.type() == RoomType.ENTRANCE) {
+		if (!middle && room.data.type() == RoomType.ENTRANCE) {
 			return new DoorTile(x, z, DoorType.ENTRANCE);
 		}
 		RoomTile tile = new RoomTile(x, z, room.data);
@@ -198,25 +188,23 @@ public final class Scanner {
 		int hash = 1;
 		for (int y = 140; y >= 12; y--) {
 			Block block = level.getBlockState(pos.setY(y)).getBlock();
-			Integer token = TOKENS.get(block);
-			if (token == null) {
-				String name = BuiltInRegistries.BLOCK.getKey(block).toString();
-				token = (IGNORED.contains(name) || name.endsWith("_planks") ? "minecraft:air" : name).hashCode();
-				TOKENS.put(block, token);
-			}
-			hash = hash * 31 + token;
+			hash = hash * 31 + TOKENS.computeIfAbsent(block, Scanner::token);
 		}
 		return hash;
+	}
+
+	private static int token(Block block) {
+		String name = BuiltInRegistries.BLOCK.getKey(block).toString();
+		return (IGNORED.contains(name) || name.endsWith("_planks") ? "minecraft:air" : name).hashCode();
 	}
 
 	public static int highestY(ClientLevel level, int x, int z) {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, 0, z);
 		for (int y = 256; y >= 0; y--) {
 			BlockState state = level.getBlockState(pos.setY(y));
-			if (state.isAir() || state.getBlock() == Blocks.GOLD_BLOCK) {
-				continue;
+			if (!state.isAir() && state.getBlock() != Blocks.GOLD_BLOCK) {
+				return y;
 			}
-			return y;
 		}
 		return 0;
 	}
@@ -225,7 +213,7 @@ public final class Scanner {
 	public static int[] roomGrid(double x, double z) {
 		int gx = (int) Math.round((x - START_X) / ROOM_SIZE) * 2;
 		int gz = (int) Math.round((z - START_Z) / ROOM_SIZE) * 2;
-		return new int[]{Math.max(0, Math.min(10, gx)), Math.max(0, Math.min(10, gz))};
+		return new int[]{Math.clamp(gx, 0, 10), Math.clamp(gz, 0, 10)};
 	}
 
 	public static UniqueRoom roomAt(double x, double z) {

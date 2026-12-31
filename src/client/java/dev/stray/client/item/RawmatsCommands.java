@@ -14,13 +14,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public final class RawmatsCommands {
+	private static final Set<String> KEYWORDS = Set.of("clear", "off", "none", "refresh", "raw", "enchanted", "ench");
+
 	private RawmatsCommands() {
 	}
 
@@ -35,18 +36,11 @@ public final class RawmatsCommands {
 	private static SuggestionProvider<FabricClientCommandSource> suggest() {
 		return (context, builder) -> {
 			String remaining = builder.getRemaining();
-			String lower = remaining == null ? "" : remaining.trim().toLowerCase(Locale.ROOT);
-			if (lower.isEmpty() || "clear".startsWith(lower)) {
-				builder.suggest("clear");
-			}
-			if (lower.isEmpty() || "raw".startsWith(lower)) {
-				builder.suggest("raw");
-			}
-			if (lower.isEmpty() || "enchanted".startsWith(lower)) {
-				builder.suggest("enchanted");
-			}
-			if (lower.isEmpty() || "refresh".startsWith(lower)) {
-				builder.suggest("refresh");
+			String lower = remaining.trim().toLowerCase(Locale.ROOT);
+			for (String word : new String[]{"clear", "raw", "enchanted", "refresh"}) {
+				if (word.startsWith(lower)) {
+					builder.suggest(word);
+				}
 			}
 			if (lower.isEmpty()) {
 				return builder.buildFuture();
@@ -68,10 +62,7 @@ public final class RawmatsCommands {
 	}
 
 	public static int trackHeld() {
-		Minecraft client = Minecraft.getInstance();
-		Player player = client.player;
-		ItemStack held = ItemIds.held(player);
-		String id = ItemStorage.idOf(held);
+		String id = ItemStorage.idOf(ItemIds.held(Minecraft.getInstance().player));
 		if (id == null) {
 			Chat.tell(Chat.line(muted("Hold a Skyblock item or type /st rawmats <id> [count].")));
 			return 0;
@@ -86,48 +77,40 @@ public final class RawmatsCommands {
 		String trimmed = query.trim();
 		if (trimmed.equalsIgnoreCase("clear") || trimmed.equalsIgnoreCase("off") || trimmed.equalsIgnoreCase("none")) {
 			RawmatsTracker.clear();
-			Chat.tell(Chat.tag("Raw mats")
-				.append(Component.literal("cleared").withStyle(style(Theme.MUTED))));
+			Chat.tell(Chat.tag("Raw mats").append(muted("cleared")));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.equalsIgnoreCase("refresh")) {
 			SkyblockProfileApi.refresh();
-			Chat.tell(Chat.tag("Raw mats")
-				.append(Component.literal("refreshing storage").withStyle(style(Theme.MUTED))));
+			Chat.tell(Chat.tag("Raw mats").append(muted("refreshing storage")));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.equalsIgnoreCase("raw") || trimmed.equalsIgnoreCase("enchanted") || trimmed.equalsIgnoreCase("ench")) {
 			StrayConfig config = StrayConfig.get();
 			config.rawmatsEnchanted = trimmed.toLowerCase(Locale.ROOT).startsWith("ench");
 			config.save();
-			Chat.tell(Chat.tag("Raw mats")
-				.append(Component.literal(config.rawmatsModeLabel()).withStyle(style(Theme.TEXT))));
+			Chat.tell(Chat.tag("Raw mats").append(colored(config.rawmatsModeLabel(), Theme.TEXT)));
 			return Command.SINGLE_SUCCESS;
 		}
 		Query parsed = parse(trimmed);
 		ItemIds.Preview preview = ItemIds.resolve(parsed.id());
-		String id = preview.kind() == ItemIds.Kind.SKYBLOCK
-			? SkyblockRecipes.normalize(preview.canonical())
-			: SkyblockRecipes.normalize(parsed.id());
+		String id = SkyblockRecipes.normalize(preview.kind() == ItemIds.Kind.SKYBLOCK ? preview.canonical() : parsed.id());
 		if (id.isBlank()) {
 			Chat.tell(Chat.line(muted("Unknown item. Try sb:HYPERION or hold the item and run /st rawmats.")));
 			return 0;
 		}
 		RawmatsTracker.set(id, parsed.count());
 		RawmatsTracker.Snapshot snap = RawmatsTracker.snapshot();
-		MutableComponent line = Chat.tag("Raw mats")
-			.append(Component.literal(snap.name()).withStyle(style(Theme.TEXT)));
+		MutableComponent line = Chat.tag("Raw mats").append(colored(snap.name(), Theme.TEXT));
 		if (parsed.count() > 1L) {
-			line.append(Component.literal(" ×" + parsed.count()).withStyle(style(Theme.ACCENT)));
+			line.append(colored(" ×" + parsed.count(), Theme.ACCENT));
 		}
 		if (snap.made() > 0L) {
-			line.append(Component.literal("  " + snap.made() + " done").withStyle(style(Theme.MUTED)));
+			line.append(muted("  " + snap.made() + " done"));
 		}
-		if (snap.recipe()) {
-			line.append(Component.literal("  " + StrayConfig.get().rawmatsModeLabel().toLowerCase(Locale.ROOT) + "  " + snap.complete() + "/" + snap.total() + " materials").withStyle(style(Theme.MUTED)));
-		} else {
-			line.append(Component.literal("  no craft tree, tracking the item itself").withStyle(style(Theme.MUTED)));
-		}
+		line.append(muted(snap.recipe()
+			? "  " + StrayConfig.get().rawmatsModeLabel().toLowerCase(Locale.ROOT) + "  " + snap.complete() + "/" + snap.total() + " materials"
+			: "  no craft tree, tracking the item itself"));
 		Chat.tell(line);
 		int shown = 0;
 		for (RawmatsTracker.Line row : snap.lines()) {
@@ -136,7 +119,7 @@ public final class RawmatsCommands {
 				break;
 			}
 			String mark = row.done() ? "done" : row.have() + "/" + row.need();
-			Chat.tell(Component.literal("  " + row.name() + "  " + mark).withStyle(style(row.done() ? Theme.ACCENT : Theme.TEXT)));
+			Chat.tell(colored("  " + row.name() + "  " + mark, row.done() ? Theme.ACCENT : Theme.TEXT));
 			if (row.hasNote()) {
 				Chat.tell(muted("    " + row.note()));
 			}
@@ -150,27 +133,20 @@ public final class RawmatsCommands {
 
 	private static Query parse(String trimmed) {
 		MathText.Amount amount = MathText.amount(trimmed);
-		if (amount == null || keyword(amount.item())) {
+		if (amount == null || KEYWORDS.contains(amount.item().toLowerCase(Locale.ROOT))) {
 			return new Query(trimmed, 1L);
 		}
 		return new Query(amount.item(), StrayConfig.clampRawmatsCount(amount.count()));
-	}
-
-	private static boolean keyword(String value) {
-		String key = value.toLowerCase(Locale.ROOT);
-		return key.equals("clear") || key.equals("off") || key.equals("none")
-			|| key.equals("refresh") || key.equals("raw") || key.equals("enchanted") || key.equals("ench");
 	}
 
 	private record Query(String id, long count) {
 	}
 
 	private static MutableComponent muted(String value) {
-		return Component.literal(value).withStyle(style(Theme.MUTED));
+		return colored(value, Theme.MUTED);
 	}
 
-	private static Style style(int color) {
-		return Style.EMPTY.withColor(color & 0xFFFFFF);
+	private static MutableComponent colored(String value, int color) {
+		return Component.literal(value).withStyle(Style.EMPTY.withColor(color & 0xFFFFFF));
 	}
-
 }

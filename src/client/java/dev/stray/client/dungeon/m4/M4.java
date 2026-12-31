@@ -2,6 +2,8 @@ package dev.stray.client.dungeon.m4;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.DungeonParty.Member;
 import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
@@ -33,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * Shared M4 (Thorn) state, ported from BirdAddon by BarefootBird (BSD 3-Clause, see
@@ -47,9 +50,9 @@ import java.util.regex.Pattern;
 public final class M4 {
 	public static final List<Class<? extends Entity>> ANIMALS = List.of(Cow.class, Sheep.class, Chicken.class, Bat.class, Wolf.class, Rabbit.class);
 
-	private static final Pattern ENTERED = Pattern.compile("^\\[BOSS] Thorn: Welcome Adventurers! I am Thorn, the Spirit! And host of the Vegan Trials!$");
-	private static final Pattern BEAR_SPAWN = Pattern.compile("^A Spirit Bear has appeared!$");
-	private static final Pattern BEAR_KILL = Pattern.compile("^The Spirit Bow has dropped!$");
+	private static final String ENTERED = "[BOSS] Thorn: Welcome Adventurers! I am Thorn, the Spirit! And host of the Vegan Trials!";
+	static final String BEAR_SPAWN = "A Spirit Bear has appeared!";
+	static final String BOW_DROP = "The Spirit Bow has dropped!";
 	private static final Pattern BOW_PICKUP_SUBTITLE = Pattern.compile("^.* picked up the Spirit Bow!$");
 	private static final Pattern END = Pattern.compile("^\\s*☠ Defeated Thorn in 0?([\\dhms ]+?)\\s*(\\(NEW RECORD!\\))?$");
 
@@ -97,10 +100,6 @@ public final class M4 {
 	public static boolean onCgm4;
 	public static boolean onM4Miku;
 
-	static {
-		resetOverkill();
-	}
-
 	private M4() {
 	}
 
@@ -119,7 +118,7 @@ public final class M4 {
 
 	/** In the F4 / M4 boss room (or Stray's dev mode). */
 	public static boolean inBoss() {
-		return DevMode.on() || SkyblockLocation.inDungeon && SkyblockLocation.inBoss && SkyblockLocation.dungeonFloor == 4;
+		return DevMode.inBoss(4);
 	}
 
 	public static boolean master() {
@@ -130,9 +129,9 @@ public final class M4 {
 		return master() ? 30 : 25;
 	}
 
-	public static DungeonParty.DungeonClass myClass() {
-		DungeonParty.Member self = DungeonParty.self();
-		return self == null || self.clazz == null ? DungeonParty.DungeonClass.EMPTY : self.clazz;
+	public static DungeonClass myClass() {
+		Member self = DungeonParty.self();
+		return self == null || self.clazz == null ? DungeonClass.EMPTY : self.clazz;
 	}
 
 	public static boolean spawning() {
@@ -144,8 +143,7 @@ public final class M4 {
 	}
 
 	public static List<Entity> animalsOf(Class<? extends Entity> type) {
-		List<Entity> list = animals.get(type);
-		return list == null ? List.of() : list;
+		return animals.getOrDefault(type, List.of());
 	}
 
 	public static List<Entity> allAnimals() {
@@ -165,49 +163,26 @@ public final class M4 {
 		return null;
 	}
 
-	public static String mobName(Class<? extends Entity> type, boolean shortName) {
-		if (type == Bat.class) {
-			return shortName ? "B" : "Bats";
-		}
-		if (type == Chicken.class) {
-			return shortName ? "Ch" : "Chickens";
-		}
-		if (type == Cow.class) {
-			return shortName ? "C" : "Cows";
-		}
-		if (type == Sheep.class) {
-			return shortName ? "S" : "Sheep";
-		}
-		if (type == Rabbit.class) {
-			return shortName ? "R" : "Rabbits";
-		}
-		if (type == Wolf.class) {
-			return shortName ? "W" : "Wolves";
-		}
-		return "N/A";
+	/** An animal's name in the counters and its colour: BirdAddon's default highlight colours (Minecraft palette), ARGB. */
+	record Animal(String name, String shortName, int color) {
 	}
 
-	/** BirdAddon's default highlight colours (Minecraft palette), ARGB. */
+	private static final Map<Class<? extends Entity>, Animal> INFO = Map.of(
+		Cow.class, new Animal("Cows", "C", 0xFF55FFFF),
+		Sheep.class, new Animal("Sheep", "S", 0xFFFFFF55),
+		Chicken.class, new Animal("Chickens", "Ch", 0xFFFF5555),
+		Bat.class, new Animal("Bats", "B", 0xFF0000AA),
+		Wolf.class, new Animal("Wolves", "W", 0xFFFFAA00),
+		Rabbit.class, new Animal("Rabbits", "R", 0xFF00AA00)
+	);
+
+	/** For one of {@link #ANIMALS}. */
+	static Animal info(Class<? extends Entity> type) {
+		return INFO.get(type);
+	}
+
 	public static int mobColor(Class<? extends Entity> type) {
-		if (type == Cow.class) {
-			return 0xFF55FFFF;
-		}
-		if (type == Sheep.class) {
-			return 0xFFFFFF55;
-		}
-		if (type == Chicken.class) {
-			return 0xFFFF5555;
-		}
-		if (type == Bat.class) {
-			return 0xFF0000AA;
-		}
-		if (type == Wolf.class) {
-			return 0xFFFFAA00;
-		}
-		if (type == Rabbit.class) {
-			return 0xFF00AA00;
-		}
-		return 0xFFFFFFFF;
+		return info(type).color();
 	}
 
 	public static final int THORN_COLOR = 0xFFFFFFFF;
@@ -217,17 +192,16 @@ public final class M4 {
 	// ---------------------------------------------------------------- events
 
 	private static void bearSpawnStart() {
-		if (spawning()) {
-			return;
+		if (!spawning()) {
+			bearTimer = 70;
+			spawnStartTimes.add(timer);
+			M4Titles.title(config().titleBearTimer, config().bearTimerText);
 		}
-		bearTimer = 70;
-		spawnStartTimes.add(timer);
-		M4Titles.onBearSpawnStart();
 	}
 
 	private static void bearSpawn() {
 		spawnTimes.add(timer);
-		M4Titles.onBearSpawn();
+		M4Titles.title(config().titleBearSpawned, config().bearSpawnedTitleText);
 		M4Stats.onBearSpawn();
 	}
 
@@ -236,7 +210,7 @@ public final class M4 {
 		kills = 0;
 		killTimes.add(timer);
 		M4Stats.onBearKill();
-		M4Titles.onBearKill();
+		M4Titles.title(config().titleBearKilled, config().bearKilledText);
 	}
 
 	private static void end() {
@@ -282,14 +256,14 @@ public final class M4 {
 		if (message == null) {
 			return true;
 		}
-		if (ENTERED.matcher(message).matches()) {
+		if (message.equals(ENTERED)) {
 			thornDialogueStarted = true;
 		}
 		if (inBoss()) {
-			if (BEAR_SPAWN.matcher(message).matches()) {
+			if (message.equals(BEAR_SPAWN)) {
 				bearSpawn();
 			}
-			if (BEAR_KILL.matcher(message).matches() && spawned()) {
+			if (message.equals(BOW_DROP) && spawned()) {
 				bearKill();
 			}
 			if (!ended && END.matcher(message).matches()) {
@@ -305,51 +279,39 @@ public final class M4 {
 		if (plain != null && BOW_PICKUP_SUBTITLE.matcher(plain).matches()) {
 			bowPickup = timer;
 		}
-		return M4Titles.allowServerTitle();
+		return M4Titles.allowServer();
 	}
 
 	public static void onEntityDeath(Entity entity) {
-		if (!inBoss() || entity == null) {
-			return;
-		}
-		Class<? extends Entity> type = animalType(entity);
+		Class<? extends Entity> type = inBoss() ? animalType(entity) : null;
 		if (type == null) {
 			return;
 		}
-		if (!spawning() && !spawned()) {
-			kills++;
-			if (kills >= maxKills()) {
-				bearSpawnStart();
-			}
-		} else {
+		if (spawning() || spawned()) {
 			overkill.merge(type, 1, Integer::sum);
+		} else if (++kills >= maxKills()) {
+			bearSpawnStart();
 		}
 	}
 
 	public static void onHurt(Entity entity) {
-		if (!inBoss() || !(entity instanceof Ghast)) {
-			return;
+		if (inBoss() && entity instanceof Ghast) {
+			M4Features.onThornHurt();
 		}
-		M4Features.onThornHurt();
 	}
 
 	/** Coal turning into sea lanterns around the arena counts kills too. */
 	public static void onBlockUpdate(BlockPos pos, BlockState old, BlockState updated) {
-		if (!inBoss()) {
+		if (!inBoss() || updated.getBlock() != Blocks.SEA_LANTERN || old.getBlock() != Blocks.COAL_BLOCK) {
 			return;
 		}
-		List<BlockPos> ring = master() ? M4_RING : F4_RING;
-		int index = ring.indexOf(pos);
-		if (index < 0) {
-			return;
+		// 0 for a block that isn't part of the ring.
+		int count = (master() ? M4_RING : F4_RING).indexOf(pos) + 1;
+		if (kills < maxKills() && count > kills) {
+			kills = count;
 		}
-		if (updated.getBlock() == Blocks.SEA_LANTERN && old.getBlock() == Blocks.COAL_BLOCK) {
-			if (kills < maxKills() && index + 1 > kills) {
-				kills = index + 1;
-			}
-			if (pos.equals(LAST_RING_BLOCK)) {
-				bearSpawnStart();
-			}
+		if (pos.equals(LAST_RING_BLOCK)) {
+			bearSpawnStart();
 		}
 	}
 
@@ -359,10 +321,9 @@ public final class M4 {
 		}
 		Vector3f color = dust.getColor();
 		float bear = 0.09803922f;
-		if (color.x() != bear || color.y() != bear || color.z() != bear) {
-			return;
+		if (color.x() == bear && color.y() == bear && color.z() == bear) {
+			M4Particles.onBearParticle(new Vec3(x, y, z));
 		}
-		M4Particles.onBearParticle(new Vec3(x, y, z));
 	}
 
 	public static void onWorldLoad() {
@@ -378,7 +339,7 @@ public final class M4 {
 		bowRelease = null;
 		bowDrawn = false;
 		kills = 0;
-		resetOverkill();
+		overkill.clear();
 		animals = Map.of();
 		bows = List.of();
 		thorn = null;
@@ -390,16 +351,6 @@ public final class M4 {
 	}
 
 	// ---------------------------------------------------------------- trackers
-
-	private static void resetOverkill() {
-		overkill.clear();
-		overkill.put(Bat.class, 0);
-		overkill.put(Chicken.class, 0);
-		overkill.put(Cow.class, 0);
-		overkill.put(Sheep.class, 0);
-		overkill.put(Rabbit.class, 0);
-		overkill.put(Wolf.class, 0);
-	}
 
 	private static void scanMobs(ClientLevel level) {
 		if (!inBoss()) {
@@ -424,14 +375,11 @@ public final class M4 {
 				bearNew = player;
 			}
 			Class<? extends Entity> type = animalType(entity);
-			if (type == null || entity instanceof Bat && entity.isInvisible()) {
-				continue;
+			if (type != null && !(entity instanceof Bat && entity.isInvisible())) {
+				found.get(type).add(entity);
 			}
-			found.get(type).add(entity);
 		}
-		for (Map.Entry<Class<? extends Entity>, List<Entity>> entry : found.entrySet()) {
-			entry.setValue(Collections.unmodifiableList(entry.getValue()));
-		}
+		found.replaceAll((type, list) -> Collections.unmodifiableList(list));
 		animals = found;
 		bows = bowsNew;
 		thorn = thornNew;
@@ -447,17 +395,12 @@ public final class M4 {
 				break;
 			}
 		}
-		if (drawing) {
-			if (!bowDrawn) {
-				bowDraw = timer;
-			}
-			bowDrawn = true;
-		} else {
-			if (bowDrawn) {
-				bowRelease = timer - 1;
-			}
-			bowDrawn = false;
+		if (drawing && !bowDrawn) {
+			bowDraw = timer;
+		} else if (!drawing && bowDrawn) {
+			bowRelease = timer - 1;
 		}
+		bowDrawn = drawing;
 	}
 
 	private static void updateSpawnSpot() {
@@ -466,9 +409,7 @@ public final class M4 {
 		}
 		if (M4Particles.spawnPrediction.y != 0.0 && config().bearExperimental) {
 			spawnSpot = M4Particles.spawnPrediction;
-			return;
-		}
-		if (thorn != null) {
+		} else if (thorn != null) {
 			// The bear spawns on a circle of radius 0.7 around (5.5, 5.5), at the point
 			// closest to where Thorn was when it started spawning.
 			double angle = Math.atan2(thorn.getZ() - 5.5, thorn.getX() - 5.5);
@@ -485,12 +426,8 @@ public final class M4 {
 		if (!SkyblockLocation.area.contains("Private Island") || onCgm4 || onM4Miku) {
 			return;
 		}
-		if (pattern(level, new BlockPos(7, 68, 7), MIKU)) {
-			onM4Miku = true;
-		}
-		if (pattern(level, new BlockPos(9, 109, 9), CGM4)) {
-			onCgm4 = true;
-		}
+		onM4Miku = pattern(level, new BlockPos(7, 68, 7), MIKU);
+		onCgm4 = pattern(level, new BlockPos(9, 109, 9), CGM4);
 	}
 
 	private static boolean pattern(ClientLevel level, BlockPos start, String[] rows) {
@@ -502,11 +439,7 @@ public final class M4 {
 					case '.' -> Blocks.STAINED_GLASS.brown();
 					default -> null;
 				};
-				if (expected == null) {
-					continue;
-				}
-				BlockPos pos = new BlockPos(start.getX() - col, start.getY(), start.getZ() - row);
-				if (level.getBlockState(pos).getBlock() != expected) {
+				if (expected != null && level.getBlockState(start.offset(-col, 0, -row)).getBlock() != expected) {
 					return false;
 				}
 			}
@@ -514,21 +447,21 @@ public final class M4 {
 		return true;
 	}
 
+	/** Block spots at the height of the ring, given as x, z, x, z, ... */
+	private static List<BlockPos> ring(int... xz) {
+		return IntStream.range(0, xz.length / 2).mapToObj(i -> new BlockPos(xz[i * 2], 77, xz[i * 2 + 1])).toList();
+	}
+
 	// One block of the coal / sea lantern ring per kill.
-	private static final List<BlockPos> F4_RING = List.of(
-		new BlockPos(-3, 77, 33), new BlockPos(-9, 77, 31), new BlockPos(-16, 77, 26), new BlockPos(-20, 77, 20), new BlockPos(-23, 77, 13),
-		new BlockPos(-24, 77, 6), new BlockPos(-24, 77, 0), new BlockPos(-22, 77, -7), new BlockPos(-18, 77, -13), new BlockPos(-12, 77, -19),
-		new BlockPos(-5, 77, -22), new BlockPos(1, 77, -24), new BlockPos(8, 77, -24), new BlockPos(14, 77, -23), new BlockPos(21, 77, -19),
-		new BlockPos(27, 77, -14), new BlockPos(31, 77, -8), new BlockPos(33, 77, -1), new BlockPos(34, 77, 5), new BlockPos(33, 77, 12),
-		new BlockPos(31, 77, 19), new BlockPos(27, 77, 25), new BlockPos(20, 77, 30), new BlockPos(14, 77, 33), new BlockPos(7, 77, 34)
+	private static final List<BlockPos> F4_RING = ring(
+		-3, 33, -9, 31, -16, 26, -20, 20, -23, 13, -24, 6, -24, 0, -22, -7, -18, -13, -12, -19,
+		-5, -22, 1, -24, 8, -24, 14, -23, 21, -19, 27, -14, 31, -8, 33, -1, 34, 5, 33, 12,
+		31, 19, 27, 25, 20, 30, 14, 33, 7, 34
 	);
 
-	private static final List<BlockPos> M4_RING = List.of(
-		new BlockPos(-2, 77, 33), new BlockPos(-7, 77, 32), new BlockPos(-13, 77, 28), new BlockPos(-17, 77, 24), new BlockPos(-21, 77, 18),
-		new BlockPos(-23, 77, 13), new BlockPos(-24, 77, 7), new BlockPos(-24, 77, 2), new BlockPos(-23, 77, -4), new BlockPos(-21, 77, -9),
-		new BlockPos(-17, 77, -14), new BlockPos(-12, 77, -19), new BlockPos(-6, 77, -22), new BlockPos(-1, 77, -23), new BlockPos(5, 77, -24),
-		new BlockPos(10, 77, -24), new BlockPos(16, 77, -22), new BlockPos(21, 77, -19), new BlockPos(27, 77, -15), new BlockPos(30, 77, -10),
-		new BlockPos(32, 77, -5), new BlockPos(34, 77, 1), new BlockPos(34, 77, 7), new BlockPos(33, 77, 12), new BlockPos(31, 77, 18),
-		new BlockPos(28, 77, 23), new BlockPos(23, 77, 28), new BlockPos(18, 77, 31), new BlockPos(12, 77, 33), new BlockPos(7, 77, 34)
+	private static final List<BlockPos> M4_RING = ring(
+		-2, 33, -7, 32, -13, 28, -17, 24, -21, 18, -23, 13, -24, 7, -24, 2, -23, -4, -21, -9,
+		-17, -14, -12, -19, -6, -22, -1, -23, 5, -24, 10, -24, 16, -22, 21, -19, 27, -15, 30, -10,
+		32, -5, 34, 1, 34, 7, 33, 12, 31, 18, 28, 23, 23, 28, 18, 31, 12, 33, 7, 34
 	);
 }

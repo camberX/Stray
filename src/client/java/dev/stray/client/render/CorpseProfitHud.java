@@ -95,7 +95,7 @@ public final class CorpseProfitHud {
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, List<Line> lines) {
 		float width = width(font, lines);
-		HudChrome.panel(graphics, 0, 0, width, height(lines), 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
+		HudChrome.panel(graphics, 0, 0, width, height(lines));
 		float y = PAD;
 		for (Line line : lines) {
 			GuiDraw.small(graphics, font, line.left, PAD, y, line.leftColor);

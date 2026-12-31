@@ -143,8 +143,7 @@ public final class ChessEngine {
 	public Found search(Position original, int maxDepth, long millis, int skip) {
 		Position p = original.copy();
 		for (int[] pair : killers) {
-			pair[0] = 0;
-			pair[1] = 0;
+			Arrays.fill(pair, 0);
 		}
 		for (int[] row : history) {
 			Arrays.fill(row, 0);
@@ -234,7 +233,7 @@ public final class ChessEngine {
 			long entry = entries[slot];
 			hashMove = (int) (entry & 0x1FFFF);
 			int bound = (int) (entry >> 23 & 3);
-			int value = fromTable((int) (entry >> 25 & 0xFFFF) - 32768, ply);
+			int value = shiftMate((int) (entry >> 25 & 0xFFFF) - 32768, -ply);
 			if (ply > 0 && (entry >> 17 & 63) >= depth && (bound == 0 || bound == 1 && value >= beta || bound == 2 && value <= alpha)) {
 				return value;
 			}
@@ -296,9 +295,7 @@ public final class ChessEngine {
 					rootMove = move;
 				}
 			}
-			if (value > alpha) {
-				alpha = value;
-			}
+			alpha = Math.max(alpha, value);
 			if (alpha >= beta) {
 				if (quiet) {
 					if (killers[ply][0] != move) {
@@ -316,18 +313,14 @@ public final class ChessEngine {
 		if (!skipping) {
 			int bound = best >= beta ? 1 : best <= start ? 2 : 0;
 			keys[slot] = p.hash;
-			entries[slot] = bestMove | (long) Math.min(depth, 63) << 17 | (long) bound << 23 | (long) (toTable(best, ply) + 32768) << 25;
+			entries[slot] = bestMove | (long) Math.min(depth, 63) << 17 | (long) bound << 23 | (long) (shiftMate(best, ply) + 32768) << 25;
 		}
 		return best;
 	}
 
-	/** Mates are stored as seen from the position, not from the root. */
-	private static int toTable(int score, int ply) {
+	/** Mates are stored as seen from the position, not from the root: {@code ply} to store, {@code -ply} to read. */
+	private static int shiftMate(int score, int ply) {
 		return score > MATE_NEAR ? score + ply : score < -MATE_NEAR ? score - ply : score;
-	}
-
-	private static int fromTable(int score, int ply) {
-		return score > MATE_NEAR ? score - ply : score < -MATE_NEAR ? score + ply : score;
 	}
 
 	/** Plays captures out, so the evaluation never stops in the middle of a trade. */
@@ -363,9 +356,7 @@ public final class ChessEngine {
 			if (stopped) {
 				return 0;
 			}
-			if (value > best) {
-				best = value;
-			}
+			best = Math.max(best, value);
 			if (value >= beta) {
 				return value;
 			}
@@ -417,7 +408,7 @@ public final class ChessEngine {
 	int evaluate(Position p) {
 		int middle = p.middle;
 		int end = p.end;
-		// Per file (1 to 8): white pawns, their most advanced and rearmost rank as bits, the same for black.
+		// Per file (1 to 8, plus 10 for black): a bit for every rank with a pawn, counted from its own side.
 		Arrays.fill(pawns, 0);
 		int bishops = 0;
 		int blackBishops = 0;
@@ -430,65 +421,47 @@ public final class ChessEngine {
 			if (piece == Position.PAWN) {
 				pawns[(at & 7) + 1] |= 1 << (at >> 4);
 			} else if (piece == -Position.PAWN) {
-				pawns[(at & 7) + 11] |= 1 << (at >> 4);
+				pawns[(at & 7) + 11] |= 128 >> (at >> 4);
 			} else if (piece == Position.BISHOP) {
 				bishops++;
 			} else if (piece == -Position.BISHOP) {
 				blackBishops++;
 			}
 		}
-		if (bishops > 1) {
-			middle += 28;
-			end += 42;
-		}
-		if (blackBishops > 1) {
-			middle -= 28;
-			end -= 42;
-		}
-		for (int file = 1; file <= 8; file++) {
-			int white = pawns[file];
-			int black = pawns[file + 10];
-			if (white != 0) {
-				if ((white & white - 1) != 0) {
-					middle -= 10;
-					end -= 20;
-				}
-				if ((pawns[file - 1] | pawns[file + 1]) == 0) {
-					middle -= 12;
-					end -= 12;
-				}
-				int top = 31 - Integer.numberOfLeadingZeros(white);
-				if ((pawns[file + 9] | black | pawns[file + 11]) >> top + 1 == 0) {
-					middle += PASSED[top] / 2;
-					end += PASSED[top];
-				}
-			}
-			if (black != 0) {
-				if ((black & black - 1) != 0) {
-					middle += 10;
-					end += 20;
-				}
-				if ((pawns[file + 9] | pawns[file + 11]) == 0) {
-					middle += 12;
-					end += 12;
-				}
-				int top = Integer.numberOfTrailingZeros(black);
-				if (((pawns[file - 1] | white | pawns[file + 1]) & (1 << top) - 1) == 0) {
-					middle -= PASSED[7 - top] / 2;
-					end -= PASSED[7 - top];
-				}
-			}
-		}
 		for (int color = 1; color >= -1; color -= 2) {
-			// A king behind its own pawns is safer while the big pieces are on.
-			int king = p.king(color);
-			int file = (king & 7) + 1;
+			boolean pair = (color > 0 ? bishops : blackBishops) > 1;
+			int early = pair ? 28 : 0;
+			int late = pair ? 42 : 0;
 			int base = color > 0 ? 0 : 10;
-			for (int f = Math.max(1, file - 1); f <= Math.min(8, file + 1); f++) {
-				if (pawns[base + f] == 0) {
-					middle -= color * 18;
+			int foe = 10 - base;
+			for (int file = 1; file <= 8; file++) {
+				int own = pawns[base + file];
+				if (own == 0) {
+					continue;
+				}
+				if ((own & own - 1) != 0) {
+					early -= 10;
+					late -= 20;
+				}
+				if ((pawns[base + file - 1] | pawns[base + file + 1]) == 0) {
+					early -= 12;
+					late -= 12;
+				}
+				int top = 31 - Integer.numberOfLeadingZeros(own);
+				if (((pawns[foe + file - 1] | pawns[foe + file] | pawns[foe + file + 1]) & (128 >> top) - 1) == 0) {
+					early += PASSED[top] / 2;
+					late += PASSED[top];
 				}
 			}
+			// A king behind its own pawns is safer while the big pieces are on.
+			int king = (p.king(color) & 7) + 1;
+			for (int file = Math.max(1, king - 1); file <= Math.min(8, king + 1); file++) {
+				if (pawns[base + file] == 0) {
+					early -= 18;
+				}
+			}
+			middle += color * early;
+			end += color * late;
 		}
 		int phase = Math.min(24, p.phase);
 		int score = (middle * phase + end * (24 - phase)) / 24;

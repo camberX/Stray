@@ -2,6 +2,8 @@ package dev.stray.client.ui;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.GuiFrostBlur;
+import dev.stray.client.util.Utils;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 import java.util.HashMap;
@@ -45,17 +47,14 @@ public final class SignatureLook {
 	/** Takes the theme, corners and density from the Look settings: call before drawing. */
 	public static void sync() {
 		StrayConfig config = StrayConfig.get();
-		if (config == null) {
-			return;
-		}
-		int[] p = PALETTES[Math.max(0, Math.min(PALETTES.length - 1, config.strayTheme))];
+		int[] p = PALETTES[StrayConfig.clamp(config.strayTheme, 0, PALETTES.length - 1)];
 		BG = 0xFF000000 | p[0];
 		RAISED = 0xFF000000 | p[1];
 		PICKED = 0xFF000000 | p[2];
 		LINE = 0xFF000000 | p[3];
 		LINE_HOT = 0xFF000000 | p[4];
 		TRACK = 0xFF000000 | p[5];
-		float[] r = RADII[Math.max(0, Math.min(RADII.length - 1, config.strayCorners))];
+		float[] r = RADII[StrayConfig.clamp(config.strayCorners, 0, RADII.length - 1)];
 		WINDOW_R = r[0];
 		CONTROL_R = r[1];
 		StageUi.refresh();
@@ -64,16 +63,14 @@ public final class SignatureLook {
 	/** Picks a theme; its accent replaces the accent colour (which can still be changed after). */
 	public static void theme(int index) {
 		StrayConfig config = StrayConfig.get();
-		config.strayTheme = Math.max(0, Math.min(PALETTES.length - 1, index));
+		config.strayTheme = StrayConfig.clamp(index, 0, PALETTES.length - 1);
 		config.signatureAccent = PALETTES[config.strayTheme][6];
-		dev.stray.client.config.UnloadState.markDirty();
 		sync();
 	}
 
 	/** 0 compact, 1 normal, 2 roomy. */
 	public static int density() {
-		StrayConfig config = StrayConfig.get();
-		return config == null ? 1 : Math.max(0, Math.min(2, config.strayDensity));
+		return StrayConfig.clamp(StrayConfig.get().strayDensity, 0, 2);
 	}
 
 	private SignatureLook() {
@@ -81,31 +78,25 @@ public final class SignatureLook {
 
 	/** Glass, 0..1: how see-through the windows are (the Glass slider). */
 	public static float glass() {
-		StrayConfig config = StrayConfig.get();
-		return config == null || LoadingLook.hidesWorld() ? 0f : Math.max(0, Math.min(100, config.strayGlass)) / 100f;
+		return LoadingLook.hidesWorld() ? 0f : StrayConfig.clamp(StrayConfig.get().strayGlass, 0, 100) / 100f;
 	}
 
 	/** A window fill made see-through by Glass: at full, 30 % of its own alpha is left. */
 	public static int glassFill(int argb) {
 		float g = glass();
-		if (g <= 0f) {
-			return argb;
-		}
-		int a = Math.round(((argb >>> 24) & 0xFF) * (1f - 0.7f * g));
-		return (a << 24) | (argb & 0xFFFFFF);
+		return g <= 0f ? argb : Theme.withAlpha(argb, Math.round((argb >>> 24) * (1f - 0.7f * g)));
 	}
 
 	/** With Glass on, the frosted world behind a window, drawn before its fill. */
 	public static void glassBackdrop(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float alpha) {
 		if (glass() > 0f) {
-			dev.stray.client.render.GuiFrostBlur.blitGlass(graphics, x, y, w, h, r, alpha);
+			GuiFrostBlur.blitGlass(graphics, x, y, w, h, r, alpha);
 		}
 	}
 
 	/** The accent colour, opaque. */
 	public static int accent() {
-		StrayConfig config = StrayConfig.get();
-		int rgb = config == null ? DEFAULT_ACCENT : config.signatureAccent & 0xFFFFFF;
+		int rgb = StrayConfig.get().signatureAccent & 0xFFFFFF;
 		return 0xFF000000 | (rgb == 0 ? DEFAULT_ACCENT : rgb);
 	}
 
@@ -125,12 +116,12 @@ public final class SignatureLook {
 			return;
 		}
 		float r = Math.min(WINDOW_R, Math.min(w, h) * 0.5f);
-		int a = (fill >>> 24) & 0xFF;
+		int a = fill >>> 24;
 		int ink = Theme.withAlpha(BG, a == 0 ? 0xF5 : a);
 		// Glass: the HUD, chat and tags are see-through and frosted like the windows. A solid fill
 		// (0xFE and up) stays solid.
 		if (glass() > 0f && a < 0xFE) {
-			glassBackdrop(graphics, x, y, w, h, r, Math.max(0f, Math.min(1f, GuiDraw.alphaScale)));
+			glassBackdrop(graphics, x, y, w, h, r, StrayConfig.clamp(GuiDraw.alphaScale, 0f, 1f));
 			ink = glassFill(ink);
 		}
 		GuiDraw.roundedFine(graphics, x, y, w, h, r, ink);
@@ -147,28 +138,24 @@ public final class SignatureLook {
 		}
 		float r = Math.min(WINDOW_R, Math.min(w, h) * 0.5f);
 		ShadowLook.shadow(graphics, x, y, w, h, r, 18, Math.round(0x90 * appear));
-		if (glass() > 0f) {
-			// See-through: one fill over the frosted world; the accent is clipped to its 2 px,
-			// since a fill over it would no longer hide the rest.
-			glassBackdrop(graphics, x, y, w, h, r, appear);
-			GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(glassFill(BG), appear));
-			boolean clip = GuiDraw.scissor(graphics, x, y, w, 2f);
-			GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, faded(accent(), appear));
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
-			GuiDraw.hairline(graphics, x, y, w, h, r, faded(LINE, appear));
-			return;
-		}
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(BG, appear));
+		boolean glass = glass() > 0f;
+		glassBackdrop(graphics, x, y, w, h, r, appear);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, faded(glassFill(BG), appear));
+		// See-through: the accent is clipped to its 2 px, since a fill over it would no longer
+		// hide the rest.
+		boolean clip = glass && GuiDraw.scissor(graphics, x, y, w, 2f);
 		GuiDraw.roundedFine(graphics, x, y, w, r * 2f, r, faded(accent(), appear));
-		GuiDraw.roundedFine(graphics, x, y + 2f, w, r * 2f, r, faded(BG, appear));
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
+		}
+		if (!glass) {
+			GuiDraw.roundedFine(graphics, x, y + 2f, w, r * 2f, r, faded(BG, appear));
+		}
 		GuiDraw.hairline(graphics, x, y, w, h, r, faded(LINE, appear));
 	}
 
 	private static int faded(int argb, float t) {
-		int a = Math.round((argb >>> 24) * Math.max(0f, Math.min(1f, t)));
-		return (a << 24) | (argb & 0xFFFFFF);
+		return Theme.withAlpha(argb, Math.round((argb >>> 24) * StrayConfig.clamp(t, 0f, 1f)));
 	}
 
 	/** A card, chip or slot: raised, lighter on hover; picked ones get an accent edge. */
@@ -191,18 +178,18 @@ public final class SignatureLook {
 	 * past either end), the colour follows it.
 	 */
 	public static void toggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float pos) {
-		float t = Math.max(0f, Math.min(1f, pos));
+		float t = StrayConfig.clamp(pos, 0f, 1f);
 		float r = h * 0.5f;
 		GuiDraw.roundedFine(graphics, x, y, w, h, r, PanelLook.lerp(TRACK, accent(), t));
 		float k = h - 4f;
 		float travel = w - 4f - k;
-		float kx = x + 2f + travel * Math.max(-0.12f, Math.min(1.12f, pos));
+		float kx = x + 2f + travel * StrayConfig.clamp(pos, -0.12f, 1.12f);
 		GuiDraw.roundedFine(graphics, kx, y + 2f, k, k, k * 0.5f, PanelLook.lerp(MUTED, onAccent(), t));
 	}
 
 	/** A slider: a hairline track, the accent up to the value, a small light handle. */
 	public static void slider(GuiGraphicsExtractor graphics, float x, float cy, float w, float t) {
-		t = Math.max(0f, Math.min(1f, t));
+		t = StrayConfig.clamp(t, 0f, 1f);
 		GuiDraw.fillSmooth(graphics, x, cy - 0.75f, w, 1.5f, TRACK);
 		GuiDraw.fillSmooth(graphics, x, cy - 0.75f, w * t, 1.5f, accent());
 		GuiDraw.roundedFine(graphics, x + (w - 3f) * t, cy - 4f, 3f, 8f, 1f, TEXT);
@@ -284,7 +271,6 @@ public final class SignatureLook {
 
 	/** Ease-out cubic. */
 	public static float ease(float t) {
-		float u = 1f - Math.max(0f, Math.min(1f, t));
-		return 1f - u * u * u;
+		return Utils.easeOutCubic(t);
 	}
 }

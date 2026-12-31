@@ -4,7 +4,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -14,7 +13,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.RectGizmo;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -121,8 +119,7 @@ final class ShapeMesher {
 	}
 
 	private static long[] rasterize(BlockGetter level, BlockPos pos) {
-		BlockState state = level.getBlockState(pos);
-		VoxelShape shape = state.getShape(level, pos);
+		VoxelShape shape = level.getBlockState(pos).getShape(level, pos);
 		if (shape.isEmpty()) {
 			return null;
 		}
@@ -162,14 +159,11 @@ final class ShapeMesher {
 				}
 			}
 		}
-		if (count == 0) {
-			return null;
-		}
-		return count == 4096 ? FULL : bits;
+		return count == 0 ? null : count == 4096 ? FULL : bits;
 	}
 
 	private static int clamp16(double v) {
-		return Math.max(0, Math.min(16, (int) Math.round(v * 16.0)));
+		return Math.clamp((int) Math.round(v * 16.0), 0, 16);
 	}
 
 	// ------------------------------------------------------------------ occupancy
@@ -182,22 +176,11 @@ final class ShapeMesher {
 	/** Whether the 1/16 voxel at fine coordinates is inside a shape. */
 	private boolean occ(int x, int y, int z) {
 		long key = BlockPos.asLong(x >> 4, y >> 4, z >> 4);
-		long[] s;
-		if (key == cacheKey) {
-			s = cacheShape;
-		} else {
-			s = shapes.get(key);
+		if (key != cacheKey) {
+			cacheShape = shapes.get(key);
 			cacheKey = key;
-			cacheShape = s;
 		}
-		if (s == null) {
-			return false;
-		}
-		if (s == FULL) {
-			return true;
-		}
-		int i = (x & 15) | ((y & 15) << 4) | ((z & 15) << 8);
-		return (s[i >> 6] >>> (i & 63) & 1L) != 0;
+		return cacheShape != null && bit(cacheShape, x & 15, y & 15, z & 15);
 	}
 
 	private static boolean bit(long[] s, int x, int y, int z) {
@@ -208,34 +191,63 @@ final class ShapeMesher {
 		return (s[i >> 6] >>> (i & 63) & 1L) != 0;
 	}
 
+	// ------------------------------------------------------------------ a place by its axes: w along the axis, u and v across it
+
+	private static int x(int axis, int w, int u, int v) {
+		return axis == 0 ? w : u;
+	}
+
+	private static int y(int axis, int w, int u, int v) {
+		return axis == 0 ? u : axis == 1 ? w : v;
+	}
+
+	private static int z(int axis, int w, int u, int v) {
+		return axis == 2 ? w : v;
+	}
+
+	private static long block(int axis, int w, int u, int v) {
+		return BlockPos.asLong(x(axis, w, u, v), y(axis, w, u, v), z(axis, w, u, v));
+	}
+
+	private static Vec3 vec(int axis, double w, double u, double v) {
+		return switch (axis) {
+			case 0 -> new Vec3(w, u, v);
+			case 1 -> new Vec3(u, w, v);
+			default -> new Vec3(u, v, w);
+		};
+	}
+
+	private static int along(int axis, int x, int y, int z) {
+		return axis == 0 ? x : axis == 1 ? y : z;
+	}
+
+	private static int across(int axis, int x, int y) {
+		return axis == 0 ? y : x;
+	}
+
+	private static int up(int axis, int y, int z) {
+		return axis == 2 ? y : z;
+	}
+
 	// ------------------------------------------------------------------ whole blocks
 
 	private void coarse() {
-		LongSet all = shapes.keySet();
 		for (Direction dir : DIRS) {
-			coarseFaces(all, dir);
+			coarseFaces(dir);
 		}
 		List<LongOpenHashSet> edgeKeys = List.of(new LongOpenHashSet(), new LongOpenHashSet(), new LongOpenHashSet());
 		for (long packed : full) {
 			if (!own.contains(packed)) {
 				continue;
 			}
-			int x = BlockPos.getX(packed);
-			int y = BlockPos.getY(packed);
-			int z = BlockPos.getZ(packed);
 			for (int axis = 0; axis < 3; axis++) {
+				int w = along(axis, BlockPos.getX(packed), BlockPos.getY(packed), BlockPos.getZ(packed));
+				int u = across(axis, BlockPos.getX(packed), BlockPos.getY(packed));
+				int v = up(axis, BlockPos.getY(packed), BlockPos.getZ(packed));
 				for (int a = 0; a < 2; a++) {
 					for (int b = 0; b < 2; b++) {
-						int ex = x;
-						int ey = y;
-						int ez = z;
-						switch (axis) {
-							case 0 -> { ey += a; ez += b; }
-							case 1 -> { ex += a; ez += b; }
-							default -> { ex += a; ey += b; }
-						}
-						if (edgeKeys.get(axis).add(BlockPos.asLong(ex, ey, ez))) {
-							coarseEdge(axis, ex, ey, ez);
+						if (edgeKeys.get(axis).add(block(axis, w, u + a, v + b))) {
+							coarseEdge(axis, w, u + a, v + b);
 						}
 					}
 				}
@@ -244,62 +256,30 @@ final class ShapeMesher {
 	}
 
 	/** One whole-block edge: decided per block, unless a non-cube touches it (then per 1/16). */
-	private void coarseEdge(int axis, int x, int y, int z) {
-		long[] around = switch (axis) {
-			case 0 -> new long[] {BlockPos.asLong(x, y - 1, z - 1), BlockPos.asLong(x, y, z - 1), BlockPos.asLong(x, y - 1, z), BlockPos.asLong(x, y, z)};
-			case 1 -> new long[] {BlockPos.asLong(x - 1, y, z - 1), BlockPos.asLong(x, y, z - 1), BlockPos.asLong(x - 1, y, z), BlockPos.asLong(x, y, z)};
-			default -> new long[] {BlockPos.asLong(x - 1, y - 1, z), BlockPos.asLong(x, y - 1, z), BlockPos.asLong(x - 1, y, z), BlockPos.asLong(x, y, z)};
-		};
-		boolean partial = false;
-		for (long key : around) {
-			if (partialAt(key)) {
-				partial = true;
-				break;
-			}
-		}
-		int fx = x << 4;
-		int fy = y << 4;
-		int fz = z << 4;
-		if (partial) {
+	private void coarseEdge(int axis, int w, int u, int v) {
+		long a = block(axis, w, u - 1, v - 1);
+		long b = block(axis, w, u, v - 1);
+		long c = block(axis, w, u - 1, v);
+		long d = block(axis, w, u, v);
+		if (partialAt(a) || partialAt(b) || partialAt(c) || partialAt(d)) {
 			for (int t = 0; t < 16; t++) {
-				switch (axis) {
-					case 0 -> fineEdge(0, fx + t, fy, fz);
-					case 1 -> fineEdge(1, fx, fy + t, fz);
-					default -> fineEdge(2, fx, fy, fz + t);
-				}
+				fineEdge(axis, (w << 4) + t, u << 4, v << 4);
 			}
-			return;
-		}
-		boolean a = full.contains(around[0]);
-		boolean b = full.contains(around[1]);
-		boolean c = full.contains(around[2]);
-		boolean d = full.contains(around[3]);
-		if (silhouette(a, b, c, d)) {
-			switch (axis) {
-				case 0 -> addSegment(0, fy, fz, fx, fx + 16);
-				case 1 -> addSegment(1, fx, fz, fy, fy + 16);
-				default -> addSegment(2, fx, fy, fz, fz + 16);
-			}
+		} else if (silhouette(full.contains(a), full.contains(b), full.contains(c), full.contains(d))) {
+			addSegment(axis, u << 4, v << 4, w << 4, (w << 4) + 16);
 		}
 	}
 
 	private static boolean silhouette(boolean a, boolean b, boolean c, boolean d) {
 		int n = (a ? 1 : 0) + (b ? 1 : 0) + (c ? 1 : 0) + (d ? 1 : 0);
-		if (n == 1 || n == 3) {
-			return true;
-		}
-		return n == 2 && a == d && b == c && a != b;
+		return n == 1 || n == 3 || n == 2 && a == d;
 	}
 
 	/** Faces of full blocks open to nothing, greedy-merged; faces next to a non-cube go per 1/16. */
-	private void coarseFaces(LongSet all, Direction dir) {
-		int dx = dir.getStepX();
-		int dy = dir.getStepY();
-		int dz = dir.getStepZ();
+	private void coarseFaces(Direction dir) {
 		LongOpenHashSet open = new LongOpenHashSet();
 		for (long packed : full) {
-			long next = BlockPos.asLong(BlockPos.getX(packed) + dx, BlockPos.getY(packed) + dy, BlockPos.getZ(packed) + dz);
-			if (own.contains(packed) && !all.contains(next)) {
+			if (own.contains(packed) && !shapes.containsKey(BlockPos.offset(packed, dir))) {
 				open.add(packed);
 			}
 		}
@@ -310,60 +290,56 @@ final class ShapeMesher {
 			int x = BlockPos.getX(packed);
 			int y = BlockPos.getY(packed);
 			int z = BlockPos.getZ(packed);
-			// (u, v) are the two axes across the face.
 			int axis = dir.getAxis().ordinal();
-			int u = axis == 0 ? y : x;
-			int v = axis == 2 ? y : z;
-			int u0 = u;
-			int u1 = u;
-			while (open.contains(at(axis, x, y, z, u0 - 1, v))) {
-				u0--;
-			}
-			while (open.contains(at(axis, x, y, z, u1 + 1, v))) {
-				u1++;
-			}
-			int v0 = v;
-			int v1 = v;
-			while (row(open, axis, x, y, z, u0, u1, v0 - 1)) {
-				v0--;
-			}
-			while (row(open, axis, x, y, z, u0, u1, v1 + 1)) {
-				v1++;
-			}
-			for (int vv = v0; vv <= v1; vv++) {
-				for (int uu = u0; uu <= u1; uu++) {
-					open.remove(at(axis, x, y, z, uu, vv));
-				}
-			}
-			int w = axis == 0 ? x : axis == 1 ? y : z;
-			faces.add(box(axis, w, w + 1, u0, u1 + 1, v0, v1 + 1, 1.0, dir));
+			int w = along(axis, x, y, z);
+			int[] r = take(open, (u, v) -> block(axis, w, u, v), across(axis, x, y), up(axis, y, z));
+			faces.add(box(axis, w, r, 1.0, dir));
 		}
 	}
 
-	private static long at(int axis, int x, int y, int z, int u, int v) {
-		return switch (axis) {
-			case 0 -> BlockPos.asLong(x, u, v);
-			case 1 -> BlockPos.asLong(u, y, v);
-			default -> BlockPos.asLong(u, v, z);
-		};
+	/** How a set names the cell at (u, v) of one plane. */
+	private interface Cells {
+		long key(int u, int v);
 	}
 
-	private static boolean row(LongOpenHashSet set, int axis, int x, int y, int z, int u0, int u1, int v) {
+	/** Grows a cell to a rectangle of cells still in the set, first along u, and takes them out: {u0, u1, v0, v1}, all included. */
+	private static int[] take(LongOpenHashSet set, Cells cells, int u, int v) {
+		int u0 = u;
+		int u1 = u;
+		while (set.contains(cells.key(u0 - 1, v))) {
+			u0--;
+		}
+		while (set.contains(cells.key(u1 + 1, v))) {
+			u1++;
+		}
+		int v0 = v;
+		int v1 = v;
+		while (row(set, cells, u0, u1, v0 - 1)) {
+			v0--;
+		}
+		while (row(set, cells, u0, u1, v1 + 1)) {
+			v1++;
+		}
+		for (int vv = v0; vv <= v1; vv++) {
+			for (int uu = u0; uu <= u1; uu++) {
+				set.remove(cells.key(uu, vv));
+			}
+		}
+		return new int[] {u0, u1, v0, v1};
+	}
+
+	private static boolean row(LongOpenHashSet set, Cells cells, int u0, int u1, int v) {
 		for (int u = u0; u <= u1; u++) {
-			if (!set.contains(at(axis, x, y, z, u, v))) {
+			if (!set.contains(cells.key(u, v))) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	/** A face box: w along the face's axis, u and v across it, all scaled by {@code unit}. */
-	private static Face box(int axis, int w0, int w1, int u0, int u1, int v0, int v1, double unit, Direction dir) {
-		return switch (axis) {
-			case 0 -> face(new Vec3(w0 * unit, u0 * unit, v0 * unit), new Vec3(w1 * unit, u1 * unit, v1 * unit), dir);
-			case 1 -> face(new Vec3(u0 * unit, w0 * unit, v0 * unit), new Vec3(u1 * unit, w1 * unit, v1 * unit), dir);
-			default -> face(new Vec3(u0 * unit, v0 * unit, w0 * unit), new Vec3(u1 * unit, v1 * unit, w1 * unit), dir);
-		};
+	/** The side of a box one cell thick at {@code w}, over the cells {@code r} of {@link #take}, all scaled by {@code unit}. */
+	private static Face box(int axis, int w, int[] r, double unit, Direction dir) {
+		return face(vec(axis, w * unit, r[0] * unit, r[2] * unit), vec(axis, (w + 1) * unit, (r[1] + 1) * unit, (r[3] + 1) * unit), dir);
 	}
 
 	private static Face face(Vec3 from, Vec3 to, Direction dir) {
@@ -386,12 +362,10 @@ final class ShapeMesher {
 			if (s == FULL) {
 				// Only the sides facing a non-cube need detail.
 				for (Direction dir : DIRS) {
-					long next = BlockPos.asLong(BlockPos.getX(packed) + dir.getStepX(), BlockPos.getY(packed) + dir.getStepY(), BlockPos.getZ(packed) + dir.getStepZ());
-					long[] other = shapes.get(next);
-					if (other == null || other == FULL) {
-						continue;
+					long[] other = shapes.get(BlockPos.offset(packed, dir));
+					if (other != null && other != FULL) {
+						fullSideCells(dir, bx, by, bz, other);
 					}
-					fullSideCells(dir, bx, by, bz, other);
 				}
 				continue;
 			}
@@ -425,22 +399,11 @@ final class ShapeMesher {
 		int axis = dir.getAxis().ordinal();
 		boolean positive = dir.getAxisDirection() == Direction.AxisDirection.POSITIVE;
 		int inside = positive ? 15 : 0;
-		int across = positive ? 0 : 15;
-		for (int a = 0; a < 16; a++) {
-			for (int b = 0; b < 16; b++) {
-				int ox;
-				int oy;
-				int oz;
-				int lx;
-				int ly;
-				int lz;
-				switch (axis) {
-					case 0 -> { ox = across; oy = a; oz = b; lx = inside; ly = a; lz = b; }
-					case 1 -> { ox = a; oy = across; oz = b; lx = a; ly = inside; lz = b; }
-					default -> { ox = a; oy = b; oz = across; lx = a; ly = b; lz = inside; }
-				}
-				if (!bit(other, ox, oy, oz)) {
-					addCell(dir, bx + lx, by + ly, bz + lz);
+		int outside = positive ? 0 : 15;
+		for (int u = 0; u < 16; u++) {
+			for (int v = 0; v < 16; v++) {
+				if (!bit(other, x(axis, outside, u, v), y(axis, outside, u, v), z(axis, outside, u, v))) {
+					addCell(dir, bx + x(axis, inside, u, v), by + y(axis, inside, u, v), bz + z(axis, inside, u, v));
 				}
 			}
 		}
@@ -448,11 +411,7 @@ final class ShapeMesher {
 
 	private void addCell(Direction dir, int x, int y, int z) {
 		int axis = dir.getAxis().ordinal();
-		int w = axis == 0 ? x : axis == 1 ? y : z;
-		int u = axis == 0 ? y : x;
-		int v = axis == 2 ? y : z;
-		long plane = ((long) dir.ordinal() << 32) | (w & 0xFFFFFFFFL);
-		fineCells.computeIfAbsent(plane, k -> new LongOpenHashSet()).add(((long) u << 32) | (v & 0xFFFFFFFFL));
+		fineCells.computeIfAbsent(pack(dir.ordinal(), along(axis, x, y, z)), k -> new LongOpenHashSet()).add(pack(across(axis, x, y), up(axis, y, z)));
 	}
 
 	private void mergePlane(long plane, LongOpenHashSet cells) {
@@ -465,99 +424,46 @@ final class ShapeMesher {
 			if (!cells.contains(cell)) {
 				continue; // already part of an earlier face
 			}
-			int u = (int) (cell >> 32);
-			int v = (int) cell;
-			int u0 = u;
-			int u1 = u;
-			while (cells.contains(cellKey(u0 - 1, v))) {
-				u0--;
-			}
-			while (cells.contains(cellKey(u1 + 1, v))) {
-				u1++;
-			}
-			int v0 = v;
-			int v1 = v;
-			while (cellRow(cells, u0, u1, v0 - 1)) {
-				v0--;
-			}
-			while (cellRow(cells, u0, u1, v1 + 1)) {
-				v1++;
-			}
-			for (int vv = v0; vv <= v1; vv++) {
-				for (int uu = u0; uu <= u1; uu++) {
-					cells.remove(cellKey(uu, vv));
-				}
-			}
-			faces.add(box(axis, w, w + 1, u0, u1 + 1, v0, v1 + 1, 1.0 / 16.0, dir));
+			int[] r = take(cells, ShapeMesher::pack, (int) (cell >> 32), (int) cell);
+			faces.add(box(axis, w, r, 1.0 / 16.0, dir));
 			// The surface's edges lie on the rectangles' borders: test those.
-			for (int uu = u0; uu <= u1; uu++) {
-				fineEdge(uAxis(axis), point(axis, surface, uu, v0));
-				fineEdge(uAxis(axis), point(axis, surface, uu, v1 + 1));
+			for (int u = r[0]; u <= r[1]; u++) {
+				surfaceEdge(axis, axis == 0 ? 1 : 0, surface, u, r[2]);
+				surfaceEdge(axis, axis == 0 ? 1 : 0, surface, u, r[3] + 1);
 			}
-			for (int vv = v0; vv <= v1; vv++) {
-				fineEdge(vAxis(axis), point(axis, surface, u0, vv));
-				fineEdge(vAxis(axis), point(axis, surface, u1 + 1, vv));
-			}
-		}
-	}
-
-	private static long cellKey(int u, int v) {
-		return ((long) u << 32) | (v & 0xFFFFFFFFL);
-	}
-
-	private static boolean cellRow(LongOpenHashSet cells, int u0, int u1, int v) {
-		for (int u = u0; u <= u1; u++) {
-			if (!cells.contains(cellKey(u, v))) {
-				return false;
+			for (int v = r[2]; v <= r[3]; v++) {
+				surfaceEdge(axis, axis == 2 ? 1 : 2, surface, r[0], v);
+				surfaceEdge(axis, axis == 2 ? 1 : 2, surface, r[1] + 1, v);
 			}
 		}
-		return true;
 	}
 
-	private static int uAxis(int axis) {
-		return axis == 0 ? 1 : 0;
+	private static long pack(int high, int low) {
+		return ((long) high << 32) | (low & 0xFFFFFFFFL);
 	}
 
-	private static int vAxis(int axis) {
-		return axis == 2 ? 1 : 2;
+	/** Tests the edge along {@code edge} that starts at (w, u, v) of {@code axis}. */
+	private void surfaceEdge(int axis, int edge, int w, int u, int v) {
+		int x = x(axis, w, u, v);
+		int y = y(axis, w, u, v);
+		int z = z(axis, w, u, v);
+		fineEdge(edge, along(edge, x, y, z), across(edge, x, y), up(edge, y, z));
 	}
 
-	private static int[] point(int axis, int w, int u, int v) {
-		return switch (axis) {
-			case 0 -> new int[] {w, u, v};
-			case 1 -> new int[] {u, w, v};
-			default -> new int[] {u, v, w};
-		};
+	private boolean occ(int axis, int w, int u, int v) {
+		return occ(x(axis, w, u, v), y(axis, w, u, v), z(axis, w, u, v));
 	}
 
-	private void fineEdge(int axis, int[] p) {
-		fineEdge(axis, p[0], p[1], p[2]);
-	}
-
-	/** A 1/16-long edge starting at (x, y, z) along {@code axis}: kept when the surface turns there. */
-	private void fineEdge(int axis, int x, int y, int z) {
-		boolean a;
-		boolean b;
-		boolean c;
-		boolean d;
-		switch (axis) {
-			case 0 -> { a = occ(x, y - 1, z - 1); b = occ(x, y, z - 1); c = occ(x, y - 1, z); d = occ(x, y, z); }
-			case 1 -> { a = occ(x - 1, y, z - 1); b = occ(x, y, z - 1); c = occ(x - 1, y, z); d = occ(x, y, z); }
-			default -> { a = occ(x - 1, y - 1, z); b = occ(x, y - 1, z); c = occ(x - 1, y, z); d = occ(x, y, z); }
-		}
-		if (!silhouette(a, b, c, d)) {
-			return;
-		}
-		switch (axis) {
-			case 0 -> addSegment(0, y, z, x, x + 1);
-			case 1 -> addSegment(1, x, z, y, y + 1);
-			default -> addSegment(2, x, y, z, z + 1);
+	/** A 1/16-long edge starting at (w, u, v) along {@code axis}: kept when the surface turns there. */
+	private void fineEdge(int axis, int w, int u, int v) {
+		if (silhouette(occ(axis, w, u - 1, v - 1), occ(axis, w, u, v - 1), occ(axis, w, u - 1, v), occ(axis, w, u, v))) {
+			addSegment(axis, u, v, w, w + 1);
 		}
 	}
 
 	/** A line piece along {@code axis}, at the two other coordinates (a, b), from start to end, in 1/16. */
 	private void addSegment(int axis, int a, int b, int start, int end) {
-		segments.get(axis).computeIfAbsent(cellKey(a, b), k -> new LongArrayList()).add(cellKey(start, end));
+		segments.get(axis).computeIfAbsent(pack(a, b), k -> new LongArrayList()).add(pack(start, end));
 	}
 
 	/** Joins touching pieces on the same line into one line each. */
@@ -577,13 +483,7 @@ final class ShapeMesher {
 						end = Math.max(end, (int) parts.getLong(i));
 						continue;
 					}
-					double from = start * unit;
-					double to = end * unit;
-					out.add(switch (axis) {
-						case 0 -> new Line(new Vec3(from, a, b), new Vec3(to, a, b));
-						case 1 -> new Line(new Vec3(a, from, b), new Vec3(a, to, b));
-						default -> new Line(new Vec3(a, b, from), new Vec3(a, b, to));
-					});
+					out.add(new Line(vec(axis, start * unit, a, b), vec(axis, end * unit, a, b)));
 					if (i < parts.size()) {
 						start = (int) (parts.getLong(i) >> 32);
 						end = (int) parts.getLong(i);

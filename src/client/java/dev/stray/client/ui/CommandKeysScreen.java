@@ -22,15 +22,12 @@ public class CommandKeysScreen extends SubScreen {
 	private boolean listening;
 	/** The key that set a bind also arrives as a typed character right after; drop that one. */
 	private boolean swallowChar;
-	/** Row being edited, or -1 for a new bind. */
-	private int editing = -1;
 	private String error = "";
 
 	public CommandKeysScreen(Screen parent) {
 		super("Command keys", parent, 320);
 		CommandKeys.normalize(StrayConfig.get());
 	}
-
 
 	@Override
 	protected void save() {
@@ -40,21 +37,14 @@ public class CommandKeysScreen extends SubScreen {
 
 	@Override
 	protected float body(float x, float y, float w) {
-		StrayConfig config = StrayConfig.get();
-
-		List<StrayConfig.CommandKey> rows = config.commandKeys;
+		List<StrayConfig.CommandKey> rows = StrayConfig.get().commandKeys;
 		y = section("Binds", x, y);
-		float after = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
-		y = list("keys", rows.size(), 22f, x, y, w, listHeight(y, after, 22f, Math.min(rows.size(), 6), 2), "No command keys yet: set one below", (i, rx, ry, rw, rh, hot) -> {
+		y = list("keys", rows.size(), 22f, 6, TWO_FIELDS, x, y, w, "No command keys yet: set one below", (i, rx, ry, rw, rh, hot) -> {
 			StrayConfig.CommandKey row = rows.get(i);
 			card(rx, ry, rw, rh, hot, i == editing);
 			float right = rowDelete(rx + rw - 4f, ry, rh, () -> {
 				CommandKeys.remove(i);
-				if (editing == i) {
-					clearFields();
-				} else if (editing > i) {
-					editing--;
-				}
+				rowRemoved(i);
 			}) - 6f;
 			float tagW = tag(OdinClicks.keyLabel(OdinClicks.parseKey(row.key)), rx + 8f, ry, rh, TEXT);
 			float tx = rx + 8f + Math.max(tagW, 34f) + 8f;
@@ -71,27 +61,17 @@ public class CommandKeysScreen extends SubScreen {
 		y += 4f + GAP;
 
 		float labelW = labelColumn("Key", "Run /");
-		String shown;
-		int color;
+		String shown = !key.isEmpty() ? OdinClicks.keyLabel(OdinClicks.parseKey(key)) : "Click to set";
 		if (listening) {
 			shown = (System.currentTimeMillis() / 400L) % 2L == 0L ? "Press a key..." : "Press a key";
-			color = TEXT;
-		} else if (key.isEmpty()) {
-			shown = "Click to set";
-			color = FAINT;
-		} else {
-			shown = OdinClicks.keyLabel(OdinClicks.parseKey(key));
-			color = TEXT;
 		}
-		y = valueBox("Key", labelW, shown, color, listening, x, y, w, () -> {
+		y = valueBox("Key", labelW, shown, listening || !key.isEmpty() ? TEXT : FAINT, listening, x, y, w, () -> {
 			listening = true;
 			error = "";
 		}) + GAP;
 		y = field(command, "Run /", labelW, x, y, w) + 4f;
 		y = hint(error, x, y + 2f, w, true) + 8f;
-		return buttons(x, y, w,
-			new Object[][] {{editing >= 0 ? "New" : "Clear", Style.SECONDARY, (Runnable) this::clearFields}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}, {editing >= 0 ? "Save" : "Add", Style.PRIMARY, (Runnable) this::submit}});
+		return editorButtons(x, y, w);
 	}
 
 	@Override
@@ -113,7 +93,8 @@ public class CommandKeysScreen extends SubScreen {
 		}
 	}
 
-	private void clearFields() {
+	@Override
+	protected void clearFields() {
 		key = "";
 		command.set("");
 		editing = -1;

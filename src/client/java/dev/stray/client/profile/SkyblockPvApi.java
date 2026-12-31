@@ -3,10 +3,12 @@ package dev.stray.client.profile;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.util.Utils;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,7 +25,7 @@ import java.util.UUID;
 final class SkyblockPvApi {
 	private static final String BASE = "https://skyblock-pv.thatgravyboat.tech";
 	private static final String JOIN = "https://sessionserver.mojang.com/session/minecraft/join";
-	private static final HttpClient HTTP = HttpClient.newBuilder()
+	static final HttpClient HTTP = HttpClient.newBuilder()
 		.followRedirects(HttpClient.Redirect.NORMAL)
 		.connectTimeout(Duration.ofSeconds(8))
 		.build();
@@ -39,45 +41,40 @@ final class SkyblockPvApi {
 			return null;
 		}
 		JsonObject json = get("/profiles/" + uuid, "profile", false);
-		if (json == null && key != null) {
-			json = get("/profiles/" + uuid, "profile", true);
-		}
-		return json;
+		return json == null && key != null ? get("/profiles/" + uuid, "profile", true) : json;
 	}
 
 	/** The profile's garden (visitors, crop upgrades, composter, plots), as SkyBlockPv loads it. */
 	static JsonObject garden(Minecraft client, String profileId) {
-		if (profileId == null || profileId.isBlank() || !ensureAuth(client)) {
+		if (!ensureAuth(client)) {
 			return null;
 		}
 		String id = profileId.replace("-", "");
-		if (id.length() == 32) {
-			id = id.substring(0, 8) + "-" + id.substring(8, 12) + "-" + id.substring(12, 16) + "-" + id.substring(16, 20) + "-" + id.substring(20);
-		}
-		return get("/garden/" + id, "garden", false);
+		return get("/garden/" + (id.length() == 32 ? dashed(id) : id), "garden", false);
+	}
+
+	/** The 32 digits of a UUID with the dashes put in. */
+	static String dashed(String id) {
+		return id.substring(0, 8) + "-" + id.substring(8, 12) + "-" + id.substring(12, 16) + "-" + id.substring(16, 20) + "-" + id.substring(20);
+	}
+
+	private static boolean ready() {
+		return key != null && !failed;
 	}
 
 	private static boolean ensureAuth(Minecraft client) {
-		if (key != null && !key.isBlank() && !failed) {
+		if (ready()) {
 			return true;
 		}
 		synchronized (LOCK) {
-			if (key != null && !key.isBlank() && !failed) {
-				return true;
+			if (!ready()) {
+				failed = !authenticate(client);
 			}
-			if (!authenticate(client)) {
-				failed = true;
-				return false;
-			}
-			failed = false;
-			return true;
+			return !failed;
 		}
 	}
 
 	private static boolean authenticate(Minecraft client) {
-		if (client == null) {
-			return false;
-		}
 		User user = client.getUser();
 		if (user == null || user.getAccessToken() == null || user.getAccessToken().isBlank()) {
 			return false;
@@ -87,33 +84,38 @@ final class SkyblockPvApi {
 			Stray.LOGGER.warn("Profile viewer Mojang join for PV API failed");
 			return false;
 		}
+		key = requestKey(user, server);
+		return key != null;
+	}
+
+	/** A new session key, or null when the API gives none. */
+	private static String requestKey(User user, String server) {
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + "/authenticate"))
-				.timeout(Duration.ofSeconds(8))
-				.header("User-Agent", userAgent())
+			HttpResponse<String> response = send(request(BASE + "/authenticate", 8)
 				.header("x-minecraft-username", user.getName())
-				.header("x-minecraft-server", server)
-				.GET()
-				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			if (response.statusCode() < 200 || response.statusCode() >= 300) {
+				.header("x-minecraft-server", server));
+			if (response.statusCode() / 100 != 2) {
 				Stray.LOGGER.warn("Profile viewer PV API auth returned HTTP {}", response.statusCode());
-				key = null;
-				return false;
+				return null;
 			}
-			String body = response.body() == null ? "" : response.body().trim();
+			String body = response.body().trim();
 			if (body.isBlank() || body.startsWith("{") || body.startsWith("<")) {
 				Stray.LOGGER.warn("Profile viewer PV API auth returned an empty key");
-				key = null;
-				return false;
+				return null;
 			}
-			key = body;
-			return true;
+			return body;
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Profile viewer PV API auth failed", exception);
-			key = null;
-			return false;
+			return null;
 		}
+	}
+
+	private static HttpRequest.Builder request(String url, int timeoutSeconds) {
+		return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(timeoutSeconds)).header("User-Agent", userAgent());
+	}
+
+	private static HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+		return HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
 	}
 
 	private static boolean joinServer(User user, String server) {
@@ -122,14 +124,10 @@ final class SkyblockPvApi {
 			body.addProperty("accessToken", user.getAccessToken());
 			body.addProperty("selectedProfile", user.getProfileId().toString());
 			body.addProperty("serverId", server);
-			HttpRequest request = HttpRequest.newBuilder(URI.create(JOIN))
-				.timeout(Duration.ofSeconds(8))
+			int status = send(request(JOIN, 8)
 				.header("Content-Type", "application/json")
-				.header("User-Agent", userAgent())
-				.POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			return response.statusCode() == 204 || response.statusCode() == 200;
+				.POST(HttpRequest.BodyPublishers.ofString(body.toString()))).statusCode();
+			return status == 204 || status == 200;
 		} catch (Exception exception) {
 			return false;
 		}
@@ -137,29 +135,20 @@ final class SkyblockPvApi {
 
 	private static JsonObject get(String path, String intent, boolean reauth) {
 		String token = key;
-		if (token == null || token.isBlank()) {
+		if (token == null) {
 			return null;
 		}
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + path))
-				.timeout(Duration.ofSeconds(12))
-				.header("User-Agent", userAgent())
-				.header("Authorization", token)
-				.header("X-Intent", intent == null ? "profile" : intent)
-				.GET()
-				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+			HttpResponse<String> response = send(request(BASE + path, 12).header("Authorization", token).header("X-Intent", intent));
 			if (response.statusCode() == 401) {
 				key = null;
-				if (!reauth) {
-					failed = false;
-					if (ensureAuth(Minecraft.getInstance())) {
-						return get(path, intent, true);
-					}
+				if (reauth) {
+					return null;
 				}
-				return null;
+				failed = false;
+				return ensureAuth(Minecraft.getInstance()) ? get(path, intent, true) : null;
 			}
-			if (response.statusCode() < 200 || response.statusCode() >= 300) {
+			if (response.statusCode() / 100 != 2) {
 				Stray.LOGGER.warn("Profile viewer PV API {} returned HTTP {}", path, response.statusCode());
 				return null;
 			}
@@ -171,14 +160,6 @@ final class SkyblockPvApi {
 	}
 
 	private static String userAgent() {
-		String version = "1.4.10";
-		try {
-			version = net.fabricmc.loader.api.FabricLoader.getInstance()
-				.getModContainer(Stray.MOD_ID)
-				.map(container -> container.getMetadata().getVersion().getFriendlyString())
-				.orElse(version);
-		} catch (Exception ignored) {
-		}
-		return "SkyBlockPV/" + version + "/" + SharedConstants.getCurrentVersion().name();
+		return "SkyBlockPV/" + Utils.modVersion() + "/" + SharedConstants.getCurrentVersion().name();
 	}
 }

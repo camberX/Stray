@@ -1,12 +1,12 @@
 package dev.stray.client.render;
 
+import dev.stray.Edition;
 import dev.stray.client.config.EntityKind;
 import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.overlay.Canvas;
 import dev.stray.client.ui.Theme;
-import dev.stray.client.util.Sight;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -25,7 +25,7 @@ public final class StarMobOverlay {
 	}
 
 	public static boolean wants() {
-		if (dev.stray.Edition.LEGIT || !SkyblockLocation.inDungeon || SkyblockLocation.inBoss) {
+		if (Edition.LEGIT || !SkyblockLocation.inDungeon || SkyblockLocation.inBoss) {
 			return false;
 		}
 		EntityVisuals visuals = StrayConfig.get().visuals(EntityKind.STAR);
@@ -76,22 +76,12 @@ public final class StarMobOverlay {
 		int fill = Theme.withAlpha(visuals.boxRgb, Math.round(visuals.boxFill * 255f));
 		float t = Mth.clamp(visuals.boxWidth, 1f, 6f) / Math.max(1f, guiScale);
 		for (Entity entity : client.level.entitiesForRendering()) {
-			if (!(entity instanceof LivingEntity living) || EntityKind.of(living) != EntityKind.STAR) {
+			if (!(entity instanceof LivingEntity living) || EntityKind.of(living) != EntityKind.STAR
+				|| !EntityBoxEsp.include(client, living, visuals, camPos)) {
 				continue;
 			}
-			if (!EntityBoxEsp.include(client, living, visuals, camPos)) {
-				continue;
-			}
-			Vec3 feet = living.getPosition(partial);
-			Vec3 mid = feet.add(0.0, living.getBbHeight() * 0.5, 0.0);
-			if (!EntityScreenBoxes.facing(mid, camPos, forward)) {
-				continue;
-			}
-			if (!visuals.boxThroughWalls && Sight.occluded(client, camPos, mid)) {
-				continue;
-			}
-			EntityScreenBoxes.Box box = EntityScreenBoxes.project(client, EntityScreenBoxes.boxBounds(living, feet), guiW, guiH);
-			if (box == null || box.h() < 4f) {
+			EntityScreenBoxes.Box box = EntityScreenBoxes.visible(client, living, visuals.boxThroughWalls, camPos, forward, partial, guiW, guiH);
+			if (box == null) {
 				continue;
 			}
 			if (visuals.boxTracer) {
