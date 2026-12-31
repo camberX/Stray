@@ -6,13 +6,15 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.Stray;
-import dev.stray.client.config.StrayConfig;
+import dev.stray.client.config.EntityVisuals;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.world.entity.Entity;
@@ -31,7 +33,7 @@ import java.util.Optional;
 /**
  * The blur and molten haze of {@link GlowBox} inside a mob's model instead of a box. A box around
  * the mob is drawn, but only where the entity outline buffer holds its silhouette (see
- * {@link MobGlowRenderer#hazed}).
+ * {@link MobGlowRenderer#hazed}), with a line around that silhouette.
  */
 public final class GlowBoxModels {
 	/** Arms, weapons and swings reach out of the hitbox; the box only has to be big enough. */
@@ -39,7 +41,8 @@ public final class GlowBoxModels {
 	/** Swirls per block: a mob is small, so finer ones than in the boxes. */
 	private static final float DETAIL = 1.8f;
 
-	private record Model(AABB box, int id) {
+	/** {@code line} is the colour the silhouette has in the outline buffer, with the line's opacity. */
+	private record Model(AABB box, int id, EntityVisuals visuals, int line) {
 	}
 
 	private static final List<Model> MODELS = new ArrayList<>();
@@ -51,10 +54,11 @@ public final class GlowBoxModels {
 	}
 
 	/** Asks for the haze in a mob that is drawn this frame. */
-	public static void add(Entity entity, float partialTick) {
-		if (!failed && !PovCapture.capturing()) {
+	public static void add(Entity entity, float partialTick, int outline) {
+		EntityVisuals visuals = failed || PovCapture.capturing() ? null : MobGlowRenderer.outlineVisuals(entity);
+		if (visuals != null) {
 			AABB box = entity.getBoundingBox().move(entity.getPosition(partialTick).subtract(entity.position()));
-			MODELS.add(new Model(box.inflate(REACH), entity.getId()));
+			MODELS.add(new Model(box.inflate(REACH), entity.getId(), visuals, visuals.hazeOutline & 0xFF000000 | outline & 0xFFFFFF));
 		}
 	}
 
@@ -77,36 +81,40 @@ public final class GlowBoxModels {
 	}
 
 	private static void draw(RenderTarget main, RenderTarget mask) {
-		StrayConfig config = StrayConfig.get();
 		Matrix4f view = RenderSystem.getModelViewMatrixCopy();
 		Matrix4f screen = new Matrix4f(GlowBox.PROJECTION).mul(view);
 		List<int[]> rects = new ArrayList<>();
 		List<Model> visible = new ArrayList<>();
+		// They share one blurred picture, so the strongest blur counts.
+		float blur = 0f;
 		for (Model model : MODELS) {
-			int[] rect = GlowBox.onScreen(model.box, config.starHazeAmount, screen, main.width, main.height);
+			int[] rect = GlowBox.onScreen(model.box, model.visuals.hazeAmount, screen, main.width, main.height);
 			if (rect != null) {
 				rects.add(rect);
 				visible.add(model);
+				blur = Math.max(blur, model.visuals.hazeBlur);
 			}
 		}
 		if (visible.isEmpty()) {
 			return;
 		}
-		GpuTextureView blurred = GlowBoxBlur.blur(main, GlowBoxBlur.MODELS, rects, GlowBox.width(config.starHazeBlur, main.height));
+		GpuTextureView blurred = GlowBoxBlur.blur(main, GlowBoxBlur.MODELS, rects, GlowBox.width(blur, main.height));
 		GpuTextureView noise = HazeNoise.texture();
-		int tint = config.starHazeColor;
-		Vector4f state = new Vector4f(HazeNoise.time(), main.width, main.height, config.starHazeAmount);
 		List<GpuBufferSlice> uniforms = new ArrayList<>(visible.size());
 		for (Model model : visible) {
 			AABB box = model.box;
+			int tint = model.visuals.hazeColor;
+			int line = model.line;
+			float width = Math.clamp(model.visuals.hazeWidth * main.height / 1080f, 1f, 16f);
+			Vector4f state = new Vector4f(HazeNoise.time(), main.width, main.height, model.visuals.hazeAmount);
 			Vector3f from = box.getMinPosition().subtract(GlowBox.eye).toVector3f();
 			Vector3f size = new Vector3f((float) box.getXsize(), (float) box.getYsize(), (float) box.getZsize());
 			// What the haze needs per mob rides in the texture matrix, which nothing else uses here.
 			Matrix4f extra = new Matrix4f(
 				size.x * DETAIL, size.y * DETAIL, size.z * DETAIL, 0f,
 				(tint >> 16 & 255) / 255f, (tint >> 8 & 255) / 255f, (tint & 255) / 255f, (tint >>> 24) / 255f,
-				0f, 0f, 0f, 0f,
-				0f, 0f, 0f, 1f);
+				(line >> 16 & 255) / 255f, (line >> 8 & 255) / 255f, (line & 255) / 255f, (line >>> 24) / 255f,
+				width, 0f, 0f, 1f);
 			// Each mob has its own swirls, and they move along with it.
 			float seed = Math.floorMod(model.id, 199) * 1.37f;
 			uniforms.add(RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(view).translate(from).scale(size), state, new Vector3f(seed, 0f, seed), extra));
@@ -165,7 +173,7 @@ public final class GlowBoxModels {
 			.withBindGroupLayout(RenderCompat.sampler("MaskSampler"))
 			.withVertexBinding(0, DefaultVertexFormat.POSITION)
 			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withColorTargetState(RenderCompat.opaqueTarget())
+			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
 			.withCull(true)
 			.build();
 	}

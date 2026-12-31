@@ -50,6 +50,10 @@ public final class GlowBlurRadius {
 			radius = Math.max(radius, StrayConfig.clamp(config.starVisuals.glowRadius, MIN, MAX));
 			any = true;
 		}
+		if (config.witherVisuals.glowEnabled) {
+			radius = Math.max(radius, StrayConfig.clamp(config.witherVisuals.glowRadius, MIN, MAX));
+			any = true;
+		}
 		return any ? radius : StrayConfig.clamp(config.mobVisuals.glowRadius, MIN, MAX);
 	}
 

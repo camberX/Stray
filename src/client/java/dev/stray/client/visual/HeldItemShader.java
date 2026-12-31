@@ -97,6 +97,7 @@ public final class HeldItemShader {
 	private static boolean espThisFrame;
 	private static int playerFillDepth;
 	private static EntityVisuals fillVisuals;
+	private static final EntityKind[] KINDS = EntityKind.values();
 	private static final Set<Object> FILL_ITEMS = Collections.newSetFromMap(new IdentityHashMap<>());
 	//? if >=26.3 {
 	private static final List<OffscreenDraw> MASK_DRAWS = new ArrayList<>();
@@ -147,7 +148,8 @@ public final class HeldItemShader {
 		StrayConfig config = StrayConfig.get();
 		return config.playerVisuals.shaderEnabled && config.playerVisuals.shaderThroughWalls
 			|| config.mobVisuals.shaderEnabled && config.mobVisuals.shaderThroughWalls
-			|| config.starVisuals.shaderEnabled && config.starVisuals.shaderThroughWalls;
+			|| config.starVisuals.shaderEnabled && config.starVisuals.shaderThroughWalls
+			|| config.witherVisuals.shaderEnabled && config.witherVisuals.shaderThroughWalls;
 	}
 
 	public static boolean shouldFillEntity(Entity entity) {
@@ -206,7 +208,17 @@ public final class HeldItemShader {
 	}
 
 	private static EntityVisuals fillOrPlayer() {
-		return fillVisuals != null ? fillVisuals : StrayConfig.get().playerVisuals;
+		if (fillVisuals != null) {
+			return fillVisuals;
+		}
+		// All of them are drawn at once with one set of colours: players' first, else whoever has it on.
+		StrayConfig config = StrayConfig.get();
+		for (EntityKind kind : KINDS) {
+			if (config.visuals(kind).shaderEnabled) {
+				return config.visuals(kind);
+			}
+		}
+		return config.playerVisuals;
 	}
 
 	public static boolean isPlayerFillPipeline(RenderPipeline value) {

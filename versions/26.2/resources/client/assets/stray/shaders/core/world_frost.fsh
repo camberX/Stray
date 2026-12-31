@@ -27,12 +27,48 @@ vec2 noise(vec3 p) {
     return mix(n.rb, n.ga, f.z);
 }
 
+#ifdef MODEL
+// Whether a pixel belongs to a mob of this one's kind: marked for the haze, in exactly this line's colour.
+bool marked(ivec2 at) {
+    vec4 mask = texelFetch(MaskSampler, clamp(at, ivec2(0), textureSize(MaskSampler, 0) - 1), 0);
+    vec3 off = abs(mask.rgb - TextureMat[2].rgb);
+    return mask.a > 0.0 && mask.a <= 0.13 && max(off.r, max(off.g, off.b)) < 0.0025;
+}
+
+bool ring(ivec2 at, float reach) {
+    int steps = reach < 2.6 ? 8 : 16;
+    for (int i = 0; i < steps; i++) {
+        float angle = float(i) * 6.2831853 / float(steps);
+        if (marked(at + ivec2(round(vec2(cos(angle), sin(angle)) * reach)))) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
 void main() {
 #ifdef MODEL
-    // Only where the outline buffer has a mob marked for the haze.
-    float mark = texelFetch(MaskSampler, ivec2(gl_FragCoord.xy), 0).a;
-    if (mark <= 0.0 || mark > 0.13) {
-        discard;
+    // Only where the outline buffer has a mob marked for the haze, and a line around it.
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    if (!marked(pixel)) {
+        if (TextureMat[2].a <= 0.0) {
+            discard;
+        }
+        // Rings around the pixel: the line's own width, smaller ones for thin limbs, and a wider one that softens its edge.
+        float width = TextureMat[3].x;
+        float edge = 0.0;
+        for (float reach = width; reach > 0.5 && edge <= 0.0; reach -= 3.0) {
+            edge = ring(pixel, reach) ? 1.0 : 0.0;
+        }
+        if (edge <= 0.0 && ring(pixel, width + 0.8)) {
+            edge = 0.5;
+        }
+        if (edge <= 0.0) {
+            discard;
+        }
+        fragColor = vec4(TextureMat[2].rgb, TextureMat[2].a * edge);
+        return;
     }
 #endif
     vec2 size = ColorModulator.yz;

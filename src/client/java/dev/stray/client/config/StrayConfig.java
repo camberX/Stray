@@ -1293,6 +1293,8 @@ public final class StrayConfig {
 	public EntityVisuals playerVisuals = new EntityVisuals();
 	public EntityVisuals mobVisuals = new EntityVisuals();
 	public EntityVisuals starVisuals = starProfile();
+	/** The floor 7 withers. */
+	public EntityVisuals witherVisuals = witherProfile();
 	public boolean nametagsEnabled = false;
 	public boolean nametagSelf = false;
 	/** Your own head tag (and name) above you in third person, even with Own nametag off. */
@@ -1340,13 +1342,6 @@ public final class StrayConfig {
 	public boolean starMobBats = false;
 	public boolean starMobFels = false;
 	public boolean starMobThroughWalls = false;
-	/** Star mobs: the model filled with a blur and molten haze. */
-	public boolean starHaze = false;
-	public boolean starHazeThroughWalls = false;
-	/** Colour in the haze, by its opacity. */
-	public int starHazeColor = 0x59FFD84A;
-	public float starHazeBlur = 0.4f;
-	public float starHazeAmount = 0.5f;
 	public float starMobRadius = GlowBlurRadius.DEFAULT;
 	public float starMobOpacity = 0.58f;
 	public int starMobRgb = 0xFFD84A;
@@ -1369,7 +1364,32 @@ public final class StrayConfig {
 	private static EntityVisuals starProfile() {
 		EntityVisuals visuals = new EntityVisuals();
 		visuals.glowRgb = 0xFFD84A;
+		visuals.hazeColor = 0x59FFD84A;
+		visuals.hazeOutline = 0xFFFFD84A;
 		return visuals;
+	}
+
+	private static EntityVisuals witherProfile() {
+		EntityVisuals visuals = new EntityVisuals();
+		visuals.glowRgb = 0xFF5555;
+		visuals.hazeColor = 0x59FF5555;
+		visuals.hazeOutline = 0xFFFF5555;
+		visuals.shaderRgb = 0xFF5555;
+		visuals.shaderOutlineRgb = liftedOutlineRgb(0xFF5555);
+		visuals.boxRgb = 0xFF5555;
+		visuals.boxRange = 96;
+		visuals.setThroughWalls(true);
+		return visuals;
+	}
+
+	/** The star mobs' haze used to have fields of its own (up to 1.6.22). */
+	private void migrateStarHaze(com.google.gson.JsonObject json) {
+		starVisuals.hazeEnabled = json.has("starHaze") && json.get("starHaze").getAsBoolean();
+		starVisuals.hazeThroughWalls = json.has("starHazeThroughWalls") && json.get("starHazeThroughWalls").getAsBoolean();
+		starVisuals.hazeColor = json.has("starHazeColor") ? json.get("starHazeColor").getAsInt() : 0x59FFD84A;
+		starVisuals.hazeOutline = 0xFF000000 | starVisuals.hazeColor;
+		starVisuals.hazeBlur = json.has("starHazeBlur") ? json.get("starHazeBlur").getAsFloat() : 0.4f;
+		starVisuals.hazeAmount = json.has("starHazeAmount") ? json.get("starHazeAmount").getAsFloat() : 0.5f;
 	}
 
 	private void migrateLegacyVisuals() {
@@ -2338,8 +2358,6 @@ public final class StrayConfig {
 				loaded.trajectoriesHazeBlur = clamp(loaded.trajectoriesHazeBlur, 0f, 1f);
 				loaded.trajectoriesHazeAmount = clamp(loaded.trajectoriesHazeAmount, 0f, 1f);
 				loaded.trajectoriesWidth = clamp(loaded.trajectoriesWidth, 0f, 8f);
-				loaded.starHazeBlur = clamp(loaded.starHazeBlur, 0f, 1f);
-				loaded.starHazeAmount = clamp(loaded.starHazeAmount, 0f, 1f);
 				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);
 				loaded.doorEspTint = clamp(loaded.doorEspTint, 0f, 1f);
 				loaded.doorEspHaze = clamp(loaded.doorEspHaze, 0f, 1f);
@@ -2525,7 +2543,14 @@ public final class StrayConfig {
 				} else if (!json.getAsJsonObject("playerVisuals").has("shaderEnabled")) {
 					loaded.migrateShaderVisuals();
 				}
+				if (loaded.witherVisuals == null) {
+					loaded.witherVisuals = witherProfile();
+				}
+				if (!json.has("starVisuals") || !json.get("starVisuals").isJsonObject() || !json.getAsJsonObject("starVisuals").has("hazeEnabled")) {
+					loaded.migrateStarHaze(json);
+				}
 				loaded.playerVisuals.clamp();
+				loaded.witherVisuals.clamp();
 				loaded.mobVisuals.clamp();
 				loaded.starVisuals.clamp();
 				loaded.syncLegacyVisuals();
@@ -2566,16 +2591,16 @@ public final class StrayConfig {
 		healthBarThroughWalls = false;
 		boxEspThroughWalls = false;
 		starMobThroughWalls = false;
-		starHaze = false;
-		starHazeThroughWalls = false;
 		mobGlowThroughWalls = false;
-		for (EntityVisuals visuals : new EntityVisuals[] {playerVisuals, mobVisuals, starVisuals}) {
+		for (EntityVisuals visuals : new EntityVisuals[] {playerVisuals, mobVisuals, starVisuals, witherVisuals}) {
 			if (visuals != null) {
 				visuals.glowThroughWalls = false;
 				visuals.nametagThroughWalls = false;
 				visuals.healthThroughWalls = false;
 				visuals.boxThroughWalls = false;
 				visuals.shaderThroughWalls = false;
+				visuals.hazeThroughWalls = false;
+				visuals.hazeEnabled = false;
 			}
 		}
 		autoClickerEnabled = false;
@@ -2623,6 +2648,9 @@ public final class StrayConfig {
 			}
 			if (mobVisuals != null) {
 				mobVisuals.clamp();
+			}
+			if (witherVisuals != null) {
+				witherVisuals.clamp();
 			}
 			if (starVisuals != null) {
 				starVisuals.clamp();
@@ -2767,11 +2795,16 @@ public final class StrayConfig {
 			case PLAYER -> playerVisuals;
 			case MOB -> mobVisuals;
 			case STAR -> starVisuals;
+			case WITHER -> witherVisuals;
 		};
 	}
 
 	public boolean anyGlow() {
-		return playerVisuals.glowEnabled || mobVisuals.glowEnabled || starVisuals.glowEnabled || !dev.stray.Edition.LEGIT && starHaze;
+		return playerVisuals.outlined() || mobVisuals.outlined() || starVisuals.outlined() || witherVisuals.outlined();
+	}
+
+	public boolean anyHaze() {
+		return playerVisuals.hazed() || mobVisuals.hazed() || starVisuals.hazed() || witherVisuals.hazed();
 	}
 
 	public boolean anyHealth() {
@@ -2779,17 +2812,18 @@ public final class StrayConfig {
 	}
 
 	public boolean anyBox() {
-		return playerVisuals.boxEnabled || mobVisuals.boxEnabled || starVisuals.boxEnabled;
+		return playerVisuals.boxEnabled || mobVisuals.boxEnabled || starVisuals.boxEnabled || witherVisuals.boxEnabled;
 	}
 
 	public boolean anyShader() {
-		return playerVisuals.shaderEnabled || mobVisuals.shaderEnabled || starVisuals.shaderEnabled;
+		return playerVisuals.shaderEnabled || mobVisuals.shaderEnabled || starVisuals.shaderEnabled || witherVisuals.shaderEnabled;
 	}
 
 	public boolean anyShaderSilhouette() {
 		return playerVisuals.shaderEnabled && playerVisuals.shaderSilhouette
 			|| mobVisuals.shaderEnabled && mobVisuals.shaderSilhouette
-			|| starVisuals.shaderEnabled && starVisuals.shaderSilhouette;
+			|| starVisuals.shaderEnabled && starVisuals.shaderSilhouette
+			|| witherVisuals.shaderEnabled && witherVisuals.shaderSilhouette;
 	}
 
 	public boolean nametagCustom() {
@@ -3161,8 +3195,12 @@ public final class StrayConfig {
 		return slot;
 	}
 
-	/** An int ARGB colour field by name (the menu's generic colour picker). */
+	/** An int ARGB colour field by name (the menu's generic colour picker), or "STAR.haze" for an entity's. */
 	public int argbField(String name) {
+		int dot = name.indexOf('.');
+		if (dot > 0) {
+			return visuals(EntityKind.valueOf(name.substring(0, dot))).color(name.substring(dot + 1));
+		}
 		try {
 			return StrayConfig.class.getField(name).getInt(this);
 		} catch (ReflectiveOperationException | RuntimeException e) {
@@ -3171,6 +3209,11 @@ public final class StrayConfig {
 	}
 
 	public void setArgbField(String name, int argb) {
+		int dot = name.indexOf('.');
+		if (dot > 0) {
+			visuals(EntityKind.valueOf(name.substring(0, dot))).setColor(name.substring(dot + 1), argb);
+			return;
+		}
 		try {
 			StrayConfig.class.getField(name).setInt(this, argb);
 		} catch (ReflectiveOperationException | RuntimeException ignored) {

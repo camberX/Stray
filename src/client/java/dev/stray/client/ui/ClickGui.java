@@ -20,7 +20,7 @@ import java.util.function.Consumer;
  */
 public final class ClickGui {
 	private static final float CARD_R = 4f;
-	static final String[] ORDER = {"Dungeons", "Slayer", "Combat", "Mining", "Farming", "World", "Entities", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
+	static final String[] ORDER = {"Dungeons", "Slayer", "Combat", "Mining", "Farming", "World", "ESP", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
 	static final int[] BIND_WHICH = dev.stray.Edition.LEGIT
 		? new int[] {3, 7, 11, 17}
 		: new int[] {3, 4, 13, 5, 7, 11, 14, 16, 17};
@@ -497,9 +497,9 @@ public final class ClickGui {
 	}
 
 	private static final java.util.Map<String, String> DESCRIPTIONS = java.util.Map.ofEntries(
-		java.util.Map.entry("Star mobs", "Highlights starred dungeon mobs: a glow, a box, or both."),
-		java.util.Map.entry("Players", "Glow, nametags, health bars, boxes and shaders on other players."),
-		java.util.Map.entry("Mobs", "Glow, nametags, health bars, boxes and shaders on the mobs you pick."),
+		java.util.Map.entry("Star mobs", "Shows starred dungeon mobs: a glow, a haze that fills the mob, or a box."),
+		java.util.Map.entry("Players", "Shows other players with a glow, a fill or a box, plus nametags and health bars."),
+		java.util.Map.entry("Mobs", "Shows the mobs you pick in the Mobs category with a glow, a fill or a box, plus nametags and health bars."),
 		java.util.Map.entry("Metal detector", "Marks the treasure in the Mines of Divan. Hold the metal detector and stand still for a moment; if several spots fit, stand still somewhere else to narrow it down."),
 		java.util.Map.entry("Nucleus alerts", "Alerts for the Nucleus robot parts and the Mines of Divan tools."),
 		java.util.Map.entry("Garden HUD", "Garden info on your HUD: the composter and crop fever."),
@@ -756,8 +756,6 @@ public final class ClickGui {
 		mods.add(mod(MAP, "Dungeons", StrayScreen.Feature.DUNGEON_MAP, null, () -> config.dungeonMapEnabled, v -> config.dungeonMapEnabled = v, true, false));
 		mods.add(mod(TITLES, "Dungeons", StrayScreen.Feature.F7_TITLES, null, () -> config.f7TitlesEnabled, v -> config.f7TitlesEnabled = v, true, false));
 		mods.add(mod("Run splits", "Dungeons", StrayScreen.Feature.RUN_SPLITS, null, () -> config.runSplits, v -> config.runSplits = v, true, false));
-		mods.add(mod("Wither door ESP", "Dungeons", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
-		mods.add(mod("Secret waypoints", "Dungeons", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
 		mods.add(mod("Terminal highlight", "Dungeons", StrayScreen.Feature.TERM_HIGHLIGHT, null, () -> config.terminalHighlight, v -> config.terminalHighlight = v, true, false));
 		mods.add(mod("Block archer ultimate", "Dungeons", null, null, () -> config.archerUltBlock, v -> config.archerUltBlock = v, true, false));
 		mods.add(mod("P3 start timer", "Dungeons", null, null, () -> config.p3StartTimer, v -> config.p3StartTimer = v, true, false));
@@ -769,16 +767,6 @@ public final class ClickGui {
 		mods.add(mod(FAST_LEAP, "Dungeons", StrayScreen.Feature.FAST_LEAP, null, () -> config.fastLeap, v -> config.fastLeap = v, true, false));
 		mods.add(mod(AUTO_RAG, "Dungeons", StrayScreen.Feature.AUTO_RAG, null, () -> config.autoRag, v -> config.autoRag = v, true, false));
 		mods.add(mod(AUTO_CRIT, "Dungeons", StrayScreen.Feature.AUTO_CRIT, null, () -> config.autoCrit, v -> config.autoCrit = v, true, false));
-		List<Part> stars = new ArrayList<>(List.of(
-			part("Glow", StrayScreen.Feature.STAR, EntityKind.STAR, () -> config.starVisuals.glowEnabled, v -> {
-				config.starVisuals.glowEnabled = v;
-				config.starMobEsp = v;
-			}),
-			part("Box", StrayScreen.Feature.BOX, EntityKind.STAR, () -> config.starVisuals.boxEnabled, v -> config.starVisuals.boxEnabled = v)));
-		if (!dev.stray.Edition.LEGIT) {
-			stars.add(part("Haze", StrayScreen.Feature.STAR_HAZE, EntityKind.STAR, () -> config.starHaze, v -> config.starHaze = v));
-		}
-		mods.add(group("Star mobs", "Dungeons", stars.toArray(Part[]::new)));
 		mods.add(mod("Party stats", "Dungeons", StrayScreen.Feature.PARTY_STATS, null, () -> config.partyFinderStats, v -> config.partyFinderStats = v, true, false));
 
 		mods.add(mod("M4 Features", "Dungeons", StrayScreen.Feature.M4_ALL, null, () -> config.m4.enabled, v -> config.m4.enabled = v, true, false));
@@ -791,9 +779,6 @@ public final class ClickGui {
 		mods.add(mod("HOTM helper", "Mining", null, null, () -> config.hotmHelper, v -> config.hotmHelper = v, true, false));
 		mods.add(mod("HotM optimizer", "Mining", null, null, () -> config.hotmOptimizer, v -> config.hotmOptimizer = v, true, false));
 		mods.add(mod("Break progress", "Mining", null, null, () -> config.breakProgress, v -> config.breakProgress = v, true, false));
-		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
-		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
-		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("Auto excavator", "Mining", StrayScreen.Feature.AUTO_EXCAVATOR, null, () -> config.autoExcavator, v -> config.autoExcavator = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
@@ -845,19 +830,21 @@ public final class ClickGui {
 			part("Hand-only bobbing", null, null, () -> config.handOnlyBobbing, v -> config.handOnlyBobbing = v)));
 		mods.add(mod("Command rings", "World", StrayScreen.Feature.RINGS, null, () -> config.commandRingsEnabled, v -> config.commandRingsEnabled = v, true, false));
 
-		mods.add(group("Players", "Entities",
-			part("Glow", StrayScreen.Feature.MOB, EntityKind.PLAYER, () -> config.playerVisuals.glowEnabled, v -> config.playerVisuals.glowEnabled = v),
+		mods.add(group("Players", "ESP",
+			part("ESP", StrayScreen.Feature.PLAYER_ESP, EntityKind.PLAYER, () -> config.playerVisuals.styles() != 0, config.playerVisuals::setOn),
 			part("Nametags", StrayScreen.Feature.NAMETAGS, EntityKind.PLAYER, () -> config.playerVisuals.nametagsEnabled, v -> config.playerVisuals.nametagsEnabled = v),
 			part("Own nametag", null, null, () -> config.nametagSelf, v -> config.nametagSelf = v),
-			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.PLAYER, () -> config.playerVisuals.healthEnabled, v -> config.playerVisuals.healthEnabled = v),
-			part("2D box", StrayScreen.Feature.BOX, EntityKind.PLAYER, () -> config.playerVisuals.boxEnabled, v -> config.playerVisuals.boxEnabled = v),
-			part("Shader", StrayScreen.Feature.FILL, EntityKind.PLAYER, () -> config.playerVisuals.shaderEnabled, v -> config.playerVisuals.shaderEnabled = v)));
-		mods.add(group("Mobs", "Entities",
-			part("Glow", StrayScreen.Feature.MOB, EntityKind.MOB, () -> config.mobVisuals.glowEnabled, v -> config.mobVisuals.glowEnabled = v),
+			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.PLAYER, () -> config.playerVisuals.healthEnabled, v -> config.playerVisuals.healthEnabled = v)));
+		mods.add(group("Mobs", "ESP",
+			part("ESP", StrayScreen.Feature.MOB_ESP, EntityKind.MOB, () -> config.mobVisuals.styles() != 0, config.mobVisuals::setOn),
 			part("Nametags", StrayScreen.Feature.NAMETAGS, EntityKind.MOB, () -> config.mobVisuals.nametagsEnabled, v -> config.mobVisuals.nametagsEnabled = v),
-			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.MOB, () -> config.mobVisuals.healthEnabled, v -> config.mobVisuals.healthEnabled = v),
-			part("2D box", StrayScreen.Feature.BOX, EntityKind.MOB, () -> config.mobVisuals.boxEnabled, v -> config.mobVisuals.boxEnabled = v),
-			part("Shader", StrayScreen.Feature.FILL, EntityKind.MOB, () -> config.mobVisuals.shaderEnabled, v -> config.mobVisuals.shaderEnabled = v)));
+			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.MOB, () -> config.mobVisuals.healthEnabled, v -> config.mobVisuals.healthEnabled = v)));
+		mods.add(mod("Star mobs", "ESP", StrayScreen.Feature.STAR_ESP, null, () -> config.starVisuals.styles() != 0, config.starVisuals::setOn, true, false));
+		mods.add(mod("Wither door ESP", "ESP", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
+		mods.add(mod("Secret waypoints", "ESP", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
+		mods.add(mod("Commission ESP", "ESP", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
+		mods.add(mod("Corpse ESP", "ESP", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
+		mods.add(mod("Gemstone ESP", "ESP", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 
 		mods.add(mod("Watermark", "HUD", StrayScreen.Feature.WATERMARK, null, () -> config.watermarkEnabled, v -> config.watermarkEnabled = v, true, false));
 		mods.add(mod("Music", "HUD", StrayScreen.Feature.MUSIC, null, () -> config.musicHudEnabled, v -> config.musicHudEnabled = v, true, false));
@@ -919,9 +906,9 @@ public final class ClickGui {
 		mods.add(mod("Salvation beam", "Player", StrayScreen.Feature.SALVATION_BEAM, null, () -> config.salvationBeam, v -> config.salvationBeam = v, true, false));
 		mods.add(mod("Arrow hit sounds", "Player", StrayScreen.Feature.HIT_SOUNDS, null, () -> config.arrowHitSound, v -> config.arrowHitSound = v, true, false));
 		mods.add(mod("Swing trail", "Player", StrayScreen.Feature.SWING_TRAIL, null, () -> config.swingTrail, v -> config.swingTrail = v, true, false));
-		mods.add(mod("Hide vanilla glow", "Entities", null, null, () -> config.hideVanillaGlow, v -> config.hideVanillaGlow = v, true, false));
-		mods.add(mod("Hit flash", "Entities", StrayScreen.Feature.HIT_FLASH, null, () -> config.hitFlash, v -> config.hitFlash = v, true, false));
-		mods.add(mod("Kill burst", "Entities", StrayScreen.Feature.KILL_BURST, null, () -> config.killBurst, v -> config.killBurst = v, true, false));
+		mods.add(mod("Hide vanilla glow", "ESP", null, null, () -> config.hideVanillaGlow, v -> config.hideVanillaGlow = v, true, false));
+		mods.add(mod("Hit flash", "Player", StrayScreen.Feature.HIT_FLASH, null, () -> config.hitFlash, v -> config.hitFlash = v, true, false));
+		mods.add(mod("Kill burst", "Player", StrayScreen.Feature.KILL_BURST, null, () -> config.killBurst, v -> config.killBurst = v, true, false));
 		mods.add(mod("Auto clicker", "Player", StrayScreen.Feature.AUTO_CLICKER, null, () -> config.autoClickerEnabled, v -> config.autoClickerEnabled = v, true, false));
 
 		mods.add(hold("Accent", "Client", StrayScreen.Feature.ACCENT));

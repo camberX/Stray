@@ -3,6 +3,26 @@ package dev.stray.client.config;
 import dev.stray.client.render.GlowBlurRadius;
 
 public final class EntityVisuals {
+	/** The ways to show an entity, as bits: usually one of them, but any number can be on. */
+	public static final int GLOW = 1;
+	public static final int HAZE = 2;
+	public static final int PATTERN = 4;
+	public static final int BOX = 8;
+	public static final int[] STYLES = {GLOW, HAZE, PATTERN, BOX};
+
+	/** What switching the ESP back on brings back. */
+	public int lastStyles = GLOW;
+	/** The model filled with a blur and molten haze (full edition). */
+	public boolean hazeEnabled = false;
+	public boolean hazeThroughWalls = false;
+	/** Colour in the haze, by its opacity. */
+	public int hazeColor = 0x592FB5FF;
+	/** The line around the model; no opacity, no line. */
+	public int hazeOutline = 0xFF2FB5FF;
+	/** Width of that line on a 1080p screen, in pixels. */
+	public float hazeWidth = 2f;
+	public float hazeBlur = 0.4f;
+	public float hazeAmount = 0.5f;
 	public boolean glowEnabled = false;
 	public boolean glowThroughWalls = false;
 	public float glowRadius = GlowBlurRadius.DEFAULT;
@@ -60,7 +80,92 @@ public final class EntityVisuals {
 		boxStyle = boxStyle == 1 ? 0 : 1;
 	}
 
+	/** The styles that are on. */
+	public int styles() {
+		return (glowEnabled ? GLOW : 0) | (hazed() ? HAZE : 0) | (shaderEnabled ? PATTERN : 0) | (boxEnabled ? BOX : 0);
+	}
+
+	public void setStyles(int styles) {
+		if (styles == 0 && styles() != 0) {
+			lastStyles = styles();
+		}
+		glowEnabled = (styles & GLOW) != 0;
+		hazeEnabled = (styles & HAZE) != 0;
+		shaderEnabled = (styles & PATTERN) != 0;
+		boxEnabled = (styles & BOX) != 0;
+	}
+
+	/** On with the styles it had last, or off. */
+	public void setOn(boolean on) {
+		setStyles(on ? lastStyles : 0);
+		if (on && styles() == 0) {
+			setStyles(GLOW);
+		}
+	}
+
+	public boolean hazed() {
+		return hazeEnabled && !dev.stray.Edition.LEGIT;
+	}
+
+	/** Whether the entity goes into the outline buffer: for a glow, the haze or both. */
+	public boolean outlined() {
+		return glowEnabled || hazed();
+	}
+
+	/** One switch for every style that is on. */
+	public boolean throughWalls() {
+		return glowEnabled && glowThroughWalls || hazed() && hazeThroughWalls
+			|| shaderEnabled && shaderThroughWalls || boxEnabled && boxThroughWalls;
+	}
+
+	public void setThroughWalls(boolean through) {
+		glowThroughWalls = through;
+		hazeThroughWalls = through;
+		shaderThroughWalls = through;
+		boxThroughWalls = through;
+	}
+
+	/** A colour with its opacity, by the name the colour picker uses. */
+	int color(String name) {
+		return switch (name) {
+			case "glow" -> argb(glowRgb, glowOpacity);
+			case "box" -> argb(boxRgb, boxOpacity);
+			case "pattern" -> argb(shaderRgb, shaderFill);
+			case "patternOutline" -> argb(shaderOutlineRgb, 1f);
+			case "haze" -> hazeColor;
+			default -> hazeOutline;
+		};
+	}
+
+	void setColor(String name, int argb) {
+		float opacity = (argb >>> 24) / 255f;
+		switch (name) {
+			case "glow" -> {
+				glowRgb = argb & 0xFFFFFF;
+				glowOpacity = StrayConfig.clamp(opacity, 0.15f, 0.90f);
+			}
+			case "box" -> {
+				boxRgb = argb & 0xFFFFFF;
+				boxOpacity = StrayConfig.clamp(opacity, 0.15f, 1f);
+			}
+			case "pattern" -> {
+				shaderRgb = argb & 0xFFFFFF;
+				shaderFill = StrayConfig.clamp(opacity, 0.08f, 0.85f);
+			}
+			case "patternOutline" -> shaderOutlineRgb = argb & 0xFFFFFF;
+			case "haze" -> hazeColor = argb;
+			default -> hazeOutline = argb;
+		}
+	}
+
+	private static int argb(int rgb, float opacity) {
+		return Math.round(opacity * 255f) << 24 | rgb & 0xFFFFFF;
+	}
+
 	public void clamp() {
+		hazeWidth = StrayConfig.clamp(hazeWidth, 1f, 8f);
+		hazeBlur = StrayConfig.clamp(hazeBlur, 0f, 1f);
+		hazeAmount = StrayConfig.clamp(hazeAmount, 0f, 1f);
 		boxStyle = boxStyle == 1 ? 1 : 0;
 		glowRadius = StrayConfig.clamp(glowRadius <= 0f ? GlowBlurRadius.DEFAULT : glowRadius, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
 		glowOpacity = StrayConfig.clamp(glowOpacity <= 0f ? 0.58f : glowOpacity, 0.15f, 0.90f);
@@ -155,6 +260,6 @@ public final class EntityVisuals {
 	}
 
 	public boolean anyEnabled() {
-		return glowEnabled || nametagsEnabled || healthEnabled || boxEnabled || shaderEnabled;
+		return outlined() || nametagsEnabled || healthEnabled || boxEnabled || shaderEnabled;
 	}
 }

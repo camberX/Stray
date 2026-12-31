@@ -1,5 +1,6 @@
 package dev.stray.client.render;
 
+import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ClientLevelAccessor;
 import dev.stray.client.util.Sight;
@@ -206,7 +207,7 @@ public final class MobGlowRenderer {
 		if (cached != Integer.MIN_VALUE) {
 			return cached;
 		}
-		int color = computeOutlineColor(config, client, entity);
+		int color = computeOutlineColor(client, entity);
 		COLOR_CACHE.put(id, color);
 		return color;
 	}
@@ -222,58 +223,56 @@ public final class MobGlowRenderer {
 		if (!StrayConfig.get().anyGlow() || !isEspTarget(entity, client.player)) {
 			return false;
 		}
-		StrayConfig config = StrayConfig.get();
-		if (StarMobEsp.glowing(entity) && config.starVisuals.glowThroughWalls) {
-			return true;
-		}
-		if (config.starHazeThroughWalls && StarMobEsp.hazed(entity)) {
-			return true;
-		}
-		if (playerGlow(entity) && config.playerVisuals.glowThroughWalls) {
-			return true;
-		}
-		return config.mobVisuals.glowEnabled
-			&& config.mobVisuals.glowThroughWalls
-			&& (listed(entity.getType()) || nametagHit(entity));
+		EntityVisuals visuals = outlineVisuals(entity);
+		return visuals != null
+			&& (visuals.glowEnabled && visuals.glowThroughWalls || visuals.hazed() && visuals.hazeThroughWalls);
 	}
 
-	private static int computeOutlineColor(StrayConfig config, Minecraft client, Entity entity) {
+	/** The settings a glow or haze on this entity comes from, or null when it gets neither. */
+	static EntityVisuals outlineVisuals(Entity entity) {
+		StrayConfig config = StrayConfig.get();
+		if (config.starVisuals.outlined() && StarMobEsp.marked(entity)) {
+			return config.starVisuals;
+		}
+		if (config.witherVisuals.outlined() && dev.stray.client.dungeon.WitherEsp.marked(entity)) {
+			return config.witherVisuals;
+		}
+		if (config.playerVisuals.outlined() && entity instanceof Player && NametagRenderer.realAccount(entity)) {
+			return config.playerVisuals;
+		}
+		return config.mobVisuals.outlined() && (listed(entity.getType()) || nametagHit(entity)) ? config.mobVisuals : null;
+	}
+
+	private static int kindBits(EntityVisuals visuals) {
+		StrayConfig config = StrayConfig.get();
+		return visuals == config.playerVisuals ? 0 : visuals == config.mobVisuals ? 1 : visuals == config.starVisuals ? 2 : 3;
+	}
+
+	private static int computeOutlineColor(Minecraft client, Entity entity) {
 		Vec3 camera = client.gameRenderer.mainCamera().position();
-		if (entity.distanceToSqr(camera) > MAX_RANGE_SQ) {
+		EntityVisuals visuals = entity.distanceToSqr(camera) > MAX_RANGE_SQ ? null : outlineVisuals(entity);
+		if (visuals == null) {
 			return 0;
 		}
-		boolean star = StarMobEsp.glowing(entity);
-		boolean haze = StarMobEsp.hazed(entity);
-		boolean player = playerGlow(entity);
-		boolean mob = config.mobVisuals.glowEnabled && (listed(entity.getType()) || nametagHit(entity));
-		boolean through = (star && config.starVisuals.glowThroughWalls)
-			|| (player && config.playerVisuals.glowThroughWalls)
-			|| (mob && config.mobVisuals.glowThroughWalls);
+		boolean glow = visuals.glowEnabled;
+		boolean haze = visuals.hazed();
+		// Looking for walls in the way costs time, so only when one of the two depends on it.
+		boolean ask = glow && !visuals.glowThroughWalls || haze && !visuals.hazeThroughWalls;
+		if (ask && Sight.occluded(client, camera, entity.getEyePosition())) {
+			glow &= visuals.glowThroughWalls;
+			haze &= visuals.hazeThroughWalls;
+		}
 		if (haze) {
-			// Looking for walls in the way costs time, so only when one of the two depends on it.
-			boolean ask = !config.starHazeThroughWalls || star && !config.starVisuals.glowThroughWalls;
-			boolean seen = !ask || !Sight.occluded(client, camera, entity.getEyePosition());
-			haze = seen || config.starHazeThroughWalls;
-			star &= seen || config.starVisuals.glowThroughWalls;
-			if (haze) {
-				return hazeColor(star ? config.starVisuals.glowRgb : 0, star ? config.starVisuals.glowOpacity : 0f);
-			}
+			// The last bits of the blue tell whose mob it is, so touching ones keep their own haze.
+			int line = (glow ? visuals.glowRgb : visuals.hazeOutline) & 0xFFFFFC | kindBits(visuals);
+			return hazeColor(line, glow ? visuals.glowOpacity : 0f);
 		}
-		if (!through && Sight.occluded(client, camera, entity.getEyePosition())) {
-			return 0;
-		}
-		if (star) {
-			return packColor(config.starVisuals.glowRgb, config.starVisuals.glowOpacity);
-		}
-		if (player) {
-			return packColor(config.playerVisuals.glowRgb, config.playerVisuals.glowOpacity);
-		}
-		return packColor(config.mobVisuals.glowRgb, config.mobVisuals.glowOpacity);
+		return glow ? packColor(visuals.glowRgb, visuals.glowOpacity) : 0;
 	}
 
 	/**
 	 * Marks a model for the haze by an opacity below what glows use: 1 for the haze alone, 2 to 32
-	 * for a glow of 15 to 90% with it. The outline shaders turn it back (glow_strip, glow_composite).
+	 * for a glow of 15 to 90% with it. The colour is the line around the model. The outline shaders turn it back (glow_strip, glow_composite).
 	 */
 	private static int hazeColor(int rgb, float glow) {
 		int mark = glow <= 0f ? 1 : 2 + Math.round((StrayConfig.clamp(glow, 0.15f, 0.90f) - 0.15f) / 0.75f * 30f);
@@ -292,7 +291,7 @@ public final class MobGlowRenderer {
 	 * Asked once a frame, after everything in it was collected, and starts over for the next one.
 	 */
 	public static boolean needsGlowPass() {
-		boolean glow = !hazeOnly || !StrayConfig.get().starHaze || dev.stray.Edition.LEGIT;
+		boolean glow = !hazeOnly || !StrayConfig.get().anyHaze();
 		hazeOnly = true;
 		return glow;
 	}
@@ -346,25 +345,7 @@ public final class MobGlowRenderer {
 		if (entity instanceof LivingEntity living && !living.isAlive()) {
 			return false;
 		}
-		if (StarMobEsp.glowing(entity) || StarMobEsp.hazed(entity)) {
-			return true;
-		}
-		if (playerGlow(entity)) {
-			return true;
-		}
-		if (!StrayConfig.get().mobVisuals.glowEnabled) {
-			return false;
-		}
-		if (listed(entity.getType())) {
-			return true;
-		}
-		return nametagHit(entity);
-	}
-
-	private static boolean playerGlow(Entity entity) {
-		return entity instanceof Player
-			&& StrayConfig.get().playerVisuals.glowEnabled
-			&& NametagRenderer.realAccount(entity);
+		return outlineVisuals(entity) != null;
 	}
 
 	private static Set<EntityType<?>> selectedTypes() {

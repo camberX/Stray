@@ -389,7 +389,7 @@ public final class SignatureMenu {
 			case "Farming" -> "\uEA79";
 			case "Foraging" -> "\uEA99";
 			case "World" -> "\uE80B";
-			case "Entities" -> "\uE8F4";
+			case "ESP" -> "\uE8F4";
 			case "Mobs" -> "\uE91D";
 			case "HUD" -> "\uE871";
 			case "Chat" -> "\uE0B7";

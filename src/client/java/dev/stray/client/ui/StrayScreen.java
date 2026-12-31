@@ -147,8 +147,10 @@ public class StrayScreen extends Screen {
 		AUTO_EXPERIMENTS("Auto experiments", 11),
 		EXPERIMENT_SOLVER("Experiment solver", 5),
 		MOB("Mob glow", 3),
-		STAR("Star mobs", 5),
-		STAR_HAZE("Star mob haze", 4),
+		PLAYER_ESP("Player ESP", 0),
+		MOB_ESP("Mob ESP", 0),
+		STAR_ESP("Star mobs", 0),
+		WITHER_ESP("Wither ESP", 0),
 		BLOCK("Block outline", 1),
 		STORAGE_OVERLAY("Storage overlay", 3),
 		CONTAINER_VALUE("Container value", 5),
@@ -273,14 +275,17 @@ public class StrayScreen extends Screen {
 		}
 
 		int rows() {
+			int esp = EspSettings.rows(this);
+			if (esp >= 0) {
+				return esp;
+			}
 			return dev.stray.Edition.LEGIT ? fullRows() - legitHidden() : fullRows();
 		}
 
 		/** Rows Stray Legit leaves out: Through walls, the vacuum keybind, auto loadout. */
 		private int legitHidden() {
 			return switch (this) {
-				case FILL, MOB, STAR, CHEST, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
-				case GEMSTONE, TITANIUM -> 2;
+				case FILL, MOB, CHEST, CRYSTAL, HEALTH, BOX, NAMETAGS -> 1;
 				case PEST -> 3;
 				case LEAP_MENU -> 1;
 				case DIANA -> 3;
@@ -330,16 +335,12 @@ public class StrayScreen extends Screen {
 				return 33 + (c.dungeonMapInfo ? dev.stray.client.dungeon.map.DungeonScore.ASSUME.length : 0) + (c.dungeonMapStyle == 1 ? 3 : 0) + (full ? 2 : 0) + (full && c.dungeonMapCheater ? 1 : 0) + (c.dungeonMapRoomInfo >= 2 ? 1 : 0)
 					+ (c.dungeonMapClassBorders ? 0 : 1) + (c.dungeonMapSelfArrow ? 1 : 0);
 			}
-			if (this == GEMSTONE) {
-				return baseRows + (foldedGroups.contains("gems") ? 0 : dev.stray.client.mining.GemstoneTracker.Gem.values().length);
-			}
+
 			if (this == SCOREBOARD) {
 				return baseRows + ("scoreboardstyle".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.STYLES.length : 0)
 					+ (StrayConfig.get().scoreboardStyle == 1 ? 2 + ("scoreboardteam".equals(dropdownOpen) ? dev.stray.client.render.ScoreboardStrip.TEAM.length : 0) : 0);
 			}
-			if (this == SECRET_WAYPOINTS) {
-				return baseRows + 2 * Integer.bitCount(StrayConfig.get().secretWaypointTypes);
-			}
+
 			if (this == HUD_GLOW) {
 				StrayConfig c = StrayConfig.get();
 				return baseRows + c.hudGlowMode + (c.hudGlowBreathe || c.hudGlowMode == dev.stray.client.render.HudGlow.TWO ? 1 : 0)
@@ -394,7 +395,7 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-	private enum PickerTarget {
+	enum PickerTarget {
 		WORLD, SKY, FOG, NODE, THEME, PANE, CONTROL, PILL, MOB, STAR, BLOCK, TITANIUM, CHEST, PEST, HELD_ITEM, HELD_ITEM_OUTLINE, FILL, FILL_OUTLINE, MARKS, PATHS, RINGS, HEALTH_FULL, HEALTH_EMPTY, BOX, SLAYER, TERMINAL, TERM_HIGHLIGHT, UID_ACCENT, SIGNATURE_ACCENT, MONOCHROME, SPACE_ROOF, ARGB_FIELD, HIT_FLASH, KILL_BURST, SWING_TRAIL, TRAJECTORIES, SALVATION, AUTO_I4
 	}
 
@@ -3164,11 +3165,11 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-	private float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter) {
+	float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter) {
 		return toggle(graphics, font, x, y, w, mouseX, mouseY, label, value, setter, null);
 	}
 
-	private float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter, Feature feature) {
+	float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter, Feature feature) {
 		if (dev.stray.Edition.LEGIT && "Through walls".equals(label)) {
 			// Stray Legit: ESP only draws what you could see anyway.
 			return y;
@@ -3670,27 +3671,7 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Quest time", s.questTime, v -> s.questTime = v);
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact messages", s.timeCompact, v -> s.timeCompact = v);
 			}
-			case SLAYER_ESP -> {
-				y = chipRow(graphics, font, ix, y, iw, mouseX, mouseY, new String[]{"Outline", "Box", "Both"}, Math.max(0, Math.min(2, s.espStyle)), i -> s.espStyle = i);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Outline fill", s.outlineFill, v -> s.outlineFill = v);
-				int fillLevel = dev.stray.client.slayer.SlayerWorld.fillLevel(s.fillOpacity);
-				y = slider(graphics, font, ix, y, iw, "Fill opacity", (20 + 15 * fillLevel) + "%", fillLevel / 3f, v -> s.fillOpacity = 0.2f + 0.15f * Math.round(v * 3f));
-				y = slider(graphics, font, ix, y, iw, "Box opacity", Math.round(s.boxOpacity * 100) + "%", (s.boxOpacity - 0.05f) / 0.85f, v -> s.boxOpacity = StrayConfig.clamp(0.05f + v * 0.85f, 0.05f, 0.9f));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Boss glow", s.bossGlow, v -> s.bossGlow = v);
-				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Boss color", "boss");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mini-boss glow", s.miniHighlight, v -> s.miniHighlight = v);
-				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Mini-boss color", "mini");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mini-boss line", s.miniLine, v -> s.miniLine = v);
-				y = slider(graphics, font, ix, y, iw, "Line width", String.valueOf(s.lineWidth), (s.lineWidth - 1) / 9f, v -> s.lineWidth = snapInt(1 + v * 9f, 1, 10, 1));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line to boss", s.bossLine, v -> s.bossLine = v);
-				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Boss line color", "bossLine");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drops on ground", s.itemsOnGround, v -> s.itemsOnGround = v);
-				y = slider(graphics, font, ix, y, iw, "Drop min price", coinsLabel(s.itemsMinPrice), s.itemsMinPrice / 1_000_000f, v -> s.itemsMinPrice = snapInt(v * 1_000_000f, 0, 1_000_000, 5_000));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Egg sacs", s.eggSacs, v -> s.eggSacs = v);
-				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Egg sac color", "eggSac");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invincible Tarantula", s.invincible, v -> s.invincible = v);
-				slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Invincible color", "invincible");
-			}
+
 			case SLAYER_WOLF -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight boss", s.wolfHighlight, v -> s.wolfHighlight = v);
 				y = slayerColor(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight color", "wolf");
@@ -3759,7 +3740,7 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-	private static String coinsLabel(long coins) {
+	static String coinsLabel(long coins) {
 		if (coins >= 1_000_000) {
 			return String.format(Locale.ROOT, "%.1fM", coins / 1_000_000d);
 		}
@@ -3897,6 +3878,10 @@ public class StrayScreen extends Screen {
 		String previousScope = fieldScope;
 		if (fieldScope.isEmpty()) {
 			fieldScope = feature.name();
+		}
+		if (EspSettings.draw(feature, new EspSettings.Pen(this, graphics, font, ix, iw, mouseX, mouseY), y)) {
+			fieldScope = previousScope;
+			return;
 		}
 		switch (feature) {
 			case WORLD -> {
@@ -4113,13 +4098,7 @@ public class StrayScreen extends Screen {
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight fels", config.starMobFels, v -> config.starMobFels = v);
 				}
 			}
-			case STAR -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.starVisuals.glowThroughWalls, v -> config.starVisuals.glowThroughWalls = v);
-				y = slider(graphics, font, ix, y, iw, "Radius", String.format(Locale.ROOT, "%.0f", config.starVisuals.glowRadius), (config.starVisuals.glowRadius - GlowBlurRadius.MIN) / (GlowBlurRadius.MAX - GlowBlurRadius.MIN), v -> config.starVisuals.glowRadius = StrayConfig.clamp(GlowBlurRadius.MIN + v * (GlowBlurRadius.MAX - GlowBlurRadius.MIN), GlowBlurRadius.MIN, GlowBlurRadius.MAX));
-				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.starVisuals.glowRgb, PickerTarget.STAR);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight bats", config.starMobBats, v -> config.starMobBats = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Highlight fels", config.starMobFels, v -> config.starMobFels = v);
-			}
+
 			case BLOCK -> {
 				colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Color", config.blockOutlineRgb, PickerTarget.BLOCK);
 			}
@@ -4596,42 +4575,9 @@ public class StrayScreen extends Screen {
 				y = slider(graphics, font, ix, y, iw, "Outline", config.crosshairOutline == 0 ? "Off" : config.crosshairOutline + " px", config.crosshairOutline / (float) maxOutline, v -> config.crosshairOutline = Math.round(v * maxOutline));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Invert what's behind it", config.crosshairInvert, v -> config.crosshairInvert = v);
 			}
-			case STAR_HAZE -> {
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Haze color", "starHazeColor");
-				y = slider(graphics, font, ix, y, iw, "Blur inside", config.starHazeBlur == 0f ? "Off" : Math.round(config.starHazeBlur * 100f) + "%", config.starHazeBlur, v -> config.starHazeBlur = Math.round(v * 20f) / 20f);
-				y = slider(graphics, font, ix, y, iw, "Molten haze", config.starHazeAmount == 0f ? "Off" : Math.round(config.starHazeAmount * 100f) + "%", config.starHazeAmount, v -> config.starHazeAmount = Math.round(v * 20f) / 20f);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.starHazeThroughWalls, v -> config.starHazeThroughWalls = v);
-			}
-			case DOOR_ESP -> {
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Outline without key", "doorEspColor");
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Outline with key", "doorEspKeyColor");
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Blur without key", "doorEspBlurColor");
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Blur with key", "doorEspKeyBlurColor");
-				y = slider(graphics, font, ix, y, iw, "Outline width", config.doorEspWidth == 0f ? "Off" : String.format(Locale.ROOT, "%.1f", config.doorEspWidth), config.doorEspWidth / 8f, v -> config.doorEspWidth = Math.round(v * 16f) / 2f);
-				y = slider(graphics, font, ix, y, iw, "Blur inside", config.doorEspBlur == 0f ? "Off" : Math.round(config.doorEspBlur * 100f) + "%", config.doorEspBlur, v -> config.doorEspBlur = Math.round(v * 20f) / 20f);
-				y = slider(graphics, font, ix, y, iw, "Molten haze", config.doorEspHaze == 0f ? "Off" : Math.round(config.doorEspHaze * 100f) + "%", config.doorEspHaze, v -> config.doorEspHaze = Math.round(v * 20f) / 20f);
-				y = slider(graphics, font, ix, y, iw, "Edge glow", config.doorEspTint == 0f ? "Off" : Math.round(config.doorEspTint * 100f) + "%", config.doorEspTint, v -> config.doorEspTint = Math.round(v * 20f) / 20f);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Blood door", config.doorEspBlood, v -> config.doorEspBlood = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Doors not on the map yet", config.doorEspAll, v -> config.doorEspAll = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.doorEspThroughWalls, v -> config.doorEspThroughWalls = v);
-			}
-			case SECRET_WAYPOINTS -> {
-				if (!dev.stray.Edition.LEGIT) {
-					for (dev.stray.client.dungeon.SecretWaypoints.Type type : dev.stray.client.dungeon.SecretWaypoints.Type.values()) {
-						int bit = 1 << type.ordinal();
-						y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, type.label, type.on(), v -> config.secretWaypointTypes ^= bit);
-						if (type.on()) {
-							y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, type.label + " outline", type.color);
-							y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, type.label + " blur", type.blur);
-						}
-					}
-				}
-				y = slider(graphics, font, ix, y, iw, "Outline width", config.secretWaypointWidth == 0f ? "Off" : String.format(Locale.ROOT, "%.1f", config.secretWaypointWidth), config.secretWaypointWidth / 8f, v -> config.secretWaypointWidth = Math.round(v * 16f) / 2f);
-				y = slider(graphics, font, ix, y, iw, "Blur inside", config.secretWaypointBlur == 0f ? "Off" : Math.round(config.secretWaypointBlur * 100f) + "%", config.secretWaypointBlur, v -> config.secretWaypointBlur = Math.round(v * 20f) / 20f);
-				y = slider(graphics, font, ix, y, iw, "Molten haze", config.secretWaypointHaze == 0f ? "Off" : Math.round(config.secretWaypointHaze * 100f) + "%", config.secretWaypointHaze, v -> config.secretWaypointHaze = Math.round(v * 20f) / 20f);
-				y = slider(graphics, font, ix, y, iw, "Edge glow", config.secretWaypointTint == 0f ? "Off" : Math.round(config.secretWaypointTint * 100f) + "%", config.secretWaypointTint, v -> config.secretWaypointTint = Math.round(v * 20f) / 20f);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.secretWaypointThroughWalls, v -> config.secretWaypointThroughWalls = v);
-			}
+
+
+
 			case HUD_GLOW -> {
 				int minSize = dev.stray.client.render.HudGlow.MIN_SIZE;
 				int maxSize = dev.stray.client.render.HudGlow.MAX_SIZE;
@@ -5020,32 +4966,8 @@ public class StrayScreen extends Screen {
 					toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.corpseEspThroughWalls, v -> config.corpseEspThroughWalls = v);
 				}
 			}
-			case TITANIUM -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "All areas", config.titaniumEspAll, v -> config.titaniumEspAll = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Gemstone commissions", config.commissionEspGems, v -> config.commissionEspGems = v);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.titaniumEspStyle), () -> config.titaniumEspStyle = Math.floorMod(config.titaniumEspStyle + 1, 4));
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.titaniumEspThroughWalls, v -> config.titaniumEspThroughWalls = v);
-				y = slider(graphics, font, ix, y, iw, "Range", config.titaniumEspRange + "m", (config.titaniumEspRange - 24) / 56f, v -> config.titaniumEspRange = StrayConfig.clamp(24 + Math.round(v * 56f), 24, 80));
-				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "In range colour", "commissionEspReachColor");
-				y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Visible, out of range", config.titaniumEspRgb, PickerTarget.TITANIUM);
-				if (!dev.stray.Edition.LEGIT) {
-					argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Behind walls colour", "commissionEspHiddenColor");
-				}
-			}
-			case GEMSTONE -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Through walls", config.gemstoneEspThroughWalls, v -> config.gemstoneEspThroughWalls = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only for my commission", config.gemstoneEspCommission, v -> config.gemstoneEspCommission = v);
-				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style", () -> dev.stray.client.render.MiningWorldRenderer.styleLabel(config.gemstoneEspStyle), () -> config.gemstoneEspStyle = Math.floorMod(config.gemstoneEspStyle + 1, 4));
-				y = slider(graphics, font, ix, y, iw, "Range", config.gemstoneEspRange + "m", (config.gemstoneEspRange - 8) / 56f, v -> config.gemstoneEspRange = StrayConfig.clamp(8 + Math.round(v * 56f), 8, 64));
-				y = slider(graphics, font, ix, y, iw, "Opacity", Math.round(config.gemstoneEspOpacity * 100f) + "%", (config.gemstoneEspOpacity - 0.05f) / 0.85f, v -> config.gemstoneEspOpacity = StrayConfig.clamp(0.05f + Math.round(v * 85f) / 100f, 0.05f, 0.9f));
-				dev.stray.client.mining.GemstoneTracker.Gem[] gems = dev.stray.client.mining.GemstoneTracker.Gem.values();
-				String[] gemLabels = new String[gems.length];
-				for (int i = 0; i < gems.length; i++) {
-					gemLabels[i] = gems[i].label;
-				}
-				pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "gems", "Gemstones", gemLabels,
-					i -> (config.gemstoneEspGems & gems[i].bit()) != 0, i -> config.gemstoneEspGems ^= gems[i].bit());
-			}
+
+
 			case CRYSTAL -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Find in chat", config.crystalHollowsFindChat, v -> config.crystalHollowsFindChat = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scan structures", config.crystalHollowsScan, v -> config.crystalHollowsScan = v);
@@ -5319,7 +5241,7 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-	private static int snapInt(float value, int min, int max, int step) {
+	static int snapInt(float value, int min, int max, int step) {
 		int snapped = Math.round(value / step) * step;
 		return Math.max(min, Math.min(max, snapped));
 	}
@@ -5400,7 +5322,7 @@ public class StrayScreen extends Screen {
 	 * Dropdown: the row shows the current value and a chevron. Clicking it slides
 	 * the options open underneath; picking one closes it again.
 	 */
-	private float dropdown(
+	float dropdown(
 		GuiGraphicsExtractor graphics,
 		Font font,
 		float x,
@@ -5545,11 +5467,31 @@ public class StrayScreen extends Screen {
 		return bottom + shownH + 2f;
 	}
 
+	static boolean dropdownOpen(String key) {
+		return key.equals(dropdownOpen);
+	}
+
+	static boolean folded(String key) {
+		return foldedGroups.contains(key);
+	}
+
+	/** A quiet row that shows or hides the rows below it. */
+	float foldRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean open, Runnable flip) {
+		float row = rowH();
+		boolean hot = GuiDraw.hovered(mouseX, mouseY, x, y, w, row);
+		float t = anim("fold-" + fieldScope + "/" + label, open ? 1f : 0f);
+		int color = hot ? ink() : SignatureMenu.drawing() ? Theme.MUTED : fade();
+		GuiDraw.menu(graphics, font, label, x + 1f, GuiDraw.middle(y, row), color);
+		chevron(graphics, x + w - 8f, y + row * 0.5f, 7f, t, color);
+		hits.add(new Hit(x, y, w, row, flip));
+		return y + row;
+	}
+
 	/**
 	 * A list where any number of options can be on: a header that folds it, then a row per option,
 	 * with a bar on its left and its name in the accent colour while it is on.
 	 */
-	private float pickGroup(
+	float pickGroup(
 		GuiGraphicsExtractor graphics,
 		Font font,
 		float x,
@@ -5686,7 +5628,7 @@ public class StrayScreen extends Screen {
 	/** The Stray look's value column after a slider's track. */
 	private static final float SLIDER_VALUE_W = 40f;
 
-	private float slider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String valueText, float progress, Consumer<Float> setter) {
+	float slider(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String valueText, float progress, Consumer<Float> setter) {
 		float row = rowH();
 		float labelY = GuiDraw.middle(y, row);
 		int valueWidth = GuiDraw.menuWidth(font, valueText);
@@ -5719,7 +5661,7 @@ public class StrayScreen extends Screen {
 		return y + row;
 	}
 
-	private float argbColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String field) {
+	float argbColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String field) {
 		// The swatch shows the opacity of the field the picker is on: this row's while it draws.
 		String open = argbFieldKey;
 		argbFieldKey = field;
@@ -5732,15 +5674,15 @@ public class StrayScreen extends Screen {
 		return colorRow(graphics, font, x, y, w, mouseX, mouseY, label, StrayConfig.get().terminalColor(key), PickerTarget.TERMINAL, () -> terminalColorKey = key);
 	}
 
-	private float slayerColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String key) {
+	float slayerColor(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, String key) {
 		return colorRow(graphics, font, x, y, w, mouseX, mouseY, label, StrayConfig.get().slayer.color(key), PickerTarget.SLAYER, () -> slayerColorKey = key);
 	}
 
-	private float colorRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target) {
+	float colorRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target) {
 		return colorRow(graphics, font, x, y, w, mouseX, mouseY, label, rgb, target, null);
 	}
 
-	private float colorRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target, Runnable before) {
+	float colorRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, int rgb, PickerTarget target, Runnable before) {
 		float row = rowH();
 		float labelY = GuiDraw.middle(y, row);
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
