@@ -764,6 +764,49 @@ public final class ProfileViewer {
 		return core != null && core.has("powder_mithril") ? core : null;
 	}
 
+	/**
+	 * Every collection of one profile (the selected one without an id), all co-op members added up,
+	 * with ids like "LOG-1". Null when it could not be loaded or the player's API hides it.
+	 * Blocks: call it off the game thread.
+	 */
+	public static Map<String, Long> collections(UUID uuid, String profileId) {
+		String compact = compact(uuid);
+		Map<String, Long> out = collections(SkyblockPvApi.profiles(Minecraft.getInstance(), uuid), profileId, compact);
+		return out != null ? out : collections(getJson(HYPIXEL_DUMP + compact), profileId, compact);
+	}
+
+	private static Map<String, Long> collections(JsonObject root, String profileId, String compact) {
+		if (!isHypixelProfiles(root)) {
+			return null;
+		}
+		for (JsonElement element : root.getAsJsonArray("profiles")) {
+			JsonObject profile = element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
+			if (profile == null || !(profileId.isBlank() ? Json.bool(profile, "selected") : compact(profileId).equals(compact(string(profile, "profile_id"))))) {
+				continue;
+			}
+			JsonObject own = memberIn(profile, compact);
+			if (own == null || collectionsOf(own) == null) {
+				return null;
+			}
+			Map<String, Long> out = new HashMap<>();
+			for (Map.Entry<String, JsonElement> member : Json.object(profile, "members").entrySet()) {
+				JsonObject amounts = member.getValue().isJsonObject() ? collectionsOf(member.getValue().getAsJsonObject()) : null;
+				if (amounts != null) {
+					for (Map.Entry<String, JsonElement> amount : amounts.entrySet()) {
+						out.merge(amount.getKey().toUpperCase(Locale.ROOT).replace(':', '-'), collectionAmount(amount.getValue()), Long::sum);
+					}
+				}
+			}
+			return out;
+		}
+		return null;
+	}
+
+	private static JsonObject collectionsOf(JsonObject member) {
+		JsonObject collection = Json.object(member, "collection");
+		return collection != null ? collection : Json.object(Json.object(member, "player_data"), "collection");
+	}
+
 	public record RawMember(String name, UUID uuid, JsonObject member) {
 	}
 

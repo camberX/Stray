@@ -39,7 +39,7 @@ public final class SackLive {
 		if (client != null && !client.isSameThread()) {
 			return;
 		}
-		if (message == null || ItemStorage.sackScreenOpen()) {
+		if (message == null) {
 			return;
 		}
 		String text = plain(message);
@@ -49,7 +49,14 @@ public final class SackLive {
 		List<Change> changes = isSackLine(text)
 			? parseDeltas(hoverText(message))
 			: parseMoved(text);
-		if (changes.isEmpty()) {
+		if (isSackLine(text) && !changes.isEmpty()) {
+			Map<String, Long> rows = new LinkedHashMap<>();
+			for (Change change : changes) {
+				rows.merge(change.name, change.delta, Long::sum);
+			}
+			dev.stray.client.collection.CollectionTracker.onSacks(rows, text);
+		}
+		if (changes.isEmpty() || ItemStorage.sackScreenOpen()) {
 			return;
 		}
 		apply(changes, isSackLine(text));

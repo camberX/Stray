@@ -255,6 +255,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.PowderProgress.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.collection.CollectionTracker.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				SkyblockProfileApi.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
@@ -341,6 +342,7 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("fk").executes(context -> FarmKeys.toggle())); }
 			root.then(musicCommand());
 			root.then(RawmatsCommands.command());
+			root.then(dev.stray.client.collection.CollectionCommands.command());
 			root.then(ClientCommands.literal("calc").then(ClientCommands.argument("sum", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
 				String sum = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "sum");
 				java.util.OptionalDouble value = dev.stray.client.util.MathText.eval(sum);
@@ -599,6 +601,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.mining.Crystals.tick(client);
 			dev.stray.client.mining.MiningInfo.tick(client);
 			dev.stray.client.mining.PowderProgress.tick(client);
+			dev.stray.client.collection.CollectionTracker.tick(client);
 			dev.stray.client.dungeon.PositionAlerts.tick(client);
 			dev.stray.client.chat.SphinxSolver.tick(client);
 			dev.stray.client.diana.DianaGuess.tick(client);

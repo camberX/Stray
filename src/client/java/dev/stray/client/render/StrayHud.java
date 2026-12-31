@@ -122,6 +122,7 @@ public final class StrayHud {
 		CrystalHud.extract(graphics);
 		PowderHud.extract(graphics);
 		PowderMiningHud.extract(graphics);
+		CollectionHud.extract(graphics);
 		PickaxeAbilityHud.extract(graphics);
 		dev.stray.client.mining.fx.MiningFx.extract(graphics);
 		HudChrome.element(null);

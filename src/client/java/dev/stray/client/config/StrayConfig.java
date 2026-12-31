@@ -407,6 +407,12 @@ public final class StrayConfig {
 	public boolean powderMiningEnabled = false;
 	/** Powder Mining: HUD with powder per hour and what is left until powder stops giving SkyBlock XP. */
 	public boolean powderMiningHud = false;
+	/** Collection tracker HUD: the collection and goal (0: none) set with /stray collection. */
+	public boolean collectionHud = false;
+	public String collectionTracked = "";
+	public long collectionGoal = 0L;
+	/** Last known amounts by "profile:collection", for players whose API hides them. */
+	public java.util.Map<String, Long> collectionTotals = new java.util.HashMap<>();
 	public boolean crystalHollowsScan = true;
 	public boolean crystalHollowsMap = false;
 	public boolean scathaHudEnabled = false;
@@ -1196,6 +1202,7 @@ public final class StrayConfig {
 	public HudSlot slotPowders = new HudSlot();
 	public HudSlot slotPowderMining = new HudSlot();
 	public HudSlot slotProcTracker = new HudSlot();
+	public HudSlot slotCollection = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
 	public HudSlot slotM4Bear = new HudSlot();
@@ -2350,6 +2357,11 @@ public final class StrayConfig {
 				loaded.slotPowders = hudSlot(loaded.slotPowders);
 				loaded.slotPowderMining = hudSlot(loaded.slotPowderMining);
 				loaded.slotProcTracker = hudSlot(loaded.slotProcTracker);
+				loaded.slotCollection = hudSlot(loaded.slotCollection);
+				loaded.collectionTracked = loaded.collectionTracked == null ? "" : loaded.collectionTracked;
+				if (loaded.collectionTotals == null) {
+					loaded.collectionTotals = new java.util.HashMap<>();
+				}
 				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
 				if (loaded.hotmPresets == null) {
 					loaded.hotmPresets = new java.util.LinkedHashMap<>();

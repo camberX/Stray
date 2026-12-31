@@ -558,6 +558,7 @@ public final class ClickGui {
 		java.util.Map.entry("Watermark", "The Stray watermark in a corner of the screen."),
 		java.util.Map.entry("Music", "What is playing right now, with controls."),
 		java.util.Map.entry("Picture in picture", "A small second view of the world."),
+		java.util.Map.entry("Collection tracker", "HUD with one of your collections, counting live. Pick it with /stray collection <name> [goal]. With a goal it also shows what is left, the rate per hour and the time to go. Items that go into your sacks only count live with SkyBlock's sack messages turned on."),
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),
 		java.util.Map.entry("Pristine procs", "Coins and gems burst out of the block on a PRISTINE proc, with what it is worth. Sounds get higher with procs in a row. Your own sounds and pictures can be used. From Kamie's GlassAddons."),
 		java.util.Map.entry("Proc tracker", "How often each size of PRISTINE proc and Gemstone Spread happen, gemstones mined and what the procs were worth. From Kamie's GlassAddons."),
@@ -856,6 +857,7 @@ public final class ClickGui {
 		mods.add(mod("Watermark", "HUD", StrayScreen.Feature.WATERMARK, null, () -> config.watermarkEnabled, v -> config.watermarkEnabled = v, true, false));
 		mods.add(mod("Music", "HUD", StrayScreen.Feature.MUSIC, null, () -> config.musicHudEnabled, v -> config.musicHudEnabled = v, true, false));
 		mods.add(mod("Picture in picture", "HUD", StrayScreen.Feature.PIP, null, () -> config.pipEnabled, v -> config.pipEnabled = v, true, false));
+		mods.add(mod("Collection tracker", "HUD", null, null, () -> config.collectionHud, v -> config.collectionHud = v, true, false));
 		mods.add(mod("Raw mats", "HUD", StrayScreen.Feature.RAWMATS, null, () -> config.rawmatsHudEnabled, v -> config.rawmatsHudEnabled = v, true, false));
 		mods.add(mod("Inventory", "HUD", StrayScreen.Feature.INVENTORY, null, () -> config.inventoryHudEnabled, v -> config.inventoryHudEnabled = v, true, false));
 		mods.add(mod("Custom title", "HUD", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
