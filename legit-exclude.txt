@@ -32,7 +32,7 @@ dev/stray/client/dungeon/SecretHitboxes*.class
 dev/stray/client/mixin/SecretHitbox*.class
 # Custom F7 terminal GUIs (solver: clicks land only on the solution)
 dev/stray/client/dungeon/terminal/**
-# Loadouts and wardrobe menus
+# Loadouts, wardrobe and pets menus
 dev/stray/client/item/LoadoutsMenus*.class
 dev/stray/client/item/WardrobeMenus*.class
 dev/stray/client/ui/LoadoutSwap*.class
@@ -41,6 +41,7 @@ dev/stray/client/ui/LoadoutsScreen*.class
 dev/stray/client/ui/WardrobeCommands*.class
 dev/stray/client/ui/WardrobeScreen*.class
 dev/stray/client/ui/OutfitBar*.class
+dev/stray/client/ui/PetsScreen*.class
 dev/stray/client/ui/MenuSlotBinds*.class
 dev/stray/client/render/LoadoutPreview*.class
 # Movement automation: command rings, recorded movement replay, path walking, aim easing.

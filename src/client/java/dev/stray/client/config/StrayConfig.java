@@ -936,6 +936,8 @@ public final class StrayConfig {
 	public boolean containerValue = false;
 	/** Beside your own auctions: the coins you'd claim if all of them sold (AuctionTotal). */
 	public boolean auctionTotal = false;
+	/** Your pets as cards in place of Hypixel's pets menu (PetsScreen). */
+	public boolean petsMenu = false;
 	/** The search window in place of the auction house and bazaar search signs (MarketSearch). */
 	public boolean marketSearch = false;
 	public java.util.List<String> marketRecentAuction = new java.util.ArrayList<>();

@@ -601,6 +601,7 @@ public final class ClickGui {
 		java.util.Map.entry("Wardrobe", "Wardrobe: with Custom GUI, a cleaner wardrobe menu with slot keys."),
 		java.util.Map.entry("Profile viewer", "Look at anyone's SkyBlock profile."),
 		java.util.Map.entry("Themed boss bar", "Draws the boss bars in Stray's style."),
+		java.util.Map.entry("Pets menu", "Your pets as cards with their level and progress in place of Hypixel's pets menu, your summoned pet turning on its card. Type to search the page. Every click is that click in Hypixel's menu. Not in Stray Legit."),
 		java.util.Map.entry("Storage overlay", "Shows every ender chest and backpack page at once when you open storage. Right-click a page name to rename it. Storage menu slots shows the menu's own ender chest and backpack slots beside your inventory, to open a page or put backpacks in. Big open page shows the page you pick large in the middle; click beside it to put it away."),
 		java.util.Map.entry("Lowest BIN", "Adds the cheapest BIN on the auction house to the bottom of an item's lore, matched on enchants, stars, skins, gems, recombs and pet level. With no exact match it shows the average of recent sales instead. Prices from Coflnet, cached for 5 minutes. Look only."),
 		java.util.Map.entry("Auction total", "Beside your Manage Auctions menu: the coins you'd claim if all your auctions sold, after the claim tax, with what is ready to claim and what is still listed. Expired auctions aren't counted, co-op ones are listed apart. Look only."),
@@ -702,7 +703,7 @@ public final class ClickGui {
 
 	/** Modules Stray Legit leaves out: they automate input or are the loadouts / wardrobe menus. */
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
-		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Auto DNA",
+		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Pets menu", "Auto DNA",
 		"Command rings", "Movement rings", "Align triggerbot", "Auto I4", "Wither door ESP", "Secret waypoints", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
 		"Build triggerbot", "Supply triggerbot", "Auto excavator"
 	);
@@ -888,6 +889,7 @@ public final class ClickGui {
 		mods.add(mod("Loadouts", "Menus", StrayScreen.Feature.LOADOUTS, null, () -> config.loadoutsEnabled, v -> config.loadoutsEnabled = v, true, false));
 		mods.add(mod("Wardrobe", "Menus", StrayScreen.Feature.WARDROBE, null, () -> config.wardrobeEnabled, v -> config.wardrobeEnabled = v, true, false));
 		mods.add(mod("Profile viewer", "Menus", null, null, () -> config.profileViewerEnabled, v -> config.profileViewerEnabled = v, true, false));
+		mods.add(mod("Pets menu", "Menus", null, null, () -> config.petsMenu, v -> config.petsMenu = v, true, false));
 		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
 		mods.add(mod("Lowest BIN", "Menus", null, null, () -> config.lowestBinLore, v -> config.lowestBinLore = v, true, false));
 		mods.add(mod("Container value", "Menus", StrayScreen.Feature.CONTAINER_VALUE, null, () -> config.containerValue, v -> config.containerValue = v, true, false));

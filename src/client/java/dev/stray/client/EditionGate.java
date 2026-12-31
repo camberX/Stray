@@ -56,10 +56,10 @@ public final class EditionGate {
 		return false;
 	}
 
-	/** Swaps Hypixel's loadouts / wardrobe chest for Stray's menu. */
+	/** Swaps Hypixel's loadouts / wardrobe / pets chest for Stray's menu. */
 	public static Screen wrapScreen(Screen screen) {
 		if (!Edition.LEGIT) {
-			return dev.stray.client.ui.WardrobeScreen.wrap(dev.stray.client.ui.LoadoutsScreen.wrap(screen));
+			return dev.stray.client.ui.PetsScreen.wrap(dev.stray.client.ui.WardrobeScreen.wrap(dev.stray.client.ui.LoadoutsScreen.wrap(screen)));
 		}
 		return screen;
 	}

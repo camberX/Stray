@@ -651,6 +651,7 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.menu.StorageOverlay.tick(client);
 			if (!dev.stray.Edition.LEGIT) { LoadoutsScreen.tickSwap(client); }
 			if (!dev.stray.Edition.LEGIT) { WardrobeScreen.tickSwap(client); }
+			if (!dev.stray.Edition.LEGIT) { dev.stray.client.ui.PetsScreen.tick(client); }
 			NoCursorReset.tick(client);
 			JacobContestTracker.tick(client);
 			ComposterTracker.tick(client);
