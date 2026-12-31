@@ -163,6 +163,92 @@ public final class RoundRect {
 	}
 
 	/**
+	 * Equal squares with a 1 screen-pixel outline, all as one GUI element: every element costs an
+	 * overlap search against the ones already in its layer, too slow for hundreds of item slots.
+	 * They must not overlap. {@code at}: x and y of each.
+	 */
+	public static void cards(GuiGraphicsExtractor g, int[] at, float size, float radius, int fill, int line) {
+		if (at.length < 2) {
+			return;
+		}
+		boolean ready = StrayShaders.ready();
+		float[] boxes = new float[at.length * 2];
+		float minX = Float.MAX_VALUE;
+		float minY = Float.MAX_VALUE;
+		float maxX = -Float.MAX_VALUE;
+		float maxY = -Float.MAX_VALUE;
+		for (int i = 0; i < at.length; i += 2) {
+			float[] s = GuiDraw.snap(g, at[i], at[i + 1], size, size);
+			if (!ready) {
+				// Resources still loading: plain squares, no custom shader.
+				GuiDraw.fill(g, s[0], s[1], s[2], s[3], fill);
+				continue;
+			}
+			System.arraycopy(s, 0, boxes, i * 2, 4);
+			minX = Math.min(minX, s[0]);
+			minY = Math.min(minY, s[1]);
+			maxX = Math.max(maxX, s[0] + s[2]);
+			maxY = Math.max(maxY, s[1] + s[3]);
+		}
+		if (!ready) {
+			return;
+		}
+		Matrix3x2f pose = new Matrix3x2f(g.pose());
+		ScreenRectangle scissor = g.scissorStack.peek();
+		int left = (int) Math.floor(minX);
+		int top = (int) Math.floor(minY);
+		ScreenRectangle bounds = new ScreenRectangle(left, top, (int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top).transformMaxBounds(pose);
+		if (scissor != null) {
+			bounds = scissor.intersection(bounds);
+			if (bounds == null) {
+				return;
+			}
+		}
+		ensurePipeline();
+		g.guiRenderState.addGuiElement(new Cards(pipeline, pose, boxes, radius, fill, line, scissor, bounds));
+	}
+
+	/** boxes: x, y, width, height of each. */
+	private record Cards(
+		RenderPipeline pipeline,
+		Matrix3x2f pose,
+		float[] boxes,
+		float radius,
+		int fill,
+		int line,
+		ScreenRectangle scissorArea,
+		ScreenRectangle bounds
+	) implements GuiElementRenderState {
+		@Override
+		public void buildVertices(VertexConsumer out) {
+			for (int i = 0; i < boxes.length; i += 4) {
+				if (boxes[i + 2] > 0f && boxes[i + 3] > 0f) {
+					quad(out, i, 1f, fill);
+					quad(out, i, 3f, line);
+				}
+			}
+		}
+
+		private void quad(VertexConsumer out, int i, float kind, int color) {
+			float x0 = boxes[i];
+			float y0 = boxes[i + 1];
+			float w = boxes[i + 2];
+			float h = boxes[i + 3];
+			float v = kind + Math.min(1f, Math.min(radius, Math.min(w, h) * 0.5f) / (h * 0.5f));
+			float u = w / h * v;
+			out.addVertexWith2DPose(pose, x0, y0).setUv(-u, -v).setColor(color);
+			out.addVertexWith2DPose(pose, x0, y0 + h).setUv(-u, v).setColor(color);
+			out.addVertexWith2DPose(pose, x0 + w, y0 + h).setUv(u, v).setColor(color);
+			out.addVertexWith2DPose(pose, x0 + w, y0).setUv(u, -v).setColor(color);
+		}
+
+		@Override
+		public TextureSetup textureSetup() {
+			return TextureSetup.noTexture();
+		}
+	}
+
+	/**
 	 * Whether the pipeline compiles now. During a resource reload the new files can be
 	 * visible before the shader cache has them; a failed compile is not cached, so this
 	 * can be asked again later.

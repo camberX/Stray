@@ -338,7 +338,7 @@ public final class StorageOverlay {
 
 	/** One page: its name and its slots. Returns the hovered item, or null. */
 	private static ItemStack drawPage(GuiGraphicsExtractor graphics, Font font, AbstractContainerMenu menu, int page, boolean isActive,
-			int x, int y, int rows, double mx, double my, boolean canRename) {
+			int x, int y, int rows, double mx, double my, boolean canRename, boolean inList) {
 		int h = pageHeight(rows);
 		boolean over = in(mx, my, x, y, PAGE_W, h);
 		// Only an edge, no fill: the slots sit on the window itself, like in a themed chest.
@@ -346,8 +346,13 @@ public final class StorageOverlay {
 			GuiDraw.roundedFine(graphics, x, y, PAGE_W, h, SignatureLook.CONTROL_R, 0x0AFFFFFF);
 		}
 		// Square corners get plain lines: at GUI scale 1 a 1 px radius loses three of the sides.
-		GuiDraw.hairline(graphics, x, y, PAGE_W, h, SignatureLook.CONTROL_R < 2f ? 0f : SignatureLook.CONTROL_R,
-			isActive ? SignatureLook.accent() : over ? SignatureLook.LINE_HOT : SignatureLook.LINE);
+		int edge = isActive ? SignatureLook.accent() : over ? SignatureLook.LINE_HOT : SignatureLook.LINE;
+		if (SignatureLook.CONTROL_R < 2f) {
+			GuiDraw.hairline(graphics, x, y, PAGE_W, h, 0f, edge);
+		} else {
+			float[] box = GuiDraw.snap(graphics, x, y, PAGE_W, h);
+			dev.stray.client.render.RoundRect.outline(graphics, box[0], box[1], box[2], box[3], SignatureLook.CONTROL_R, edge, edge);
+		}
 		if (page == renaming && canRename) {
 			SignatureLook.field(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, false, true);
 			dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
@@ -372,10 +377,27 @@ public final class StorageOverlay {
 		}
 		ItemStack hovered = null;
 		List<ItemStack> saved = isActive ? null : StoragePreview.contents(page);
-		for (int i = 0; i < rows * 9; i++) {
-			int sx = x + PAD + (i % 9) * SLOT;
-			int sy = y + HEAD + (i / 9) * SLOT;
-			drawSlot(graphics, sx, sy);
+		// Rows scrolled out of the list are left out (the big page has its own place, so all of it shows).
+		int from = 0;
+		int to = rows;
+		if (inList) {
+			from = Math.max(0, Math.floorDiv(viewY - y - HEAD, SLOT));
+			to = Math.min(rows, Math.floorDiv(viewY + viewH - y - HEAD - 1, SLOT) + 1);
+			if (to <= from) {
+				return null;
+			}
+		}
+		int[] slots = new int[(to - from) * 9 * 2];
+		for (int i = from * 9; i < to * 9; i++) {
+			slots[(i - from * 9) * 2] = x + PAD + (i % 9) * SLOT;
+			slots[(i - from * 9) * 2 + 1] = y + HEAD + (i / 9) * SLOT;
+		}
+		drawSlots(graphics, slots);
+		Stacks stacks = stacks(slots);
+		for (int i = from * 9; i < to * 9; i++) {
+			int cell = i - from * 9;
+			int sx = slots[cell * 2];
+			int sy = slots[cell * 2 + 1];
 			ItemStack stack;
 			if (isActive) {
 				int index = 9 + i;
@@ -384,9 +406,12 @@ public final class StorageOverlay {
 				stack = saved != null && i < saved.size() ? saved.get(i) : ItemStack.EMPTY;
 			}
 			boolean slotOver = in(mx, my, sx, sy, SLOT, SLOT);
-			drawStack(graphics, font, stack, sx, sy, slotOver);
-			if (slotOver && !stack.isEmpty()) {
-				hovered = stack;
+			stacks.items[cell] = stack;
+			if (slotOver) {
+				stacks.over = cell;
+				if (!stack.isEmpty()) {
+					hovered = stack;
+				}
 			}
 		}
 		return hovered;
@@ -416,6 +441,8 @@ public final class StorageOverlay {
 				winX, winY, winW, winH, viewX, viewY, viewW, viewH, columns, invX, invY);
 		}
 
+		waiting.clear();
+		nextTurn();
 		Theme.refresh();
 		SignatureLook.window(graphics, invX, invY, INV_W, INV_H, 1f);
 		if (slotsX >= 0) {
@@ -463,11 +490,12 @@ public final class StorageOverlay {
 			if (y + h < viewY || y > viewY + viewH) {
 				return;
 			}
-			ItemStack hovered = drawPage(graphics, font, menu, page, page == active, x, y, rows, listX, listY, !bigShown);
+			ItemStack hovered = drawPage(graphics, font, menu, page, page == active, x, y, rows, listX, listY, !bigShown, true);
 			if (hovered != null) {
 				hover[0] = hovered;
 			}
 		});
+		drawStacks(graphics, font);
 		graphics.disableScissor();
 
 		if (max > 0) {
@@ -486,14 +514,22 @@ public final class StorageOverlay {
 		// Player inventory.
 		if (client.player != null) {
 			Inventory inventory = client.player.getInventory();
+			int[] slots = new int[36 * 2];
+			for (int i = 0; i < 36; i++) {
+				System.arraycopy(invSlot(i), 0, slots, i * 2, 2);
+			}
+			drawSlots(graphics, slots);
+			Stacks stacks = stacks(slots);
 			for (int i = 0; i < 36; i++) {
 				int[] pos = invSlot(i);
-				drawSlot(graphics, pos[0], pos[1]);
 				ItemStack stack = inventory.getItem(i);
 				boolean over = !overBig && in(mouseX, mouseY, pos[0], pos[1], SLOT, SLOT);
-				drawStack(graphics, font, stack, pos[0], pos[1], over);
-				if (over && !stack.isEmpty()) {
-					hover[0] = stack;
+				stacks.items[i] = stack;
+				if (over) {
+					stacks.over = i;
+					if (!stack.isEmpty()) {
+						hover[0] = stack;
+					}
 				}
 			}
 		}
@@ -502,6 +538,7 @@ public final class StorageOverlay {
 		if (inMenu != null) {
 			hover[0] = inMenu;
 		}
+		drawStacks(graphics, font);
 
 		if (bigShown) {
 			graphics.nextStratum();
@@ -513,7 +550,8 @@ public final class StorageOverlay {
 			try {
 				SignatureLook.window(graphics, 0, 0, PAGE_W, bigH, 1f);
 				ItemStack hovered = drawPage(graphics, font, menu, active, true, 0, 0, rows(active, active, menu),
-					(mouseX - bigX) / bigScale, (mouseY - bigY) / bigScale, true);
+					(mouseX - bigX) / bigScale, (mouseY - bigY) / bigScale, true, false);
+				drawStacks(graphics, font);
 				if (hovered != null) {
 					hover[0] = hovered;
 				}
@@ -565,9 +603,14 @@ public final class StorageOverlay {
 		int over = menuPageAt(mx, my);
 		GuiDraw.text(graphics, font, over < 0 ? "Storage" : fit(font, name(over), INV_W - PAD * 2), slotsX + PAD, invY + 5, over < 0 ? SignatureLook.MUTED : SignatureLook.accent(), false);
 		ItemStack hovered = null;
+		int[] slots = new int[PAGES * 2];
+		for (int page = 0; page < PAGES; page++) {
+			System.arraycopy(menuSlotPos(page), 0, slots, page * 2, 2);
+		}
+		drawSlots(graphics, slots);
+		Stacks stacks = stacks(slots);
 		for (int page = 0; page < PAGES; page++) {
 			int[] pos = menuSlotPos(page);
-			drawSlot(graphics, pos[0], pos[1]);
 			if (page == active) {
 				GuiDraw.hairline(graphics, pos[0] + 1, pos[1] + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
 			}
@@ -576,9 +619,12 @@ public final class StorageOverlay {
 				String number = Integer.toString(page < 9 ? page + 1 : page - 8);
 				GuiDraw.small(graphics, font, number, pos[0] + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, pos[1] + 5, SignatureLook.MUTED);
 			}
-			drawStack(graphics, font, stack, pos[0], pos[1], page == over);
-			if (page == over && !stack.isEmpty()) {
-				hovered = stack;
+			stacks.items[page] = stack;
+			if (page == over) {
+				stacks.over = page;
+				if (!stack.isEmpty()) {
+					hovered = stack;
+				}
 			}
 		}
 		return hovered;
@@ -628,20 +674,87 @@ public final class StorageOverlay {
 		Minecraft.getInstance().player.connection.sendCommand(command);
 	}
 
-	/** An empty slot as the themed GUIs draw it: a 16 px card with a gap around it. */
-	private static void drawSlot(GuiGraphicsExtractor graphics, int sx, int sy) {
-		SignatureLook.control(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, false, false);
+	/** Empty slots as the themed GUIs draw them: 16 px cards with a gap around them. {@code slots}: x and y of each. */
+	private static void drawSlots(GuiGraphicsExtractor graphics, int[] slots) {
+		int[] cards = new int[slots.length];
+		for (int i = 0; i < slots.length; i++) {
+			cards[i] = slots[i] + 1;
+		}
+		dev.stray.client.render.RoundRect.cards(graphics, cards, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.RAISED, SignatureLook.LINE);
 	}
 
-	private static void drawStack(GuiGraphicsExtractor graphics, Font font, ItemStack stack, int sx, int sy, boolean over) {
-		if (stack != null && !stack.isEmpty()) {
-			graphics.item(stack, sx + 1, sy + 1);
-			graphics.itemDecorations(font, stack, sx + 1, sy + 1);
+	/** Items waiting for {@link #drawStacks}: one group per page, with the x and y of each slot. */
+	private static final class Stacks {
+		private final int[] slots;
+		private final ItemStack[] items;
+		/** The slot under the mouse, or -1. */
+		private int over = -1;
+
+		private Stacks(int[] slots) {
+			this.slots = slots;
+			this.items = new ItemStack[slots.length / 2];
 		}
-		if (over) {
-			GuiDraw.roundedFine(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, 0x1EFFFFFF);
-			GuiDraw.hairline(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
+	}
+
+	/** Enchanted items are drawn again about 30 times a second here, in this many turns spread over the frames. */
+	private static final int TURNS = 16;
+	private static final long TURN_NANOS = 1_000_000_000L / 30L / TURNS;
+	private static boolean takingTurns;
+	private static long turn;
+	/** How many turns came up since the last frame. */
+	private static long turnsDue;
+
+	private static void nextTurn() {
+		long now = System.nanoTime() / TURN_NANOS;
+		turnsDue = takingTurns ? now - turn : TURNS;
+		turn = now;
+		takingTurns = true;
+	}
+
+	/** Whether an animated item's cached icon is due to be drawn again; always while the overlay is closed. */
+	public static boolean animateNow(Object item) {
+		return !takingTurns || Math.floorMod(turn - item.hashCode(), (long) TURNS) < turnsDue;
+	}
+
+	private static final List<Stacks> waiting = new ArrayList<>();
+
+	private static Stacks stacks(int[] slots) {
+		Stacks group = new Stacks(slots);
+		waiting.add(group);
+		return group;
+	}
+
+	/**
+	 * Draws the waiting items, then everything on top of them. The GUI compares each item with all
+	 * others in its layer to see if they overlap, so every group gets layers of its own; keeping
+	 * items and what's on them apart still lets the GPU draw each kind in one go.
+	 */
+	private static void drawStacks(GuiGraphicsExtractor graphics, Font font) {
+		for (Stacks group : waiting) {
+			graphics.nextStratum();
+			for (int i = 0; i < group.items.length; i++) {
+				ItemStack stack = group.items[i];
+				if (stack != null && !stack.isEmpty()) {
+					graphics.item(stack, group.slots[i * 2] + 1, group.slots[i * 2 + 1] + 1);
+				}
+			}
 		}
+		for (Stacks group : waiting) {
+			graphics.nextStratum();
+			for (int i = 0; i < group.items.length; i++) {
+				int sx = group.slots[i * 2] + 1;
+				int sy = group.slots[i * 2 + 1] + 1;
+				ItemStack stack = group.items[i];
+				if (stack != null && !stack.isEmpty()) {
+					graphics.itemDecorations(font, stack, sx, sy);
+				}
+				if (i == group.over) {
+					GuiDraw.roundedFine(graphics, sx, sy, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, 0x1EFFFFFF);
+					GuiDraw.hairline(graphics, sx, sy, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
+				}
+			}
+		}
+		waiting.clear();
 	}
 
 	/** Screen position of player inventory slot i (0-8 hotbar, 9-35 main). */
@@ -867,6 +980,7 @@ public final class StorageOverlay {
 		}
 		if (lastScreen != null && !(client.gui.screen() instanceof AbstractContainerScreen<?> open && handles(open))) {
 			lastScreen = null;
+			takingTurns = false;
 			bigPage = -1;
 			bigShown = false;
 			finishRename(true);
