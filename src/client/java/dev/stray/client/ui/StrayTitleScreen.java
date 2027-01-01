@@ -37,6 +37,11 @@ public class StrayTitleScreen extends Screen {
 	public static final String[] LAYOUTS = {"Window", "Molten", "Cards"};
 	public static final int MOLTEN = 1;
 	public static final int CARDS = 2;
+	/** How the menu comes in when it opens, in the order of the Look card's dropdown. */
+	public static final String[] ANIMATIONS = {"Off", "Fade", "Slide", "Cascade"};
+	public static final int ANIM_OFF = 0;
+	public static final int ANIM_FADE = 1;
+	public static final int ANIM_SLIDE = 2;
 
 	private static final int SOFT = 0xB8FFFFFF;
 	private static final int FOOT = 0xA0FFFFFF;
@@ -44,12 +49,13 @@ public class StrayTitleScreen extends Screen {
 	private static final float BUTTON_H = 18;
 	private static final float BUTTON_GAP = 3;
 	private static final float SPLIT_GAP = 3;
+	/** How far a part of the Window layout travels while it comes in. */
+	private static final float RISE = 12f;
 
 	private final List<Hit> hits = new ArrayList<>();
 	private final long openedNs = System.nanoTime();
 	private long lastNs = openedNs;
 	private float dt = 0.016f;
-	private float appear;
 	private String status = "";
 	private long statusNs;
 
@@ -71,7 +77,6 @@ public class StrayTitleScreen extends Screen {
 	@Override
 	protected void init() {
 		Theme.refresh();
-		appear = 1f;
 		status = "";
 		if (!dev.stray.Edition.LEGIT) {
 			AccountStore.rememberLauncher(minecraft);
@@ -118,8 +123,6 @@ public class StrayTitleScreen extends Screen {
 			}
 			return;
 		}
-		float fade = appear;
-
 		float colW = BUTTON_W;
 		float colX = (width - colW) * 0.5f;
 		// Stray Legit has no account manager, so one row less.
@@ -131,25 +134,38 @@ public class StrayTitleScreen extends Screen {
 		float pad = 8f;
 		float winY = colY - 18 - pad;
 		float winH = 18 + (BUTTON_H + BUTTON_GAP) * rows + 4 + BUTTON_H + pad * 2;
+		float fade = opening(0);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0f, away(fade) * RISE);
 		if (fade > 0.02f) {
 			SignatureLook.window(graphics, colX - pad, winY, colW + pad * 2, winH, fade);
 		}
+		graphics.pose().popMatrix();
+		fade = opening(1);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0f, away(fade) * RISE);
 		float wordY = GuiDraw.middle(colY - 18, 16);
 		GuiDraw.title(graphics, font, "stray", colX + 2, wordY, Anim.fade(SignatureLook.TEXT, fade));
 		GuiDraw.title(graphics, font, ".", colX + 2 + GuiDraw.titleWidth(font, "stray"), wordY, Anim.fade(SignatureLook.accent(), fade));
 		String ver = "v" + Utils.modVersion();
 		GuiDraw.small(graphics, font, ver, colX + colW - 2 - GuiDraw.smallWidth(font, ver), GuiDraw.middle(colY - 18, 16), Anim.fade(SignatureLook.MUTED, fade));
 
+		graphics.pose().popMatrix();
+
 		float y = colY;
-		y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Singleplayer", true, fade, this::openSingleplayer);
-		y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Multiplayer", multiplayerOpen(), fade, this::openMultiplayer);
+		int part = 2;
+		y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Singleplayer", true, opening(part++), this::openSingleplayer);
+		y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Multiplayer", multiplayerOpen(), opening(part++), this::openMultiplayer);
 		if (!dev.stray.Edition.LEGIT) {
-			y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Accounts", true, fade, this::openAccounts);
+			y = button(graphics, font, mouseX, mouseY, colX, y, colW, "Accounts", true, opening(part++), this::openAccounts);
 		}
 		y += 4;
 		float half = (colW - SPLIT_GAP) * 0.5f;
+		fade = opening(part);
 		button(graphics, font, mouseX, mouseY, colX, y, half, "Options", true, fade, this::openOptions);
 		button(graphics, font, mouseX, mouseY, colX + half + SPLIT_GAP, y, half, "Quit", true, fade, this::quit);
+		// The text around the edge only fades in.
+		fade = opening(0);
 
 		String user = minecraft.getUser() == null ? "" : minecraft.getUser().getName();
 		if (!dev.stray.Edition.LEGIT && !user.isBlank()) {
@@ -263,7 +279,7 @@ public class StrayTitleScreen extends Screen {
 			// The space a risen card leaves still counts as the card, or it would flicker at its foot.
 			boolean hovered = entry.enabled && GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
 			float on = SignatureLook.spring("title-" + entry.key, hovered);
-			card(graphics, font, entry, x, y - on * 12 * s + (1f - in) * 22 * s, w, h, s, Mth.clamp(on, 0f, 1f), in);
+			card(graphics, font, entry, x, y - on * 12 * s + away(in) * 22 * s, w, h, s, Mth.clamp(on, 0f, 1f), in);
 			if (entry.enabled) {
 				hits.add(new Hit(x, y, w, h, entry.action));
 			}
@@ -341,10 +357,34 @@ public class StrayTitleScreen extends Screen {
 
 	/** How far the {@code i}th part has come in since the screen was first opened, 0 to 1. */
 	private float opening(int i) {
-		if (ExMotion.reduced()) {
+		int animation = animation();
+		if (animation == ANIM_OFF) {
 			return 1f;
 		}
-		return SignatureLook.ease((System.nanoTime() - openedNs) / 1.0e9f / 0.45f - i * 0.13f);
+		float seconds = (System.nanoTime() - openedNs) / 1.0e9f;
+		return switch (animation) {
+			// Everything at once.
+			case ANIM_FADE, ANIM_SLIDE -> SignatureLook.ease(seconds / 0.45f);
+			// One part after another.
+			default -> SignatureLook.ease(seconds / 0.45f - i * 0.13f);
+		};
+	}
+
+	/** How far from its place a part still is, 1 to 0: nothing for Fade, which only fades. */
+	private float away(float in) {
+		return animation() == ANIM_FADE ? 0f : 1f - in;
+	}
+
+	/** Off in Look's "Main menu animation": Molten's own entrance (MoltenMenu) is skipped too. */
+	static boolean animationOff() {
+		return animation() == ANIM_OFF;
+	}
+
+	/** The picked entrance; Reduce motion leaves only the fade. */
+	private static int animation() {
+		StrayConfig config = StrayConfig.get();
+		int picked = config == null ? ANIMATIONS.length - 1 : Mth.clamp(config.mainMenuAnimation, 0, ANIMATIONS.length - 1);
+		return picked != ANIM_OFF && ExMotion.reduced() ? ANIM_FADE : picked;
 	}
 
 	private float button(
@@ -361,12 +401,15 @@ public class StrayTitleScreen extends Screen {
 		Runnable action
 	) {
 		boolean hovered = enabled && GuiDraw.hovered(mouseX, mouseY, x, y, w, BUTTON_H);
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(0f, away(fade) * RISE);
 		GuiDraw.alphaScale = fade;
 		SignatureLook.control(graphics, x, y, w, BUTTON_H, hovered, false);
 		GuiDraw.alphaScale = 1f;
 		int text = enabled ? SignatureLook.TEXT : SignatureLook.FAINT;
 		float textX = x + (w - GuiDraw.menuWidth(font, label)) * 0.5f;
 		GuiDraw.menu(graphics, font, label, textX, GuiDraw.middle(y, BUTTON_H), Anim.fade(text, fade));
+		graphics.pose().popMatrix();
 		if (enabled) {
 			hits.add(new Hit(x, y, w, BUTTON_H, action));
 		}
@@ -415,7 +458,6 @@ public class StrayTitleScreen extends Screen {
 		long now = System.nanoTime();
 		dt = Math.min(0.05f, (now - lastNs) / 1_000_000_000f);
 		lastNs = now;
-		appear = 1f;
 	}
 
 	private boolean multiplayerOpen() {

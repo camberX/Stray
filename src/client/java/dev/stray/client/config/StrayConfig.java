@@ -147,6 +147,8 @@ public final class StrayConfig {
 	public boolean classicMenu = false;
 	/** The main menu background: an index into TitleBackdrop.BACKGROUNDS (Light rain, Horizon grid, Molten haze, Panorama). */
 	public int mainMenuBackground = 0;
+	/** How the main menu comes in when it opens: an index into StrayTitleScreen.ANIMATIONS (Off, Fade, Rise, Cascade). */
+	public int mainMenuAnimation = 3;
 	/** The main menu's layout: an index into StrayTitleScreen.LAYOUTS (Window, Molten, Cards). */
 	public int mainMenuLayout = 0;
 	/** Configs (ConfigStore): the one loaded or saved last, and what loading one changes. */

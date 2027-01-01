@@ -43,7 +43,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	private static final int SIDE = 128;
 	private static final int ITEM_H = 14;
 	private static final String[] COLOR_MODES = {"None", "Hex", "Gradient", "Dye", "Animated", "Armor"};
-	private static final String[] SKIN_MODES = {"None", "Animated", "SkyBlock", "Texture"};
+	private static final String[] SKIN_MODES = {"None", "Skins", "SkyBlock", "Texture"};
 
 	private enum ListKind { NONE, DYE, ANIMATED_DYE, ARMOR_COLOR, SKULL, MODEL }
 
@@ -88,10 +88,9 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		EquipmentSlot equipSlot = equippable == null ? null : equippable.slot();
 		boolean armorSlot = equipSlot != null && equipSlot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR;
 		this.slot = armorSlot ? equipSlot : null;
-		// Leather armor, or anything already carrying a dye color (Hypixel dyed armor).
-		this.dyeable = armorSlot && !head && (stack.has(DataComponents.DYED_COLOR)
-			|| stack.is(Items.LEATHER_HELMET) || stack.is(Items.LEATHER_CHESTPLATE)
-			|| stack.is(Items.LEATHER_LEGGINGS) || stack.is(Items.LEATHER_BOOTS));
+		// Every armor piece takes a color: leather the vanilla way, the rest (iron, gold,
+		// diamond...) tinted over their own texture (CustomItems.anyArmorTint).
+		this.dyeable = armorSlot && !head;
 		this.trimmable = armorSlot && !head && stack.is(ItemTags.TRIMMABLE_ARMOR);
 		this.shared = CustomItems.sharedKey(CustomItems.keyOf(stack));
 		CustomItems.ColorSpec color = data.color;

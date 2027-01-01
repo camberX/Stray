@@ -80,7 +80,7 @@ public final class MoltenMenu {
 
 	/** How far something that starts after {@code delay} seconds has come in, 0 to 1. */
 	static float in(float delay) {
-		return ExMotion.reduced() ? 1f : SignatureLook.ease((time() - delay) / 0.5f);
+		return ExMotion.reduced() || StrayTitleScreen.animationOff() ? 1f : SignatureLook.ease((time() - delay) / 0.5f);
 	}
 
 	/** The same for the widgets of the game's menus: from top to bottom. */
