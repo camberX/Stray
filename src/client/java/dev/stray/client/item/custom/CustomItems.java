@@ -789,6 +789,30 @@ public final class CustomItems {
 		}
 	}
 
+	/** Put first in an item's tint list to say "tint every quad with the next value" (ItemFeatureRendererMixin). */
+	public static final int TINT_ALL = 0x005A7A11;
+
+	/**
+	 * The color for armor that has no dyeable layer of its own (chainmail, iron, gold, diamond,
+	 * netherite...), as ARGB, or null. Leather keeps the vanilla dye path, heads their skin.
+	 */
+	public static Integer anyArmorTint(ItemStack stack) {
+		if (stack == null || stack.isEmpty() || stack.is(Items.PLAYER_HEAD)
+			|| stack.is(Items.LEATHER_HELMET) || stack.is(Items.LEATHER_CHESTPLATE) || stack.is(Items.LEATHER_LEGGINGS) || stack.is(Items.LEATHER_BOOTS)) {
+			return null;
+		}
+		Data data = get(stack);
+		if (data == null || data.color == null) {
+			return null;
+		}
+		Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
+		if (equippable == null || equippable.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR) {
+			return null;
+		}
+		Integer rgb = color(stack, data);
+		return rgb == null ? null : 0xFF000000 | rgb;
+	}
+
 	/** The rgb an item shows right now, or null for its own color. */
 	public static Integer color(ItemStack stack, Data data) {
 		ColorSpec spec = data == null ? null : data.color;
