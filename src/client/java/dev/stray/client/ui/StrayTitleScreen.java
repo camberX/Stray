@@ -57,6 +57,7 @@ public class StrayTitleScreen extends Screen {
 	private long lastNs = openedNs;
 	private float dt = 0.016f;
 	private String status = "";
+	private long statusNs;
 
 	public StrayTitleScreen() {
 		super(Component.translatable("narrator.screen.title"));
@@ -205,8 +206,9 @@ public class StrayTitleScreen extends Screen {
 		return list;
 	}
 
-	/** Big text on the left and nothing else. */
+	/** Big text on the left and nothing else. {@link MoltenMenu} has its motion. */
 	private void molten(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		MoltenMenu.frame(this, mouseX, mouseY);
 		List<Entry> entries = entries();
 		entries.add(new Entry("quit", "Quit", "", "", true, this::quit));
 		float s = Math.min(1f, Math.min(width / 640f, height / 400f));
@@ -214,32 +216,47 @@ public class StrayTitleScreen extends Screen {
 		float step = 24 * s;
 		float logo = 82 * s;
 		float y = Math.max(24f, (height - logo - step * entries.size()) * 0.46f);
-		float in = opening(0);
-		wordmark(graphics, font, x - 3 * s - away(in) * 14f, y, 5.2f * s, in);
+		MoltenMenu.wordmark(graphics, font, "stray", x - 3 * s, y, 5.2f * s);
 		y += logo;
 		float size = 1.65f * s;
 		for (int i = 0; i < entries.size(); i++) {
 			Entry entry = entries.get(i);
-			in = opening(i + 1);
+			float in = MoltenMenu.in(0.42f + i * 0.08f);
 			float w = width(font, entry.label, size, false);
 			boolean hovered = entry.enabled && GuiDraw.hovered(mouseX, mouseY, x - 6, y - 5 * s, w + 22 * s, step);
 			float on = SignatureLook.spring("title-" + entry.key, hovered);
-			float lit = Mth.clamp(on, 0f, 1f);
-			if (lit > 0.02f) {
-				float h = 14 * s * lit;
-				GuiDraw.roundedFine(graphics, x, y + 8 * s - h * 0.5f, 2, h, 1, Anim.fade(SignatureLook.accent(), in * lit));
-			}
-			int color = entry.enabled ? Anim.fade(SignatureLook.TEXT, 0.68f + 0.32f * lit) : SignatureLook.FAINT;
-			label(graphics, font, entry.label, x + on * 10 * s - away(in) * 14f, y, size, Anim.fade(color, in), false);
+			MoltenMenu.line(graphics, font, entry.label, x, y, y + 8 * s, size, on, 10 * s, in, entry.enabled, SignatureLook.FAINT);
 			if (entry.enabled) {
 				hits.add(new Hit(x - 6, y - 5 * s, w + 22 * s, step, entry.action));
 			}
 			y += step;
 		}
 		if (!status.isBlank()) {
-			GuiDraw.small(graphics, font, status, x, y + 4, Theme.WARN);
+			float in = ExMotion.reduced() ? 1f : SignatureLook.ease((System.nanoTime() - statusNs) / 1.0e9f / 0.35f);
+			GuiDraw.small(graphics, font, status, x - (1f - in) * 12f, y + 4, Anim.fade(Theme.WARN, in));
 		}
-		corners(graphics, font, mouseX, mouseY, false);
+		edges(graphics, font, mouseX, mouseY, MoltenMenu.in(0.85f));
+	}
+
+	/** Molten's small text: the top line comes down, the links come up. */
+	private void edges(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float in) {
+		float top = 12 - (1f - in) * 10f;
+		float bottom = height - 20 + (1f - in) * 10f;
+		String user = minecraft.getUser() == null ? "" : minecraft.getUser().getName();
+		if (!dev.stray.Edition.LEGIT && !user.isBlank()) {
+			edge(graphics, font, mouseX, mouseY, width - 14 - GuiDraw.smallWidth(font, user), top, user, in, this::openAccounts);
+		}
+		GuiDraw.small(graphics, font, "v" + Utils.modVersion() + "   Minecraft " + SharedConstants.getCurrentVersion().name(), 14, top, Anim.fade(FOOT, in));
+		edge(graphics, font, mouseX, mouseY, 14, bottom, "Language", in, this::openLanguage);
+		edge(graphics, font, mouseX, mouseY, 28 + GuiDraw.smallWidth(font, "Language"), bottom, "Accessibility", in, this::openAccessibility);
+		String copy = "Copyright Mojang AB. Do not distribute!";
+		edge(graphics, font, mouseX, mouseY, width - 14 - GuiDraw.smallWidth(font, copy), bottom, copy, in, this::openCredits);
+	}
+
+	private void edge(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, String label, float in, Runnable action) {
+		float w = GuiDraw.smallWidth(font, label);
+		MoltenMenu.link(graphics, font, label, x, y, FOOT, GuiDraw.hovered(mouseX, mouseY, x - 2, y - 2, w + 4, 12), in);
+		hits.add(new Hit(x - 2, y - 2, w + 4, 12, action));
 	}
 
 	/** Tall glass cards in the middle; the one under the mouse rises. */
@@ -358,6 +375,11 @@ public class StrayTitleScreen extends Screen {
 		return animation() == ANIM_FADE ? 0f : 1f - in;
 	}
 
+	/** Off in Look's "Main menu animation": Molten's own entrance (MoltenMenu) is skipped too. */
+	static boolean animationOff() {
+		return animation() == ANIM_OFF;
+	}
+
 	/** The picked entrance; Reduce motion leaves only the fade. */
 	private static int animation() {
 		StrayConfig config = StrayConfig.get();
@@ -454,6 +476,7 @@ public class StrayTitleScreen extends Screen {
 	private void openMultiplayer() {
 		if (!multiplayerOpen()) {
 			status = "Multiplayer is disabled on this account.";
+			statusNs = System.nanoTime();
 			return;
 		}
 		clickSound();

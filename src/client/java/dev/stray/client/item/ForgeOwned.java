@@ -2,6 +2,7 @@ package dev.stray.client.item;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.mining.MiningInfo;
 import dev.stray.client.mixin.AbstractContainerScreenAccessor;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.ClickLook;
@@ -21,6 +22,13 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.time.format.TextStyle;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -43,8 +51,14 @@ public final class ForgeOwned {
 	private ForgeOwned() {
 	}
 
-	/** The tooltip with your counts in it, or null to leave it as it is. */
+	/** The tooltip with your counts and the finish time in it, or null to leave it as it is. */
 	public static List<Component> withOwned(ItemStack stack, List<Component> lines) {
+		List<Component> counted = withCounts(stack, lines);
+		List<Component> timed = withFinishTime(stack, counted == null ? lines : counted);
+		return timed == null ? counted : timed;
+	}
+
+	private static List<Component> withCounts(ItemStack stack, List<Component> lines) {
 		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || stack == null || stack.isEmpty() || lines == null) {
 			return null;
 		}
@@ -69,6 +83,87 @@ public final class ForgeOwned {
 			}
 		}
 		return null;
+	}
+
+	// ------------------------------------------------------------------ when it is done
+
+	private static final Pattern TIME = Pattern.compile("(Time Remaining|Duration): (\\d.*)");
+
+	/**
+	 * Behind {@code Time Remaining: 13h 51m 40s} the time on your clock when that slot is done, and behind
+	 * a recipe's {@code Duration: 7h} when it would be if you started it now.
+	 */
+	private static List<Component> withFinishTime(ItemStack stack, List<Component> lines) {
+		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || stack == null || stack.isEmpty() || lines == null) {
+			return null;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || !client.isSameThread() || !(client.gui.screen() instanceof ContainerScreen screen)) {
+			return null;
+		}
+		boolean forge = plain(screen.getTitle()).equals("The Forge");
+		if (!forge && header(lines) < 0) {
+			return null;
+		}
+		for (int i = 0; i < lines.size(); i++) {
+			Matcher matcher = TIME.matcher(plain(lines.get(i)));
+			if (!matcher.matches() || forge != matcher.group(1).startsWith("Time")) {
+				continue;
+			}
+			long left = MiningInfo.durationMs(matcher.group(2));
+			if (left <= 0L) {
+				return null;
+			}
+			long now = System.currentTimeMillis();
+			long at = now + left;
+			if (forge) {
+				// The text can be older than now; the menu was read when it was new.
+				long known = MiningInfo.forgeReadyAt(slotOf(screen, stack) - 9, plain(stack.getHoverName()));
+				at = known > 0L && Math.abs(known - at) < 5 * 60_000L ? known : at;
+			}
+			List<Component> out = new ArrayList<>(lines);
+			out.set(i, Component.empty().append(lines.get(i)).append(Component.literal(" - ").withStyle(ChatFormatting.DARK_GRAY))
+				.append(Component.literal(clock(at, now)).withStyle(ChatFormatting.YELLOW)));
+			return out;
+		}
+		return null;
+	}
+
+	private static int slotOf(ContainerScreen screen, ItemStack stack) {
+		for (Slot slot : screen.getMenu().slots) {
+			if (slot.getItem() == stack) {
+				return slot.index;
+			}
+		}
+		return -1;
+	}
+
+	/** Java goes by the language alone, but Linux has a setting of its own for how times are written. */
+	private static final Locale TIME_LOCALE = timeLocale();
+
+	private static Locale timeLocale() {
+		for (String name : new String[]{"LC_ALL", "LC_TIME"}) {
+			String value = System.getenv(name);
+			Matcher matcher = Pattern.compile("([a-z]{2,3})_([A-Z]{2}).*").matcher(value == null ? "" : value);
+			if (matcher.matches()) {
+				return Locale.of(matcher.group(1), matcher.group(2));
+			}
+		}
+		return Locale.getDefault(Locale.Category.FORMAT);
+	}
+
+	/** "18:05", "tomorrow 06:32" or "Sat 14:10", in the computer's time zone and way of writing the time. */
+	static String clock(long at, long now) {
+		ZoneId zone = ZoneId.systemDefault();
+		ZonedDateTime done = Instant.ofEpochMilli(at).atZone(zone);
+		long days = ChronoUnit.DAYS.between(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), done.toLocalDate());
+		String time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(TIME_LOCALE).format(done).replace('\u202F', ' ');
+		if (days <= 0L) {
+			return time;
+		}
+		String day = days == 1L ? "tomorrow" : days < 7L ? done.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.ENGLISH)
+			: DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH).format(done);
+		return day + " " + time;
 	}
 
 	/** The line {@code Items Required} of a forge recipe, or -1. Garden visitors have one too, but no duration. */
@@ -179,7 +274,8 @@ public final class ForgeOwned {
 		Theme.refresh();
 		Font font = client.font;
 		String title = "You have";
-		String note = ItemStorage.sawSacks() ? "Sacks + inventory" : "Open your sacks once";
+		// Only while the sacks are still missing from the counts.
+		String note = ItemStorage.sawSacks() ? "" : "Open your sacks once";
 		int widest = Math.max(font.width(title), font.width(note));
 		for (Row row : rows) {
 			widest = Math.max(widest, SLOT + 4 + Math.max(font.width(row.name), font.width(number(owned.getOrDefault(row.id, 0L)) + need(row))));
@@ -196,7 +292,7 @@ public final class ForgeOwned {
 			return; // no space beside the menu at this GUI scale
 		}
 		int w = Math.min(widest + PAD * 2, room);
-		int h = PAD + LINE + rows.size() * ROW + 2 + LINE - 2 + PAD;
+		int h = PAD + LINE + rows.size() * ROW - (ROW - SLOT) + (note.isEmpty() ? 0 : LINE + 2) + PAD;
 		int x = onLeft ? left - w - 4 : right + 4;
 		int y = access.stray$topPos() - margin;
 		if (themed) {
@@ -218,7 +314,9 @@ public final class ForgeOwned {
 			graphics.text(font, need(row), textX + font.width(count), rowY + 9, label, false);
 			rowY += ROW;
 		}
-		graphics.text(font, fit(font, note, w - PAD * 2), x + PAD, rowY + 2, label, false);
+		if (!note.isEmpty()) {
+			graphics.text(font, fit(font, note, w - PAD * 2), x + PAD, rowY + 2, label, false);
+		}
 	}
 
 	private record Row(String id, String name, ItemStack icon, long need) {

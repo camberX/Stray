@@ -30,6 +30,8 @@ public final class TitleBackdrop {
 	private static final int GROUPS = 3;
 	private static final net.minecraft.resources.Identifier TAIL = dev.stray.Stray.id("dynamic/rain_tail");
 	private static final net.minecraft.resources.Identifier GLOW = dev.stray.Stray.id("dynamic/rain_glow");
+	/** A light without the rain's bright core. */
+	private static final net.minecraft.resources.Identifier SOFT = dev.stray.Stray.id("dynamic/soft_glow");
 	private static boolean rainTextures;
 
 	/**
@@ -78,6 +80,50 @@ public final class TitleBackdrop {
 			int glowAlpha = Math.round((0.35f + 0.65f * z) * 255f);
 			GuiDraw.quads(graphics, TAIL, pose, tails[g], count[g], (tailAlpha << 24) | accent);
 			GuiDraw.quads(graphics, GLOW, pose, glows[g], count[g], (glowAlpha << 24) | accent);
+		}
+	}
+
+	/** One soft light. */
+	public static void glow(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, int color) {
+		if (rainTextures()) {
+			float[] quad = new float[8];
+			put(quad, 0, x0, y0, x1, y1);
+			GuiDraw.quads(graphics, SOFT, new org.joml.Matrix3x2f(graphics.pose()), quad, 1, color);
+		}
+	}
+
+	/**
+	 * Sparks rising out of the molten haze: like the rain they have no state, only the clock and
+	 * their number. They sway, flicker, and burn out on the way up.
+	 */
+	private static void sparks(GuiGraphicsExtractor graphics, int width, int height) {
+		if (dev.stray.client.ui.ExMotion.reduced() || !rainTextures()) {
+			return;
+		}
+		float t = (System.nanoTime() - START) / 1.0e9f;
+		float risen = dev.stray.client.ui.MoltenMenu.haze()[0];
+		int sparks = Math.max(14, Math.round(width / 22f));
+		float[][] quads = new float[GROUPS][sparks * 8];
+		int[] count = new int[GROUPS];
+		for (int i = 0; i < sparks; i++) {
+			int group = i % GROUPS;
+			float pass = hash(i, 23) + t * (0.045f + 0.07f * hash(i, 5));
+			int cycle = (int) Math.floor(pass);
+			float life = pass - cycle;
+			float top = 0.45f + 0.55f * hash(i * 17 + cycle, 9);
+			float y = height * (1.03f - life * top);
+			float x = hash(i * 31 + cycle, 3) * width + (float) Math.sin(t * (0.5f + hash(i, 13)) + i) * (6f + 14f * life);
+			// Comes up out of the edge, and is burnt out before it gets where it was going.
+			float size = (2.2f + 1.5f * group) * Math.min(1f, life * 12f) * (1f - life) * risen;
+			size *= 0.8f + 0.2f * (float) Math.sin(t * (7f + 5f * hash(i, 19)) + i * 2.4f);
+			if (size > 0.15f) {
+				put(quads[group], count[group]++ * 8, x - size * 5f, y - size * 5f, x + size * 5f, y + size * 5f);
+			}
+		}
+		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
+		int hot = dev.stray.client.ui.PanelLook.lerp(dev.stray.client.ui.SignatureLook.accent(), 0xFFFFFFFF, 0.45f) & 0xFFFFFF;
+		for (int g = 0; g < GROUPS; g++) {
+			GuiDraw.quads(graphics, GLOW, pose, quads[g], count[g], (0x90 + 0x30 * g << 24) | hot);
 		}
 	}
 
@@ -157,6 +203,7 @@ public final class TitleBackdrop {
 		}
 		int n = 64;
 		com.mojang.blaze3d.platform.NativeImage glow = new com.mojang.blaze3d.platform.NativeImage(n, n, false);
+		com.mojang.blaze3d.platform.NativeImage soft = new com.mojang.blaze3d.platform.NativeImage(n, n, false);
 		for (int y = 0; y < n; y++) {
 			for (int x = 0; x < n; x++) {
 				float dx = (x + 0.5f) / n * 2f - 1f;
@@ -166,10 +213,13 @@ public final class TitleBackdrop {
 				float halo = 0.09f * (float) Math.exp(-(d / 0.28f) * (d / 0.28f)) + 0.035f * (float) Math.exp(-(d / 0.6f) * (d / 0.6f));
 				float a = d >= 1f ? 0f : Math.min(1f, core + halo);
 				glow.setPixel(x, y, (channel(a * 255f) << 24) | 0xFFFFFF);
+				float s = d >= 1f ? 0f : (float) Math.exp(-(d / 0.5f) * (d / 0.5f)) * (1f - d * d);
+				soft.setPixel(x, y, (channel(s * 255f) << 24) | 0xFFFFFF);
 			}
 		}
 		client.getTextureManager().register(TAIL, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-rain-tail", tail));
 		client.getTextureManager().register(GLOW, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-rain-glow", glow));
+		client.getTextureManager().register(SOFT, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-soft-glow", soft));
 		rainTextures = true;
 		return true;
 	}
@@ -327,6 +377,15 @@ public final class TitleBackdrop {
 	}
 
 	public static void draw(GuiGraphicsExtractor graphics, int width, int height) {
+		background(graphics, width, height);
+		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		if (graphics != null && config != null && config.mainMenuLayout == dev.stray.client.ui.StrayTitleScreen.MOLTEN
+			&& (dev.stray.client.ui.MenuLayouts.leftShade() || net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof dev.stray.client.ui.StrayTitleScreen)) {
+			sparks(graphics, width, height);
+		}
+	}
+
+	private static void background(GuiGraphicsExtractor graphics, int width, int height) {
 		if (graphics == null || width <= 0 || height <= 0) {
 			return;
 		}

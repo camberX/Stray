@@ -573,7 +573,7 @@ public final class ClickGui {
 		java.util.Map.entry("Raw mats", "Tracks raw materials you gather. Set it with /st rawmats <item> [count]; the count can be a sum like 5*64. Count ones you have takes finished ones you already own off the goal."),
 		java.util.Map.entry("Pristine procs", "Coins and gems burst out of the block on a PRISTINE proc, with what it is worth. Sounds get higher with procs in a row. Your own sounds and pictures can be used. From Kamie's GlassAddons."),
 		java.util.Map.entry("Proc tracker", "How often each size of PRISTINE proc and Gemstone Spread happen, gemstones mined and what the procs were worth. From Kamie's GlassAddons."),
-		java.util.Map.entry("Forge recipes", "Shows how many of each forge ingredient you have: in the tooltip of every recipe, and in a panel beside the one you picked. Counts your inventory and sacks only, not the ender chest or backpacks."),
+		java.util.Map.entry("Forge recipes", "Shows how many of each forge ingredient you have: in the tooltip of every recipe, and in a panel beside the one you picked. Forge times also show when they are done on your clock. Counts your inventory and sacks only, not the ender chest or backpacks."),
 		java.util.Map.entry("Forge planner", "Forge items you want (/forgecraft add <item> [count], where the count can be a sum like 5*2) broken down into the materials you need, with what you have, and each forge step with its forge time."),
 		java.util.Map.entry("Inventory", "Your inventory on the HUD."),
 		java.util.Map.entry("Custom title", "Changes the game window's title."),
