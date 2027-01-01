@@ -19,6 +19,7 @@ import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -68,7 +69,7 @@ public final class ForgeOwned {
 		}
 		int header = header(lines);
 		if (header >= 0) {
-			return withCounts(lines, header, ItemStorage.usable(client.player));
+			return withCounts(lines, header, client.player);
 		}
 		if (showsRecipe(screen)) {
 			String id = idOf(stack);
@@ -76,8 +77,7 @@ public final class ForgeOwned {
 			if (need > 0L) {
 				List<Component> out = new ArrayList<>(lines);
 				out.add(Component.empty());
-				out.add(count(Component.literal("You have: ").withStyle(ChatFormatting.GRAY),
-					ItemStorage.usable(client.player).getOrDefault(id, 0L), need));
+				out.add(count(Component.literal("You have: ").withStyle(ChatFormatting.GRAY), owned(client.player, id, need), need));
 				unknownSacks(out, out.size());
 				return out;
 			}
@@ -180,7 +180,7 @@ public final class ForgeOwned {
 		return -1;
 	}
 
-	private static List<Component> withCounts(List<Component> lines, int header, Map<String, Long> have) {
+	private static List<Component> withCounts(List<Component> lines, int header, Player player) {
 		List<Component> out = new ArrayList<>(lines);
 		boolean any = false;
 		int i = header + 1;
@@ -197,7 +197,7 @@ public final class ForgeOwned {
 			}
 			long need = matcher.group(2) == null ? 1L : Text.count(matcher.group(2));
 			MutableComponent line = Component.empty().append(out.get(i)).append(Component.literal(" - have ").withStyle(ChatFormatting.DARK_GRAY));
-			out.set(i, count(line, have.getOrDefault(SkyblockRecipes.normalize(id), 0L), need));
+			out.set(i, count(line, owned(player, SkyblockRecipes.normalize(id), need), need));
 			any = true;
 		}
 		if (!any) {
@@ -207,8 +207,23 @@ public final class ForgeOwned {
 		return out;
 	}
 
-	private static MutableComponent count(MutableComponent line, long have, long need) {
-		return line.append(Component.literal(String.format(Locale.ROOT, "%,d", have)).withStyle(have >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
+	/** What you have of an ingredient, and how many of those are built into a drill. */
+	private record Owned(long count, long inDrill) {
+	}
+
+	/** The parts new drills are made from: a recipe asking for them doesn't upgrade the one in your drill. */
+	private static final java.util.Set<String> BASE_PARTS = java.util.Set.of("DRILL_ENGINE", "FUEL_TANK");
+
+	/** Upgrading a drill part takes the one before it, which is usually still in the drill. */
+	private static Owned owned(Player player, String id, long need) {
+		long have = ItemStorage.usable(player).getOrDefault(id, 0L);
+		long built = have >= need || BASE_PARTS.contains(id) ? 0L : Math.min(need - have, ItemStorage.inDrills(player).getOrDefault(id, 0L));
+		return new Owned(have + built, built);
+	}
+
+	private static MutableComponent count(MutableComponent line, Owned have, long need) {
+		line.append(Component.literal(String.format(Locale.ROOT, "%,d", have.count)).withStyle(have.count >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
+		return have.inDrill == 0L ? line : line.append(Component.literal(" (in your drill)").withStyle(ChatFormatting.GRAY));
 	}
 
 	private static void unknownSacks(List<Component> out, int at) {
@@ -270,15 +285,16 @@ public final class ForgeOwned {
 		if (recipe == null) {
 			return;
 		}
-		Map<String, Long> owned = ItemStorage.usable(client.player);
+		List<Owned> owned = rows.stream().map(row -> owned(client.player, row.id, row.need)).toList();
 		Theme.refresh();
 		Font font = client.font;
 		String title = "You have";
 		// Only while the sacks are still missing from the counts.
 		String note = ItemStorage.sawSacks() ? "" : "Open your sacks once";
 		int widest = Math.max(font.width(title), font.width(note));
-		for (Row row : rows) {
-			widest = Math.max(widest, SLOT + 4 + Math.max(font.width(row.name), font.width(number(owned.getOrDefault(row.id, 0L)) + need(row))));
+		for (int i = 0; i < rows.size(); i++) {
+			Row row = rows.get(i);
+			widest = Math.max(widest, SLOT + 4 + Math.max(font.width(row.name), font.width(number(owned.get(i).count) + need(row, owned.get(i)))));
 		}
 		// Sized and framed like the menu beside it, themed or not.
 		boolean themed = ContainerChrome.applies(screen);
@@ -304,14 +320,15 @@ public final class ForgeOwned {
 		graphics.text(font, title, x + PAD, y + PAD, label, false);
 		int rowY = y + PAD + LINE;
 		int textX = x + PAD + SLOT + 4;
-		for (Row row : rows) {
+		for (int i = 0; i < rows.size(); i++) {
+			Row row = rows.get(i);
 			ClickLook.solid(graphics, x + PAD, rowY, SLOT, SLOT, ClickLook.FILL, ClickLook.OUTLINE);
 			graphics.item(row.icon, x + PAD, rowY);
-			long have = owned.getOrDefault(row.id, 0L);
+			long have = owned.get(i).count;
 			String count = number(have);
 			graphics.text(font, fit(font, row.name, x + w - PAD - textX), textX, rowY, Theme.TEXT, false);
 			graphics.text(font, count, textX, rowY + 9, have >= row.need ? ENOUGH : MISSING, false);
-			graphics.text(font, need(row), textX + font.width(count), rowY + 9, label, false);
+			graphics.text(font, need(row, owned.get(i)), textX + font.width(count), rowY + 9, label, false);
 			rowY += ROW;
 		}
 		if (!note.isEmpty()) {
@@ -346,8 +363,8 @@ public final class ForgeOwned {
 		return String.format(Locale.ROOT, "%,d", value);
 	}
 
-	private static String need(Row row) {
-		return " / " + number(row.need);
+	private static String need(Row row, Owned have) {
+		return " / " + number(row.need) + (have.inDrill > 0L ? " in your drill" : "");
 	}
 
 	private static final int ENOUGH = 0xFF55FF55;

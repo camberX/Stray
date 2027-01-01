@@ -400,6 +400,36 @@ public final class ItemStorage {
 		return out;
 	}
 
+	private static final String[] DRILL_PARTS = {"drill_part_engine", "drill_part_fuel_tank", "drill_part_upgrade_module"};
+	private static int drillTick = Integer.MIN_VALUE;
+	private static int drillPlayer;
+	private static Map<String, Long> drillCache = Map.of();
+
+	/** The parts built into the drills in the inventory's 36 slots. */
+	public static Map<String, Long> inDrills(Player player) {
+		int id = System.identityHashCode(player);
+		if (player.tickCount == drillTick && id == drillPlayer) {
+			return drillCache;
+		}
+		Map<String, Long> out = new HashMap<>();
+		for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
+			if (stack.isEmpty()) {
+				continue;
+			}
+			CompoundTag extra = extra(stack);
+			for (String part : DRILL_PARTS) {
+				String item = extra.getStringOr(part, "");
+				if (!item.isBlank()) {
+					out.merge(SkyblockRecipes.normalize(item), 1L, Long::sum);
+				}
+			}
+		}
+		drillTick = player.tickCount;
+		drillPlayer = id;
+		drillCache = out;
+		return out;
+	}
+
 	private static int usableTick = Integer.MIN_VALUE;
 	private static int usablePlayer;
 	private static Map<String, Long> usableCache = Map.of();
