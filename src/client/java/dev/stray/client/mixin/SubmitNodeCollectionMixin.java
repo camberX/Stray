@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stray.client.item.custom.ItemTint;
 import dev.stray.client.visual.HeldItemShader;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollection;
@@ -26,6 +27,12 @@ public class SubmitNodeCollectionMixin {
 	@ModifyVariable(method = "submitModel", at = @At("HEAD"), argsOnly = true)
 	private RenderType stray$fillModel(RenderType original) {
 		return HeldItemShader.wrapSubmitted(original);
+	}
+
+	/** The third int is the model's color: a customized item's tint. */
+	@ModifyVariable(method = "submitModel", at = @At("HEAD"), argsOnly = true, ordinal = 2)
+	private int stray$tintModel(int original) {
+		return ItemTint.model(original);
 	}
 
 	@Inject(method = "submitModel", at = @At("RETURN"))

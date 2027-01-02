@@ -139,6 +139,8 @@ public final class CustomItems {
 	public static final class Data {
 		public String name;
 		public ColorSpec color;
+		/** Recolors the whole item (ItemTint). Armor uses {@link #color} instead. */
+		public ColorSpec tint;
 		public String trimMaterial;
 		public String trimPattern;
 		public SkinSpec skin;
@@ -153,7 +155,7 @@ public final class CustomItems {
 		public String item;
 
 		boolean empty() {
-			return (name == null || name.isEmpty()) && color == null && trimPattern == null && skin == null && glint == null
+			return (name == null || name.isEmpty()) && color == null && tint == null && trimPattern == null && skin == null && glint == null
 				&& (model == null || model.isEmpty());
 		}
 	}
@@ -813,6 +815,13 @@ public final class CustomItems {
 		return rgb == null ? null : 0xFF000000 | rgb;
 	}
 
+	/** The color the whole item is redrawn in, as ARGB, or null. */
+	public static Integer tint(ItemStack stack) {
+		Data data = stack == null || stack.isEmpty() ? null : get(stack);
+		Integer rgb = data == null || data.tint == null ? null : color(stack, data.tint);
+		return rgb == null ? null : 0xFF000000 | rgb;
+	}
+
 	/** The rgb an item shows right now, or null for its own color. */
 	public static Integer color(ItemStack stack, Data data) {
 		ColorSpec spec = data == null ? null : data.color;
@@ -826,6 +835,10 @@ public final class CustomItems {
 			int[] frames = ANIMATED_DYES.get(info.vanillaDye);
 			return frames == null ? null : frames[(int) ((ticks / 2 + offset(stack)) % frames.length)];
 		}
+		return color(stack, spec);
+	}
+
+	private static Integer color(ItemStack stack, ColorSpec spec) {
 		loadData();
 		switch (spec.type == null ? "" : spec.type) {
 			case "static" -> {

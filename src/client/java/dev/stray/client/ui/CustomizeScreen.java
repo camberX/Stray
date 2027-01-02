@@ -30,8 +30,8 @@ import java.util.Map;
 
 /**
  * Item customization editor for the held item. Every item gets a name, a
- * model (another Minecraft item's texture) and glint; dyeable armor gets a
- * color, trimmable armor a trim, heads a skin. Dyes, skulls and models are
+ * model (another Minecraft item's texture), glint and a tint, which for armor
+ * is its dye color; trimmable armor gets a trim, heads a skin. Dyes, skulls and models are
  * picked from a scrolling list with previews. Changes apply live and save
  * on close. Options follow SkyOcean's customization
  * (https://github.com/meowdding/SkyOcean, MIT).
@@ -93,7 +93,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		this.dyeable = armorSlot && !head;
 		this.trimmable = armorSlot && !head && stack.is(ItemTags.TRIMMABLE_ARMOR);
 		this.shared = CustomItems.sharedKey(CustomItems.keyOf(stack));
-		CustomItems.ColorSpec color = data.color;
+		CustomItems.ColorSpec color = color();
 		if (color != null) {
 			colorMode = switch (color.type == null ? "" : color.type) {
 				case "static" -> color.fromArmor() ? 5 : 1;
@@ -171,6 +171,23 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		}
 	}
 
+	/** What the color row edits: armor has its dye color, every other item a tint. */
+	private CustomItems.ColorSpec color() {
+		return dyeable ? data.color : data.tint;
+	}
+
+	private String colorName() {
+		return dyeable ? "Color" : "Tint";
+	}
+
+	private void color(CustomItems.ColorSpec spec) {
+		if (dyeable) {
+			data.color = spec;
+		} else {
+			data.tint = spec;
+		}
+	}
+
 	@Override
 	protected void init() {
 		left = (width - W) / 2;
@@ -191,33 +208,32 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		});
 		y += ROW;
 
-		if (dyeable) {
-			addRenderableWidget(Button.builder(Component.literal(COLOR_MODES[colorMode]), button -> {
-				colorMode = (colorMode + 1) % COLOR_MODES.length;
-				button.setMessage(Component.literal(COLOR_MODES[colorMode]));
-				colorBox.setValue("");
-				applyColor("");
-				colorBox.setHint(Component.literal(colorHint()));
-				showList(colorList(), "");
-				layoutColor();
-			}).bounds(fieldX, y, 70, 18).build());
-			colorBox = box(fieldX + 74, y, fieldW - 74, "Color", colorHint(), colorText());
-			colorBox.setResponder(value -> {
-				applyColor(value);
-				if (colorList() != ListKind.NONE) {
-					showList(colorList(), value);
-				}
-			});
-			setButton = addRenderableWidget(Button.builder(Component.literal("Whole set"), button -> {
-				int pieces = data.color == null || !data.color.fromArmor() ? 0 : CustomItems.applyArmorSet(stack, slot, data.color.id);
-				button.setMessage(Component.literal(pieces == 1 ? "1 piece" : pieces + " pieces"));
-			}).bounds(fieldX + fieldW - 62, y, 62, 18)
-				.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-					"Gives every piece of this set you wear or carry the matching piece's color.")))
-				.build());
+		addRenderableWidget(Button.builder(Component.literal(COLOR_MODES[colorMode]), button -> {
+			// Copying an armor color only goes with armor.
+			colorMode = (colorMode + 1) % (dyeable ? COLOR_MODES.length : COLOR_MODES.length - 1);
+			button.setMessage(Component.literal(COLOR_MODES[colorMode]));
+			colorBox.setValue("");
+			applyColor("");
+			colorBox.setHint(Component.literal(colorHint()));
+			showList(colorList(), "");
 			layoutColor();
-			y += ROW;
-		}
+		}).bounds(fieldX, y, 70, 18).build());
+		colorBox = box(fieldX + 74, y, fieldW - 74, colorName(), colorHint(), colorText());
+		colorBox.setResponder(value -> {
+			applyColor(value);
+			if (colorList() != ListKind.NONE) {
+				showList(colorList(), value);
+			}
+		});
+		setButton = addRenderableWidget(Button.builder(Component.literal("Whole set"), button -> {
+			int pieces = color() == null || !color().fromArmor() ? 0 : CustomItems.applyArmorSet(stack, slot, color().id);
+			button.setMessage(Component.literal(pieces == 1 ? "1 piece" : pieces + " pieces"));
+		}).bounds(fieldX + fieldW - 62, y, 62, 18)
+			.tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+				"Gives every piece of this set you wear or carry the matching piece's color.")))
+			.build());
+		layoutColor();
+		y += ROW;
 
 		if (trimmable) {
 			int half = (fieldW - 4) / 2;
@@ -284,7 +300,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			.build());
 
 		if (listKind == ListKind.NONE) {
-			if (dyeable && colorList() != ListKind.NONE) {
+			if (colorList() != ListKind.NONE) {
 				showList(colorList(), "");
 			} else if (head && skinMode == 1) {
 				showList(ListKind.SKULL, "");
@@ -326,7 +342,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		switch (colorMode) {
 			case 1 -> {
 				Integer rgb = CustomItems.hex(value);
-				data.color = rgb == null ? null : CustomItems.ColorSpec.hex(rgb);
+				color(rgb == null ? null : CustomItems.ColorSpec.hex(rgb));
 			}
 			case 2 -> {
 				List<Integer> colors = new ArrayList<>();
@@ -345,17 +361,17 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 						}
 					}
 				}
-				data.color = colors.size() < 2 ? null : CustomItems.ColorSpec.gradient(colors, time);
+				color(colors.size() < 2 ? null : CustomItems.ColorSpec.gradient(colors, time));
 			}
 			case 3, 4, 5 -> {
 				// The list sets the dye; typing only filters it.
 			}
-			default -> data.color = null;
+			default -> color(null);
 		}
 	}
 
 	private void pickDye(String id, boolean animated) {
-		data.color = CustomItems.ColorSpec.dye(id, animated);
+		color(CustomItems.ColorSpec.dye(id, animated));
 	}
 
 	private void applyTrim() {
@@ -391,7 +407,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 	}
 
 	private String colorText() {
-		CustomItems.ColorSpec color = data.color;
+		CustomItems.ColorSpec color = color();
 		if (color == null) {
 			return "";
 		}
@@ -434,9 +450,9 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			}
 		}
 		listItems = hits;
-		if (kind == ListKind.ARMOR_COLOR && needle.isEmpty() && data.color != null && data.color.fromArmor()) {
+		if (kind == ListKind.ARMOR_COLOR && needle.isEmpty() && color() != null && color().fromArmor()) {
 			// A long list: start at the picked piece.
-			listScroll = Math.max(0, hits.indexOf(data.color.id) / columns()) * (ITEM_H + 2f);
+			listScroll = Math.max(0, hits.indexOf(color().id) / columns()) * (ITEM_H + 2f);
 		}
 	}
 
@@ -450,9 +466,9 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 
 	private boolean selected(String id) {
 		return switch (listKind) {
-			case DYE -> data.color != null && "dye".equals(data.color.type) && id.equals(data.color.id);
-			case ANIMATED_DYE -> data.color != null && "animated".equals(data.color.type) && id.equals(data.color.id);
-			case ARMOR_COLOR -> data.color != null && data.color.fromArmor() && id.equals(data.color.id);
+			case DYE -> color() != null && "dye".equals(color().type) && id.equals(color().id);
+			case ANIMATED_DYE -> color() != null && "animated".equals(color().type) && id.equals(color().id);
+			case ARMOR_COLOR -> color() != null && color().fromArmor() && id.equals(color().id);
 			case SKULL -> data.skin != null && "animated".equals(data.skin.type) && id.equals(data.skin.value);
 			case MODEL -> data.model != null && withNamespace(data.model).equals(id);
 			default -> false;
@@ -464,7 +480,7 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 			case DYE -> pickDye(id, false);
 			case ANIMATED_DYE -> pickDye(id, true);
 			case ARMOR_COLOR -> {
-				data.color = CustomItems.ColorSpec.armor(CustomItems.armorColor(id));
+				color(CustomItems.ColorSpec.armor(CustomItems.armorColor(id)));
 				setButton.setMessage(Component.literal("Whole set"));
 			}
 			case SKULL -> data.skin = CustomItems.SkinSpec.of("animated", id);
@@ -653,14 +669,12 @@ public final class CustomizeScreen extends Screen implements ScaledScreen {
 		y += ROW;
 		label(graphics, "Model", x, y, muted);
 		y += ROW;
-		if (dyeable) {
-			label(graphics, "Color", x, y, muted);
-			Integer swatch = CustomItems.color(stack, data);
-			if (swatch != null) {
-				GuiDraw.rounded(graphics, x + 32, y - 1, 10, 10, 2f, 0xFF000000 | swatch);
-			}
-			y += ROW;
+		label(graphics, colorName(), x, y, muted);
+		Integer swatch = dyeable ? CustomItems.color(stack, data) : CustomItems.tint(stack);
+		if (swatch != null) {
+			GuiDraw.rounded(graphics, x + 32, y - 1, 10, 10, 2f, 0xFF000000 | swatch);
 		}
+		y += ROW;
 		if (trimmable) {
 			label(graphics, "Trim", x, y, muted);
 			y += ROW;

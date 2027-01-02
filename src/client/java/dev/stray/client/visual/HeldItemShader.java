@@ -25,6 +25,7 @@ import dev.stray.Stray;
 import dev.stray.client.config.EntityKind;
 import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.item.custom.ItemTint;
 import dev.stray.client.mixin.RenderPipelinesInvoker;
 import dev.stray.client.mixin.RenderSetupAccessor;
 import dev.stray.client.mixin.RenderSetupTextureBindingAccessor;
@@ -861,6 +862,10 @@ public final class HeldItemShader {
 *///?}
 	private static Identifier atlas(RenderType original, Iterable<BakedQuad> quads) {
 		Identifier atlas = TextureAtlas.LOCATION_ITEMS;
+		Identifier own = sampler0(original);
+		if (ItemTint.isGrey(own)) {
+			return own;
+		}
 		if (quads != null) {
 			for (BakedQuad quad : quads) {
 				var material = quad.materialInfo();
@@ -899,7 +904,8 @@ public final class HeldItemShader {
 			&& pipeline.getPrimitiveTopology() == espFillPipeline.getPrimitiveTopology();
 	}
 
-	private static Identifier sampler0(RenderType original) {
+	/** The texture a render type draws with. */
+	public static Identifier sampler0(RenderType original) {
 		RenderSetup setup = ((RenderTypeAccessor) (Object) original).stray$setup();
 		if (setup == null) {
 			return null;
