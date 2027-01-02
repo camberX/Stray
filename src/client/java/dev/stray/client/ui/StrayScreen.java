@@ -4951,6 +4951,8 @@ public class StrayScreen extends Screen {
 			}
 			case TERMINALS -> {
 				y = slider(graphics, font, ix, y, iw, "Scale", config.terminalScale + "%", (config.terminalScale - 50) / 150f, v -> config.terminalScale = snapInt(50 + v * 150f, 50, 200, 5));
+				y = slider(graphics, font, ix, y, iw, "Slot gap", String.format(java.util.Locale.ROOT, "%.1fpx", config.terminalGap), config.terminalGap / 8f, v -> config.terminalGap = Math.round(v * 16f) / 2f);
+				y = slider(graphics, font, ix, y, iw, "Padding", String.format(java.util.Locale.ROOT, "%.1fpx", config.terminalPadding), config.terminalPadding / 12f, v -> config.terminalPadding = Math.round(v * 24f) / 2f);
 				y = slider(graphics, font, ix, y, iw, "First click delay", config.terminalFirstClickDelay + " ticks", config.terminalFirstClickDelay / 8f, v -> config.terminalFirstClickDelay = snapInt(v * 8f, 0, 8, 1));
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Glow", config.terminalGlow, v -> config.terminalGlow = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Click sound", config.terminalClickSound, v -> config.terminalClickSound = v);

@@ -173,8 +173,8 @@ final class TerminalGui {
 
 		float s = scale();
 		float cell = 18f * s;
-		float gap = 3f * s;
-		float pad = 9f * s;
+		float gap = Mth.clamp(StrayConfig.get().terminalGap, 0f, 8f) * s;
+		float pad = Mth.clamp(StrayConfig.get().terminalPadding, 0f, 12f) * s;
 		boolean titled = !StrayConfig.get().terminalHideTitle;
 		// Stray look: the click GUI's window, an accent line, a top bar and a status bar.
 		boolean stray = Looks.signature();

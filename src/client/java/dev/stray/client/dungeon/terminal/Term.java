@@ -130,7 +130,7 @@ public abstract class Term {
 		final Map<Integer, Integer> counts = new java.util.HashMap<>();
 
 		Numbers() {
-			super("Numbers", "^Click in order!$", 36, 7, 2);
+			super("Numbers", "^Click in order!$", 36, 5, 2);
 		}
 
 		@Override

@@ -714,6 +714,9 @@ public final class StrayConfig {
 	public int etherwarpAimStyle = 0;
 	public boolean terminalGuiEnabled = false;
 	public int terminalScale = 100;
+	/** Space between the slots and around the grid, in pixels at 100% scale. */
+	public float terminalGap = 3f;
+	public float terminalPadding = 9f;
 	public int terminalFirstClickDelay = 7;
 	public boolean terminalClickSound = true;
 	public boolean terminalGlow = true;
