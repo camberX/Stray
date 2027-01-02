@@ -62,6 +62,7 @@ public final class SkyblockLocation {
 	public static String serverBrand = "";
 
 	private static int lastTick = Integer.MIN_VALUE;
+	private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
 	private static boolean locrawPending;
 	private static long lastLocrawAt;
 
@@ -72,6 +73,18 @@ public final class SkyblockLocation {
 		if (client.player == null || client.level == null) {
 			reset();
 			return;
+		}
+
+		if (client.level != lastLevel) {
+			// Another server: the last floor and island say nothing about this one. Going from one run
+			// straight into the next, the tab list still says "dungeon" before the sidebar names the floor.
+			lastLevel = client.level;
+			dungeonFloor = 0;
+			dungeonMaster = false;
+			sawMaster = false;
+			inBoss = false;
+			area = "";
+			lastTick = Integer.MIN_VALUE;
 		}
 
 		int t = client.player.tickCount;
@@ -120,6 +133,7 @@ public final class SkyblockLocation {
 	}
 
 	public static void reset() {
+		lastLevel = null;
 		onHypixel = false;
 		inSkyblock = false;
 		inTheEnd = false;
