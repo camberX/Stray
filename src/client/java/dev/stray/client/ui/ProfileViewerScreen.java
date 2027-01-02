@@ -3422,6 +3422,19 @@ public class ProfileViewerScreen extends Screen {
 		heads.put("MAMMOTH", "6b10715732cd1fd49fa1b6187947c307dd4687105cf033840607f9d6234743ad");
 		heads.put("MOLE", "727baaafc09978d4bda73e16afdde85ec13b0f95ad989524c5fcaa717cf06b4a");
 		heads.put("GLACITE_GOLEM", "af132a6593876d3c377d503fd66eca3fb938743251f7b16a9870c60b7388c8a3");
+		heads.put("COPPER_GOLEM", "3640c1e03b1af816151f27cfd5334414b0cbd2ffead48f3dc03bc177e18948f2");
+		heads.put("CROW", "c31e7e1c614639bbc95a0d81ff7e5f7f606d9b33115cf2bf2a40cdcbbb531324");
+		heads.put("FROG", "45852a95928897746012988fbd5dbaa1b70b7a5fb65157016f4ff3f245374c08");
+		heads.put("HEDGEHOG", "5f5e835c116e8e200e2e06aa593cab8f1a9f8c40e7f005a9c76f12e24f4c6370");
+		heads.put("HERMIT_CRAB", "26629dfa3fdfef04054024e0156d5e19da5401b1911f59b4bd3982685fe54c2c");
+		heads.put("JADE_DRAGON", "4099589796de185787ab92c3066d0d0af832ffad7153a42bb2e2d23598e7ea60");
+		heads.put("MOSQUITO", "52a9fe05bc663efcd12e56a3ccc5ec035bf577b78708548b6f4ffcf1d30eccfe");
+		heads.put("ORCHID_MANTIS", "36903a9520564c22bc66b05d2161b23e54ff961284e63e684065ae0781c9cd97");
+		heads.put("PRECURSOR_DRONE", "51aae288ab9d5354fda4e395a36421bd261a9b6213dbb786d7ab39465e479ce9");
+		heads.put("ROSE_DRAGON", "9b7c3de075a2bb238ef51431206b10d586cb2a5b1cc41fe851cc5f0b02d357c7");
+		heads.put("SEAL", "3a7728bbf6f53f6c1e3b121778e2c2175f6c27032dbd9a5fb3a0d8747e104f67");
+		heads.put("SLOTH", "5468537e1e99040b760c83e53096c86870cdcd9285d53300761d0e36ff9e192f");
+		heads.put("WITCH", "baf818b04d6ae98a69ad8d9463d8d0379921d3eb79222e1c6272f65372d80775");
 		return Map.copyOf(heads);
 	}
 
