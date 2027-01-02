@@ -1,5 +1,6 @@
 package dev.stray.client.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.stray.client.ui.ChatChrome;
@@ -12,6 +13,11 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(CommandSuggestions.class)
 public class CommandSuggestionsMixin {
+	/** The list sits this far above the screen's bottom in chat; our typing bar is higher than vanilla's. */
+	@ModifyExpressionValue(method = "showSuggestions", at = @At(value = "CONSTANT", args = "intValue=12"))
+	private int stray$liftList(int bottom) {
+		return bottom + ChatChrome.usageLift();
+	}
 
 	@WrapOperation(
 		method = "extractUsage",

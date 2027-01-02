@@ -40,7 +40,7 @@ public class ChatScreenMixin {
 	@Inject(method = "extractRenderState", at = @At("HEAD"))
 	private void stray$input(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		ChatChrome.placeInput(input, (ChatScreen) (Object) this);
-		ChatChrome.inputBar(graphics, (ChatScreen) (Object) this);
+		ChatChrome.inputBar(graphics, (ChatScreen) (Object) this, input);
 	}
 
 	@WrapOperation(

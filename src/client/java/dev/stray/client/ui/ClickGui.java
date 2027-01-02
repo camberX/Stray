@@ -623,7 +623,7 @@ public final class ClickGui {
 		java.util.Map.entry("Container value", "What everything in the open chest, ender chest, backpack or bag is worth, in a list on its left you can scroll. Counts enchants, stars, gems, drill and rod parts, skins, dyes, runes, and pets by XP, held item and skin. Hover a row for its breakdown. Look only."),
 		java.util.Map.entry("Storage preview", "Preview storage pages without opening them."),
 		java.util.Map.entry("Themed GUIs", "Stray's look for chest menus, and styles for item tooltips."),
-		java.util.Map.entry("Themed chat", "Stray's look for chat."),
+		java.util.Map.entry("Themed chat", "Stray's look for chat, with a typing bar that grows as you type, your own message speed and a tint."),
 		java.util.Map.entry("Compact chat", "Shorter chat. Stack messages: a repeated message replaces the old copy and counts up (2), (3)..., like Patcher. Stash pickups: stash spam in one line. NPC chat: shorter NPC lines. Chest loot: the boxed chest-loot message as one line with the rewards in its hover; Hide junk chests leaves out chests below a powder amount whose other loot is only junk: rough/flawed gemstones, oil barrels, gold/diamond essence, Treasurite, Wishing Compass, Ascension Rope, Sludge Juice, Yoggie or goblin eggs."),
 		java.util.Map.entry("Chat filter", "Hide chat messages that fully match one of your regexes (Blade Addons). Also /stray filter."),
 		java.util.Map.entry("No cursor reset", "Keeps the cursor where it was between menus."),
@@ -875,7 +875,7 @@ public final class ClickGui {
 		mods.add(mod("Themed boss bar", "HUD", StrayScreen.Feature.THEMED_BOSS_BAR, null, () -> config.themedBossBar, v -> config.themedBossBar = v, true, false));
 		mods.add(mod("Hide boss bar", "HUD", null, null, () -> config.hideBossBar, v -> config.hideBossBar = v, true, false));
 
-		mods.add(mod("Themed chat", "Chat", null, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
+		mods.add(mod("Themed chat", "Chat", StrayScreen.Feature.THEMED_CHAT, null, () -> config.themedChatEnabled, v -> config.themedChatEnabled = v, true, false));
 		mods.add(mod("Chat filter", "Chat", StrayScreen.Feature.CHAT_FILTER, null, () -> config.chatFilterEnabled, v -> config.chatFilterEnabled = v, true, false));
 		mods.add(group("Compact chat", "Chat",
 			part("Stack messages", StrayScreen.Feature.CHAT_STACK, null, () -> config.chatStack, v -> config.chatStack = v),

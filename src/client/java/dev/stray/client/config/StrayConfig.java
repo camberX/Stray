@@ -990,6 +990,12 @@ public final class StrayConfig {
 	public boolean tooltipStyleLine = true;
 	public boolean tooltipStyleCentered = false;
 	public boolean themedChatEnabled = false;
+	/** Typing bar: 0 grows with the text, 1 as wide as the chat, 2 the whole screen. */
+	public int chatBar = 0;
+	/** How long a new message takes to slide in, in milliseconds; 0 is instant. */
+	public int chatSlideMs = 400;
+	public boolean chatTinted = false;
+	public int chatTint = 0x406A4CFF;
 	public boolean stashChatCompact = false;
 	public boolean npcChatClean = false;
 	/** Compact chat: stack repeated messages like Patcher (only consecutive ones, within this many seconds). */
@@ -1852,6 +1858,8 @@ public final class StrayConfig {
 				loaded.controlFrost = json.has("controlFrost")
 					? clamp(loaded.controlFrost, 0f, 1f)
 					: 0.62f;
+				loaded.chatBar = clamp(loaded.chatBar, 0, 2);
+				loaded.chatSlideMs = clamp(loaded.chatSlideMs, 0, 1000);
 				loaded.strayGlass = Math.max(0, Math.min(100, loaded.strayGlass));
 				loaded.strayLayout = Math.max(0, Math.min(1, loaded.strayLayout));
 				if (loaded.strayListPanels == null) {

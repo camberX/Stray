@@ -2,7 +2,9 @@ package dev.stray.client.ui;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ChatComponentAccessor;
+import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.EditBox;
@@ -31,24 +33,30 @@ public final class ChatChrome {
 	private static final float INPUT_MARGIN = 4f;
 	private static final int FIELD_H = 12;
 	private static final int FADE_START = 180;
-	private static final float SLIDE_MS = 400f;
+	private static final float INPUT_X = 2f;
+	private static final float INPUT_PAD = 8f;
+	/** Room for the cursor after the text. */
+	private static final float CARET = 6f;
+	private static final float BAR_MIN = 80f;
+	/** How long the typing bar is ({@code chatBar}). */
+	public static final String[] BARS = {"Grows with text", "Chat width", "Full width"};
+	private static final int BAR_CHAT = 1;
+	private static final int BAR_FULL = 2;
 	private static final IdentityHashMap<GuiMessage.Line, Long> BORN = new IdentityHashMap<>();
 	private static final IdentityHashMap<FormattedCharSequence, Motion> MOTION = new IdentityHashMap<>();
 	private static boolean skipFill;
 	private static GuiMessage.Line newest;
 	private static long lastMessageMs;
 	private static int bumpY;
+	private static String ghost;
+	private static float barW;
+	private static long barAt;
+	private static int barScreen;
 
 	private ChatChrome() {
 	}
 
 	public static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config.themedChatEnabled;
-	}
-
-	/** Shadow chat: picked for themed chat, or following a Shadow HUD when themed chat is off. */
-	private static boolean shadow() {
 		StrayConfig config = StrayConfig.get();
 		return config.themedChatEnabled;
 	}
@@ -108,7 +116,7 @@ public final class ChatChrome {
 		float h = rows * lineH * scale + PAD * 2f;
 		float x = 4f * scale - PAD;
 		float y = graphics.guiHeight() - 40f - rows * lineH * scale - PAD + bumpY;
-		ShadowLook.panel(graphics, x, y, w, h, ShadowLook.HUD_R, ShadowLook.FILL);
+		pane(graphics, x, y, w, h);
 	}
 
 	public static void beginFills() {
@@ -125,36 +133,75 @@ public final class ChatChrome {
 		}
 		int barY = Math.round(screen.height - INPUT_MARGIN - INPUT_H);
 		int fieldY = barY + Math.round((INPUT_H - FIELD_H) * 0.5f) + 3;
-		int fieldX = 10;
-		int fieldW = Math.max(16, screen.width - 20);
-		input.setRectangle(fieldW, FIELD_H, fieldX, fieldY);
+		// A growing bar keeps the full-width field, so the text never scrolls while the bar catches up.
+		float bar = StrayConfig.get().chatBar == BAR_CHAT ? chatBarWidth(screen) : screen.width - 4f;
+		input.setRectangle(Math.max(16, Math.round(bar - 2f * INPUT_PAD)), FIELD_H, Math.round(INPUT_X + INPUT_PAD), fieldY);
 	}
 
-	public static void inputBar(GuiGraphicsExtractor graphics, Screen screen) {
+	public static void inputBar(GuiGraphicsExtractor graphics, Screen screen, EditBox input) {
 		if (!enabled() || !(screen instanceof ChatScreen) || graphics == null) {
 			return;
 		}
 		Theme.refresh();
-		float x = 2f;
 		float y = screen.height - INPUT_MARGIN - INPUT_H;
-		float w = screen.width - 4f;
-		ShadowLook.panel(graphics, x, y, w, INPUT_H, INPUT_H * 0.5f, ShadowLook.FILL);
+		float w = switch (StrayConfig.get().chatBar) {
+			case BAR_CHAT -> chatBarWidth(screen);
+			case BAR_FULL -> screen.width - 4f;
+			default -> grownWidth(screen, input);
+		};
+		pane(graphics, INPUT_X, y, w, INPUT_H);
 	}
 
-	public static void field(GuiGraphicsExtractor graphics, EditBox box) {
-		if (!enabled() || graphics == null || box == null) {
-			return;
+	/** As far right as the chat pane above it. */
+	private static float chatBarWidth(Screen screen) {
+		ChatComponentAccessor chat = (ChatComponentAccessor) Minecraft.getInstance().gui.hud.getChat();
+		float right = 4f * (float) chat.stray$chatScale() + chat.stray$chatWidth() + PAD;
+		return Mth.clamp(right - INPUT_X, BAR_MIN, screen.width - 4f);
+	}
+
+	/** Around the typed text and the grey completion after it, easing to each new length. */
+	private static float grownWidth(Screen screen, EditBox input) {
+		Font font = Minecraft.getInstance().font;
+		float text = input == null ? 0f : font.width(input.getValue()) + (ghost == null ? 0 : font.width(ghost));
+		// Empty, it is just the blinking cursor with the usual space around it.
+		float target = Math.min(text + 2f * INPUT_PAD + CARET, screen.width - 4f);
+		long now = System.nanoTime();
+		int id = System.identityHashCode(screen);
+		if (id != barScreen) {
+			barScreen = id;
+			barW = target;
+		} else {
+			barW += (target - barW) * (1f - (float) Math.exp(-(now - barAt) / 1.0e9 * 18.0));
+			// Never behind the text, also when a long line is pasted.
+			barW = Math.max(barW, target - CARET);
+			if (Math.abs(target - barW) < 0.3f) {
+				barW = target;
+			}
 		}
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || !(client.gui.screen() instanceof ChatScreen)) {
-			return;
+		barAt = now;
+		return barW;
+	}
+
+	/** The grey completion the chat input is showing, or null. */
+	public static void ghost(String suggestion) {
+		ghost = suggestion;
+	}
+
+	/** A chat panel, with the picked tint over it. */
+	private static void pane(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
+		ShadowLook.panel(graphics, x, y, w, h, ShadowLook.HUD_R, ShadowLook.FILL);
+		StrayConfig config = StrayConfig.get();
+		if (config.chatTinted && (config.chatTint >>> 24) != 0) {
+			float[] s = GuiDraw.snap(graphics, x, y, w, h);
+			float r = Math.min(SignatureLook.WINDOW_R, Math.min(s[2], s[3]) * 0.5f);
+			GuiDraw.roundedFine(graphics, s[0], s[1], s[2], s[3], r, config.chatTint);
 		}
-		if (shadow()) {
-			return;
-		}
-		if (box.isBordered()) {
-			MenuChrome.field(graphics, box);
-		}
+	}
+
+	/** How far along a message's slide is, 0 to 1; always done when it's set to instant. */
+	private static float progress(long since) {
+		int length = StrayConfig.get().chatSlideMs;
+		return length <= 0 ? 1f : Mth.clamp(since / (float) length, 0f, 1f);
 	}
 
 	private static int tickLines(
@@ -191,7 +238,7 @@ public final class ChatChrome {
 			}
 			long born = BORN.containsKey(line) ? BORN.get(line) : now;
 			BORN.put(line, born);
-			float t = focused ? 1f : Mth.clamp((now - born) / SLIDE_MS, 0f, 1f);
+			float t = focused ? 1f : progress(now - born);
 			int shiftX = Math.round((easeOutExpo(t) - 1f) * width);
 			MOTION.put(line.content(), new Motion(shiftX, 1f));
 		}
@@ -205,7 +252,7 @@ public final class ChatChrome {
 	}
 
 	private static int messageBump(int lineH) {
-		float t = Mth.clamp((System.currentTimeMillis() - lastMessageMs) / SLIDE_MS, 0f, 1f);
+		float t = progress(System.currentTimeMillis() - lastMessageMs);
 		return Math.round((1f - easeOutExpo(t)) * lineH * 0.8f);
 	}
 

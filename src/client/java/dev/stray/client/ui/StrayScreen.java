@@ -250,6 +250,7 @@ public class StrayScreen extends Screen {
 		COSMETICS("Cosmetics", 2),
 		SHORTCUTS("Shortcuts", 2),
 		COMMAND_KEYS("Command keys", 2),
+		THEMED_CHAT("Themed chat", 4),
 		CHAT_FILTER("Chat filter", 2),
 		VISUAL_WORDS("Visual words", 3),
 		CHAT_STACK("Stack messages", 2),
@@ -5086,6 +5087,15 @@ public class StrayScreen extends Screen {
 			case SHORTCUTS -> {
 				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit shortcuts", () -> minecraft.gui.setScreen(new CommandShortcutScreen(minecraft.gui.screen())));
 				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pass arguments", config.commandShortcutsPassArgs, v -> config.commandShortcutsPassArgs = v);
+			}
+			case THEMED_CHAT -> {
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "chat-bar", "Typing bar", ChatChrome.BARS, config.chatBar, i -> config.chatBar = i);
+				y = slider(graphics, font, ix, y, iw, "Message slide time", config.chatSlideMs == 0 ? "Instant" : String.format(java.util.Locale.ROOT, "%.2fs", config.chatSlideMs / 1000f),
+					config.chatSlideMs / 1000f, v -> config.chatSlideMs = Math.round(StrayConfig.clamp(v, 0f, 1f) * 20) * 50);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tint", config.chatTinted, v -> config.chatTinted = v);
+				if (config.chatTinted) {
+					argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Tint colour", "chatTint");
+				}
 			}
 			case CHAT_STACK -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Only consecutive", config.chatStackConsecutive, v -> config.chatStackConsecutive = v);
