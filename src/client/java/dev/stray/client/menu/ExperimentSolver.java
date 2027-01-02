@@ -1,6 +1,11 @@
 package dev.stray.client.menu;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.GuiDraw;
+import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.ShadowLook;
+import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Chat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -36,8 +41,8 @@ import java.util.regex.Pattern;
  * during your turn, with the next two outlined.</li>
  * <li>Prevent misclicks: during your turn, a click on a wrong colour (Chronomatron) or slot
  * (Ultrasequencer) is dropped.</li>
- * <li>Superpairs: every card revealed stays shown on its slot; known pairs, matched cards and
- * power-ups get their own colours.</li>
+ * <li>Superpairs: every card revealed stays shown on its slot, tooltip included; known pairs and
+ * power-ups get their own colours, matched cards step back.</li>
  * <li>Max clicks alert: once a Chronomatron or Ultrasequencer round passes the most extra
  * Superpairs clicks the chosen stake gives, a sound and a chat line.</li>
  * </ul>
@@ -47,6 +52,10 @@ public final class ExperimentSolver {
 	private static final Pattern ROUND = Pattern.compile("Round: (\\d+)");
 	private static final Pattern MAX_CLICKS = Pattern.compile("(?:Chain|Series) of (\\d+)");
 	private static final Pattern NUMBER = Pattern.compile("\\d+");
+
+	private static final int NEXT_DEFAULT = 0xE05FD35F;
+	private static final int AFTER_DEFAULT = 0xB0F0B030;
+	private static final int POWERUP = 0x70E070A0;
 
 	private enum Game {
 		NONE, CHRONOMATRON, ULTRASEQUENCER, SUPERPAIRS
@@ -362,26 +371,20 @@ public final class ExperimentSolver {
 					return;
 				}
 				if (progress < chronoPattern.size() && chronoPattern.get(progress) == slot.index) {
-					mark(graphics, x, y, config.experimentNextArgb);
+					tile(graphics, x, y, next(config), true);
 				} else if (progress + 1 < chronoPattern.size() && chronoPattern.get(progress + 1) == slot.index) {
-					mark(graphics, x, y, config.experimentAfterArgb);
+					tile(graphics, x, y, after(config), false);
 				}
 			}
 			case ULTRASEQUENCER -> {
 				Integer number = ultraNumberAt.get(slot.index);
-				if (number == null || !yourTurn(slots)) {
+				if (number == null || number <= progress || !yourTurn(slots)) {
 					return;
 				}
-				if (number == progress + 1) {
-					mark(graphics, x, y, config.experimentNextArgb);
-				} else if (number == progress + 2) {
-					mark(graphics, x, y, config.experimentAfterArgb);
-				}
-				if (number > progress) {
-					Font font = Minecraft.getInstance().font;
-					String text = String.valueOf(number);
-					graphics.text(font, text, x + 9 - font.width(text) / 2, y + 4, 0xFFFFFFFF, true);
-				}
+				tile(graphics, x, y, number == progress + 1 ? next(config) : number == progress + 2 ? after(config) : 0, number == progress + 1);
+				Font font = Minecraft.getInstance().font;
+				Component text = MenuFont.shadow(String.valueOf(number));
+				GuiDraw.text(graphics, font, text, x + (16f - font.width(text)) * 0.5f, y + 4f, 1f, SignatureLook.TEXT, true);
 			}
 			case SUPERPAIRS -> superpairsSlot(graphics, slot, x, y, config);
 			default -> {
@@ -394,30 +397,30 @@ public final class ExperimentSolver {
 		if (key == null) {
 			return;
 		}
-		ItemStack current = slot.getItem();
-		boolean hidden = hiddenCard(current);
-		if (!hidden) {
-			// Revealed and staying revealed: a matched pair (teal).
+		if (!hiddenCard(slot.getItem())) {
+			// Revealed and staying revealed: a matched pair, out of play, so it steps back.
 			Long since = pairsUp.get(slot.index);
 			if (since != null && System.currentTimeMillis() - since > 1400) {
-				graphics.fill(x, y, x + 16, y + 16, 0x5530B0A0);
+				GuiDraw.roundedFine(graphics, x, y, 16, 16, SignatureLook.CONTROL_R, Theme.withAlpha(SignatureLook.BG, 0x99));
 			}
 			return;
 		}
-		// Hidden but seen before: the card stays shown, and its colour says what it's worth now.
+		// Hidden but seen before: the card stays shown, and its edge says what it's worth now.
+		boolean pair = pairCount(key) >= 2;
+		tile(graphics, x, y, powerup(key) ? POWERUP : pair ? next(config) : 0, pair);
 		ItemStack seen = pairsSeen.get(slot.index);
 		if (seen != null) {
 			graphics.item(seen, x, y);
+			graphics.itemDecorations(Minecraft.getInstance().font, seen, x, y);
 		}
-		int color;
-		if (powerup(key)) {
-			color = 0xC0E070A0;
-		} else if (pairCount(key) >= 2) {
-			color = config.experimentNextArgb;
-		} else {
-			color = config.experimentAfterArgb;
+	}
+
+	/** The remembered card on a hidden Superpairs slot, or null: its tooltip replaces the "?" one. */
+	public static ItemStack remembered(AbstractContainerScreen<?> screen, Slot slot) {
+		if (game != Game.SUPERPAIRS || !on() || slot == null || screen.getMenu().containerId != containerId || !hiddenCard(slot.getItem())) {
+			return null;
 		}
-		mark(graphics, x, y, color);
+		return pairsSeen.get(slot.index);
 	}
 
 	/** Hidden slots remembered with this card. */
@@ -436,11 +439,26 @@ public final class ExperimentSolver {
 		return count;
 	}
 
-	/** An outline in the colour, two pixels wide, with a faint fill. */
-	private static void mark(GuiGraphicsExtractor graphics, int x, int y, int argb) {
-		int fill = (argb >>> 24) / 4 << 24 | argb & 0xFFFFFF;
-		graphics.fill(x, y, x + 16, y + 16, fill);
-		graphics.outline(x - 1, y - 1, 18, 18, argb);
-		graphics.outline(x, y, 16, 16, argb);
+	/** The next click's colour: the accent, unless it was changed from the default. */
+	private static int next(StrayConfig config) {
+		return config.experimentNextArgb == NEXT_DEFAULT ? Theme.withAlpha(SignatureLook.accent(), 0xC0) : config.experimentNextArgb;
+	}
+
+	/** The click after it: a fainter accent, unless it was changed from the default. */
+	private static int after(StrayConfig config) {
+		return config.experimentAfterArgb == AFTER_DEFAULT ? Theme.withAlpha(SignatureLook.accent(), 0x58) : config.experimentAfterArgb;
+	}
+
+	/** A slot like the terminals' ones: the theme's sunk tile, filled with the colour (0 for none), glowing if it's the one to click. */
+	private static void tile(GuiGraphicsExtractor graphics, int x, int y, int argb, boolean glow) {
+		float r = SignatureLook.CONTROL_R;
+		if (glow) {
+			ShadowLook.halo(graphics, x, y, 16, 16, r, 5f, Theme.withAlpha(argb, 0x90));
+		}
+		GuiDraw.roundedFine(graphics, x, y, 16, 16, r, 0xFF000000 | SignatureLook.PICKED);
+		if (argb != 0) {
+			GuiDraw.roundedFine(graphics, x, y, 16, 16, r, argb);
+		}
+		GuiDraw.hairline(graphics, x, y, 16, 16, r, argb == 0 ? SignatureLook.LINE_HOT : 0xFF000000 | argb);
 	}
 }

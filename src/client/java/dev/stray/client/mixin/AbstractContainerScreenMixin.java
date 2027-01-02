@@ -213,6 +213,12 @@ public class AbstractContainerScreenMixin {
 		dev.stray.client.item.ForgeOwned.extract(screen, graphics);
 		dev.stray.client.menu.TalismanGuide.extract(screen, graphics, mouseX, mouseY);
 		dev.stray.client.menu.DungeonStatsPanel.extract(screen, graphics, mouseX, mouseY);
+		net.minecraft.world.item.ItemStack card = dev.stray.client.menu.ExperimentSolver.remembered(screen, hoveredSlot);
+		if (card != null && screen.getMenu().getCarried().isEmpty()) {
+			graphics.setTooltipForNextFrame(net.minecraft.client.Minecraft.getInstance().font, card, mouseX, mouseY);
+			ci.cancel();
+			return;
+		}
 		if (ChestFillers.hide(hoveredSlot) || StoragePreview.hideTooltip(screen, hoveredSlot)) {
 			ci.cancel();
 		}
