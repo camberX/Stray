@@ -101,6 +101,12 @@ public final class ProfileViewer {
 		569809640L
 	};
 	private static final long CATA_OVERFLOW = 200_000_000L;
+
+	/** Total XP a Catacombs or class level takes; past 50 every level is the same size. */
+	public static double dungeonXp(int level) {
+		int last = CATA_XP.length - 1;
+		return level <= last ? CATA_XP[Math.max(0, level)] : CATA_XP[last] + (double) (level - last) * CATA_OVERFLOW;
+	}
 	private static final long[] HOTM_XP = {
 		0L, 0L, 3000L, 12000L, 37000L, 97000L, 197000L, 347000L, 557000L, 847000L, 1247000L
 	};
@@ -270,10 +276,12 @@ public final class ProfileViewer {
 		String selectedClass,
 		int runs,
 		List<Floor> normal,
-		List<Floor> master
+		List<Floor> master,
+		double xp,
+		Map<String, Integer> classPerks
 	) {
 		public static Dungeon empty() {
-			return new Dungeon(0, 0f, 0, List.of(), "", 0, List.of(), List.of());
+			return new Dungeon(0, 0f, 0, List.of(), "", 0, List.of(), List.of(), 0d, Map.of());
 		}
 	}
 
@@ -2030,7 +2038,14 @@ public final class ProfileViewer {
 		if (runs == 0) {
 			runs = sumKeyed(Json.object(cata, "times_played")) + sumKeyed(Json.object(master, "times_played"));
 		}
-		return new Dungeon(level.level(), level.progress(), secrets, List.copyOf(out), selected, runs, List.copyOf(normal), List.copyOf(masterFloors));
+		JsonObject perks = Json.object(Json.object(member, "player_data"), "perks");
+		Map<String, Integer> classPerks = Map.of(
+			"Healer", (int) num(perks, "heart_of_gold"),
+			"Mage", (int) num(perks, "cold_efficiency"),
+			"Berserk", (int) num(perks, "unbridled_rage"),
+			"Archer", (int) num(perks, "toxophilite"),
+			"Tank", (int) num(perks, "diamond_in_the_rough"));
+		return new Dungeon(level.level(), level.progress(), secrets, List.copyOf(out), selected, runs, List.copyOf(normal), List.copyOf(masterFloors), xp, classPerks);
 	}
 
 	private static List<Floor> parseFloors(JsonObject type, boolean master) {

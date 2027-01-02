@@ -11,6 +11,7 @@ import dev.stray.client.item.ItemText;
 import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.item.SkyblockLore;
 import dev.stray.client.item.SkyblockPetLore;
+import dev.stray.client.profile.DungeonXp;
 import dev.stray.client.profile.ProfileViewer;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.TextMetrics;
@@ -138,6 +139,19 @@ public class ProfileViewerScreen extends Screen {
 	private boolean rotating;
 	private boolean closing;
 	private boolean dungeonMaster;
+	/** Dungeons tab: the level calculator instead of the floors, its class (null: the selected one) and its inputs. */
+	private static boolean dungeonCalc;
+	private String calcClass;
+	private String calcCata = "";
+	private String calcLevel = "";
+	private static String calcEvent = "";
+	private TextKeys.Field calcFocus;
+	private final TextKeys.Field calcCataField = new TextKeys.Field("profile-calc-cata", () -> calcCata, v -> calcCata = v, 3, ProfileViewerScreen::digits);
+	private final TextKeys.Field calcLevelField = new TextKeys.Field("profile-calc-class", () -> calcLevel, v -> calcLevel = v, 3, ProfileViewerScreen::digits);
+	private final TextKeys.Field calcEventField = new TextKeys.Field("profile-calc-event", () -> calcEvent, v -> calcEvent = v, 3, ProfileViewerScreen::digits);
+	private ProfileViewer.Profile bonusOf;
+	private long bonusAt;
+	private DungeonXp.Bonus bonus;
 	private boolean profileList;
 	private float listX;
 	private float listW;
@@ -172,7 +186,7 @@ public class ProfileViewerScreen extends Screen {
 	}
 
 	public boolean queryFocused() {
-		return queryFocused;
+		return queryFocused || calcFocus != null;
 	}
 
 	@Override
@@ -283,11 +297,43 @@ public class ProfileViewerScreen extends Screen {
 		if (hoverStack != null && !hoverStack.isEmpty()) {
 			graphics.setTooltipForNextFrame(font, hoverStack, mouseX, mouseY);
 		} else if (!tooltip.isBlank()) {
-			List<Component> lines = new ArrayList<>();
-			for (String line : tooltip.split("\n")) {
-				lines.add(Component.literal(line));
+			drawTooltip(graphics, font, tooltip.split("\n"), mouseX, mouseY);
+		}
+	}
+
+	/** A text tooltip in the menu's look and at the viewer's size: the first line is the title. */
+	private void drawTooltip(GuiGraphicsExtractor graphics, Font font, String[] lines, int mouseX, int mouseY) {
+		int w = 0;
+		for (String line : lines) {
+			w = Math.max(w, inkWidth(font, line));
+		}
+		float rowH = 11f;
+		float title = lines.length > 1 ? 4f : 0f;
+		float h = lines.length * rowH + title - 2f;
+		float scale = viewScale;
+		float pad = 6f;
+		// In screen units: beside the mouse, on the other side of it at the right edge.
+		float x = mouseX + 10f;
+		if (x + (w + pad) * scale > width - 2f) {
+			x = mouseX - 8f - (w + pad) * scale;
+		}
+		x = Math.max(2f + pad * scale, x);
+		float y = Mth.clamp(mouseY - 8f, 2f + pad * scale, Math.max(2f + pad * scale, height - 2f - (h + pad) * scale));
+		graphics.nextStratum();
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale, scale);
+		GuiDraw.exactUnits = scale;
+		try {
+			dev.stray.client.render.TooltipStyle.stray(graphics, 0, 0, w, h, lines.length > 1 ? rowH : 0);
+			float ty = 0f;
+			for (int i = 0; i < lines.length; i++) {
+				ink(graphics, font, lines[i], 0, ty, i == 0 ? StageUi.TEXT : SignatureLook.SOFT);
+				ty += rowH + (i == 0 ? title : 0f);
 			}
-			graphics.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
+		} finally {
+			GuiDraw.exactUnits = 0f;
+			graphics.pose().popMatrix();
 		}
 	}
 
@@ -886,20 +932,162 @@ public class ProfileViewerScreen extends Screen {
 		panel(graphics, left, fy, innerW, y + h - PAD - fy);
 		fy += 7;
 		float chipX = left + 8;
-		chipX = paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Catacombs", !dungeonMaster, () -> {
-			if (dungeonMaster) {
-				tabAnim = 0.35f;
-			}
-			dungeonMaster = false;
-		});
-		paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Master Mode", dungeonMaster, () -> {
-			if (!dungeonMaster) {
-				tabAnim = 0.35f;
-			}
-			dungeonMaster = true;
-		});
+		chipX = paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Catacombs", !dungeonMaster && !dungeonCalc, () -> dungeonPane(false, false));
+		chipX = paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Master Mode", dungeonMaster && !dungeonCalc, () -> dungeonPane(true, false));
+		paneChip(graphics, font, mouseX, mouseY, chipX, fy, "Calculator", dungeonCalc, () -> dungeonPane(dungeonMaster, true));
 		fy += 22;
+		if (dungeonCalc) {
+			drawCalculator(graphics, font, mouseX, mouseY, left + 8, fy + 2, innerW - 16, y + h - PAD - 5, profile);
+			return;
+		}
 		drawFloors(graphics, font, mouseX, mouseY, left + 8, fy + 2, innerW - 16, y + h - PAD - 5, dungeonMaster ? dungeon.master() : dungeon.normal(), dungeonMaster);
+	}
+
+	private void dungeonPane(boolean master, boolean calc) {
+		if (dungeonMaster != master || dungeonCalc != calc) {
+			tabAnim = 0.35f;
+		}
+		dungeonMaster = master;
+		dungeonCalc = calc;
+	}
+
+	/** Runs of each floor until a Catacombs level and a class level, with the player's own bonuses. */
+	private void drawCalculator(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float maxY, ProfileViewer.Profile profile) {
+		ProfileViewer.Dungeon dungeon = profile.dungeons();
+		long now = System.currentTimeMillis();
+		if (bonus == null || bonusOf != profile || now - bonusAt > 2000L) {
+			bonus = DungeonXp.bonus(profile);
+			bonusOf = profile;
+			bonusAt = now;
+		}
+		String name = calcClass != null ? calcClass : dungeon.selectedClass();
+		ProfileViewer.Skill skill = null;
+		for (ProfileViewer.Skill c : dungeon.classes()) {
+			if (skill == null || c.name().equalsIgnoreCase(name)) {
+				skill = c;
+			}
+		}
+		if (skill == null) {
+			ink(graphics, font, "No dungeon data on this profile.", x, y + 4, StageUi.MUTED);
+			return;
+		}
+		int perk = dungeon.classPerks().getOrDefault(skill.name(), 0);
+		double event = number(calcEvent, 0) / 100.0;
+		int cataTarget = number(calcCata, nextGoal(dungeon.cata()));
+		int classTarget = number(calcLevel, nextGoal(skill.level()));
+		double cataLeft = Math.max(0, ProfileViewer.dungeonXp(cataTarget) - dungeon.xp());
+		double classLeft = Math.max(0, ProfileViewer.dungeonXp(classTarget) - skill.xp());
+
+		float half = (w - 12) * 0.5f;
+		float right = x + half + 12;
+		// Left: the Catacombs goal and the event boost. Right: the class and its goal.
+		float labels = Math.max(inkWidth(font, "Catacombs level"), inkWidth(font, "Event XP boost %")) + 8;
+		calcField(graphics, font, mouseX, mouseY, x + labels, y, calcCataField, String.valueOf(cataTarget));
+		ink(graphics, font, "Catacombs level", x, GuiDraw.middle(y, 16), StageUi.TEXT);
+		ink(graphics, font, left(cataLeft), x + labels + 44, GuiDraw.middle(y, 16), StageUi.MUTED);
+		float second = y + 20;
+		calcField(graphics, font, mouseX, mouseY, x + labels, second, calcEventField, "0");
+		ink(graphics, font, "Event XP boost %", x, GuiDraw.middle(second, 16), StageUi.TEXT);
+		if (GuiDraw.hovered(mouseX, mouseY, x, second, labels + 38, 16)) {
+			tooltip = "Event XP boost\nExtra dungeon XP from an event or mayor, 30 for +30%\nMultiplies Catacombs XP, adds to the other class bonuses";
+		}
+		float cx = right;
+		for (ProfileViewer.Skill c : dungeon.classes()) {
+			cx = paneChip(graphics, font, mouseX, mouseY, cx, y, c.name(), c == skill, () -> calcClass = c.name());
+		}
+		float classLabel = inkWidth(font, "Berserk level") + 8;
+		ink(graphics, font, skill.name() + " level", right, GuiDraw.middle(second, 16), StageUi.TEXT);
+		calcField(graphics, font, mouseX, mouseY, right + classLabel, second, calcLevelField, String.valueOf(classTarget));
+		ink(graphics, font, left(classLeft), right + classLabel + 44, GuiDraw.middle(second, 16), StageUi.MUTED);
+
+		float ty = second + 24;
+		float foot = maxY - 11;
+		calcTable(graphics, font, mouseX, mouseY, x, ty, half, foot, DungeonXp.NORMAL, dungeon.normal(), skill.name(), perk, event, cataLeft, classLeft);
+		calcTable(graphics, font, mouseX, mouseY, right, ty, half, foot, DungeonXp.MASTER, dungeon.master(), skill.name(), perk, event, cataLeft, classLeft);
+
+		String counted = String.format(Locale.ROOT, "S+ runs, playing %s, with your bonuses: +%s%% Catacombs, +%s%% class. Not counted: the extra XP of the first 5 runs a day.",
+			skill.name(), trim(bonus.cata() * 100), trim(bonus.classes(perk) * 100));
+		GuiDraw.small(graphics, font, clipSmall(font, counted, w), x, foot + 2, StageUi.MUTED);
+		if (GuiDraw.hovered(mouseX, mouseY, x, foot, w, 11)) {
+			List<String> found = bonus.lines(skill.name(), perk);
+			tooltip = "Bonuses found on this profile\n" + (found.isEmpty() ? "None" : String.join("\n", found));
+		}
+	}
+
+	private void calcTable(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float maxY, List<DungeonXp.Floor> floors,
+			List<ProfileViewer.Floor> done, String className, int perk, double event, double cataLeft, double classLeft) {
+		float cataEnd = x + w * 0.64f;
+		float classEnd = x + w - 6;
+		StageUi.label(graphics, font, "Floor", x + 4, y, StageUi.MUTED);
+		StageUi.label(graphics, font, "Catacombs runs", cataEnd - StageUi.labelWidth(font, "Catacombs runs"), y, StageUi.MUTED);
+		StageUi.label(graphics, font, className + " runs", classEnd - StageUi.labelWidth(font, className + " runs"), y, StageUi.MUTED);
+		y += 11;
+		float row = Mth.clamp((maxY - y) / floors.size(), 13f, 22f);
+		for (int i = 0; i < floors.size(); i++) {
+			DungeonXp.Floor floor = floors.get(i);
+			float fy = y + i * row;
+			int completions = 0;
+			for (ProfileViewer.Floor f : done) {
+				if (f.name().equals(floor.name())) {
+					completions = f.completions();
+				}
+			}
+			boolean hover = GuiDraw.hovered(mouseX, mouseY, x, fy, w, row - 1);
+			if (hover || i % 2 == 0) {
+				GuiDraw.roundedFine(graphics, x, fy, w, row - 1, StageUi.CONTROL_R, hover ? StageUi.CHIP_HOVER : 0x07FFFFFF);
+			}
+			if (hover) {
+				tooltip = floor.name() + "  " + prettyNumber(completions) + " runs done"
+					+ "\nCatacombs XP per run  " + prettyNumber(Math.round(DungeonXp.cata(floor, completions, bonus, event)))
+					+ "\n" + className + " XP per run  " + prettyNumber(Math.round(DungeonXp.classes(floor, bonus, perk, event)))
+					+ (completions < floor.cap() ? "\nCatacombs XP grows until " + floor.cap() + " runs" : "");
+			}
+			float icon = Math.min(16f, row - 3f);
+			float mid = GuiDraw.middle(fy, row - 1);
+			paintItem(graphics, font, floorIcon(floor.name(), floor.name().startsWith("M")), x + 3, fy + (row - 1 - icon) * 0.5f, icon, false);
+			ink(graphics, font, floor.name(), x + 6 + icon, mid, StageUi.TEXT);
+			String cata = cataLeft <= 0 ? "done" : prettyNumber(DungeonXp.cataRuns(floor, completions, bonus, event, cataLeft));
+			String cls = classLeft <= 0 ? "done" : prettyNumber(DungeonXp.classRuns(floor, bonus, perk, event, classLeft));
+			ink(graphics, font, cata, cataEnd - inkWidth(font, cata), mid, cataLeft <= 0 ? StageUi.MUTED : GOLD);
+			ink(graphics, font, cls, classEnd - inkWidth(font, cls), mid, classLeft <= 0 ? StageUi.MUTED : StageUi.TEXT);
+		}
+	}
+
+	private void calcField(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, TextKeys.Field field, String placeholder) {
+		boolean focus = calcFocus == field;
+		String value = field.get().get();
+		SignatureLook.field(graphics, x, y, 38, 16, GuiDraw.hovered(mouseX, mouseY, x, y, 38, 16), focus);
+		if (focus) {
+			TextKeys.mark(graphics, field.key(), x, y, 38, 16);
+		}
+		boolean blink = focus && (now500() || value.isEmpty());
+		String shown = value.isEmpty() && !focus ? placeholder : blink ? TextKeys.shown(field.key(), value, true) : value;
+		ink(graphics, font, shown, x + 7, GuiDraw.middle(y, 16), value.isEmpty() ? StageUi.MUTED : StageUi.TEXT);
+		hits.add(new Hit(x, y, 38, 16, () -> {
+			calcFocus = field;
+			TextKeys.select(field);
+		}));
+	}
+
+	private static boolean now500() {
+		return (System.currentTimeMillis() / 500) % 2 == 0;
+	}
+
+	private static String left(double xp) {
+		return xp <= 0 ? "reached" : compact(xp) + " XP to go";
+	}
+
+	/** What the calculator aims for until you type a level: 50, past that the next one. */
+	private static int nextGoal(int level) {
+		return level < 50 ? 50 : level + 1;
+	}
+
+	private static String digits(String raw) {
+		return raw.replaceAll("[^0-9]", "");
+	}
+
+	private static int number(String value, int fallback) {
+		return value.isEmpty() ? fallback : Integer.parseInt(value);
 	}
 
 	private void drawFloors(
@@ -3545,6 +3733,8 @@ public class ProfileViewerScreen extends Screen {
 		double lx = localX(event.x());
 		double ly = localY(event.y());
 		queryFocused = false;
+		calcFocus = null;
+		TextKeys.clear();
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit hit = hits.get(i);
 			if (hit.contains(lx, ly)) {
@@ -3581,6 +3771,19 @@ public class ProfileViewerScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (calcFocus != null) {
+			if (TextKeys.key(event, calcFocus)) {
+				return true;
+			}
+			if (event.key() == InputConstants.KEY_TAB) {
+				calcFocus = calcFocus == calcCataField ? calcLevelField : calcFocus == calcLevelField ? calcEventField : calcCataField;
+				TextKeys.select(calcFocus);
+			} else if (event.isEscape() || event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER) {
+				calcFocus = null;
+				TextKeys.clear();
+			}
+			return true;
+		}
 		if (queryFocused && TextKeys.key(event, queryField)) {
 			return true;
 		}
@@ -3611,6 +3814,12 @@ public class ProfileViewerScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
+		if (calcFocus != null) {
+			if (event.isAllowedChatCharacter()) {
+				TextKeys.type(event.codepointAsString(), calcFocus);
+			}
+			return true;
+		}
 		if (queryFocused && event.isAllowedChatCharacter()) {
 			TextKeys.type(event.codepointAsString(), queryField);
 			return true;

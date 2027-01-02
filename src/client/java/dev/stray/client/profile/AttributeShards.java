@@ -110,6 +110,20 @@ public final class AttributeShards {
 		return owned != null && (!owned.used.isEmpty() || !owned.box.isEmpty());
 	}
 
+	/** How many of a shard the player has consumed; 0 while the shard list loads. */
+	public static int used(String profileId, String bazaarId) {
+		Owned owned = PROFILES.get(profileId);
+		if (owned == null) {
+			return 0;
+		}
+		for (Shard shard : shards()) {
+			if (shard.bazaarId.equals(bazaarId)) {
+				return owned.used.getOrDefault(shard.key, 0);
+			}
+		}
+		return 0;
+	}
+
 	/** Starts loading the shard list and prices (the profile viewer calls it when it opens). */
 	public static void prefetch() {
 		ensureLoaded();

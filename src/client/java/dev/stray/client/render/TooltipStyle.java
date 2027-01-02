@@ -94,7 +94,7 @@ public final class TooltipStyle {
 	}
 
 	/** The menu's look: its background and Glass blur, outlined in the accent colour. */
-	private static void stray(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int separator) {
+	public static void stray(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float separator) {
 		float pad = TooltipFrames.PAD;
 		float r = SignatureLook.CONTROL_R;
 		float[] s = GuiDraw.snap(graphics, x - pad, y - pad, w + pad * 2f, h + pad * 2f);
