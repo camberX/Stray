@@ -268,6 +268,9 @@ public final class StrayClient implements ClientModInitializer {
 			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
 			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
 			boolean sphinxShow = dev.stray.client.chat.SphinxSolver.allowChat(message, overlay);
+			if (!dev.stray.Edition.LEGIT && !overlay && dev.stray.client.mining.MineshaftParty.onChat(message)) {
+				return false;
+			}
 			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && m4Show
 				&& dev.stray.client.chat.ChatFilter.allowChat(message, overlay);
 		});
@@ -584,6 +587,7 @@ public final class StrayClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.chess.ChessNet::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.media.MusicPartyShare::tick);
+		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.mining.MineshaftParty::tick); }
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			dev.stray.client.dungeon.DungeonParty.tick(client);
 			dev.stray.client.kuudra.Kuudra.tick(client);

@@ -105,3 +105,5 @@ dev/stray/client/kuudra/SupplyTriggerbot*.class
 # Auto excavator (digs the Fossil Excavator for you)
 dev/stray/client/mining/AutoExcavator*.class
 dev/stray/client/mining/FossilSolver*.class
+# Mineshaft party: sends party chat and /p warp by itself
+dev/stray/client/mining/MineshaftParty*.class

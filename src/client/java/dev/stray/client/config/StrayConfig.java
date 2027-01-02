@@ -444,6 +444,8 @@ public final class StrayConfig {
 	public boolean corpseEsp = false;
 	public boolean corpseEspThroughWalls = true;
 	public boolean corpseEspHideLooted = false;
+	/** Mineshaft party: asks the party who is ready when you enter a mineshaft, then warps them in. */
+	public boolean mineshaftParty = false;
 	/** Corpse profit: a chat line per looted corpse and a running total. */
 	public boolean corpseProfit = false;
 	public boolean corpseProfitChat = true;
