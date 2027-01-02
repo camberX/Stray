@@ -11,6 +11,25 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.27", new String[]{
+			"Profile viewer: a level calculator in Dungeons. Enter a Catacombs or class level and it shows how many runs are left, with a box for event XP boosts.",
+			"Profile viewer: a player's loadouts are in Gear. Copper is under Mining, collection maximums are right, missing pet and item icons are back, and heads are no longer cut off.",
+			"Positions: position alerts and position messages are one module now, with a menu to place the boxes. You can place them outside a run too.",
+			"Lowest BIN: press H over an item to see its past sales. The key can be changed.",
+			"Themed chat: the typing bar grows as you type. New settings for its width, how fast messages slide in, and a tint.",
+			"World editor: a new look, and a Configs section that also imports cb block configs. Placed blocks cost almost no FPS, and the space roof follows your edits.",
+			"Dungeons: going from one floor straight into another no longer loads the last floor's setup, like M7 edits in M5.",
+			"P3 start timer: a new look, with your own label, time format, colours and a tick in the last second.",
+			"Terminal GUI: Numbers has ten slots, and there are sliders for the slot gap and padding (full edition).",
+			"CS2 knives: every sword has its own knife, also when you own two of the same sword.",
+			"Loading and connecting screens match the main menu layout you picked. The Molten layout moves, and Look has a main menu animation choice.",
+			"Customize item: dye any armor, not just leather, and pick from 455 more skin variants.",
+			"Forge: real forge times instead of estimates, when an item is done on your clock, and the part still in your drill is counted.",
+			"Experiment solver: matches the menus, and hovering a card it remembers shows what the item is (full edition).",
+			"Chess: fixed legal moves that could not be made, and there is a button back to the casino.",
+			"Held item shader: enchanted blocks and heads no longer break in your hand.",
+			"Typing pv in chat without a slash no longer opens the profile viewer."
+		}),
 		new Entry("1.6.26", new String[]{
 			"Chess: play other Stray users for fun or for chips, or bots in several strengths. Ratings, clocks, premoves and a review after the game. Open it with /stray chess or from the casino.",
 			"Main menu: two new layouts, Molten and Cards, and two new backgrounds, Molten haze and Panorama. Pick them in Look.",
