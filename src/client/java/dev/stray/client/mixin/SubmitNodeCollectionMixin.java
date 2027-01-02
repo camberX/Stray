@@ -50,7 +50,7 @@ public class SubmitNodeCollectionMixin {
 		if (this.stray$submittingMask) {
 			return;
 		}
-		RenderType mask = HeldItemShader.playerFillMask(renderType);
+		RenderType mask = HeldItemShader.modelMask(renderType);
 		if (mask == null) {
 			return;
 		}

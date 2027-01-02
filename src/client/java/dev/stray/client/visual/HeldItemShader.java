@@ -96,6 +96,7 @@ public final class HeldItemShader {
 	private static boolean playerMaskDepthReady;
 	private static boolean espThisFrame;
 	private static int playerFillDepth;
+	private static boolean handItem;
 	private static EntityVisuals fillVisuals;
 	private static final EntityKind[] KINDS = EntityKind.values();
 	private static final Set<Object> FILL_ITEMS = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -179,6 +180,15 @@ public final class HeldItemShader {
 		if (playerFill() && submit != null) {
 			FILL_ITEMS.add(submit);
 		}
+	}
+
+	/** Around a first person item: skulls, chests, shields and tridents are entity models, not item quads. */
+	public static void beginItem(ItemDisplayContext context) {
+		handItem = appliesOutline(context);
+	}
+
+	public static void endItem() {
+		handItem = false;
 	}
 
 	public static boolean isFillItem(Object submit) {
@@ -400,6 +410,9 @@ public final class HeldItemShader {
 	}
 
 	public static RenderType wrapSubmitted(RenderType original) {
+		if (handItem) {
+			return wrapHandModel(original);
+		}
 		if (!playerFill() || original == null || original.isOutline() || isPipeline(original.pipeline())) {
 			return original;
 		}
@@ -411,6 +424,18 @@ public final class HeldItemShader {
 			return original;
 		}
 		return wrapFill(original, atlas);
+	}
+
+	private static RenderType wrapHandModel(RenderType original) {
+		if (original == null || original.isOutline() || isPipeline(original.pipeline())) {
+			return original;
+		}
+		Identifier texture = sampler0(original);
+		// A glint drawn as its own layer has the glint as its texture.
+		if (texture == null || texture.getPath().contains("enchanted_glint")) {
+			return original;
+		}
+		return FILL_TYPES.apply(texture);
 	}
 
 	public static RenderType wrapArm(RenderType original, Identifier skin) {
@@ -439,8 +464,10 @@ public final class HeldItemShader {
 		collector.submitModelPart(part, pose, MASK_TYPES.apply(skin), light, OverlayTexture.NO_OVERLAY, null);
 	}
 
-	public static RenderType playerFillMask(RenderType original) {
-		if (!playerMaskThisFrame || !playerFill() || original == null || isMaskPipeline(original.pipeline()) || !isFillPipeline(original.pipeline())) {
+	/** The mask for a model that was just submitted with the fill, or null when it needs none. */
+	public static RenderType modelMask(RenderType original) {
+		boolean masked = handItem ? maskThisFrame : playerMaskThisFrame && playerFill();
+		if (!masked || original == null || isMaskPipeline(original.pipeline()) || !isFillPipeline(original.pipeline())) {
 			return null;
 		}
 		Identifier atlas = sampler0(original);
@@ -852,8 +879,14 @@ public final class HeldItemShader {
 		Identifier atlas = TextureAtlas.LOCATION_ITEMS;
 		if (quads != null) {
 			for (BakedQuad quad : quads) {
-				if (quad.materialInfo().itemRenderType() == original) {
-					return quad.materialInfo().sprite().atlasLocation();
+				var material = quad.materialInfo();
+				//? if >=26.3 {
+				boolean same = material.itemRenderType() == original || material.itemGlintRenderType() == original
+					|| material.itemGlintSpecialRenderType() == original;
+				//?} else {
+				/*boolean same = material.itemRenderType() == original;*///?}
+				if (same) {
+					return material.sprite().atlasLocation();
 				}
 			}
 		}

@@ -98,6 +98,7 @@
 		"InventoryScreenAccessor",
 		"ItemModelResolverMixin",
 		"ItemStackMixin",
+		"ItemStackRenderStateMixin",
 		"ItemSubmitMixin",
 		"KeyMappingAccessor",
 		"KeyboardInputMixin",
