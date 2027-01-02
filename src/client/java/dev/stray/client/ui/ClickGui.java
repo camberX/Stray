@@ -542,7 +542,7 @@ public final class ClickGui {
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Positions", "Position alerts and position messages: boxes you place in a boss room. A title and/or chat line says \"Mage is at <name>\" when a teammate gets to one, and your own party message is sent when you do. Open Edit positions, /posalert or /posmsg to place them, also outside a run."),
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent."),
-		java.util.Map.entry("Mineshaft party", "When you enter a Glacite Mineshaft: asks for the party lead (!pt) and who is ready in party chat, and warps the party in once everyone online has said r. Typing p in party chat makes you leave, and the leader (with this on) invites you back. Sends chat and commands by itself, which Hypixel does not allow: use at your own risk."),
+		java.util.Map.entry("Mineshaft party", "Chats and warps by itself, which Hypixel does not allow: use at your own risk. In a Glacite Mineshaft it asks the party who is ready and warps them in once all said r. Saying p in party chat makes you leave and get invited back."),
 		java.util.Map.entry("Corpse profit", "Glacite Mineshafts: what each corpse you loot was worth, minus its key, in chat (hover it for the loot) and as a running total on your HUD."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
@@ -756,7 +756,7 @@ public final class ClickGui {
 		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Corpse profit", "Mining", StrayScreen.Feature.CORPSE_PROFIT, null, () -> config.corpseProfit, v -> config.corpseProfit = v, true, false));
-		mods.add(mod("Mineshaft party", "Mining", null, null, () -> config.mineshaftParty, v -> config.mineshaftParty = v, true, false));
+		mods.add(mod("Mineshaft party", "Mining", StrayScreen.Feature.MINESHAFT_PARTY, null, () -> config.mineshaftParty, v -> config.mineshaftParty = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
 		mods.add(mod("Pristine procs", "Mining", StrayScreen.Feature.FX_PROCS, null, () -> config.miningFx.funPristine, v -> config.miningFx.funPristine = v, true, false));
 		mods.add(mod("Proc tracker", "Mining", StrayScreen.Feature.FX_TRACKER, null, () -> config.miningFx.trackerHud, v -> config.miningFx.trackerHud = v, true, false));

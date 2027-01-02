@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.item.ItemStorage;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
@@ -12,6 +13,7 @@ import net.minecraft.network.chat.TextColor;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -25,6 +27,7 @@ import java.util.regex.Pattern;
  * at the portal already, so the party hears from you as soon as you are inside.
  * "p" in party chat, anywhere: your own makes you leave the party, and when somebody else's made
  * them leave, the leader invites them back.
+ * When somebody else asks, auto ready answers "r" for you: always, or with enough corpse keys.
  */
 public final class MineshaftParty {
 	private static final String TRANSFER = "!pt";
@@ -105,6 +108,13 @@ public final class MineshaftParty {
 	/** A /p list only to learn who leads. */
 	private static boolean lookup;
 	private static long lookupAt;
+	/** Somebody asked who is ready and you haven't answered: until then, 0 when there is nothing to answer. */
+	private static long answerUntil;
+	private static long answeredAt;
+	private static boolean toldKeys;
+	private static final long ANSWER_MS = 120_000L;
+	/** The question can come twice, one answer is enough. */
+	private static final long ANSWERED_MS = 10_000L;
 	private static final ArrayDeque<String> OUTBOX = new ArrayDeque<>();
 
 	private MineshaftParty() {
@@ -138,6 +148,7 @@ public final class MineshaftParty {
 			INVITE.clear();
 			OUTBOX.clear();
 			lookup = false;
+			answerUntil = 0L;
 			return;
 		}
 		if (!handled && ticks >= SETTLE_TICKS && SkyblockLocation.inMineshaft()) {
@@ -169,6 +180,7 @@ public final class MineshaftParty {
 			return;
 		}
 		invite();
+		answer(client);
 		if (!OUTBOX.isEmpty()) {
 			client.player.connection.sendCommand(OUTBOX.poll());
 			gap = GAP_TICKS;
@@ -215,6 +227,7 @@ public final class MineshaftParty {
 		if (summoned.matches()) {
 			summonedAt = System.currentTimeMillis();
 			leader = summoned.group(1);
+			answerUntil = 0L;
 			return false;
 		}
 		Matcher m = PORTAL.matcher(line);
@@ -240,6 +253,7 @@ public final class MineshaftParty {
 			}
 			stop();
 			leader = "";
+			answerUntil = 0L;
 		} else if ((m = LEADER.matcher(line)).matches()) {
 			leader = m.group(1) != null ? m.group(1) : m.group(2);
 			int left = line.indexOf(" because ");
@@ -263,6 +277,15 @@ public final class MineshaftParty {
 	}
 
 	private static void said(String name, String text) {
+		if (isMe(name) && (text.equalsIgnoreCase("r") || text.equalsIgnoreCase("p"))) {
+			answeredAt = System.currentTimeMillis();
+			answerUntil = 0L;
+		} else if (text.equals(ASK) && !isMe(name) && StrayConfig.get().mineshaftReady > 0
+			&& System.currentTimeMillis() - answeredAt > ANSWERED_MS) {
+			answerUntil = System.currentTimeMillis() + ANSWER_MS;
+			toldKeys = false;
+			gap = Math.max(gap, GAP_TICKS);
+		}
 		if (text.equalsIgnoreCase("p")) {
 			if (!isMe(name)) {
 				LEAVING.put(name, System.currentTimeMillis());
@@ -319,6 +342,44 @@ public final class MineshaftParty {
 			INVITE.forEach(name -> OUTBOX.add("p invite " + name));
 		}
 		INVITE.clear();
+	}
+
+	/** Auto ready; with keys missing it waits for them, you may be buying some. */
+	private static void answer(Minecraft client) {
+		if (answerUntil == 0L) {
+			return;
+		}
+		StrayConfig config = StrayConfig.get();
+		if (config.mineshaftReady <= 0 || System.currentTimeMillis() > answerUntil) {
+			answerUntil = 0L;
+			return;
+		}
+		String missing = config.mineshaftReady == 1 ? missingKeys(client, config) : "";
+		if (missing.isEmpty()) {
+			answerUntil = 0L;
+			answeredAt = System.currentTimeMillis();
+			OUTBOX.add("pc r");
+		} else if (!toldKeys) {
+			toldKeys = true;
+			say("Not ready yet: " + missing + ".");
+		}
+	}
+
+	/** Like "1/2 Umber Keys", empty with enough of each. Inventory and sacks count. */
+	private static String missingKeys(Minecraft client, StrayConfig config) {
+		Map<String, Long> have = ItemStorage.usable(client.player);
+		List<String> out = new ArrayList<>();
+		missing(out, have, CorpseEsp.Type.TUNGSTEN, "Tungsten", config.mineshaftKeysTungsten);
+		missing(out, have, CorpseEsp.Type.UMBER, "Umber", config.mineshaftKeysUmber);
+		missing(out, have, CorpseEsp.Type.VANGUARD, "Skeleton", config.mineshaftKeysSkeleton);
+		return String.join(", ", out);
+	}
+
+	private static void missing(List<String> out, Map<String, Long> have, CorpseEsp.Type type, String name, int need) {
+		long count = have.getOrDefault(type.key, 0L);
+		if (count < need) {
+			out.add(count + "/" + need + " " + name + (need == 1 ? " Key" : " Keys"));
+		}
 	}
 
 	private static boolean awaitingRejoin() {

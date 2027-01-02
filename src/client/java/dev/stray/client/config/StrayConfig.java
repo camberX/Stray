@@ -446,6 +446,11 @@ public final class StrayConfig {
 	public boolean corpseEspHideLooted = false;
 	/** Mineshaft party: asks the party who is ready when you enter a mineshaft, then warps them in. */
 	public boolean mineshaftParty = false;
+	/** Answering a mineshaft party by itself: 0 off, 1 with the keys below, 2 always. */
+	public int mineshaftReady = 0;
+	public int mineshaftKeysTungsten = 1;
+	public int mineshaftKeysUmber = 1;
+	public int mineshaftKeysSkeleton = 0;
 	/** Corpse profit: a chat line per looted corpse and a running total. */
 	public boolean corpseProfit = false;
 	public boolean corpseProfitChat = true;

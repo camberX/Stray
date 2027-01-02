@@ -85,6 +85,7 @@ public class StrayScreen extends Screen {
 		TITANIUM("Commission ESP", 9),
 		CORPSE_ESP("Corpse ESP", 2),
 		CORPSE_PROFIT("Corpse profit", 7),
+		MINESHAFT_PARTY("Mineshaft party", 4),
 		GEMSTONE("Gemstone ESP", 9),
 		CRYSTAL("CH waypoints", 5),
 		METAL("Metal detector", 1),
@@ -214,6 +215,9 @@ public class StrayScreen extends Screen {
 		}
 
 		private int fullRows() {
+			if (this == MINESHAFT_PARTY) {
+				return StrayConfig.get().mineshaftReady == 1 ? baseRows : 1;
+			}
 			if (this == M4_ALL) {
 				return m4Rows();
 			}
@@ -2307,6 +2311,14 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Dig for loot after", config.autoExcavatorLoot, v -> config.autoExcavatorLoot = v);
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keep digging", config.autoExcavatorRepeat, v -> config.autoExcavatorRepeat = v);
 					slider(graphics, font, ix, y, iw, "Close delay", config.autoExcavatorReopen + "ms", (config.autoExcavatorReopen - 300) / 2700f, v -> config.autoExcavatorReopen = snapInt(300 + v * 2700f, 300, 3000, 50));
+				}
+			}
+			case MINESHAFT_PARTY -> {
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "shaftready", "Auto ready", new String[]{"Off", "With enough keys", "Always"}, Math.clamp(config.mineshaftReady, 0, 2), i -> config.mineshaftReady = i);
+				if (config.mineshaftReady == 1) {
+					y = slider(graphics, font, ix, y, iw, "Tungsten Keys", String.valueOf(config.mineshaftKeysTungsten), config.mineshaftKeysTungsten / 10f, v -> config.mineshaftKeysTungsten = snapInt(v * 10f, 0, 10, 1));
+					y = slider(graphics, font, ix, y, iw, "Umber Keys", String.valueOf(config.mineshaftKeysUmber), config.mineshaftKeysUmber / 10f, v -> config.mineshaftKeysUmber = snapInt(v * 10f, 0, 10, 1));
+					slider(graphics, font, ix, y, iw, "Skeleton Keys (Vanguard)", String.valueOf(config.mineshaftKeysSkeleton), config.mineshaftKeysSkeleton / 10f, v -> config.mineshaftKeysSkeleton = snapInt(v * 10f, 0, 10, 1));
 				}
 			}
 			case CORPSE_PROFIT -> {
