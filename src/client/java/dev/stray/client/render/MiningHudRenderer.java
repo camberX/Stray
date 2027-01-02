@@ -21,6 +21,43 @@ public final class MiningHudRenderer {
 	private static final int PROGRESS_LOW = 0xF87171;
 	private static final int PROGRESS_MID = 0xF5C16C;
 
+	/** Everything the panel can show, for its Hide list. */
+	public static final String[] PARTS = {"Pickaxe ability", "Commissions", "Finished commissions", "\"No commissions\" line", "Per hour", "Forge slots", "Empty forges",
+		"Star Cult", "Sky Mall", "Sky Mall buff"};
+	private static final int ABILITY = 0;
+	private static final int COMMISSIONS = 1;
+	private static final int FINISHED = 2;
+	private static final int NO_COMMISSIONS = 3;
+	private static final int PER_HOUR = 4;
+	private static final int FORGES = 5;
+	private static final int EMPTY_FORGES = 6;
+	private static final int STAR_CULT = 7;
+	private static final int SKY_MALL = 8;
+	private static final int SKY_MALL_BUFF = 9;
+
+	/** Whether the panel leaves a part out. Four of them already had a switch and keep their field. */
+	public static boolean hidden(int part) {
+		StrayConfig config = StrayConfig.get();
+		return switch (part) {
+			case PER_HOUR -> !config.commissionRates;
+			case FORGES -> !config.miningForges;
+			case STAR_CULT -> !config.miningStarCult;
+			case SKY_MALL -> !config.miningSkyMall;
+			default -> (config.miningHudHide & 1 << part) != 0;
+		};
+	}
+
+	public static void flip(int part) {
+		StrayConfig config = StrayConfig.get();
+		switch (part) {
+			case PER_HOUR -> config.commissionRates = !config.commissionRates;
+			case FORGES -> config.miningForges = !config.miningForges;
+			case STAR_CULT -> config.miningStarCult = !config.miningStarCult;
+			case SKY_MALL -> config.miningSkyMall = !config.miningSkyMall;
+			default -> config.miningHudHide ^= 1 << part;
+		}
+	}
+
 	private MiningHudRenderer() {
 	}
 
@@ -61,6 +98,9 @@ public final class MiningHudRenderer {
 		if (!snap.present() && !HudLayout.editorOpen()) {
 			return;
 		}
+		if (rows(snap).isEmpty()) {
+			return;
+		}
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.MINING, client.font, graphics.guiWidth(), graphics.guiHeight());
 		HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.MINING), snap);
@@ -68,6 +108,9 @@ public final class MiningHudRenderer {
 
 	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale, MiningTracker.Snapshot snap) {
 		List<Row> rows = rows(snap);
+		if (rows.isEmpty()) {
+			return;
+		}
 		float h = heightOf(rows);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
@@ -175,23 +218,26 @@ public final class MiningHudRenderer {
 		boolean dwarven = !hollows || editor;
 		List<Row> out = new java.util.ArrayList<>();
 
-		int readyColor = snap.abilityReady() ? Theme.ACCENT : Theme.MUTED;
-		out.add(Row.of(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), readyColor))
-			.bar(snap.abilityReady() ? 1f : snap.abilityProgress(), snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM));
+		if (!hidden(ABILITY)) {
+			ability(out, snap);
+		}
 
 		List<MiningTracker.Commission> commissions = snap.commissions();
 		boolean firstComm = true;
-		if (commissions.isEmpty()) {
+		if (commissions.isEmpty() && !hidden(COMMISSIONS) && !hidden(NO_COMMISSIONS)) {
 			out.add(Row.of(seg("No commissions", Theme.MUTED), List.of()).first());
 		}
 		for (MiningTracker.Commission commission : commissions) {
+			if (hidden(COMMISSIONS) || commission.done() && hidden(FINISHED)) {
+				continue;
+			}
 			int color = progressColor(commission);
 			Row row = Row.of(seg(commission.name(), commission.done() ? Theme.ACCENT : Theme.TEXT), seg(MiningTracker.shown(commission), color));
 			out.add(firstComm ? row.first() : row);
 			firstComm = false;
 		}
 
-		if (ratesShown()) {
+		if (!hidden(PER_HOUR)) {
 			dev.stray.client.mining.CommissionRates.View rates = dev.stray.client.mining.CommissionRates.view();
 			List<Seg> left = List.of(
 				new Seg(dev.stray.client.mining.CommissionRates.rate(rates.perHour(rates.commissions())), Theme.ACCENT),
@@ -222,7 +268,7 @@ public final class MiningHudRenderer {
 				out.add(divider && first ? row.first() : row);
 				first = false;
 			}
-			if (!empty.isEmpty()) {
+			if (!empty.isEmpty() && !hidden(EMPTY_FORGES)) {
 				Row row = Row.of(seg("Empty forge " + empty, config.mineColorEmpty), List.of());
 				out.add(divider && first ? row.first() : row);
 				first = false;
@@ -247,13 +293,26 @@ public final class MiningHudRenderer {
 			Row row = Row.of(left, right);
 			out.add(divider ? row.first() : row);
 			divider = false;
-			String buff = config.miningSkyMall ? dev.stray.client.mining.MiningInfo.skyMall() : "";
+			String buff = config.miningSkyMall && !hidden(SKY_MALL_BUFF) ? dev.stray.client.mining.MiningInfo.skyMall() : "";
 			if (!buff.isEmpty()) {
 				out.add(Row.of(seg(buff, Theme.ACCENT), List.of()));
 			}
 		}
 
+		if (out.isEmpty() && editor) {
+			ability(out, snap); // something to grab while everything is hidden
+		}
+		if (!out.isEmpty() && out.get(0).divider()) {
+			Row top = out.get(0);
+			out.set(0, new Row(top.left(), top.right(), top.fraction(), top.barColor(), false));
+		}
 		return out;
+	}
+
+	private static void ability(List<Row> out, MiningTracker.Snapshot snap) {
+		int readyColor = snap.abilityReady() ? Theme.ACCENT : Theme.MUTED;
+		out.add(Row.of(seg(snap.ability(), Theme.TEXT), seg(snap.abilityLabel(), readyColor))
+			.bar(snap.abilityReady() ? 1f : snap.abilityProgress(), snap.abilityReady() ? Theme.ACCENT : Theme.ACCENT_DIM));
 	}
 
 	private static void drawScatha(GuiGraphicsExtractor graphics, Font font) {
@@ -284,6 +343,9 @@ public final class MiningHudRenderer {
 	}
 
 	private static float heightOf(List<Row> rows) {
+		if (rows.isEmpty()) {
+			return 0;
+		}
 		float h = PAD * 2 + rows.size() * LINE - 1;
 		for (Row row : rows) {
 			if (row.divider()) {
@@ -292,11 +354,6 @@ public final class MiningHudRenderer {
 		}
 		return h;
 	}
-
-	private static boolean ratesShown() {
-		return dev.stray.client.config.StrayConfig.get().commissionRates;
-	}
-
 
 	private static int progressColor(MiningTracker.Commission commission) {
 		if (commission.done() || commission.fraction() >= 0.999f) {

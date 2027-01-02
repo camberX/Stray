@@ -1550,15 +1550,13 @@ public class StrayScreen extends Screen {
 				}
 			}
 			case MINING -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & ability", config.miningHudEnabled, v -> config.miningHudEnabled = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mining panel", config.miningHudEnabled, v -> config.miningHudEnabled = v);
+				y = pickGroup(graphics, font, ix, y, iw, mouseX, mouseY, "mininghide", "Hide in the panel", dev.stray.client.render.MiningHudRenderer.PARTS,
+					dev.stray.client.render.MiningHudRenderer::hidden, dev.stray.client.render.MiningHudRenderer::flip);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Ability alert", config.miningAbilityAlert, v -> config.miningAbilityAlert = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Progress in numbers", config.miningHudNumbers, v -> config.miningHudNumbers = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commissions & XP per hour", config.commissionRates, v -> config.commissionRates = v);
 				y = clickAction(graphics, font, ix, y, iw, "Reset per hour", dev.stray.client.mining.CommissionRates::reset);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powders HUD", config.miningPowders, v -> config.miningPowders = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Forge slots", config.miningForges, v -> config.miningForges = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Star Cult", config.miningStarCult, v -> config.miningStarCult = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Sky Mall", config.miningSkyMall, v -> config.miningSkyMall = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Crystals HUD", config.crystalsHud, v -> config.crystalsHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pickaxe ability timer", config.pickaxeAbilityHud, v -> config.pickaxeAbilityHud = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Drill fuel HUD", config.miningFuel, v -> config.miningFuel = v);

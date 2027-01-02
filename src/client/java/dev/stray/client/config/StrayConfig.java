@@ -311,6 +311,8 @@ public final class StrayConfig {
 	public int mineColorMissing = 0xFFFF5555;
 	/** Mining HUD: commission progress as "6/15" where the amount is known, instead of percent. */
 	public boolean miningHudNumbers = false;
+	/** What the mining panel leaves out, one bit per entry of MiningHudRenderer.PARTS (some of them have their own field). */
+	public int miningHudHide = 0;
 	/** Commissions: the Commissions menu, highlight, HUD sync and auto claim (full edition). */
 	public boolean commissions = false;
 	/** Auto Harp (full edition): plays Melody's Harp / a Personal Harp (HateFrance). */
