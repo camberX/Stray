@@ -458,6 +458,10 @@ public final class ChessScreen extends Screen implements ScaledScreen {
 				scroll = 0;
 			});
 			icon("\uE8B8", right + 9, top + 11.5f, 1, SOFT);
+			float w = smallWidth("Casino") + 16;
+			right -= w + 5;
+			box(right, top + 7, w, 18, false, () -> minecraft.gui.setScreen(new dev.stray.client.casino.CasinoScreen()));
+			small("Casino", right + 8, top + 13.4f, SOFT);
 		}
 	}
 
