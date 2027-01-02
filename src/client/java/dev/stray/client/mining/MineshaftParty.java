@@ -13,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,6 +23,8 @@ import java.util.regex.Pattern;
  * is ready, and once everyone online has said "r" in party chat they are warped in with /p warp.
  * Who is in the party comes from one /p list, whose answer is kept out of chat. It is asked for
  * at the portal already, so the party hears from you as soon as you are inside.
+ * "p" in party chat, anywhere: your own makes you leave the party, and when somebody else's made
+ * them leave, the leader invites them back.
  */
 public final class MineshaftParty {
 	private static final String TRANSFER = "!pt";
@@ -46,6 +49,9 @@ public final class MineshaftParty {
 	/** Only you get this line, when you take a portal and before you are moved. */
 	private static final Pattern PORTAL = Pattern.compile("(?m)^\\s*" + NAME + " entered Glacite Mineshafts!\\s*$");
 
+	private static final Pattern LED_BY = Pattern.compile("^(?:You have joined " + NAME + "'s? party!|The party leader,? " + NAME + " has .+|Party Leader: " + NAME + " ●.*)$");
+	private static final Pattern INVITED = Pattern.compile("^" + NAME + " invited .+ to the party! They have \\d+ seconds to accept\\.$");
+
 	/** In the world this long before anything is sent. */
 	private static final int SETTLE_TICKS = 5;
 	/** Between two commands. */
@@ -57,6 +63,11 @@ public final class MineshaftParty {
 	private static final long LIST_MS = 5_000L;
 	/** Entering this soon after a party warp means someone else found the mineshaft. */
 	private static final long SUMMONED_MS = 30_000L;
+
+	/** Leaving this soon after saying "p" belongs to it. */
+	private static final long LEAVE_MS = 30_000L;
+	/** An invite is good for a minute; the warp waits that long for somebody to come back. */
+	private static final long REJOIN_MS = 60_000L;
 
 	private enum State { IDLE, LISTING, WAITING }
 
@@ -87,6 +98,15 @@ public final class MineshaftParty {
 	private static String me = "";
 	private static boolean toldLeader;
 
+	/** Who said "p" and hasn't left yet, and who left after it and is expected back; with the time. */
+	private static final TreeMap<String, Long> LEAVING = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	private static final TreeMap<String, Long> REJOINING = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+	private static final TreeSet<String> INVITE = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+	/** A /p list only to learn who leads. */
+	private static boolean lookup;
+	private static long lookupAt;
+	private static final ArrayDeque<String> OUTBOX = new ArrayDeque<>();
+
 	private MineshaftParty() {
 	}
 
@@ -114,6 +134,10 @@ public final class MineshaftParty {
 			// Turned on while already inside: that is not entering one.
 			handled |= SkyblockLocation.inMineshaft();
 			stop();
+			LEAVING.clear();
+			INVITE.clear();
+			OUTBOX.clear();
+			lookup = false;
 			return;
 		}
 		if (!handled && ticks >= SETTLE_TICKS && SkyblockLocation.inMineshaft()) {
@@ -144,6 +168,12 @@ public final class MineshaftParty {
 			gap--;
 			return;
 		}
+		invite();
+		if (!OUTBOX.isEmpty()) {
+			client.player.connection.sendCommand(OUTBOX.poll());
+			gap = GAP_TICKS;
+			return;
+		}
 		if (state != State.WAITING || !inside || ticks < SETTLE_TICKS) {
 			return;
 		}
@@ -163,10 +193,10 @@ public final class MineshaftParty {
 			gap = GAP_TICKS;
 			return;
 		}
-		if (!MISSING.isEmpty() || READY.isEmpty()) {
+		if (!MISSING.isEmpty() || READY.isEmpty() || awaitingRejoin()) {
 			return;
 		}
-		if (leader.equalsIgnoreCase(me)) {
+		if (isMe(leader)) {
 			client.player.connection.sendCommand("p warp");
 			stop();
 		} else if (!toldLeader) {
@@ -181,8 +211,10 @@ public final class MineshaftParty {
 			return false;
 		}
 		String line = Text.strip(message.getString()).trim();
-		if (SUMMONED.matcher(line).matches()) {
+		Matcher summoned = SUMMONED.matcher(line);
+		if (summoned.matches()) {
 			summonedAt = System.currentTimeMillis();
+			leader = summoned.group(1);
 			return false;
 		}
 		Matcher m = PORTAL.matcher(line);
@@ -191,43 +223,113 @@ public final class MineshaftParty {
 			portalAt = System.currentTimeMillis();
 			return false;
 		}
-		if (state == State.IDLE) {
-			return false;
-		}
 		m = SAID.matcher(line);
 		if (m.matches()) {
-			String text = m.group(2).trim();
-			if (text.equals(ASK)) {
-				// Your own line names you, also while nicked.
-				me = m.group(1);
-				unheard = -1;
-				gone(me);
-			} else if (text.equalsIgnoreCase("r") && !m.group(1).equalsIgnoreCase(me)) {
-				// Also before you asked: they saw the portal and are quicker.
-				MISSING.remove(m.group(1));
-				READY.add(m.group(1));
-			}
+			said(m.group(1), m.group(2).trim());
 			return false;
 		}
-		if (state == State.LISTING) {
-			return onList(message, line);
+		if ((state == State.LISTING || lookup) && onList(message, line)) {
+			return true;
 		}
 		if (ENDED.matcher(line).matches() || NO_PARTY.matcher(line).matches()) {
+			LEAVING.values().removeIf(at -> System.currentTimeMillis() - at > LEAVE_MS);
+			if (line.startsWith("The party was disbanded") && isMe(leader) && !(LEAVING.isEmpty() && REJOINING.isEmpty())) {
+				// The last one left with "p": the invite makes a new party, still yours.
+				new ArrayList<>(LEAVING.keySet()).forEach(MineshaftParty::left);
+				return false;
+			}
 			stop();
+			leader = "";
 		} else if ((m = LEADER.matcher(line)).matches()) {
 			leader = m.group(1) != null ? m.group(1) : m.group(2);
 			int left = line.indexOf(" because ");
 			if (left >= 0 && line.endsWith(" left")) {
-				gone(line.substring(left + 9, line.length() - 5).replaceFirst("^\\[[^\\]]+\\] ", ""));
+				left(line.substring(left + 9, line.length() - 5).replaceFirst("^\\[[^\\]]+\\] ", ""));
 			}
 		} else if ((m = JOINED.matcher(line)).matches() || (m = BACK.matcher(line)).matches()) {
-			if (!m.group(1).equalsIgnoreCase(me) && !READY.contains(m.group(1))) {
+			REJOINING.remove(m.group(1));
+			if (state != State.IDLE && !isMe(m.group(1)) && !READY.contains(m.group(1))) {
 				MISSING.add(m.group(1));
 			}
 		} else if ((m = GONE.matcher(line)).matches() || (m = KICKED.matcher(line)).matches()) {
-			gone(m.group(1));
+			left(m.group(1));
+		} else if (leader.isEmpty() && (m = INVITED.matcher(line)).matches()) {
+			leader = m.group(1);
+		}
+		if ((m = LED_BY.matcher(line)).matches()) {
+			leader = m.group(1) != null ? m.group(1) : m.group(2) != null ? m.group(2) : m.group(3);
 		}
 		return false;
+	}
+
+	private static void said(String name, String text) {
+		if (text.equalsIgnoreCase("p")) {
+			if (!isMe(name)) {
+				LEAVING.put(name, System.currentTimeMillis());
+				if (leader.isEmpty() && state != State.LISTING && !lookup) {
+					lookup = true;
+					lookupAt = System.currentTimeMillis();
+					listOpen = false;
+					OUTBOX.add("p list");
+				}
+			} else if (isMe(leader)) {
+				say("You are the party leader, nobody could invite you back. Staying.");
+			} else {
+				OUTBOX.add("p leave");
+			}
+		} else if (state == State.IDLE) {
+			return;
+		} else if (text.equals(ASK)) {
+			// Your own line names you, also while nicked.
+			me = name;
+			unheard = -1;
+			gone(me);
+		} else if (text.equalsIgnoreCase("r") && !isMe(name)) {
+			// Also before you asked: they saw the portal and are quicker.
+			MISSING.remove(name);
+			READY.add(name);
+		}
+	}
+
+	private static boolean isMe(String name) {
+		return !name.isEmpty() && (name.equalsIgnoreCase(me) || name.equalsIgnoreCase(Minecraft.getInstance().getUser().getName()));
+	}
+
+	/** Somebody is out of the party; after a "p" they are to come back, and an "r" of theirs stays. */
+	private static void left(String name) {
+		Long said = LEAVING.remove(name);
+		if (said == null || System.currentTimeMillis() - said > LEAVE_MS) {
+			gone(name);
+			return;
+		}
+		MISSING.remove(name);
+		REJOINING.put(name, System.currentTimeMillis());
+		INVITE.add(name);
+	}
+
+	/** Invites whoever left with "p", if the party is yours. */
+	private static void invite() {
+		if (lookup && System.currentTimeMillis() - lookupAt > LIST_MS) {
+			lookup = false;
+		}
+		if (INVITE.isEmpty() || lookup) {
+			return;
+		}
+		if (isMe(leader)) {
+			INVITE.forEach(name -> OUTBOX.add("p invite " + name));
+		}
+		INVITE.clear();
+	}
+
+	private static boolean awaitingRejoin() {
+		REJOINING.entrySet().removeIf(entry -> {
+			boolean over = System.currentTimeMillis() - entry.getValue() > REJOIN_MS;
+			if (over) {
+				READY.remove(entry.getKey());
+			}
+			return over;
+		});
+		return !REJOINING.isEmpty();
 	}
 
 	private static void gone(String name) {
@@ -259,7 +361,7 @@ public final class MineshaftParty {
 				if (row.group(1).equals("Leader")) {
 					leader = entry.group(1);
 				}
-				if (!entry.group(1).equalsIgnoreCase(me) && !READY.contains(entry.group(1)) && (i >= online.size() || online.get(i))) {
+				if (!lookup && !isMe(entry.group(1)) && !READY.contains(entry.group(1)) && (i >= online.size() || online.get(i))) {
 					MISSING.add(entry.group(1));
 				}
 			}
@@ -270,13 +372,17 @@ public final class MineshaftParty {
 
 	/** The list is complete: ask the party, unless nobody else is there. */
 	private static void listed() {
+		if (lookup) {
+			lookup = false;
+			return;
+		}
 		if (MISSING.isEmpty() && READY.isEmpty()) {
 			stop();
 			return;
 		}
 		state = State.WAITING;
 		QUEUE.add("pc " + ASK);
-		if (!leader.equalsIgnoreCase(me)) {
+		if (!isMe(leader)) {
 			QUEUE.add("pc " + TRANSFER);
 		}
 	}
@@ -305,6 +411,7 @@ public final class MineshaftParty {
 
 	private static void begin(String name) {
 		stop();
+		lookup = false;
 		me = name;
 		state = State.LISTING;
 	}
@@ -321,7 +428,7 @@ public final class MineshaftParty {
 		QUEUE.clear();
 		MISSING.clear();
 		READY.clear();
-		leader = "";
+		REJOINING.clear();
 		toldLeader = false;
 	}
 

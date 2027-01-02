@@ -542,7 +542,7 @@ public final class ClickGui {
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
 		java.util.Map.entry("Positions", "Position alerts and position messages: boxes you place in a boss room. A title and/or chat line says \"Mage is at <name>\" when a teammate gets to one, and your own party message is sent when you do. Open Edit positions, /posalert or /posmsg to place them, also outside a run."),
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent."),
-		java.util.Map.entry("Mineshaft party", "When you enter a Glacite Mineshaft: asks for the party lead (!pt) and who is ready in party chat, and warps the party in once everyone online has said r. Sends chat and commands by itself, which Hypixel does not allow: use at your own risk."),
+		java.util.Map.entry("Mineshaft party", "When you enter a Glacite Mineshaft: asks for the party lead (!pt) and who is ready in party chat, and warps the party in once everyone online has said r. Typing p in party chat makes you leave, and the leader (with this on) invites you back. Sends chat and commands by itself, which Hypixel does not allow: use at your own risk."),
 		java.util.Map.entry("Corpse profit", "Glacite Mineshafts: what each corpse you loot was worth, minus its key, in chat (hover it for the loot) and as a running total on your HUD."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
