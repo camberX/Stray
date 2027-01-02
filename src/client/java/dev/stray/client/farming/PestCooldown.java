@@ -42,8 +42,6 @@ import java.util.regex.Pattern;
 public final class PestCooldown {
 	public static final int BASE_SECONDS = 506;
 	public static final int REDUCED_SECONDS = 209;
-	/** Unreduced pest cooldown the loadout swap starts from. */
-	public static final int COOLDOWN_SECONDS = 5 * 60;
 	public static final int SWAP_LEAD_SECONDS = 5;
 	public static final int SWAP_SECONDS = REDUCED_SECONDS - SWAP_LEAD_SECONDS;
 	private static final long HOLD_MS = 2_000L;
@@ -74,10 +72,6 @@ public final class PestCooldown {
 	private static boolean infested;
 	/** Seconds cut off the 5:00 cooldown, learned from a widget drop. Kept for the next cycle. */
 	private static int reductionSeconds;
-	/** This cycle's widget already shows the shortened time. */
-	private static boolean reducedThisCycle;
-	private static int widgetSeconds = -1;
-	private static long widgetAtMs;
 	private static boolean previousShowsSeconds;
 	private static final Pattern ALIVE = Pattern.compile("(?i)alive:\\s*(\\d+)");
 	/** Infested-plot line on the pests widget. Present only while pests are up. */
@@ -208,19 +202,6 @@ public final class PestCooldown {
 		return infested;
 	}
 
-	/** Seconds left on the tracked cooldown, or {@code -1} when it is not counting. */
-	public static int secondsLeft() {
-		long end = endsAt();
-		if (end <= 0L) {
-			return -1;
-		}
-		long leftMs = end - System.currentTimeMillis();
-		if (leftMs <= 0L) {
-			return 0;
-		}
-		return (int) ((leftMs + 999L) / 1000L);
-	}
-
 	/** Absolute cooldown end, or {@code 0} when the widget is not counting. */
 	public static long endsAt() {
 		if (!cycle || cooldownEndMs <= 0L) {
@@ -264,9 +245,6 @@ public final class PestCooldown {
 		elapsedAtAnchor = 0;
 		cooldownEndMs = 0L;
 		titled = false;
-		reducedThisCycle = false;
-		widgetSeconds = -1;
-		widgetAtMs = 0L;
 	}
 
 	private static void track(Snap read, long now, Minecraft client, boolean spawned) {
@@ -317,11 +295,9 @@ public final class PestCooldown {
 			anchorMs = now;
 			elapsedAtAnchor = jumped || opened ? 0 : Math.max(0, BASE_SECONDS - seconds);
 			titled = !jumped && !opened && elapsedAtAnchor >= SWAP_SECONDS;
-			reducedThisCycle = false;
 		}
 		if (drop) {
 			reductionSeconds = previousSeconds - seconds;
-			reducedThisCycle = true;
 			if (StrayDebug.enabled("pest")) {
 				int at = StrayConfig.get().spawnSwapSeconds();
 				StrayDebug.tell(
@@ -329,8 +305,6 @@ public final class PestCooldown {
 				);
 			}
 		}
-		widgetSeconds = seconds;
-		widgetAtMs = now;
 		long tabEnd = now + seconds * 1000L;
 		if (takeTabEnd(tabEnd, secondsShown)) {
 			cooldownEndMs = secondsShown ? tabEnd : tabEnd + 60_000L;

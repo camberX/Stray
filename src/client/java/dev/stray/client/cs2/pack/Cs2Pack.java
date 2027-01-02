@@ -28,7 +28,6 @@ public final class Cs2Pack implements AutoCloseable {
 	public static final String MAGIC = "SCS2PAK1";
 	public static final int RAW = 0;
 	public static final int RGBA8 = 1;
-	public static final int RGBA16F = 2;
 	/** One mip of a CS2 texture in its own (block-compressed) format: w/h in the entry, format in the first byte. */
 	public static final int VTEX = 3;
 
@@ -138,12 +137,6 @@ public final class Cs2Pack implements AutoCloseable {
 				} catch (IOException ex) {
 					return null;
 				}
-			}
-
-			@Override
-			public void clearCache() {
-				super.clearCache();
-				textures.clear();
 			}
 		};
 	}

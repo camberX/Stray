@@ -4,7 +4,6 @@ import dev.stray.Stray;
 import dev.stray.client.config.EntityKind;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.config.UnloadState;
-import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -19,7 +18,6 @@ import java.util.function.Consumer;
  * menu itself; this class holds what it shows and the settings widgets it reuses.
  */
 public final class ClickGui {
-	private static final float CARD_R = 4f;
 	static final String[] ORDER = {"Dungeons", "Slayer", "Combat", "Mining", "Farming", "World", "ESP", "Mobs", "HUD", "Chat", "Menus", "Player", "Keys", "Configs", "Client"};
 	static final int[] BIND_WHICH = dev.stray.Edition.LEGIT
 		? new int[] {3, 7, 11, 17}
@@ -27,10 +25,6 @@ public final class ClickGui {
 	static final String[] BIND_LABEL = dev.stray.Edition.LEGIT
 		? new String[] {"Open menu", "Profile", "Chat peek", "World editor"}
 		: new String[] {"Open menu", "Loadouts", "Swap loadouts", "Wardrobe", "Profile", "Chat peek", "Empty bag", "Freecam", "World editor"};
-	/** Command list under the key binds. */
-	static final String[] COMMAND_LINES = dev.stray.Edition.LEGIT
-		? new String[] {"/pv  /profile"}
-		: new String[] {"/loadouts  /ld", "/wardrobe  /wd", "/pv  /profile", "/autoclicker add left", ""};
 
 	private static double pointerX;
 	private static double pointerY;
@@ -234,13 +228,6 @@ public final class ClickGui {
 	/** The next row's y: uid? rows have their own heights, the other styles step by a row. */
 	private static float next(float drawn, float y) {
 		return SignatureMenu.drawing() ? drawn : y + stride();
-	}
-
-	public static int colorOf(String name) {
-		int hash = name.hashCode();
-		float hue = ((hash & 0xFFFF) % 360) / 360f;
-		int rgb = hsb(hue, 0.62f, 1f);
-		return 0xFF000000 | rgb;
 	}
 
 	private static void drawHud(StrayScreen screen, GuiGraphicsExtractor graphics, Font font, float x, float y, float w) {
@@ -452,40 +439,8 @@ public final class ClickGui {
 		return rowH;
 	}
 
-	private static void card(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int fill) {
-		card(graphics, x, y, w, h, fill, 1f);
-	}
-
-	private static void card(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int fill, float shine) {
-		float r = Math.min(CARD_R, Math.min(w, h) * 0.5f);
-		ControlChrome.lens(graphics, x, y, w, h, r, shine);
-		if ((fill & 0xFF000000) != 0) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, r, fill);
-		}
-	}
-
 	private static boolean contains(double x, double y, float rx, float ry, float rw, float rh) {
 		return x >= rx && y >= ry && x < rx + rw && y < ry + rh;
-	}
-
-	private static int hsb(float hue, float sat, float bri) {
-		int sector = (int) (hue * 6f);
-		float f = hue * 6f - sector;
-		float p = bri * (1f - sat);
-		float q = bri * (1f - f * sat);
-		float t = bri * (1f - (1f - f) * sat);
-		float r;
-		float g;
-		float b;
-		switch (sector % 6) {
-			case 0 -> { r = bri; g = t; b = p; }
-			case 1 -> { r = q; g = bri; b = p; }
-			case 2 -> { r = p; g = bri; b = t; }
-			case 3 -> { r = p; g = q; b = bri; }
-			case 4 -> { r = t; g = p; b = bri; }
-			default -> { r = bri; g = p; b = q; }
-		}
-		return (Math.round(r * 255f) << 16) | (Math.round(g * 255f) << 8) | Math.round(b * 255f);
 	}
 
 	static String filterText() {
@@ -729,13 +684,10 @@ public final class ClickGui {
 	private static StrayConfig modulesFor;
 	private static Object modulesSlayer;
 
-	private static String modulesLook = "";
-
 	static List<Mod> modules() {
 		StrayConfig config = StrayConfig.get();
 		List<Mod> cached = modulesCache;
-		String look = Looks.current();
-		if (cached != null && modulesFor == config && modulesSlayer == config.slayer && look.equals(modulesLook)) {
+		if (cached != null && modulesFor == config && modulesSlayer == config.slayer) {
 			return cached;
 		}
 		List<Mod> all = allModules();
@@ -753,7 +705,6 @@ public final class ClickGui {
 		all = java.util.Collections.unmodifiableList(all);
 		modulesFor = config;
 		modulesSlayer = config.slayer;
-		modulesLook = look;
 		modulesCache = all;
 		return all;
 	}

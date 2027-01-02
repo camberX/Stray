@@ -139,10 +139,6 @@ public final class ChessGame {
 		clockAt = now;
 	}
 
-	public boolean bot() {
-		return white.bot != null || black.bot != null;
-	}
-
 	public boolean myTurn() {
 		return over == null && last().whiteToMove() == mine;
 	}

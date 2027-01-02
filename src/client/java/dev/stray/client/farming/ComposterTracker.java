@@ -384,10 +384,6 @@ public final class ComposterTracker {
 		return extra % 30_000L == 0 && extra % ORGANIC_PER_LEVEL != 0;
 	}
 
-	static long firstRatioMax(String blob) {
-		return firstRatioMax(blob, ORGANIC_BASE);
-	}
-
 	static long firstRatioMax(String blob, long minCap) {
 		if (blob == null || blob.isBlank()) {
 			return 0L;

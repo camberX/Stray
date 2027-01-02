@@ -302,10 +302,6 @@ public final class MobGlowRenderer {
 		return mark > 0 && mark <= 32;
 	}
 
-	public static int packColor(StrayConfig config) {
-		return packColor(config.mobVisuals.glowRgb, config.mobVisuals.glowOpacity);
-	}
-
 	public static int packColor(int rgb, float opacity) {
 		float clamped = StrayConfig.clamp(opacity, 0.15f, 0.90f);
 		int alpha = Math.round(clamped * 255f);
@@ -314,11 +310,6 @@ public final class MobGlowRenderer {
 
 	public static boolean listed(EntityType<?> type) {
 		return type != null && selectedTypes().contains(type);
-	}
-
-	public static boolean listed(Entity entity) {
-		Minecraft client = Minecraft.getInstance();
-		return client.player != null && isEspTarget(entity, client.player);
 	}
 
 	/** Catalog / nametag glow targets, not starred dungeon mobs. */

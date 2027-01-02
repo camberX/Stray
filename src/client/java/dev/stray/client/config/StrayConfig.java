@@ -2717,11 +2717,6 @@ public final class StrayConfig {
 		}
 	}
 
-	public int fillColor() {
-		int alpha = Math.round(fillOpacity * 255.0f);
-		return (alpha << 24) | (colorRgb & 0xFFFFFF);
-	}
-
 	public boolean worldTintUsesLightmap() {
 		return "lightmap".equalsIgnoreCase(worldTintMode);
 	}
@@ -2881,31 +2876,6 @@ public final class StrayConfig {
 			|| witherVisuals.shaderEnabled && witherVisuals.shaderSilhouette;
 	}
 
-	public boolean nametagCustom() {
-		return !"vanilla".equalsIgnoreCase(nametagStyle);
-	}
-
-	public boolean guiDesignControl() {
-		return true;
-	}
-
-	public void cycleNametagStyle() {
-		nametagStyle = nametagCustom() ? "vanilla" : "custom";
-	}
-
-	public String nametagStyleLabel() {
-		return nametagCustom() ? "Stray" : "Vanilla";
-	}
-
-
-	private static int indexOf(String[] keys, String key) {
-		for (int i = 0; i < keys.length; i++) {
-			if (keys[i].equalsIgnoreCase(key)) {
-				return i;
-			}
-		}
-		return 0;
-	}
 
 	public static String normalizeHealthBarSide(String side) {
 		return "left".equalsIgnoreCase(side) ? "left" : "right";

@@ -27,8 +27,6 @@ import java.util.Map;
  * sampled 1:1, instead of the game's font path (unhinted fractional advances, smoothed atlas).
  */
 public final class UidText {
-	/** The game font's baseline, 7 units under the text's y. */
-	private static final float BASELINE = 7f;
 	private static final float EM = 9f;
 	private static final int ATLAS = 1024;
 	/** Light text on dark looks thin without a little gamma, as browsers also apply. */
@@ -108,15 +106,6 @@ public final class UidText {
 		}
 	}
 
-	/** Screen pixels per menu unit. */
-	private static double dpi() {
-		return UidLook.dpiScale();
-	}
-
-	private static Atlas atlas(int family) {
-		return atlas(family, dpi());
-	}
-
 	/**
 	 * Which face a family uses: 7 / 8 are Skeet's regular and bold (9 px); 30 to 33 are Modern's
 	 * Google Sans Flex: 30 body, 31 small, 32 title, 33 bold.
@@ -140,11 +129,6 @@ public final class UidText {
 			return height * f.units_per_EM() / Math.max(1f, f.ascender() - f.descender());
 		}
 		return EM;
-	}
-
-	/** Where the baseline sits under the text's y, in units. */
-	private static float baseline(int family) {
-		return family >= 30 ? Math.round(em(family) * 0.82f) : BASELINE;
 	}
 
 	private static Atlas atlas(int family, double scale) {
@@ -242,19 +226,6 @@ public final class UidText {
 		return true;
 	}
 
-	/** Width in menu units. */
-	public static float width(int family, String text) {
-		return width(family, text, dpi());
-	}
-
-	/** Capital height ("H") in screen pixels at {@code scale}: for centring text exactly. */
-	public static int capHeight(int family, double scale) {
-		if (!ready()) {
-			return (int) Math.round(6.5 * scale);
-		}
-		return glyph(family, atlas(family, scale), 'H').top;
-	}
-
 	/** Width in units of {@code scale} screen pixels. */
 	public static float width(int family, String text, double scale) {
 		if (text == null || text.isEmpty() || !ready()) {
@@ -269,24 +240,6 @@ public final class UidText {
 			px += glyph(fam, a, cp).advance;
 		}
 		return (float) (px / scale);
-	}
-
-	/** Draws at (x, y) in the current pose's units (menu units), snapped to screen pixels. */
-	static void draw(GuiGraphicsExtractor graphics, int family, String text, float x, float y, int color) {
-		draw(graphics, family, text, x, y, color, dpi());
-	}
-
-	/** The same, rasterized for {@code scale} screen pixels per unit (the HUD's own scale). */
-	public static void draw(GuiGraphicsExtractor graphics, int family, String text, float x, float y, int color, double scale) {
-		if (text == null || text.isEmpty() || !ready()) {
-			return;
-		}
-		int fam = family;
-		Atlas a = atlas(fam, scale);
-		Minecraft client = Minecraft.getInstance();
-		double gui = client.getWindow().getGuiScale();
-		Vector2f origin = graphics.pose().transformPosition(x, y + baseline(family), new Vector2f());
-		emit(graphics, fam, a, text, (int) Math.round(origin.x * gui), (int) Math.round(origin.y * gui), color, gui);
 	}
 
 	/**

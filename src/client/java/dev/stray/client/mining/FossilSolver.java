@@ -149,7 +149,4 @@ public final class FossilSolver {
 		return -1;
 	}
 
-	static Collection<Long> placements(Fossil fossil) {
-		return fossil.placements;
-	}
 }

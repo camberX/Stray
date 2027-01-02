@@ -6,7 +6,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Hypixel {@code [Area] Titanium} commissions only count ore inside that
@@ -44,9 +43,6 @@ public final class MiningAreas {
 			this.token = token;
 		}
 
-		public String label() {
-			return label;
-		}
 	}
 
 	public static Region of(int x, int y, int z) {
@@ -150,15 +146,6 @@ public final class MiningAreas {
 			return pos != null && allows(pos.getX(), pos.getY(), pos.getZ());
 		}
 
-		public String label() {
-			if (!active) {
-				return "";
-			}
-			if (unrestricted) {
-				return "all";
-			}
-			return regions.stream().map(Region::label).collect(Collectors.joining(" + "));
-		}
 	}
 
 	private record Marker(Region region, int x, int y, int z) {

@@ -40,11 +40,6 @@ public final class TextMetrics {
 		return middle(font, style, 'H');
 	}
 
-	/** Drop the cache: a font or resource pack reload re-bakes every glyph. */
-	public static void reset() {
-		MIDDLE.clear();
-	}
-
 	private static float middle(Font font, Style style, int cp) {
 		Key key = new Key(style, cp);
 		Float known = MIDDLE.get(key);

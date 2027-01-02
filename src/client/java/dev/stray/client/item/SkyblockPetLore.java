@@ -56,13 +56,6 @@ public final class SkyblockPetLore {
 		Util.nonCriticalIoPool().execute(SkyblockPetLore::fetch);
 	}
 
-	public static void ensure() {
-		if (NUMS != null && PETS != null) {
-			return;
-		}
-		fetch();
-	}
-
 	public static int level(String type, String tier, double xp) {
 		int max = maxLevel(type);
 		int[] costs = costs(type, tier, max);

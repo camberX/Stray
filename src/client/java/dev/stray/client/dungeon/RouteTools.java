@@ -177,11 +177,6 @@ public final class RouteTools {
 		return hidden;
 	}
 
-	/** Keeps the map read, not drawn, while the clear check needs it. */
-	public static boolean readMap(boolean enabled) {
-		return enabled || waitClear();
-	}
-
 	static void noRoom() {
 		hidden = false;
 	}

@@ -46,14 +46,11 @@ public final class SkyblockLocation {
 
 	public static boolean onHypixel;
 	public static boolean inSkyblock;
-	public static boolean inTheEnd;
 	public static boolean inDungeon;
 	public static boolean inBoss;
 	public static int dungeonFloor;
 	/** Master Mode Catacombs (the sidebar shows "(M7)" instead of "(F7)"). */
 	public static boolean dungeonMaster;
-	/** The sidebar showed which floor this is (Entrance reads as floor 0, same as "not yet known"). */
-	public static boolean dungeonFloorKnown;
 	private static boolean sawMaster;
 	public static String area = "";
 	public static String poi = "";
@@ -113,17 +110,12 @@ public final class SkyblockLocation {
 			requestLocraw(client);
 		}
 		inSkyblock = onHypixel && (sidebar.skyblock || !area.isEmpty() || !poi.isEmpty());
-		inTheEnd = inSkyblock && isTheEnd(area, sidebar);
 		inDungeon = onHypixel && (sidebar.dungeon || dungeonTab(connection));
 		if (sidebar.floor > 0) {
 			dungeonFloor = sidebar.floor;
 			dungeonMaster = sawMaster;
 		}
-		if (sidebar.dungeon) {
-			dungeonFloorKnown = true;
-		}
 		if (!inDungeon) {
-			dungeonFloorKnown = false;
 			dungeonFloor = 0;
 			dungeonMaster = false;
 			inBoss = false;
@@ -136,11 +128,9 @@ public final class SkyblockLocation {
 		lastLevel = null;
 		onHypixel = false;
 		inSkyblock = false;
-		inTheEnd = false;
 		inDungeon = false;
 		inBoss = false;
 		dungeonFloor = 0;
-		dungeonFloorKnown = false;
 		dungeonMaster = false;
 		area = "";
 		poi = "";
@@ -378,22 +368,6 @@ public final class SkyblockLocation {
 			}
 		}
 		return false;
-	}
-
-	private static boolean isTheEnd(String currentArea, Sidebar sidebar) {
-		if (endName(currentArea) || endName(sidebar.poi)) {
-			return true;
-		}
-		return sidebar.end;
-	}
-
-	private static boolean endName(String name) {
-		if (name == null || name.isEmpty()) {
-			return false;
-		}
-		String a = name.toLowerCase();
-		return a.equals("the end") || a.contains("end island") || a.contains("dragon's nest") || a.contains("zealot")
-			|| a.contains("void sepulture");
 	}
 
 	private static Sidebar readSidebar(Minecraft client) {

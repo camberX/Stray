@@ -7,43 +7,26 @@ import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.EntityKind;
 import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.UnloadState;
-import dev.stray.client.farming.FarmingHud;
-import dev.stray.client.farming.JacobContestTracker;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.input.MouseButtons;
-import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mining.CrystalHollows;
-import dev.stray.client.mining.MiningAreas;
-import dev.stray.client.mining.MiningTracker;
-import dev.stray.client.mining.TitaniumTracker;
-import dev.stray.client.net.StrayLive;
 import dev.stray.client.render.GlowBlurRadius;
 import dev.stray.client.movement.CommandRings;
 import dev.stray.client.pip.PipCapture;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.HudStats;
-import dev.stray.client.render.EspMobPrint;
-import dev.stray.client.render.MobCatalog;
-import dev.stray.client.render.NametagRenderer;
-import dev.stray.client.render.PlayerPreview;
-import dev.stray.client.render.Starfield;
 import dev.stray.client.util.Chat;
-import dev.stray.client.util.Utils;
 import dev.stray.client.visual.CustomCape;
-import dev.stray.client.visual.NickHider;
 import dev.stray.client.visual.NickSteal;
 import dev.stray.client.visual.ShopCape;
 import dev.stray.client.visual.WorldTint;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.PlayerSkin;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,81 +37,9 @@ import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
 
 public class StrayScreen extends Screen {
-	private static final float MENU_W = 400;
-	private static final float MENU_H = 268;
-	private static final float SIDEBAR_W = 88;
-	private static final float TOOLBAR_H = 22;
 	private static final float ROW = 16;
-	private static final float COL_GAP = 10;
-	private static final float PAD = 8;
-	private static final float CARD_PAD = 8;
-	private static final float CARD_HEAD = 20;
-	private static final float ACTION_W = 54;
-	private static final float ICON_SLOT = 14;
-	private static final float CATEGORY_ICON = 1.55f;
-	private static final float CATEGORY_ICON_LINE = 9.0f;
 	private static final float PICKER_W = 132;
 	private static final float PICKER_H = 140;
-	private static final float PANEL_W = 168;
-	private static final float FEATURE_W = 176;
-	private static final float SETTINGS_H = 480;
-	private static final float FONT_SEARCH_H = 14;
-	private static final float FONT_ROW = 16;
-	private static final float COG_W = 14;
-
-	private enum Group {
-		WORLD("WORLD", "World", MenuFont.GLOBE),
-		ESP("VISUALS", "Visuals", MenuFont.EYE),
-		COMBAT("COMBAT", "Combat", MenuFont.SWORD),
-		HUD("HUD", "HUD", MenuFont.DISPLAY),
-		MINING("MINING", "Mining", MenuFont.DIAMOND),
-		FARMING("FARMING", "Farming", MenuFont.GRAIN),
-		MISC("MISC", "Misc", MenuFont.CATEGORY),
-		PLAYER("PLAYER", "Player", MenuFont.PERSON),
-		THEME("THEME", "Theme", MenuFont.PALETTE);
-
-		final String label;
-		final String caption;
-		final String glyph;
-
-		Group(String label, String caption, String glyph) {
-			this.label = label;
-			this.caption = caption;
-			this.glyph = glyph;
-		}
-	}
-
-	private enum Tab {
-		WORLD("Atmosphere", Group.WORLD),
-		CAMERA("Camera", Group.WORLD),
-		ESP("ESP", Group.ESP),
-		PLAYERS("Players", Group.ESP),
-		CATALOG("Mobs", Group.ESP),
-		STARS("Stars", Group.ESP),
-		COMBAT("Combat", Group.COMBAT),
-		OVERLAY("Widgets", Group.HUD),
-		MEDIA("Media", Group.HUD),
-		BARS("Vanilla", Group.HUD),
-		MINING("Dwarven", Group.MINING),
-		HOLLOWS("Hollows", Group.MINING),
-		FARMING("HUD", Group.FARMING),
-		GARDEN("Garden", Group.FARMING),
-		GREENHOUSE("DNA", Group.FARMING),
-		TOOLS("Tools", Group.MISC),
-		MENUS("Menus", Group.MISC),
-		KEYS("Keys", Group.MISC),
-		STATUS("Status", Group.MISC),
-		PLAYER("Player", Group.PLAYER),
-		SETTINGS("Theme", Group.THEME);
-
-		final String label;
-		final Group group;
-
-		Tab(String label, Group group) {
-			this.label = label;
-			this.group = group;
-		}
-	}
 
 	enum Feature {
 		WORLD("World tint", 4),
@@ -311,9 +222,6 @@ public class StrayScreen extends Screen {
 			if (this == TRAJECTORIES) {
 				return baseRows + (!dev.stray.Edition.LEGIT && StrayConfig.get().trajectoriesHaze ? 3 : 0);
 			}
-			if (this == POSITION_ALERTS) {
-				return baseRows + 6 * StrayConfig.get().positionAreas.size();
-			}
 			if (this == PEST_ALERT && "pest-sound".equals(dropdownOpen)) {
 				return baseRows + dev.stray.client.farming.PestAlert.SOUND_LABELS.length;
 			}
@@ -394,9 +302,6 @@ public class StrayScreen extends Screen {
 			return baseRows;
 		}
 
-		float height() {
-			return 22 + rows() * ROW + 10;
-		}
 	}
 
 	enum PickerTarget {
@@ -412,328 +317,11 @@ public class StrayScreen extends Screen {
 	/** Which ARGB config field the ARGB_FIELD picker edits (a StrayConfig field name). */
 	private static String argbFieldKey = "dungeonMapBackground";
 
-	private record SearchEntry(String label, Tab tab, String hint) {
-	}
-
-	private static final SearchEntry[] SEARCH = {
-		new SearchEntry("World tint", Tab.WORLD, "World"),
-		new SearchEntry("Lightmap", Tab.WORLD, "World"),
-		new SearchEntry("Shader", Tab.WORLD, "World"),
-		new SearchEntry("Skybox tint", Tab.WORLD, "World"),
-		new SearchEntry("End sky", Tab.WORLD, "World"),
-		new SearchEntry("End skybox", Tab.WORLD, "World"),
-		new SearchEntry("Aspect ratio", Tab.CAMERA, "Camera"),
-		new SearchEntry("Custom fog", Tab.CAMERA, "Camera"),
-		new SearchEntry("Motion blur", Tab.CAMERA, "Camera"),
-		new SearchEntry("Velocity blur", Tab.CAMERA, "Camera"),
-		new SearchEntry("Frame blending", Tab.CAMERA, "Camera"),
-		new SearchEntry("Hybrid blur", Tab.CAMERA, "Camera"),
-		new SearchEntry("Accumulation blur", Tab.CAMERA, "Camera"),
-		new SearchEntry("1.8 skull hold", Tab.CAMERA, "Camera"),
-		new SearchEntry("Skull hold", Tab.CAMERA, "Camera"),
-		new SearchEntry("Backwards walk", Tab.CAMERA, "Camera"),
-		new SearchEntry("1.8 backwards walk", Tab.CAMERA, "Camera"),
-		new SearchEntry("Combat", Tab.COMBAT, "Combat"),
-		new SearchEntry("Party stats", Tab.COMBAT, "Combat"),
-		new SearchEntry("Auto clicker", Tab.COMBAT, "Combat"),
-		new SearchEntry("Command rings", Tab.TOOLS, "Tools"),
-		new SearchEntry("Show rings", Tab.TOOLS, "Tools"),
-		new SearchEntry("Command ring", Tab.TOOLS, "Tools"),
-		new SearchEntry("/stray cmd", Tab.TOOLS, "Tools"),
-		new SearchEntry("Movement rings", Tab.TOOLS, "Tools"),
-		new SearchEntry("WIP DO NOT USE", Tab.TOOLS, "Tools"),
-		new SearchEntry("Movement recorder", Tab.TOOLS, "Tools"),
-		new SearchEntry("/stray move", Tab.TOOLS, "Tools"),
-		new SearchEntry("AOTV", Tab.TOOLS, "Tools"),
-		new SearchEntry("Etherwarp", Tab.TOOLS, "Tools"),
-		new SearchEntry("Diamond shovel", Tab.TOOLS, "Tools"),
-		new SearchEntry("Autoclicker", Tab.COMBAT, "Combat"),
-		new SearchEntry("Terminator", Tab.COMBAT, "Combat"),
-		new SearchEntry("Auto experiments", Tab.MENUS, "Misc"),
-		new SearchEntry("Superpairs", Tab.MENUS, "Misc"),
-		new SearchEntry("Auto superpairs", Tab.MENUS, "Misc"),
-		new SearchEntry("Skip books", Tab.MENUS, "Misc"),
-		new SearchEntry("Skip Titanic", Tab.MENUS, "Misc"),
-		new SearchEntry("Skip XP dyes", Tab.MENUS, "Misc"),
-		new SearchEntry("Skip bottles", Tab.MENUS, "Misc"),
-		new SearchEntry("Skip Guardian pet", Tab.MENUS, "Misc"),
-		new SearchEntry("Guardian pet", Tab.MENUS, "Misc"),
-		new SearchEntry("Chronomatron", Tab.MENUS, "Misc"),
-		new SearchEntry("Ultrasequencer", Tab.MENUS, "Misc"),
-		new SearchEntry("Click delay", Tab.MENUS, "Misc"),
-		new SearchEntry("Serum count", Tab.MENUS, "Misc"),
-		new SearchEntry("Disabled potions", Tab.MENUS, "Menus"),
-		new SearchEntry("Toggle Potion Effects", Tab.MENUS, "Menus"),
-		new SearchEntry("Potion effects", Tab.MENUS, "Menus"),
-		new SearchEntry("Held item shader", Tab.ESP, "Held item"),
-		new SearchEntry("Item shader", Tab.ESP, "Held item"),
-		new SearchEntry("Held item outline", Tab.ESP, "Held item"),
-		new SearchEntry("Held item outline color", Tab.ESP, "Held item"),
-		new SearchEntry("Item smoke", Tab.ESP, "Held item"),
-		new SearchEntry("End portal shader", Tab.ESP, "Held item"),
-		new SearchEntry("Portal shader", Tab.ESP, "Held item"),
-		new SearchEntry("Galaxy shader", Tab.ESP, "Held item"),
-		new SearchEntry("Black hole shader", Tab.ESP, "Held item"),
-		new SearchEntry("Ghost", Tab.ESP, "Held item"),
-		new SearchEntry("Ghost item", Tab.ESP, "Held item"),
-		new SearchEntry("Player fill", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player shader", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player fill ESP", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player fill color", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player fill outline", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player fill portal", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Player fill outline color", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Fill star mobs", Tab.STARS, "Shader"),
-		new SearchEntry("Shader star mobs", Tab.STARS, "Shader"),
-		new SearchEntry("Star shader", Tab.STARS, "Shader"),
-		new SearchEntry("Mob shader", Tab.CATALOG, "Shader"),
-		new SearchEntry("Glow ESP", Tab.STARS, "Stars"),
-		new SearchEntry("Fill ESP mobs", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Shader mobs", Tab.CATALOG, "Shader"),
-		new SearchEntry("Fill through walls", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Silhouette", Tab.PLAYERS, "Shader"),
-		new SearchEntry("Held item silhouette", Tab.ESP, "Held item"),
-		new SearchEntry("Mob fill", Tab.PLAYERS, "Players"),
-		new SearchEntry("Held fill", Tab.ESP, "Held item"),
-		new SearchEntry("Hand fill", Tab.ESP, "Held item"),
-		new SearchEntry("Nametag ESP", Tab.PLAYERS, "Players"),
-		new SearchEntry("Star mobs", Tab.STARS, "Stars"),
-		new SearchEntry("Star mob ESP", Tab.STARS, "Stars"),
-		new SearchEntry("Starred mobs", Tab.STARS, "Stars"),
-		new SearchEntry("Highlight bats", Tab.STARS, "Stars"),
-		new SearchEntry("Highlight fels", Tab.STARS, "Stars"),
-		new SearchEntry("Player glow", Tab.PLAYERS, "Players"),
-		new SearchEntry("Mob glow", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Star glow", Tab.STARS, "Stars"),
-		new SearchEntry("Block outline", Tab.ESP, "World"),
-		new SearchEntry("Block outline color", Tab.ESP, "World"),
-		new SearchEntry("Chest ESP", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Block marks", Tab.TOOLS, "Tools"),
-		new SearchEntry("Middle click waypoint", Tab.TOOLS, "Tools"),
-		new SearchEntry("Block waypoint", Tab.TOOLS, "Tools"),
-		new SearchEntry("Mark block", Tab.TOOLS, "Tools"),
-		new SearchEntry("Fairy souls", Tab.ESP, "World"),
-		new SearchEntry("Fairy soul ESP", Tab.ESP, "World"),
-		new SearchEntry("Fairy soul tracker", Tab.ESP, "World"),
-		new SearchEntry("Chest tracers", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Mobs", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Nametags", Tab.PLAYERS, "Players"),
-		new SearchEntry("Nametag style", Tab.PLAYERS, "Players"),
-		new SearchEntry("Own nametag", Tab.PLAYERS, "Players"),
-		new SearchEntry("Nametag size", Tab.PLAYERS, "Players"),
-		new SearchEntry("Nametag opacity", Tab.PLAYERS, "Players"),
-		new SearchEntry("Health bar", Tab.PLAYERS, "Players"),
-		new SearchEntry("Mob health", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Player health", Tab.PLAYERS, "Players"),
-		new SearchEntry("Star health", Tab.STARS, "Stars"),
-		new SearchEntry("Health side", Tab.PLAYERS, "Players"),
-		new SearchEntry("CSGO health", Tab.PLAYERS, "Players"),
-		new SearchEntry("Health color", Tab.PLAYERS, "Players"),
-		new SearchEntry("2D box", Tab.PLAYERS, "Players"),
-		new SearchEntry("Box ESP", Tab.PLAYERS, "Players"),
-		new SearchEntry("Mob box", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Star box", Tab.STARS, "Stars"),
-		new SearchEntry("Mob nametags", Tab.CATALOG, "Mobs"),
-		new SearchEntry("Star nametags", Tab.STARS, "Stars"),
-		new SearchEntry("Menu scale", Tab.SETTINGS, "Theme"),
-		new SearchEntry("HUD opacity", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Click GUI style", Tab.MENUS, "Menus"),
-		new SearchEntry("GUI style", Tab.MENUS, "Menus"),
-		new SearchEntry("Menu stars", Tab.SETTINGS, "Theme"),
-		new SearchEntry("HUD stars", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Accent outlines", Tab.SETTINGS, "Theme"),
-		new SearchEntry("GUI outlines", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Keybinds", Tab.KEYS, "Keys"),
-		new SearchEntry("Chat peek", Tab.KEYS, "Keys"),
-		new SearchEntry("Peek chat", Tab.KEYS, "Keys"),
-		new SearchEntry("Command shortcuts", Tab.KEYS, "Keys"),
-		new SearchEntry("Shortcuts", Tab.KEYS, "Keys"),
-		new SearchEntry("Chat filter", Tab.MENUS, "Menus"),
-		new SearchEntry("Compact chat", Tab.MENUS, "Menus"),
-		new SearchEntry("Stack messages", Tab.MENUS, "Menus"),
-		new SearchEntry("Command alias", Tab.KEYS, "Keys"),
-		new SearchEntry("Pass arguments", Tab.KEYS, "Keys"),
-		new SearchEntry("Command keys", Tab.KEYS, "Keys"),
-		new SearchEntry("Command binds", Tab.KEYS, "Keys"),
-		new SearchEntry("Freecam", Tab.KEYS, "Keys"),
-		new SearchEntry("World editor", Tab.KEYS, "Keys"),
-		new SearchEntry("Build mode", Tab.KEYS, "Keys"),
-		new SearchEntry("Ghost blocks", Tab.KEYS, "Keys"),
-		new SearchEntry("Shortcut autocomplete", Tab.KEYS, "Keys"),
-		new SearchEntry("Slot keys", Tab.MENUS, "Menus"),
-		new SearchEntry("Loadout slots", Tab.MENUS, "Menus"),
-		new SearchEntry("Wardrobe slots", Tab.MENUS, "Menus"),
-		new SearchEntry("1-9", Tab.MENUS, "Menus"),
-		new SearchEntry("Open menu", Tab.KEYS, "Keys"),
-		new SearchEntry("Menus", Tab.MENUS, "Menus"),
-		new SearchEntry("Stray menu", Tab.MENUS, "Menus"),
-		new SearchEntry("Array list", Tab.MENUS, "Menus"),
-		new SearchEntry("No cursor reset", Tab.MENUS, "Menus"),
-		new SearchEntry("Unhook timeout", Tab.MENUS, "Menus"),
-		new SearchEntry("Loadouts", Tab.MENUS, "Menus"),
-		new SearchEntry("Loadouts menu", Tab.MENUS, "Menus"),
-		new SearchEntry("Swap loadouts", Tab.KEYS, "Keys"),
-		new SearchEntry("Hide default menu", Tab.MENUS, "Menus"),
-		new SearchEntry("Loadout swap", Tab.MENUS, "Menus"),
-		new SearchEntry("TriSwap", Tab.MENUS, "Menus"),
-		new SearchEntry("Loadouts animation", Tab.MENUS, "Menus"),
-		new SearchEntry("Open animation", Tab.MENUS, "Menus"),
-		new SearchEntry("Wardrobe", Tab.MENUS, "Menus"),
-		new SearchEntry("Wardrobe menu", Tab.MENUS, "Menus"),
-		new SearchEntry("Armor Sets", Tab.MENUS, "Menus"),
-		new SearchEntry("Profile viewer", Tab.MENUS, "Menus"),
-		new SearchEntry("Profile", Tab.MENUS, "Menus"),
-		new SearchEntry("/pv", Tab.MENUS, "Menus"),
-		new SearchEntry("Storage preview", Tab.MENUS, "Menus"),
-		new SearchEntry("Backpack preview", Tab.MENUS, "Menus"),
-		new SearchEntry("Ender Chest preview", Tab.MENUS, "Menus"),
-		new SearchEntry("Themed GUIs", Tab.MENUS, "Menus"),
-		new SearchEntry("Themed chat", Tab.MENUS, "Menus"),
-		new SearchEntry("Compact stash", Tab.MENUS, "Menus"),
-		new SearchEntry("Stash chat", Tab.MENUS, "Menus"),
-		new SearchEntry("Cleaner NPC", Tab.MENUS, "Menus"),
-		new SearchEntry("NPC chat", Tab.MENUS, "Menus"),
-		new SearchEntry("NPC messages", Tab.MENUS, "Menus"),
-		new SearchEntry("Global IRC", Tab.MENUS, "Menus"),
-		new SearchEntry("IRC", Tab.MENUS, "Menus"),
-		new SearchEntry("Ping spot", Tab.KEYS, "Keys"),
-		new SearchEntry("Pickup stash", Tab.MENUS, "Menus"),
-		new SearchEntry("Custom chat", Tab.MENUS, "Menus"),
-		new SearchEntry("Stray GUIs", Tab.MENUS, "Menus"),
-		new SearchEntry("Inventory look", Tab.MENUS, "Menus"),
-		new SearchEntry("Chest theme", Tab.MENUS, "Menus"),
-		new SearchEntry("Slot outline", Tab.MENUS, "Menus"),
-		new SearchEntry("Slot highlight", Tab.MENUS, "Menus"),
-		new SearchEntry("Mining HUDs", Tab.MINING, "Mining"),
-		new SearchEntry("Crystals", Tab.MINING, "Mining"),
-		new SearchEntry("Commission ESP", Tab.MINING, "Mining"),
-		new SearchEntry("Gemstone ESP", Tab.MINING, "Mining"),
-		new SearchEntry("All areas", Tab.MINING, "Mining"),
-		new SearchEntry("Commissions", Tab.MINING, "Mining"),
-		new SearchEntry("Pickaxe ability", Tab.MINING, "Mining"),
-		new SearchEntry("Ability alert", Tab.MINING, "Mining"),
-		new SearchEntry("Farming", Tab.FARMING, "Farming"),
-		new SearchEntry("Yaw", Tab.FARMING, "Farming"),
-		new SearchEntry("Pitch", Tab.FARMING, "Farming"),
-		new SearchEntry("Top down", Tab.FARMING, "Farming"),
-		new SearchEntry("Yaw / Pitch", Tab.FARMING, "Farming"),
-		new SearchEntry("Farming tool", Tab.FARMING, "Farming"),
-		new SearchEntry("Contest prediction", Tab.FARMING, "Farming"),
-		new SearchEntry("Crops per second", Tab.FARMING, "Farming"),
-		new SearchEntry("Composter overlay", Tab.FARMING, "Farming"),
-		new SearchEntry("/recipe", Tab.GARDEN, "Garden"),
-		new SearchEntry("/bz", Tab.GARDEN, "Garden"),
-		new SearchEntry("Bazaar", Tab.GARDEN, "Garden"),
-		new SearchEntry("Garden plots", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest ESP", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest nametag", Tab.GARDEN, "Garden"),
-		new SearchEntry("Empty vacuum", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest plot", Tab.GARDEN, "Garden"),
-		new SearchEntry("Bag delay", Tab.GARDEN, "Garden"),
-		new SearchEntry("Empty Vacuum Bag", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest cooldown", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest alert", Tab.GARDEN, "Garden"),
-		new SearchEntry("Crop fever", Tab.GARDEN, "Garden"),
-		new SearchEntry("Lasso", Tab.GARDEN, "Garden"),
-		new SearchEntry("Reel", Tab.GARDEN, "Garden"),
-		new SearchEntry("Swap alert", Tab.GARDEN, "Garden"),
-		new SearchEntry("Auto loadout", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest swap", Tab.GARDEN, "Garden"),
-		new SearchEntry("Pest cooldown text", Tab.GARDEN, "Garden"),
-		new SearchEntry("Garden pests", Tab.GARDEN, "Garden"),
-		new SearchEntry("Vacuum", Tab.GARDEN, "Garden"),
-		new SearchEntry("Plot widget", Tab.GARDEN, "Garden"),
-		new SearchEntry("Configure Plots", Tab.GARDEN, "Garden"),
-		new SearchEntry("Auto DNA", Tab.GREENHOUSE, "DNA"),
-		new SearchEntry("DNA analyzer", Tab.GREENHOUSE, "DNA"),
-		new SearchEntry("Greenhouse DNA", Tab.GREENHOUSE, "DNA"),
-		new SearchEntry("Organic Matter", Tab.FARMING, "Farming"),
-		new SearchEntry("Composter Fuel", Tab.FARMING, "Farming"),
-		new SearchEntry("Watermark", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Custom title", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Music HUD", Tab.MEDIA, "Media"),
-		new SearchEntry("Picture in picture", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("PiP", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Window capture", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Song Notification", Tab.MEDIA, "Media"),
-		new SearchEntry("Song chat", Tab.MEDIA, "Media"),
-		new SearchEntry("Share in party chat", Tab.MEDIA, "Media"),
-		new SearchEntry("Now playing chat", Tab.MEDIA, "Media"),
-		new SearchEntry("Raw mats", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Remaining materials", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Pickup log", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Skill progress", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Skill HUD", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Skill XP", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Picked up items", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Enchanted materials", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Spotify", Tab.MEDIA, "Media"),
-		new SearchEntry("YouTube Music", Tab.MEDIA, "Media"),
-		new SearchEntry("Scoreboard", Tab.BARS, "Bars"),
-		new SearchEntry("Player HUD", Tab.BARS, "Bars"),
-		new SearchEntry("HUD glow", Tab.BARS, "Bars"),
-		new SearchEntry("HUD font", Tab.BARS, "Bars"),
-		new SearchEntry("Custom crosshair", Tab.BARS, "Bars"),
-		new SearchEntry("Boss bar", Tab.BARS, "Bars"),
-		new SearchEntry("Effects", Tab.BARS, "Bars"),
-		new SearchEntry("Held item", Tab.BARS, "Bars"),
-		new SearchEntry("CH map", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Crystal Hollows map", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Hollows map", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Paths", Tab.TOOLS, "Tools"),
-		new SearchEntry("Path recorder", Tab.TOOLS, "Tools"),
-		new SearchEntry("Movement recording", Tab.TOOLS, "Tools"),
-		new SearchEntry("Record route", Tab.TOOLS, "Tools"),
-		new SearchEntry("Robot part alert", Tab.HOLLOWS, "Nucleus"),
-		new SearchEntry("Automaton parts", Tab.HOLLOWS, "Nucleus"),
-		new SearchEntry("Divan tool alert", Tab.HOLLOWS, "Nucleus"),
-		new SearchEntry("All tools", Tab.HOLLOWS, "Nucleus"),
-		new SearchEntry("Crystal Hollows waypoints", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("CH waypoints", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Scatha", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Scatha timer", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Powder Mining", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Structure scanner", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Entrance zones", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Nucleus waypoints", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Zone doors", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Dump coords", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Jungle Temple", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Mines of Divan", Tab.HOLLOWS, "Divan"),
-		new SearchEntry("Goblin Queen", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Lost Precursor City", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Khazad-dum", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Fairy Grotto", Tab.HOLLOWS, "Hollows"),
-		new SearchEntry("Inventory HUD", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Minimal", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Blur", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Item count", Tab.OVERLAY, "Overlay"),
-		new SearchEntry("Pane opacity", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Control glass", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Pills", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Pills opacity", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Category pills", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Feature pills", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Menu glass", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Frost", Tab.SETTINGS, "Theme"),
-		new SearchEntry("Status", Tab.STATUS, "Status"),
-		new SearchEntry("FPS", Tab.STATUS, "Status"),
-		new SearchEntry("Ping", Tab.STATUS, "Status"),
-		new SearchEntry("Hypixel", Tab.STATUS, "Status"),
-		new SearchEntry("Nick hider", Tab.PLAYER, "Player"),
-		new SearchEntry("Visual words", Tab.PLAYER, "Player"),
-		new SearchEntry("Cape", Tab.PLAYER, "Player"),
-		new SearchEntry("Cape creator", Tab.PLAYER, "Player"),
-		new SearchEntry("Cape shop", Tab.PLAYER, "Player"),
-		new SearchEntry("Refresh capes", Tab.PLAYER, "Player")
-	};
-
 	private final List<Hit> hits = new ArrayList<>();
 	/** Each module's setting names, for the menu search ("opacity" finds Gemstone ESP). */
 	private static final java.util.Map<Feature, List<String>> SETTING_LABELS = new java.util.EnumMap<>(Feature.class);
 	private static long settingLabelsAt;
 	private final Map<String, Float> anims = new HashMap<>();
-	private Tab tab = Tab.WORLD;
 	private PickerTarget pickerTarget;
 	private float pickerHue = 200f;
 	private float pickerSat = 0.82f;
@@ -742,11 +330,6 @@ public class StrayScreen extends Screen {
 	private float pickerX;
 	private float pickerY;
 	private double lastClickY;
-	private boolean settingsOpen;
-	private boolean notesOpen;
-	private boolean searchOpen;
-	private boolean featureOpen;
-	private Feature featureId;
 	private String fieldScope = "";
 	private int bindListen;
 	/** {@link #bindListen} of the first loadout / wardrobe slot key; the other slots follow. */
@@ -767,7 +350,6 @@ public class StrayScreen extends Screen {
 	private float pestAlertW;
 	private float pestAlertH;
 	private String stealDraft = "";
-	private String searchQuery = "";
 	private String capeUrlDraft = "";
 	/**
 	 * The cape field was edited since its last commit. Only then does a commit (closing the
@@ -775,11 +357,6 @@ public class StrayScreen extends Screen {
 	 * was set in the cosmetics menu, and an unedited empty copy used to remove that cape.
 	 */
 	private boolean capeDraftEdited;
-	private boolean dragging;
-	private boolean moved;
-	private double dragOffX;
-	private double dragOffY;
-	private boolean placed;
 	private long lastNs = System.nanoTime();
 	private float dt = 0.016f;
 	private float appear;
@@ -790,27 +367,7 @@ public class StrayScreen extends Screen {
 	private final java.util.Map<String, Float> dropdownH = new java.util.HashMap<>();
 	private boolean closing;
 	private boolean finishedClose;
-	private float pageT = 1f;
-	private float pageDir = 1f;
-	private float navY = -1f;
-	private float railNavY = -1f;
-	private float tabLineX = -1f;
-	private float tabLineW;
-	private float settingsT;
-	private float notesT;
-	private float searchT;
 	private float pickerT;
-	private float featureT;
-	private float settingsX;
-	private float settingsY;
-	private float notesX;
-	private float notesY;
-	private float notesH;
-	private float notesScroll;
-	private float featureX;
-	private float featureY;
-	private float searchFieldX;
-	private float searchFieldW;
 	private float capeFieldX;
 	private float capeFieldY;
 	private float capeFieldW;
@@ -820,49 +377,11 @@ public class StrayScreen extends Screen {
 	private float stealFieldX;
 	private float stealFieldY;
 	private float stealFieldW;
-	private boolean mobSearchFocused;
-	private String mobQuery = "";
-	private float mobScroll;
-	private float mobListX;
-	private float mobListY;
-	private float mobListW;
-	private float mobListH;
-	private float mobFieldX;
-	private float mobFieldY;
-	private float mobFieldW;
-	private boolean ensureMobVisible;
-	private float nametagEspScroll;
-	private float nametagEspListX;
-	private float nametagEspListY;
-	private float nametagEspListW;
-	private float nametagEspListH;
 	private static EntityKind visualsKind = EntityKind.PLAYER;
 	private static EntityKind pickerKind = EntityKind.PLAYER;
 	private float tabScroll;
-	private float tabScrollMax;
-	private float pageExtent;
-	private float pageClipX;
-	private float pageClipY;
-	private float pageClipW;
-	private float pageClipH;
 	private boolean contentHitMode;
-	private float previewX;
-	private float previewY;
-	private float previewW;
-	private float previewH;
-	private boolean fontPickerOpen;
-	private boolean fontSearchFocused;
-	private String fontQuery = "";
-	private float fontScroll;
-	private float fontListX;
-	private float fontListY;
-	private float fontListW;
-	private float fontListH;
 
-	private float windowX;
-	private float windowY;
-	private float windowW = MENU_W;
-	private float windowH = MENU_H;
 	private float viewScale = 1f;
 	private float viewCx;
 	private float viewCy;
@@ -870,7 +389,6 @@ public class StrayScreen extends Screen {
 
 	public StrayScreen() {
 		super(Component.literal("Stray"));
-		tab = parseTab(StrayConfig.get().menuTab);
 		String url = StrayConfig.get().capeUrl;
 		if (url != null && !url.isBlank()) {
 			capeUrlDraft = url;
@@ -917,92 +435,6 @@ public class StrayScreen extends Screen {
 				viewScale = SignatureMenu.unit();
 			}
 			ClickGui.extract(this, graphics, mouseX, mouseY);
-			return;
-		}
-		tickAnim();
-		hits.clear();
-		if (closing && appear <= 0.02f) {
-			finishClose();
-			return;
-		}
-		Font font = minecraft.font;
-		layout();
-
-		int dim = Anim.fade(0x14000000, appear);
-		GuiDraw.fill(graphics, 0, 0, width, height, dim);
-
-		float scale = (0.92f + 0.08f * appear) * MenuScale.view(windowW, windowH, width, height);
-		float lift = (1f - appear) * 12f;
-		float cx = windowX + windowW * 0.5f;
-		float cy = windowY + windowH * 0.5f;
-		viewScale = Math.max(0.35f, scale);
-		viewCx = cx;
-		viewCy = cy;
-		viewLift = lift;
-		int localMx = Math.round(localX(mouseX));
-		int localMy = Math.round(localY(mouseY));
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(cx, cy + lift);
-		graphics.pose().scale(scale, scale);
-		graphics.pose().translate(-cx, -cy);
-
-		if (controlCenter()) {
-			ControlChrome.window(graphics, windowX, windowY, windowW, windowH);
-		} else {
-			boolean chromeClip = GuiDraw.scissor(graphics, windowX, windowY, windowW, windowH);
-			GuiDraw.rounded(graphics, windowX, windowY, windowW, windowH, Theme.WINDOW_RADIUS, Theme.WINDOW);
-			GuiDraw.roundLeft(graphics, windowX, windowY, sidebarW(), windowH, Theme.WINDOW_RADIUS, Theme.SIDEBAR);
-			Starfield.draw(graphics, windowX + sidebarW(), windowY, windowW - sidebarW(), windowH, Theme.WINDOW_RADIUS, appear);
-			GuiDraw.fill(graphics, windowX + sidebarW(), windowY, 1, windowH, Theme.withAlpha(Theme.ACCENT, 90));
-			if (chromeClip) {
-				GuiDraw.disableScissor(graphics);
-			}
-		}
-
-		drawSidebar(graphics, font, localMx, localMy);
-		drawToolbar(graphics, font, localMx, localMy);
-		pageClipX = windowX + sidebarW();
-		pageClipY = windowY + toolbarH();
-		pageClipW = windowW - sidebarW();
-		pageClipH = windowH - toolbarH();
-		tabScroll = Mth.clamp(tabScroll, 0f, tabScrollMax);
-		pageExtent = pageClipY;
-		boolean columnsClip = GuiDraw.scissor(graphics, pageClipX, pageClipY, pageClipW, pageClipH);
-		int columnHits = hits.size();
-		contentHitMode = true;
-		graphics.pose().pushMatrix();
-		applyPageTransform(graphics);
-		graphics.pose().translate(0f, -tabScroll);
-		drawColumns(graphics, font, localMx, Math.round(localMy + tabScroll));
-		graphics.pose().popMatrix();
-		contentHitMode = false;
-		tabScrollMax = Math.max(0f, pageExtent - contentBottom());
-		tabScroll = Mth.clamp(tabScroll, 0f, tabScrollMax);
-		if (columnsClip) {
-			GuiDraw.disableScissor(graphics);
-		}
-		drawPageScrollbar(graphics);
-		if (pageT < 0.86f && hits.size() > columnHits) {
-			hits.subList(columnHits, hits.size()).clear();
-		}
-		if (searchT > 0.02f && !searchQuery.isBlank()) {
-			drawSearchResults(graphics, font, localMx, localMy);
-		}
-		if (featureT > 0.02f && featureId != null) {
-			drawFeaturePanel(graphics, font, localMx, localMy);
-		}
-		if (settingsT > 0.02f && !controlCenter()) {
-			drawSettings(graphics, font, localMx, localMy);
-		}
-		if (notesT > 0.02f) {
-			drawNotes(graphics, font, localMx, localMy);
-		}
-		if (pickerT > 0.02f && pickerTarget != null) {
-			drawPicker(graphics, font);
-		}
-		graphics.pose().popMatrix();
-		if (closing || appear < 0.88f) {
-			hits.clear();
 		}
 	}
 
@@ -1011,12 +443,7 @@ public class StrayScreen extends Screen {
 		dt = Math.min(0.05f, (now - lastNs) / 1_000_000_000f);
 		lastNs = now;
 		appear = Anim.exp(appear, closing ? 0f : 1f, closing ? 16f : 13f, dt);
-		settingsT = Anim.exp(settingsT, settingsOpen ? 1f : 0f, 18f, dt);
-		notesT = Anim.exp(notesT, notesOpen ? 1f : 0f, 18f, dt);
-		searchT = Anim.exp(searchT, searchOpen ? 1f : 0f, 18f, dt);
 		pickerT = Anim.exp(pickerT, pickerTarget != null ? 1f : 0f, 18f, dt);
-		featureT = Anim.exp(featureT, featureOpen && featureId != null ? 1f : 0f, 18f, dt);
-		pageT = Anim.exp(pageT, 1f, 14f, dt);
 	}
 
 	private float anim(String key, float target) {
@@ -1031,70 +458,16 @@ public class StrayScreen extends Screen {
 		return name + "@" + Math.round(x) + ":" + Math.round(y);
 	}
 
-	private boolean controlCenter() {
-		return StrayConfig.get().guiDesignControl();
-	}
-
 	private int ink() {
-		return controlCenter() ? ControlChrome.cardText() : Theme.TEXT;
+		return ControlChrome.cardText();
 	}
 
 	private int fade() {
-		return controlCenter() ? ControlChrome.cardMuted() : Theme.MUTED;
-	}
-
-	private float menuW() {
-		return controlCenter() ? 528f : MENU_W;
-	}
-
-	private float menuH() {
-		return controlCenter() ? 392f : MENU_H;
-	}
-
-	private float sidebarW() {
-		return controlCenter() ? ControlChrome.RAIL_INSET * 2f + ControlChrome.RAIL_W : SIDEBAR_W;
-	}
-
-	private float toolbarH() {
-		return controlCenter() ? 36f : TOOLBAR_H;
-	}
-
-	private float pad() {
-		return controlCenter() ? 14f : PAD;
-	}
-
-	private float cardPad() {
-		return controlCenter() ? 14f : CARD_PAD;
-	}
-
-	private float cardTop() {
-		return controlCenter() ? 9f : 0f;
-	}
-
-	private float cardHead() {
-		return controlCenter() ? rowH() : CARD_HEAD;
+		return ControlChrome.cardMuted();
 	}
 
 	private float rowH() {
-		return controlCenter() ? 20f : ROW;
-	}
-
-	private void layout() {
-		windowW = Math.min(menuW(), Math.max(1, width - 16));
-		windowH = Math.min(menuH(), Math.max(1, height - 16));
-		if (!placed) {
-			StrayConfig config = StrayConfig.get();
-			if (config.menuPlaced) {
-				windowX = config.menuX;
-				windowY = config.menuY;
-			} else {
-				windowX = (width - windowW) / 2f;
-				windowY = (height - windowH) / 2f;
-			}
-			placed = true;
-		}
-		windowX = Mth.clamp(windowX, 4, Math.max(4, width - windowW - 4));
-		windowY = Mth.clamp(windowY, 4, Math.max(4, height - windowH - 4));
+		return 20f;
 	}
 
 	private float localX(double mx) {
@@ -1103,529 +476,6 @@ public class StrayScreen extends Screen {
 
 	private float localY(double my) {
 		return (float) ((my - viewCy - viewLift) / viewScale + viewCy);
-	}
-
-	private float contentX() {
-		return windowX + sidebarW() + pad();
-	}
-
-	private float contentW() {
-		return windowW - sidebarW() - pad() * 2;
-	}
-
-	private float colW() {
-		return (contentW() - COL_GAP) / 2f;
-	}
-
-	private void drawSidebar(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		if (controlCenter()) {
-			drawControlRail(graphics, font, mouseX, mouseY);
-			return;
-		}
-		GuiDraw.title(graphics, font, "STRAY", windowX + 10, windowY + 8, Theme.TEXT);
-		GuiDraw.small(graphics, font, "v" + Utils.modVersion(), windowX + 10 + GuiDraw.titleWidth(font, "STRAY") + 3, windowY + 10, Theme.ACCENT);
-		GuiDraw.rounded(graphics, windowX + 10, windowY + 20, 16, 2, 1, Theme.ACCENT);
-		hits.add(new Hit(windowX, windowY, SIDEBAR_W, 26, mx -> startDrag(mx, lastClickY), true));
-
-		float y = windowY + 28;
-		Group last = null;
-		float activeY = y;
-		float footY = windowY + windowH - 22;
-		float[] rowY = new float[Tab.values().length];
-		for (Tab value : Tab.values()) {
-			if (value == Tab.PLAYER || value == Tab.SETTINGS) {
-				continue;
-			}
-			if (value.group != last) {
-				if (groupSize(value.group) > 1) {
-					y += 4;
-					GuiDraw.small(graphics, font, value.group.label, windowX + 10, y, Theme.HEADER);
-					y += 9;
-				} else if (last != null) {
-					y += 2;
-				}
-				last = value.group;
-			}
-			rowY[value.ordinal()] = y;
-			if (tab == value) {
-				activeY = y;
-			}
-			hits.add(new Hit(windowX + 6, y, SIDEBAR_W - 12, 16, () -> selectTab(value)));
-			y += 16;
-		}
-		if (tab != Tab.PLAYER) {
-			if (navY < 0f) {
-				navY = activeY;
-			}
-			navY = Anim.exp(navY, activeY, 18f, dt);
-			GuiDraw.rounded(graphics, windowX + 6, navY, SIDEBAR_W - 12, 16, 8, Theme.NAV_PILL);
-		} else {
-			navY = -1f;
-		}
-		for (Tab value : Tab.values()) {
-			if (value == Tab.PLAYER || value == Tab.SETTINGS) {
-				continue;
-			}
-			float row = rowY[value.ordinal()];
-			boolean on = tab == value;
-			boolean hovered = GuiDraw.hovered(mouseX, mouseY, windowX + 6, row, SIDEBAR_W - 12, 16);
-			float hover = anim("navh-" + value.name(), hovered && !on ? 1f : 0f);
-			if (hover > 0.02f) {
-				GuiDraw.rounded(graphics, windowX + 6, row, SIDEBAR_W - 12, 16, 8, Anim.fade(0x18FFFFFF, hover));
-			}
-			float onT = anim("navon-" + value.name(), on ? 1f : 0f);
-			float labelY = GuiDraw.middle(row, 16);
-			float iconH = CATEGORY_ICON_LINE * CATEGORY_ICON;
-			GuiDraw.icon(
-				graphics,
-				font,
-				tabGlyph(value),
-				windowX + 9,
-				row + (16 - iconH) * 0.5f,
-				CATEGORY_ICON,
-				Anim.mix(Theme.ACCENT, Theme.TEXT, onT)
-			);
-			GuiDraw.menu(graphics, font, value.label, windowX + 27, labelY, Anim.mix(Theme.MUTED, Theme.TEXT, onT));
-		}
-
-		GuiDraw.fill(graphics, windowX + 8, footY - 5, SIDEBAR_W - 16, 1, Theme.ACCENT);
-		int face = 14;
-		int faceX = Math.round(windowX + 10);
-		int faceY = Math.round(footY);
-		boolean footHover = GuiDraw.hovered(mouseX, mouseY, windowX + 6, footY - 2, SIDEBAR_W - 12, face + 4);
-		boolean footOn = tab == Tab.PLAYER;
-		if (footOn || footHover) {
-			GuiDraw.rounded(graphics, windowX + 6, footY - 2, SIDEBAR_W - 12, face + 4, 6, footOn ? Theme.NAV_PILL : Anim.fade(0x18FFFFFF, 1f));
-		}
-		PlayerSkin skin = playerSkin();
-		if (skin != null && skin.body() != null) {
-			ControlChrome.face(graphics, faceX, faceY, face, skin);
-		} else {
-			GuiDraw.circle(graphics, faceX + face * 0.5f, faceY + face * 0.5f, face * 0.5f, Theme.ACCENT);
-		}
-		float nameX = windowX + 10 + face + 4;
-		GuiDraw.menu(graphics, font, fitName(font, playerName(), (int) (SIDEBAR_W - 18 - face)), nameX, GuiDraw.middle(footY, face), Theme.TEXT);
-		hits.add(new Hit(windowX + 6, footY - 2, SIDEBAR_W - 12, face + 4, () -> selectTab(Tab.PLAYER)));
-	}
-
-	private void applyPageTransform(GuiGraphicsExtractor graphics) {
-		float t = pageT;
-		if (t >= 0.995f) {
-			return;
-		}
-		float cx = contentX() + contentW() * 0.5f;
-		float cy = windowY + toolbarH() + Math.max(24f, (windowH - toolbarH()) * 0.5f);
-		float slide = (1f - t) * 14f * pageDir;
-		float lift = (1f - t) * 8f;
-		float scale = 0.975f + 0.025f * t;
-		graphics.pose().translate(cx + slide, cy + lift);
-		graphics.pose().scale(scale, scale);
-		graphics.pose().translate(-cx, -cy);
-	}
-
-	private void selectTab(Tab value) {
-		if (tab != value) {
-			pageDir = value.ordinal() > tab.ordinal() ? 1f : -1f;
-			pageT = 0f;
-			if (tab.group != value.group) {
-				tabLineX = -1f;
-			}
-		}
-		tab = value;
-		tabScroll = 0f;
-		tabScrollMax = 0f;
-		pickerTarget = null;
-		searchOpen = false;
-		featureOpen = false;
-		capeFocused = tab == Tab.PLAYER;
-		nickFocused = tab == Tab.PLAYER;
-		mobSearchFocused = false;
-		if (value == Tab.CATALOG) {
-			ensureMobVisible = true;
-		} else {
-			mobFieldX = 0f;
-			mobFieldY = 0f;
-			mobFieldW = 0f;
-			mobListX = 0f;
-			mobListY = 0f;
-			mobListW = 0f;
-			mobListH = 0f;
-		}
-		if (value != Tab.PLAYERS) {
-			nametagEspListX = 0f;
-			nametagEspListY = 0f;
-			nametagEspListW = 0f;
-			nametagEspListH = 0f;
-		}
-		commitCapeUrl();
-		StrayConfig config = StrayConfig.get();
-		config.menuTab = value.name();
-		config.save();
-	}
-
-	private static Tab parseTab(String name) {
-		try {
-			return Tab.valueOf(StrayConfig.normalizeMenuTab(name));
-		} catch (IllegalArgumentException ignored) {
-			return Tab.WORLD;
-		}
-	}
-
-	private void drawMobsTab(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float left = contentX();
-		float top = windowY + toolbarH() + 6;
-		float col = colW();
-		float right = left + col + COL_GAP;
-		float ix = innerX(left);
-		float rx = innerX(right);
-		float iw = innerW(col);
-		StrayConfig config = StrayConfig.get();
-
-		float y;
-		if (controlCenter()) {
-			y = sectionLabel(graphics, font, left, top, "World");
-			y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-			y = sectionLabel(graphics, font, right, top, "Items");
-			controlCard(graphics, font, right, y, col, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
-			return;
-		}
-		y = featureCard(graphics, font, left, top, col, cardHeight(3), "World");
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-		toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
-	}
-
-	private void drawEntityVisualsTab(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float left,
-		float right,
-		float top,
-		float col,
-		float ix,
-		float rx,
-		float iw,
-		EntityKind kind
-	) {
-		visualsKind = kind;
-		StrayConfig config = StrayConfig.get();
-		EntityVisuals visuals = config.visuals(kind);
-		int glowRows = visuals.glowEnabled ? Feature.MOB.rows() + (kind == EntityKind.STAR ? 2 : 0) : 0;
-		int tagRows = visuals.nametagsEnabled ? Feature.NAMETAGS.rows() + (kind == EntityKind.PLAYER ? 1 : 0) : 0;
-
-		float y = sectionLabel(graphics, font, left, top, "Overlay");
-		float glowH = cardHeight(glowRows);
-		float glowInner = featureCard(graphics, font, left, y, col, glowH, "Glow", visuals.glowEnabled, v -> visuals.glowEnabled = v, mouseX, mouseY);
-		if (visuals.glowEnabled) {
-			fieldScope = Feature.MOB.name();
-			drawFeatureFields(graphics, font, mouseX, mouseY, ix, glowInner, iw, Feature.MOB);
-			fieldScope = "";
-		}
-		y = y + glowH + 8;
-		y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Health bar", visuals.healthEnabled, v -> visuals.healthEnabled = v, Feature.HEALTH);
-		y = sectionLabel(graphics, font, left, y, "Shader");
-		y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Shader", visuals.shaderEnabled, v -> visuals.shaderEnabled = v, Feature.FILL);
-
-		float ry = sectionLabel(graphics, font, right, top, "Tags");
-		float tagH = cardHeight(tagRows);
-		float tagInner = featureCard(graphics, font, right, ry, col, tagH, "Nametags", visuals.nametagsEnabled, v -> visuals.nametagsEnabled = v, mouseX, mouseY);
-		if (visuals.nametagsEnabled) {
-			fieldScope = Feature.NAMETAGS.name();
-			if (kind == EntityKind.PLAYER) {
-				tagInner = toggle(graphics, font, rx, tagInner, iw, mouseX, mouseY, "Own nametag", config.nametagSelf, v -> config.nametagSelf = v);
-			}
-			drawFeatureFields(graphics, font, mouseX, mouseY, rx, tagInner, iw, Feature.NAMETAGS);
-			fieldScope = "";
-		}
-		ry = ry + tagH + 8;
-		ry = controlCard(graphics, font, right, ry, col, mouseX, mouseY, "2D box", visuals.boxEnabled, v -> visuals.boxEnabled = v, Feature.BOX);
-
-		if (kind == EntityKind.PLAYER) {
-			List<String> nametags = config.nametagEspLabels();
-			float namesH = Math.max(cardHeight(4), contentBottom() - ry);
-			String namesTitle = nametags.isEmpty() ? "Nametag ESP" : "Nametag ESP  " + nametags.size();
-			float namesY = featureCard(graphics, font, right, ry, col, namesH, namesTitle);
-			drawNametagEspList(graphics, font, rx, namesY, iw, namesH - cardTop() - cardHead() - 4, mouseX, mouseY, true);
-		} else if (kind == EntityKind.MOB) {
-			float listTop = Math.max(y, ry);
-			drawCatalogPanel(graphics, font, mouseX, mouseY, left, listTop, col + COL_GAP + col);
-		}
-	}
-
-	private void drawCatalogPanel(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float x,
-		float y,
-		float w
-	) {
-		drawCatalogList(graphics, font, mouseX, mouseY, x, y, w, Math.max(cardHeight(8), contentBottom() - y));
-	}
-
-	private void drawCatalogList(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float left,
-		float top,
-		float width,
-		float listH
-	) {
-		StrayConfig config = StrayConfig.get();
-		List<MobCatalog.Entry> entries = MobCatalog.filtered(mobQuery);
-		float ix = innerX(left);
-		float y = top;
-		featureCard(graphics, font, left, y, width, listH, entries.isEmpty() ? "Mobs" : "Mobs  " + entries.size());
-		float searchY = y + cardTop() + cardHead();
-		mobFieldX = ix;
-		mobFieldY = searchY;
-		mobFieldW = innerW(width);
-		boolean hoverSearch = GuiDraw.hovered(mouseX, mouseY, mobFieldX, mobFieldY, mobFieldW, 14);
-		ClickLook.panel(graphics, mobFieldX, mobFieldY, mobFieldW, 14, 5, mobSearchFocused || hoverSearch ? Theme.CARD_HOVER : Theme.PANEL, mobSearchFocused ? Theme.ACCENT : Theme.LINE);
-		markIf(mobSearchFocused, graphics, mobFieldX, mobFieldY, mobFieldW, 14);
-		String shown = mobQuery.isEmpty() && !mobSearchFocused ? "Search mobs..." : caretText(mobQuery, mobSearchFocused);
-		GuiDraw.menu(graphics, font, clip(font, shown, (int) mobFieldW - 10), mobFieldX + 5, GuiDraw.middle(mobFieldY, 14), mobQuery.isEmpty() && !mobSearchFocused ? fade() : ink());
-		hits.add(new Hit(mobFieldX, mobFieldY, mobFieldW, 14, () -> {
-			mobSearchFocused = true;
-			capeFocused = false;
-			nickFocused = false;
-			searchOpen = false;
-		}));
-
-		float row = rowH();
-		mobListX = ix;
-		mobListY = searchY + 18;
-		mobListW = mobFieldW;
-		mobListH = Math.max(row, listH - cardTop() - cardHead() - 22);
-		float contentH = entries.size() * row;
-		float maxScroll = Math.max(0f, contentH - mobListH);
-		if (ensureMobVisible) {
-			for (int i = 0; i < entries.size(); i++) {
-				if (config.isMobGlowSelected(entries.get(i).id().toString())) {
-					mobScroll = Mth.clamp(i * row - mobListH * 0.4f, 0f, maxScroll);
-					break;
-				}
-			}
-			ensureMobVisible = false;
-		}
-		mobScroll = Mth.clamp(mobScroll, 0f, maxScroll);
-
-		boolean clipped = GuiDraw.scissor(graphics, mobListX, mobListY, mobListW, mobListH);
-		if (entries.isEmpty()) {
-			GuiDraw.menu(graphics, font, "No matching mobs", mobListX + 2, GuiDraw.middle(mobListY, mobListH), fade());
-		} else {
-			int first = (int) (mobScroll / row);
-			int last = Math.min(entries.size() - 1, first + (int) (mobListH / row) + 1);
-			for (int i = first; i <= last; i++) {
-				MobCatalog.Entry entry = entries.get(i);
-				float iy = mobListY + i * row - mobScroll;
-				boolean on = config.isMobGlowSelected(entry.id().toString());
-				boolean hover = GuiDraw.hovered(mouseX, mouseY, mobListX, iy, mobListW, row)
-					&& GuiDraw.hovered(mouseX, mouseY, mobListX, mobListY, mobListW, mobListH);
-				if (on) {
-					GuiDraw.rounded(graphics, mobListX - 2, iy, mobListW + 4, row, 5, Theme.CARD_HOVER);
-					GuiDraw.rounded(graphics, mobListX - 2, iy + 3, 2, row - 6, 1, Theme.ACCENT);
-				} else if (hover) {
-					GuiDraw.rounded(graphics, mobListX - 2, iy, mobListW + 4, row, 5, 0x10FFFFFF);
-				}
-				GuiDraw.menu(graphics, font, clip(font, entry.name(), (int) mobListW - 8), mobListX + 6, GuiDraw.middle(iy, row), on ? ink() : fade());
-				float hitY = Math.max(iy, mobListY);
-				float hitB = Math.min(iy + row, mobListY + mobListH);
-				if (hitB - hitY >= 3f) {
-					hits.add(new Hit(mobListX, hitY, mobListW, hitB - hitY, () -> {
-						config.toggleMobGlow(entry.id().toString());
-						UnloadState.markDirty();
-					}));
-				}
-			}
-		}
-		if (clipped) {
-			GuiDraw.disableScissor(graphics);
-		}
-		if (maxScroll > 1f) {
-			float trackX = left + width - 5;
-			float trackY = mobListY;
-			float trackH = mobListH;
-			GuiDraw.rounded(graphics, trackX, trackY, 2.4f, trackH, 1.2f, Theme.TRACK);
-			float thumbH = Math.max(14f, trackH * trackH / (trackH + maxScroll));
-			float thumbY = trackY + (mobScroll / maxScroll) * (trackH - thumbH);
-			GuiDraw.rounded(graphics, trackX - 0.4f, thumbY, 3.2f, thumbH, 1.6f, Theme.ACCENT);
-		}
-	}
-
-	private void drawMiningLive(GuiGraphicsExtractor graphics, Font font, float x, float top, float col, float ix, float iw) {
-		float y = sectionLabel(graphics, font, x, top, "Live");
-		y = featureCard(graphics, font, x, y, col, cardTop() + cardHead() + 54 + cardPad(), "Session");
-		var snap = MiningTracker.snapshot();
-		GuiDraw.menu(graphics, font, snap.ability(), ix, y + 2, ink());
-		GuiDraw.menu(graphics, font, snap.abilityReady() ? "Ready" : snap.abilityLabel(), ix, y + 14, snap.abilityReady() ? Theme.ACCENT : fade());
-		String jobs = snap.commissions().isEmpty() ? "No commissions" : snap.commissions().size() + " commission" + (snap.commissions().size() == 1 ? "" : "s");
-		GuiDraw.menu(graphics, font, jobs, ix, y + 26, fade());
-		String titanium = titaniumLiveLabel();
-		int titaniumColor = titanium == null ? fade() : Theme.ACCENT;
-		if (titanium == null) {
-			titanium = "No titanium job";
-		}
-		GuiDraw.menu(graphics, font, clip(font, titanium, (int) iw - 4), ix, y + 38, titaniumColor);
-	}
-
-	private String titaniumLiveLabel() {
-		if (!StrayConfig.get().titaniumEspAll && !MiningTracker.hasTitaniumCommission()) {
-			return null;
-		}
-		MiningAreas.TitaniumFilter filter = TitaniumTracker.filter();
-		int count = TitaniumTracker.get().count();
-		return filter.unrestricted()
-			? count + " titanium"
-			: count + " in " + filter.label();
-	}
-
-	private void drawFarmingContest(GuiGraphicsExtractor graphics, Font font, float x, float top, float col, float ix, float iw) {
-		float y = sectionLabel(graphics, font, x, top, "Contest");
-		y = featureCard(graphics, font, x, y, col, cardHeight(5), "Jacob");
-		var contest = JacobContestTracker.snapshot();
-		if (contest.present()) {
-			GuiDraw.menu(graphics, font, clip(font, contest.crop() + "  " + contest.remaining(), (int) iw - 4), ix, y + 2, ink());
-			GuiDraw.menu(graphics, font, String.format(Locale.ROOT, "%,d collected", contest.score()), ix, y + 16, fade());
-			String projected = contest.projectedRank().name() + "  " + String.format(Locale.ROOT, "%,d", contest.projectedScore());
-			GuiDraw.menu(graphics, font, clip(font, projected, (int) iw - 4), ix, y + 30, Theme.ACCENT);
-			String details = contest.detailsLine();
-			if (!details.isEmpty()) {
-				GuiDraw.small(graphics, font, clip(font, details, (int) iw - 4), ix, y + 44, Theme.ACCENT);
-			}
-			String rate = String.format(Locale.ROOT, "%,.0f/s · %,.0f/update", contest.perSecond(), contest.perUpdate());
-			GuiDraw.small(graphics, font, clip(font, rate, (int) iw - 4), ix, y + 56, fade());
-			return;
-		}
-		GuiDraw.menu(graphics, font, "No active Jacob contest", ix, y + 2, fade());
-		GuiDraw.small(graphics, font, "Reads the live player-list widget", ix, y + 16, fade());
-		if (minecraft.player != null && FarmingHud.holdingTool(minecraft.player)) {
-			GuiDraw.menu(graphics, font, "Yaw  " + FarmingHud.yawLabel(minecraft.player), ix, y + 32, ink());
-			GuiDraw.menu(graphics, font, "Pitch  " + FarmingHud.pitchLabel(minecraft.player), ix, y + 46, ink());
-		}
-	}
-
-	private void drawPlayerTab(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float left = contentX();
-		float top = windowY + toolbarH() + 6;
-		float col = colW();
-		float right = left + col + COL_GAP;
-		float ix = innerX(left);
-		float iw = innerW(col);
-		StrayConfig config = StrayConfig.get();
-		float modelH = windowY + windowH - PAD - top;
-		featureCard(graphics, font, left, top, col, modelH, "You");
-		previewX = ix;
-		previewY = top + CARD_HEAD;
-		previewW = iw;
-		previewH = Math.max(48, modelH - cardTop() - cardHead() - cardPad());
-		PlayerPreview.Drawn drawn = PlayerPreview.draw(
-			graphics,
-			previewX,
-			previewY,
-			previewW,
-			previewH,
-			0f,
-			0f,
-			new PlayerPreview.View(viewScale, viewCx, viewCy, viewLift)
-		);
-		NickHider.suppress();
-		Component tag = config.nickEnabled ? NickHider.formattedNick() : Component.literal(playerName());
-		NickHider.resume();
-		if (drawn == null) {
-			PlayerSkin skin = playerSkin();
-			if (skin != null && skin.body() != null) {
-				int face = 28;
-				int fx = Math.round(previewX + (previewW - face) * 0.5f);
-				int fy = Math.round(previewY + previewH * 0.55f - face * 0.5f);
-				PlayerFaceExtractor.extractRenderState(graphics, skin, fx, fy, face);
-				NametagRenderer.drawVanilla(graphics, font, previewX + previewW * 0.5f, fy - 12, tag);
-			} else {
-				GuiDraw.menu(graphics, font, "Join a world to preview", previewX + 4, previewY + previewH - 16, Theme.MUTED);
-			}
-		} else {
-			NametagRenderer.drawVanilla(graphics, font, drawn.nameX(), drawn.nameY(), tag);
-		}
-
-		float nickH = cardHeight(1) + 56 + 12 + ROW + ROW + (NickSteal.status() == NickSteal.Status.OFF ? 0 : ROW);
-		float y = featureCard(graphics, font, right, top, col, nickH, "Nick");
-		float rx = innerX(right);
-		y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Replace my name", config.nickEnabled, v -> config.nickEnabled = v);
-		GuiDraw.small(graphics, font, "Chat, tab, scoreboard. Use &6 &l.", rx, y + 1, Theme.MUTED);
-		y += 12;
-		nickFieldX = rx;
-		nickFieldY = y;
-		nickFieldW = iw;
-		boolean hoverNick = GuiDraw.hovered(mouseX, mouseY, rx, y, iw, 16);
-		ClickLook.panel(graphics, rx, y, iw, 16, 5, nickFocused || hoverNick ? Theme.CARD_HOVER : Theme.CARD, nickFocused ? Theme.ACCENT : Theme.LINE);
-		markIf(nickFocused, graphics, rx, y, iw, 16);
-		NickHider.suppress();
-		String raw = config.nick == null ? "" : config.nick;
-		String shown = raw.isEmpty() && !nickFocused ? "Nick  (&6Name)" : caretText(raw, nickFocused);
-		GuiDraw.menu(graphics, font, clip(font, shown, (int) iw - 12), rx + 5, GuiDraw.middle(y, 16), raw.isEmpty() && !nickFocused ? Theme.MUTED : Theme.TEXT);
-		NickHider.resume();
-		hits.add(new Hit(rx, y, iw, 16, () -> {
-			nickFocused = true;
-			stealFocused = false;
-			capeFocused = false;
-			searchOpen = false;
-		}));
-		y += 22;
-		GuiDraw.rounded(graphics, rx, y, iw, 22, 5, Theme.PANEL);
-		NickHider.suppress();
-		Component preview = config.nickEnabled || NickSteal.active() ? NickHider.formattedNick() : Component.literal(playerName());
-		if (preview.getString().isEmpty()) {
-			GuiDraw.menu(graphics, font, "Name hidden", rx + 6, GuiDraw.middle(y, 22), Theme.MUTED);
-		} else {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(rx + 6, GuiDraw.middle(y, 22));
-			graphics.text(font, preview, 0, 0, 0xFFFFFFFF, false);
-			graphics.pose().popMatrix();
-		}
-		NickHider.resume();
-		y += 26;
-
-		GuiDraw.small(graphics, font, "Steal a player: skin, cape, name, rank, level.", rx, y + 1, Theme.MUTED);
-		y += 12;
-		if (!stealFocused) {
-			stealDraft = NickSteal.target();
-		}
-		stealFieldX = rx;
-		stealFieldY = y;
-		stealFieldW = iw;
-		boolean hoverSteal = GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y, iw, ROW, 5, stealFocused || hoverSteal ? Theme.CARD_HOVER : Theme.CARD, stealFocused ? Theme.ACCENT : Theme.LINE);
-		markIf(stealFocused, graphics, rx, y, iw, ROW);
-		NickHider.suppress();
-		String stealShown = stealDraft.isEmpty() && !stealFocused ? "Username, Enter to steal" : caretText(stealDraft, stealFocused);
-		GuiDraw.menu(graphics, font, clip(font, stealShown, (int) iw - 12), rx + 5, GuiDraw.middle(y, ROW), stealDraft.isEmpty() && !stealFocused ? Theme.MUTED : Theme.TEXT);
-		NickHider.resume();
-		hits.add(new Hit(rx, y, iw, ROW, () -> {
-			stealFocused = true;
-			nickFocused = false;
-			capeFocused = false;
-			searchOpen = false;
-		}));
-		y += ROW;
-		NickHider.suppress();
-		GuiDraw.small(graphics, font, clip(font, NickSteal.statusLabel(), (int) iw - 4), rx, y + 2, NickSteal.status() == NickSteal.Status.ERROR ? Theme.WARN : Theme.MUTED);
-		NickHider.resume();
-		y += ROW;
-		if (NickSteal.status() != NickSteal.Status.OFF) {
-			boolean hoverStop = GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-			ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, hoverStop ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-			GuiDraw.menu(graphics, font, "Stop stealing", rx + 5, GuiDraw.middle(y, ROW), Theme.TEXT);
-			hits.add(new Hit(rx, y, iw, ROW, () -> {
-				stealDraft = "";
-				NickSteal.stop();
-			}));
-		}
-
-		drawCapeColumn(graphics, font, mouseX, mouseY, right, top + nickH + 8, col);
 	}
 
 	private void commitSteal() {
@@ -1640,89 +490,6 @@ public class StrayScreen extends Screen {
 			return;
 		}
 		NickSteal.steal(draft);
-	}
-
-	private void drawCapeColumn(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float right, float top, float col) {
-		float rx = innerX(right);
-		float iw = innerW(col);
-		if (!capeFocused) {
-			StrayConfig config = StrayConfig.get();
-			if (config.capeUrl != null && !config.capeUrl.isBlank()) {
-				capeUrlDraft = config.capeUrl;
-			} else if (config.capePath != null && !config.capePath.isBlank()) {
-				capeUrlDraft = config.capePath;
-			} else if (CustomCape.status() == CustomCape.Status.EMPTY) {
-				capeUrlDraft = "";
-			}
-		}
-
-		float want = ShopCape.allowed() ? cardHeight(6) : cardHeight(3);
-		float maxH = windowY + windowH - PAD - top;
-		float h = Math.min(want, Math.max(cardHeight(3), maxH));
-		float y = featureCard(graphics, font, right, top, col, h, "Cape");
-		if (!ShopCape.allowed()) {
-			String shop = ShopCape.publishStatus();
-			GuiDraw.small(graphics, font, shop.isBlank() ? ShopCape.lockLabel() : shop, rx, y + 2, Theme.WARN);
-			y += ROW;
-			ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, Theme.CARD, Theme.LINE);
-			GuiDraw.menu(graphics, font, "Cape locked", rx + 5, GuiDraw.middle(y, ROW), Theme.MUTED);
-			y += ROW;
-			capeRefreshRow(graphics, font, mouseX, mouseY, rx, y, iw);
-			return;
-		}
-		String shop = ShopCape.publishStatus();
-		String label = !shop.isBlank() ? shop : CustomCape.statusLabel();
-		GuiDraw.small(graphics, font, label, rx, y + 2, CustomCape.status() == CustomCape.Status.ERROR || shop.contains("failed") || shop.contains("not whitelisted") || shop.contains("Need") || shop.contains("Wrong") ? Theme.WARN : Theme.MUTED);
-		y += ROW;
-
-		capeFieldX = rx;
-		capeFieldY = y;
-		capeFieldW = iw;
-		boolean hoverField = GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y, iw, ROW, 4, capeFocused || hoverField ? Theme.CARD_HOVER : Theme.CARD, capeFocused ? Theme.ACCENT : Theme.LINE);
-		markIf(capeFocused, graphics, rx, y, iw, ROW);
-		NickHider.suppress();
-		String shown = capeUrlDraft.isEmpty() && !capeFocused ? "https://...png" : caretText(capeUrlDraft, capeFocused);
-		GuiDraw.menu(graphics, font, clip(font, shown, (int) iw - 10), rx + 5, GuiDraw.middle(y, ROW), capeUrlDraft.isEmpty() && !capeFocused ? Theme.MUTED : Theme.TEXT);
-		NickHider.resume();
-		hits.add(new Hit(rx, y, iw, ROW, () -> {
-			capeFocused = true;
-			nickFocused = false;
-			stealFocused = false;
-			searchOpen = false;
-		}));
-		y += ROW;
-
-		boolean picking = CustomCape.picking();
-		boolean hoverFile = !picking && GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, hoverFile ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-		GuiDraw.menu(graphics, font, picking ? "Selecting…" : "Local file...", rx + 5, GuiDraw.middle(y, ROW), picking ? Theme.MUTED : Theme.TEXT);
-		hits.add(new Hit(rx, y, iw, ROW, CustomCape::pickLocal));
-		y += ROW;
-
-		boolean hoverCreate = !picking && GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, hoverCreate ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-		GuiDraw.menu(graphics, font, picking ? "Selecting…" : "Create cape...", rx + 5, GuiDraw.middle(y, ROW), picking ? Theme.MUTED : Theme.TEXT);
-		hits.add(new Hit(rx, y, iw, ROW, CustomCape::pickCreate));
-		y += ROW;
-
-		boolean hoverClear = GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, hoverClear ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-		GuiDraw.menu(graphics, font, "Remove cape", rx + 5, GuiDraw.middle(y, ROW), Theme.TEXT);
-		hits.add(new Hit(rx, y, iw, ROW, () -> {
-			capeUrlDraft = "";
-			CustomCape.clear();
-		}));
-		y += ROW;
-		capeRefreshRow(graphics, font, mouseX, mouseY, rx, y, iw);
-	}
-
-	private void capeRefreshRow(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float rx, float y, float iw) {
-		boolean ready = ShopCape.refreshReady();
-		boolean hover = ready && GuiDraw.hovered(mouseX, mouseY, rx, y, iw, ROW);
-		ClickLook.panel(graphics, rx, y + 1, iw, ROW - 2, 5, hover ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-		GuiDraw.menu(graphics, font, ShopCape.refreshLabel(), rx + 5, GuiDraw.middle(y, ROW), ready ? Theme.TEXT : Theme.MUTED);
-		hits.add(new Hit(rx, y, iw, ROW, ShopCape::refreshAll));
 	}
 
 	private void commitCapeUrl() {
@@ -1747,380 +514,6 @@ public class StrayScreen extends Screen {
 		}
 	}
 
-	private String playerName() {
-		if (StrayConfig.get().nickEnabled) {
-			String nick = NickHider.plainNick();
-			if (!nick.isBlank()) {
-				return nick;
-			}
-		}
-		String name = minecraft.getGameProfile().name();
-		if (name == null || name.isBlank()) {
-			return "Player";
-		}
-		return name;
-	}
-
-	private PlayerSkin playerSkin() {
-		if (minecraft.player != null) {
-			return minecraft.player.getSkin();
-		}
-		return minecraft.getSkinManager().createLookup(minecraft.getGameProfile(), true).get();
-	}
-
-	private static String fitName(Font font, String name, int maxWidth) {
-		if (GuiDraw.menuWidth(font, name) <= maxWidth) {
-			return name;
-		}
-		String trimmed = name;
-		while (trimmed.length() > 1 && GuiDraw.menuWidth(font, trimmed + "..") > maxWidth) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		return trimmed + "..";
-	}
-
-	private void drawControlRail(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float railX = windowX + ControlChrome.RAIL_INSET;
-		float railY = windowY + ControlChrome.RAIL_INSET;
-		float railW = ControlChrome.RAIL_W;
-		float railH = windowH - ControlChrome.RAIL_INSET * 2f;
-		ControlChrome.rail(graphics, railX, railY, railW, railH);
-		hits.add(new Hit(windowX, windowY, sidebarW(), windowH, mx -> startDrag(mx, lastClickY), true));
-
-		Group[] groups = {
-			Group.WORLD, Group.ESP, Group.COMBAT, Group.HUD,
-			Group.MINING, Group.FARMING, Group.MISC, Group.THEME
-		};
-		float top = 8f;
-		float markH = 36f;
-		float slot = Math.min(36f, (railH - top - markH) / groups.length);
-		float iy = railY + top;
-		float selectedY = iy;
-		for (Group group : groups) {
-			if (tab.group == group) {
-				selectedY = iy;
-			}
-			iy += slot;
-		}
-		if (railNavY < 0f) {
-			railNavY = selectedY;
-		}
-		railNavY = Anim.exp(railNavY, selectedY, 18f, dt);
-		float px = railX + 6;
-		float py = railNavY + 1;
-		float pw = railW - 12;
-		float ph = slot - 2;
-		float pr = Math.min(11f, ph * 0.5f);
-		GuiDraw.rounded(graphics, px, py, pw, ph, pr, ControlChrome.selectedFill());
-		ControlChrome.rim(graphics, px, py, pw, ph, pr);
-
-		iy = railY + top;
-		for (Group group : groups) {
-			boolean on = tab.group == group;
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, railX + 4, iy, railW - 8, slot);
-			float t = anim("cc-nav-" + group.name(), hover && !on ? 1f : 0f);
-			if (t > 0.02f) {
-				GuiDraw.rounded(graphics, railX + 6, iy + 1, railW - 12, slot - 2, pr, Anim.fade(ControlChrome.selectedFill(), t * 0.45f));
-			}
-			String glyph = groupGlyph(group);
-			float onT = anim("cc-on-" + group.name(), on ? 1f : 0f);
-			int icon = Anim.mix(ControlChrome.muted(), ControlChrome.text(), onT);
-			float iconH = CATEGORY_ICON_LINE * CATEGORY_ICON;
-			float iconW = GuiDraw.iconWidth(font, glyph, CATEGORY_ICON);
-			float capH = 10f;
-			float stack = iconH + 1.5f + capH;
-			float sy = iy + (slot - stack) * 0.5f;
-			GuiDraw.icon(
-				graphics,
-				font,
-				glyph,
-				railX + (railW - iconW) * 0.5f,
-				sy,
-				CATEGORY_ICON,
-				icon
-			);
-			drawRailCaption(graphics, font, group.caption, railX + railW * 0.5f, sy + iconH + 1.5f, railW - 8f, icon);
-			hits.add(new Hit(railX + 4, iy, railW - 8, slot, () -> openControlGroup(group)));
-			iy += slot;
-		}
-		drawControlMark(graphics, font, railX, railY + railH - markH, railW);
-	}
-
-	private void drawControlMark(GuiGraphicsExtractor graphics, Font font, float railX, float y, float railW) {
-		float scale = 1.50f;
-		float gw = GuiDraw.iconWidth(font, MenuFont.CAT, scale);
-		float gy = y + 4f;
-		GuiDraw.icon(
-			graphics,
-			font,
-			MenuFont.CAT,
-			railX + (railW - gw) * 0.5f,
-			gy,
-			scale,
-			ControlChrome.accent()
-		);
-		drawRailCaption(graphics, font, Utils.modVersion(), railX + railW * 0.5f, gy + 9f * scale + 1f, railW - 8f, ControlChrome.accent());
-	}
-
-	private static int groupSize(Group group) {
-		int count = 0;
-		for (Tab value : Tab.values()) {
-			if (value.group == group) {
-				count++;
-			}
-		}
-		return count;
-	}
-
-	private static String groupGlyph(Group group) {
-		return group.glyph;
-	}
-
-	private static void drawRailCaption(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		String label,
-		float centerX,
-		float y,
-		float maxW,
-		int color
-	) {
-		float scale = MenuFont.smallScale() * 0.94f;
-		float width = font.width(MenuFont.small(label)) * scale;
-		if (width > maxW && width > 0.5f) {
-			scale *= maxW / width;
-			width = maxW;
-		}
-		GuiDraw.text(graphics, font, MenuFont.small(label), centerX - width * 0.5f, MenuFont.menuY(y, scale), scale, color, false);
-	}
-
-	private void openControlGroup(Group group) {
-		settingsOpen = false;
-		notesOpen = false;
-		searchOpen = false;
-		featureOpen = false;
-		fontPickerOpen = false;
-		fontSearchFocused = false;
-		selectGroup(group);
-	}
-
-	private void selectGroup(Group group) {
-		if (group == Group.PLAYER) {
-			selectTab(Tab.PLAYER);
-			return;
-		}
-		if (tab.group == group) {
-			return;
-		}
-		for (Tab value : Tab.values()) {
-			if (value.group == group) {
-				selectTab(value);
-				return;
-			}
-		}
-	}
-
-	private void drawControlHeader(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float x = contentX();
-		float y = windowY + 10;
-		float w = contentW();
-		hits.add(new Hit(windowX + sidebarW(), windowY, windowW - sidebarW(), toolbarH(), mx -> startDrag(mx, lastClickY), true));
-
-		float tabX = x;
-		float activeX = x;
-		float activeW = 0f;
-		for (Tab value : Tab.values()) {
-			if (value.group != tab.group) {
-				continue;
-			}
-			boolean on = tab == value;
-			float textW = GuiDraw.menuWidth(font, value.label);
-			float tw = textW + 16;
-			float onT = anim("hdr-" + value.name(), on ? 1f : 0f);
-			int color = Anim.mix(ControlChrome.muted(), ControlChrome.text(), onT);
-			GuiDraw.menu(graphics, font, value.label, tabX, GuiDraw.middle(y, 22), color);
-			if (on) {
-				activeX = tabX;
-				activeW = textW;
-			}
-			hits.add(new Hit(tabX, y, tw, 22, () -> selectTab(value)));
-			tabX += tw + 6;
-		}
-		if (activeW > 0f) {
-			if (tabLineX < 0f) {
-				tabLineX = activeX;
-				tabLineW = activeW;
-			}
-			tabLineX = Anim.exp(tabLineX, activeX, 18f, dt);
-			tabLineW = Anim.exp(tabLineW, activeW, 18f, dt);
-			GuiDraw.rounded(graphics, tabLineX, y + 19, tabLineW, 1.4f, 0.7f, ControlChrome.text());
-		}
-
-		float face = 22;
-		float faceX = x + w - face;
-		float hudX = faceX - 26;
-		float bellX = hudX - 24;
-		float searchW = 110;
-		float searchX = bellX - 8 - searchW;
-		searchFieldX = searchX;
-		searchFieldW = searchW;
-		ControlChrome.search(graphics, searchX, y, searchW, 22);
-		markIf(searchOpen, graphics, searchX, y, searchW, 22);
-		GuiDraw.icon(graphics, font, MenuFont.SEARCH, searchX + 8, GuiDraw.middle(y, 22), ControlChrome.muted());
-		String shown = searchQuery.isEmpty() ? "Search" : caretText(searchQuery, searchOpen);
-		GuiDraw.menu(graphics, font, clip(font, shown, (int) searchW - 28), searchX + 22, GuiDraw.middle(y, 22), searchQuery.isEmpty() ? ControlChrome.muted() : ControlChrome.text());
-		hits.add(new Hit(searchX, y, searchW, 22, () -> {
-			searchOpen = true;
-			settingsOpen = false;
-			notesOpen = false;
-			featureOpen = false;
-		}));
-
-		boolean bellHover = GuiDraw.hovered(mouseX, mouseY, bellX, y, 22, 22);
-		if (bellHover || notesOpen) {
-			GuiDraw.circle(graphics, bellX + 11, y + 11, 10, 0x33FFFFFF);
-		}
-		drawCenteredIcon(graphics, font, MenuFont.BELL, bellX, y, 22, notesOpen ? ControlChrome.text() : ControlChrome.muted());
-		if (ReleaseNotes.unread() && !notesOpen) {
-			GuiDraw.circle(graphics, bellX + 16, y + 5, 2.1f, Theme.ACCENT);
-		}
-		hits.add(new Hit(bellX, y, 22, 22, () -> {
-			notesOpen = !notesOpen;
-			settingsOpen = false;
-			searchOpen = false;
-			featureOpen = false;
-			if (notesOpen) {
-				ReleaseNotes.markSeen();
-			}
-		}));
-
-		boolean hudHover = GuiDraw.hovered(mouseX, mouseY, hudX, y, 22, 22);
-		if (hudHover) {
-			GuiDraw.circle(graphics, hudX + 11, y + 11, 10, 0x33FFFFFF);
-		}
-		drawCenteredIcon(graphics, font, MenuFont.HUD, hudX, y, 22, ControlChrome.text());
-		hits.add(new Hit(hudX, y, 22, 22, () -> minecraft.gui.setScreen(new HudEditorScreen())));
-
-		ControlChrome.face(graphics, faceX, y, face, playerSkin());
-		hits.add(new Hit(faceX, y, face, 22, () -> {
-			settingsOpen = false;
-			selectTab(Tab.PLAYER);
-		}));
-	}
-
-	private static String tabGlyph(Tab value) {
-		return switch (value) {
-			case WORLD, CAMERA -> MenuFont.GLOBE;
-			case COMBAT -> MenuFont.SWORD;
-			case ESP, PLAYERS, CATALOG, STARS -> MenuFont.EYE;
-			case OVERLAY, MEDIA -> MenuFont.DISPLAY;
-			case BARS -> MenuFont.BARS;
-			case MINING, HOLLOWS -> MenuFont.DIAMOND;
-			case FARMING, GARDEN, GREENHOUSE -> MenuFont.GRAIN;
-			case TOOLS -> MenuFont.PIN;
-			case MENUS, KEYS -> MenuFont.HANGER;
-			case STATUS -> MenuFont.SPEED;
-			case PLAYER -> MenuFont.PERSON;
-			case SETTINGS -> MenuFont.PALETTE;
-		};
-	}
-
-	private void drawToolbar(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		if (controlCenter()) {
-			drawControlHeader(graphics, font, mouseX, mouseY);
-			return;
-		}
-		float x = contentX();
-		float y = windowY + 5;
-		float w = contentW();
-		GuiDraw.hline(graphics, windowX + SIDEBAR_W + 1, windowY + TOOLBAR_H - 1, windowW - SIDEBAR_W - 1, Theme.LINE);
-		hits.add(new Hit(windowX + SIDEBAR_W, windowY, windowW - SIDEBAR_W, TOOLBAR_H, mx -> startDrag(mx, lastClickY), true));
-
-		float labelY = GuiDraw.middle(y, 14);
-		boolean hudHover = GuiDraw.hovered(mouseX, mouseY, x, y, ACTION_W, 14);
-		ClickLook.panel(graphics, x, y, ACTION_W, 14, 5, hudHover ? Theme.CARD_HOVER : Theme.CARD, Theme.LINE);
-		GuiDraw.menu(graphics, font, "HUD", x + (ACTION_W - GuiDraw.menuWidth(font, "HUD")) / 2f, labelY, Theme.TEXT);
-		hits.add(new Hit(x, y, ACTION_W, 14, () -> minecraft.gui.setScreen(new HudEditorScreen())));
-
-		float titleX = x + ACTION_W + 8;
-		float searchMax = w - ACTION_W - 8 - ICON_SLOT * 3 - 8;
-		searchFieldX = titleX;
-		searchFieldW = Mth.lerp(searchT, 72, Math.max(72, searchMax));
-
-		if (searchT > 0.08f) {
-			ClickLook.panel(graphics, searchFieldX, y, searchFieldW, 14, 5, Theme.CARD_HOVER, Theme.ACCENT);
-			markIf(searchOpen, graphics, searchFieldX, y, searchFieldW, 14);
-			String shown = searchQuery.isEmpty() ? "Search settings..." : caretText(searchQuery, searchOpen);
-			int color = searchQuery.isEmpty() ? Theme.MUTED : Theme.TEXT;
-			GuiDraw.menu(graphics, font, clip(font, shown, (int) searchFieldW - 10), searchFieldX + 6, labelY, color);
-			hits.add(new Hit(searchFieldX, y, searchFieldW, 14, () -> searchOpen = true));
-		} else {
-			GuiDraw.menu(graphics, font, tab.label, titleX, labelY, Theme.HEADER);
-		}
-
-		float iconX = x + w - ICON_SLOT * 3;
-		drawIconButton(graphics, font, mouseX, mouseY, iconX, y, MenuFont.SETTINGS, settingsOpen, () -> {
-			settingsOpen = !settingsOpen;
-			notesOpen = false;
-			searchOpen = false;
-			featureOpen = false;
-			if (!settingsOpen) {
-				fontPickerOpen = false;
-				fontSearchFocused = false;
-			}
-		});
-		drawIconButton(graphics, font, mouseX, mouseY, iconX + ICON_SLOT, y, MenuFont.BELL, notesOpen, () -> {
-			notesOpen = !notesOpen;
-			settingsOpen = false;
-			searchOpen = false;
-			featureOpen = false;
-			fontPickerOpen = false;
-			fontSearchFocused = false;
-			if (notesOpen) {
-				ReleaseNotes.markSeen();
-			}
-		});
-		if (ReleaseNotes.unread() && !notesOpen) {
-			GuiDraw.circle(graphics, iconX + ICON_SLOT + ICON_SLOT - 2.5f, y + 3.2f, 2.1f, Theme.ACCENT);
-		}
-		drawIconButton(graphics, font, mouseX, mouseY, iconX + ICON_SLOT * 2, y, MenuFont.SEARCH, searchOpen, () -> {
-			searchOpen = !searchOpen;
-			settingsOpen = false;
-			notesOpen = false;
-			featureOpen = false;
-			fontPickerOpen = false;
-			fontSearchFocused = false;
-			if (!searchOpen) {
-				searchQuery = "";
-			}
-		});
-	}
-
-	private void drawIconButton(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, String glyph, boolean active, Runnable click) {
-		boolean hover = GuiDraw.hovered(mouseX, mouseY, x, y, ICON_SLOT, 14);
-		float t = anim("icon-" + glyph, hover || active ? 1f : 0f);
-		if (t > 0.02f) {
-			GuiDraw.rounded(graphics, x, y, ICON_SLOT, 14, 4, Anim.fade(Theme.CARD_HOVER, t));
-		}
-		float iw = GuiDraw.iconWidth(font, glyph);
-		GuiDraw.icon(graphics, font, glyph, x + (ICON_SLOT - iw) * 0.5f, GuiDraw.middle(y, 14), active ? Theme.ACCENT : Theme.MUTED);
-		hits.add(new Hit(x, y, ICON_SLOT, 14, click));
-	}
-
-	private static void drawCenteredIcon(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		String glyph,
-		float x,
-		float y,
-		float size,
-		int color
-	) {
-		float iw = GuiDraw.iconWidth(font, glyph);
-		float ih = 9.0f;
-		GuiDraw.icon(graphics, font, glyph, x + (size - iw) * 0.5f, y + (size - ih) * 0.5f, color);
-	}
-
 	private static String clip(Font font, String value, int maxWidth) {
 		if (GuiDraw.menuWidth(font, value) <= maxWidth) {
 			return value;
@@ -2130,979 +523,6 @@ public class StrayScreen extends Screen {
 			trimmed = trimmed.substring(0, trimmed.length() - 1);
 		}
 		return trimmed + "..";
-	}
-
-	private void drawSearchResults(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		List<SearchEntry> matches = matches();
-		float top = windowY + toolbarH() + 2;
-		if (matches.isEmpty()) {
-			if (controlCenter()) {
-				ControlChrome.sheet(graphics, searchFieldX, top, searchFieldW, 20);
-			} else {
-				ClickLook.panel(graphics, searchFieldX, top, searchFieldW, 20, 6, Anim.fade(Theme.PANEL, searchT), Theme.LINE);
-			}
-			GuiDraw.menu(graphics, font, "No matches", searchFieldX + 8, GuiDraw.middle(top, 20), controlCenter() ? ControlChrome.muted() : Theme.MUTED);
-			return;
-		}
-		float h = matches.size() * 16 + 6;
-		if (controlCenter()) {
-			ControlChrome.sheet(graphics, searchFieldX, top, searchFieldW, h);
-		} else {
-			ClickLook.panel(graphics, searchFieldX, top, searchFieldW, h, 6, Anim.fade(Theme.PANEL, searchT), Theme.LINE);
-		}
-		float iy = top + 3;
-		for (SearchEntry entry : matches) {
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, searchFieldX, iy, searchFieldW, 16);
-			if (hover) {
-				GuiDraw.rounded(graphics, searchFieldX + 2, iy, searchFieldW - 4, 16, 4, Theme.CARD_HOVER);
-			}
-			GuiDraw.menu(graphics, font, entry.label, searchFieldX + 8, GuiDraw.middle(iy, 16), hover ? Theme.ACCENT : Theme.TEXT);
-			GuiDraw.small(graphics, font, entry.hint, searchFieldX + searchFieldW - GuiDraw.smallWidth(font, entry.hint) - 8, GuiDraw.middle(iy, 16) + 1, Theme.MUTED);
-			hits.add(new Hit(searchFieldX, iy, searchFieldW, 16, () -> {
-				openSearch(entry);
-			}));
-			iy += 16;
-		}
-	}
-
-	private List<SearchEntry> matches() {
-		String q = searchQuery.trim().toLowerCase(Locale.ROOT);
-		List<SearchEntry> out = new ArrayList<>();
-		if (q.isEmpty()) {
-			return out;
-		}
-		for (SearchEntry entry : SEARCH) {
-			if (entry.label.toLowerCase(Locale.ROOT).contains(q) || entry.hint.toLowerCase(Locale.ROOT).contains(q) || entry.tab.label.toLowerCase(Locale.ROOT).contains(q)) {
-				out.add(entry);
-			}
-		}
-		return out;
-	}
-
-	private void openSearch(SearchEntry entry) {
-		searchQuery = "";
-		searchOpen = false;
-		if (entry.tab == Tab.SETTINGS && !controlCenter()) {
-			settingsOpen = true;
-			notesOpen = false;
-			featureOpen = false;
-			return;
-		}
-		selectTab(entry.tab);
-	}
-
-	private void drawSettings(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		settingsX = contentX() + contentW() - PANEL_W;
-		settingsY = windowY + toolbarH() + 2;
-		float sheetH = settingsHeight() * Math.max(0.2f, settingsT);
-		if (controlCenter()) {
-			ControlChrome.sheet(graphics, settingsX, settingsY, PANEL_W, sheetH);
-		} else {
-			GuiDraw.sheet(graphics, settingsX, settingsY, PANEL_W, sheetH, 8, Anim.fade(Theme.SHEET, settingsT), Anim.fade(Theme.ACCENT, settingsT));
-		}
-		if (settingsT < 0.85f) {
-			return;
-		}
-		GuiDraw.menu(graphics, font, "Theme", settingsX + 8, settingsY + 6, Theme.HEADER);
-		float y = cycle(graphics, font, settingsX + 8, settingsY + 20, PANEL_W - 16, mouseX, mouseY, "Menu", () -> StrayConfig.get().clickGui ? "Click GUI" : "Stray", () -> {
-			StrayConfig config = StrayConfig.get();
-			config.clickGui = true;
-			UnloadState.markDirty();
-		});
-		y = colorRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Glass", StrayConfig.get().controlPaneRgb, PickerTarget.CONTROL);
-		y = colorRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Pills", StrayConfig.get().controlPillRgb, PickerTarget.PILL);
-		y = slider(graphics, font, settingsX + 8, y, PANEL_W - 16, "Frost", Math.round(StrayConfig.get().controlFrost * 100) + "%", StrayConfig.get().controlFrost, v -> StrayConfig.get().controlFrost = StrayConfig.clamp(v, 0f, 1f));
-		GuiDraw.small(graphics, font, "Accent", settingsX + 8, y + 2, controlCenter() ? ControlChrome.muted() : Theme.MUTED);
-		y = swatchRow(graphics, mouseX, mouseY, settingsX + 10, y + 14, PANEL_W - 26, Theme.PRESETS, true);
-		y = colorRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Custom", StrayConfig.get().themeAccentRgb, PickerTarget.THEME);
-		GuiDraw.small(graphics, font, "Pane", settingsX + 8, y + 1, Theme.MUTED);
-		y = swatchRow(graphics, mouseX, mouseY, settingsX + 10, y + 12, PANEL_W - 26, Theme.PANE_PRESETS, false);
-		y = colorRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Custom", StrayConfig.get().themePaneRgb, PickerTarget.PANE);
-		GuiDraw.small(graphics, font, "Scale", settingsX + 8, y + 1, Theme.MUTED);
-		y += 12;
-		y = chipRow(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, MenuScale.LABELS, MenuScale.index(), index -> {
-			MenuScale.set(index);
-		});
-		y = slider(graphics, font, settingsX + 8, y, PANEL_W - 16, "HUD", Math.round(StrayConfig.get().hudOpacity * 100) + "%", (StrayConfig.get().hudOpacity - 0.20f) / 0.80f, v -> {
-			StrayConfig.get().hudOpacity = StrayConfig.clamp(0.20f + v * 0.80f, 0.20f, 1f);
-			Theme.refresh();
-		});
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Menu stars", StrayConfig.get().menuStarfield, v -> StrayConfig.get().menuStarfield = v);
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "HUD stars", StrayConfig.get().hudStarfield, v -> StrayConfig.get().hudStarfield = v);
-		y = toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Accent outlines", StrayConfig.get().accentOutlines, v -> {
-			StrayConfig.get().accentOutlines = v;
-			Theme.refresh();
-		});
-		toggle(graphics, font, settingsX + 8, y, PANEL_W - 16, mouseX, mouseY, "Animations", StrayConfig.get().uiAnimations, v -> StrayConfig.get().uiAnimations = v);
-	}
-
-	private float settingsHeight() {
-		return SETTINGS_H + dropExtra("settings.hud");
-	}
-
-	/** Extra height the named dropdowns take up while open (last frame's value). */
-	private float dropExtra(String... keys) {
-		float sum = 0f;
-		for (String key : keys) {
-			sum += dropdownH.getOrDefault(key, 0f);
-		}
-		return sum;
-	}
-
-	private List<String> fontMatches() {
-		String q = fontQuery.trim().toLowerCase(Locale.ROOT);
-		List<String> out = new ArrayList<>();
-		if (q.isEmpty() || "nunito".contains(q)) {
-			out.add("");
-		}
-		if (q.isEmpty() || "minecraft".contains(q) || "vanilla".contains(q)) {
-			out.add(MenuFont.MINECRAFT_FAMILY);
-		}
-		for (String family : SystemFonts.families()) {
-			if (MenuFont.minecraftFamily(family)) {
-				continue;
-			}
-			if (q.isEmpty() || family.toLowerCase(Locale.ROOT).contains(q)) {
-				out.add(family);
-			}
-		}
-		return out;
-	}
-
-	private float swatchRow(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float startX, float startY, float maxW, Theme.Swatch[] swatches, boolean accent) {
-		float dx = startX;
-		float dy = startY;
-		float rowEnd = startX + Math.max(16, maxW);
-		for (int i = 0; i < swatches.length; i++) {
-			Theme.Swatch swatch = swatches[i];
-			int current = accent ? StrayConfig.get().themeAccentRgb : StrayConfig.get().themePaneRgb;
-			boolean active = (current & 0xFFFFFF) == swatch.rgb();
-			boolean hover = GuiDraw.hovered(mouseX, mouseY, dx, dy, 14, 14);
-			GuiDraw.rounded(graphics, dx - 1, dy - 1, 16, 16, 4, active || hover ? ink() : fade());
-			GuiDraw.rounded(graphics, dx, dy, 14, 14, 3, 0xFF000000 | swatch.rgb());
-			hits.add(new Hit(dx, dy, 14, 14, accent ? () -> Theme.applyPreset(swatch) : () -> Theme.applyPanePreset(swatch)));
-			dx += 18;
-			if (i + 1 < swatches.length && dx + 14 > rowEnd) {
-				dx = startX;
-				dy += 18;
-			}
-		}
-		return dy + 18;
-	}
-
-	private static float swatchBlockH(int count, float maxW) {
-		int per = Math.max(1, (int) (maxW / 18f));
-		int rows = (count + per - 1) / per;
-		return rows * 18f;
-	}
-
-	private void drawNotes(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		notesX = contentX() + contentW() - PANEL_W;
-		notesY = windowY + toolbarH() + 2;
-		notesH = Math.min(windowH - toolbarH() - 10, 210);
-		if (controlCenter()) {
-			ControlChrome.sheet(graphics, notesX, notesY, PANEL_W, notesH * Math.max(0.2f, notesT));
-		} else {
-			GuiDraw.sheet(graphics, notesX, notesY, PANEL_W, notesH * Math.max(0.2f, notesT), 8, Anim.fade(Theme.SHEET, notesT), Anim.fade(Theme.ACCENT, notesT));
-		}
-		if (notesT < 0.85f) {
-			return;
-		}
-		GuiDraw.menu(graphics, font, "What's new", notesX + 8, notesY + 6, Theme.HEADER);
-		float listX = notesX + 8;
-		float listY = notesY + 20;
-		float listW = PANEL_W - 16;
-		float listH = notesH - 28;
-		float row = 11f;
-		float contentH = ReleaseNotes.contentHeight(font, listW, row);
-		float maxScroll = Math.max(0f, contentH - listH);
-		notesScroll = Mth.clamp(notesScroll, 0f, maxScroll);
-		boolean clipped = GuiDraw.scissor(graphics, listX, listY, listW, listH);
-		float y = listY - notesScroll;
-		float bulletW = GuiDraw.menuWidth(font, "• ");
-		float wrapW = Math.max(8f, listW - bulletW);
-		for (ReleaseNotes.Entry entry : ReleaseNotes.visible()) {
-			GuiDraw.small(graphics, font, entry.version(), listX, y, Theme.ACCENT);
-			y += 12;
-			for (String line : entry.lines()) {
-				List<String> rows = ReleaseNotes.wrapLine(font, line, wrapW);
-				for (int i = 0; i < rows.size(); i++) {
-					if (i == 0) {
-						GuiDraw.menu(graphics, font, "• " + rows.get(i), listX, y, Theme.TEXT);
-					} else {
-						GuiDraw.menu(graphics, font, rows.get(i), listX + bulletW, y, Theme.TEXT);
-					}
-					y += row;
-				}
-			}
-			y += 6;
-		}
-		if (clipped) {
-			GuiDraw.disableScissor(graphics);
-		}
-		hits.add(new Hit(notesX, notesY, PANEL_W, notesH, () -> {
-		}));
-	}
-
-	private void drawColumns(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		float left = contentX();
-		float top = windowY + toolbarH() + 6;
-		float col = colW();
-		float right = left + col + COL_GAP;
-		float ix = innerX(left);
-		float rx = innerX(right);
-		float iw = innerW(col);
-		StrayConfig config = StrayConfig.get();
-		if (!controlCenter() && tab == Tab.SETTINGS) {
-			selectTab(Tab.WORLD);
-		}
-		if (controlCenter()) {
-			drawControlColumns(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw, config);
-			return;
-		}
-
-		switch (tab) {
-			case WORLD -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(2), "World");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "World tint", config.worldTintEnabled, v -> config.worldTintEnabled = v, Feature.WORLD);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Skybox", config.skyTintEnabled, v -> config.skyTintEnabled = v, Feature.SKY);
-
-				y = featureCard(graphics, font, right, top, col, cardHeight(6), "Camera");
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Fog", config.fogEnabled, v -> config.fogEnabled = v, Feature.FOG);
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Aspect ratio", config.aspectEnabled, v -> config.aspectEnabled = v, Feature.VIEW);
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Motion blur", config.motionBlurEnabled, v -> config.motionBlurEnabled = v, Feature.MOTION);
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "1.8 skull hold", config.legacySkullHold, v -> config.legacySkullHold = v);
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Backwards walk", config.legacyBackwardsWalk, v -> config.legacyBackwardsWalk = v);
-				toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Hand-only bobbing", config.handOnlyBobbing, v -> config.handOnlyBobbing = v);
-			}
-			case COMBAT -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(1), "Party stats");
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Join messages", config.partyFinderStats, v -> config.partyFinderStats = v);
-
-				float clickerH = fitH(top, cardHeight(1 + autoClickerFieldRows()));
-				y = featureCard(graphics, font, right, top, col, clickerH, "Auto clicker");
-				y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Enable", config.autoClickerEnabled, v -> config.autoClickerEnabled = v);
-				drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.AUTO_CLICKER);
-			}
-			case ESP -> drawMobsTab(graphics, font, mouseX, mouseY);
-			case OVERLAY -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(7), "HUD");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Watermark", config.watermarkEnabled, v -> config.watermarkEnabled = v, Feature.WATERMARK);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Music", config.musicHudEnabled, v -> config.musicHudEnabled = v, Feature.MUSIC);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Picture in picture", config.pipEnabled, v -> config.pipEnabled = v, Feature.PIP);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Raw mats", config.rawmatsHudEnabled, v -> config.rawmatsHudEnabled = v, Feature.RAWMATS);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Inventory HUD", config.inventoryHudEnabled, v -> config.inventoryHudEnabled = v, Feature.INVENTORY);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Custom title", config.customTitleEnabled, v -> config.customTitleEnabled = v);
-				clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit titles", () -> minecraft.gui.setScreen(new CustomTitleScreen(this)));
-			}
-			case BARS -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(1) + 28, "Info");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scoreboard", config.hudScoreboard, v -> config.hudScoreboard = v);
-				GuiDraw.menu(graphics, font, "Move and scale each piece", ix, y + 4, fade());
-				GuiDraw.menu(graphics, font, "from the toolbar HUD editor.", ix, y + 16, fade());
-			}
-			case TOOLS -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(4), "Tools");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Command rings", config.commandRingsEnabled, v -> config.commandRingsEnabled = v, Feature.RINGS);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "AOTV sim (singleplayer)", config.aotvSimEnabled, v -> config.aotvSimEnabled = v);
-			}
-			case MENUS -> {
-				float menusH = cardHeight(12);
-				float y = featureCard(graphics, font, left, top, col, menusH, "Menus");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Loadouts", config.loadoutsEnabled, v -> config.loadoutsEnabled = v, Feature.LOADOUTS);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Wardrobe", config.wardrobeEnabled, v -> config.wardrobeEnabled = v, Feature.WARDROBE);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Profile viewer", config.profileViewerEnabled, v -> config.profileViewerEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Storage preview", config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Preview needs Shift", config.storagePreviewHoldShift, v -> config.storagePreviewHoldShift = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed GUIs", config.themedGuisEnabled, v -> config.themedGuisEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed chat", config.themedChatEnabled, v -> config.themedChatEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-
-				float liveH = cardHeight(2);
-				y = featureCard(graphics, font, left, top + menusH + 8, col, liveH, "Live");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Global IRC", config.strayIrcEnabled, v -> config.strayIrcEnabled = v);
-
-				float experimentsH = cardHeight(1 + Feature.AUTO_EXPERIMENTS.rows());
-				y = featureCard(graphics, font, left, top + menusH + 8 + liveH + 8, col, experimentsH, "Auto experiments");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Enable", config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v);
-				drawFeatureFields(graphics, font, mouseX, mouseY, ix, y, iw, Feature.AUTO_EXPERIMENTS);
-
-				float bindsH = cardHeight(9);
-				y = featureCard(graphics, font, right, top, col, bindsH, "Keybinds");
-				y = drawMenuKeybinds(graphics, font, rx, y, iw, mouseX, mouseY);
-				y = featureCard(graphics, font, right, top + bindsH + 8, col, cardHeight(6), "Commands");
-				GuiDraw.menu(graphics, font, "/loadouts  /ld", rx, y + 2, ink());
-				GuiDraw.menu(graphics, font, "/wardrobe  /wd", rx, y + 16, ink());
-				GuiDraw.menu(graphics, font, "/pv  /profile", rx, y + 30, ink());
-				GuiDraw.menu(graphics, font, "/irc users  /st ping", rx, y + 44, ink());
-				GuiDraw.menu(graphics, font, dev.stray.client.EditionGate.slotHint() + " equips and closes", rx, y + 58, fade());
-
-				float cursorTop = top + bindsH + 8 + cardHeight(6) + 8;
-				y = featureCard(graphics, font, right, cursorTop, col, cardHeight(3), "Cursor");
-				drawCursorReset(graphics, font, rx, y, iw, mouseX, mouseY);
-			}
-			case STATUS -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(5), "Location");
-				y = readout(graphics, font, ix, y, iw, "Hypixel", SkyblockLocation.onHypixel);
-				y = readout(graphics, font, ix, y, iw, "Skyblock", SkyblockLocation.inSkyblock);
-				y = readout(graphics, font, ix, y, iw, "The End", SkyblockLocation.inTheEnd);
-		y = statRow(graphics, font, ix, y, iw, "Lobby", StrayLive.roomId());
-				String area = SkyblockLocation.area.isEmpty() ? "Unknown" : SkyblockLocation.area;
-				GuiDraw.menu(graphics, font, clip(font, area, (int) iw - 4), ix, GuiDraw.middle(y, ROW), fade());
-
-				y = featureCard(graphics, font, right, top, col, cardHeight(2), "Client");
-				y = statRow(graphics, font, rx, y, iw, "FPS", HudStats.fps() + "");
-				statRow(graphics, font, rx, y, iw, "Ping", HudStats.pingLabel());
-			}
-			case MINING -> {
-				float y = featureCard(graphics, font, left, top, col, cardHeight(7), "Mining");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Mining HUD", config.miningHudEnabled, v -> config.miningHudEnabled = v, Feature.MINING);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Commission ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH waypoints", config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, Feature.CRYSTAL);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Powder Mining", config.powderMiningEnabled, v -> config.powderMiningEnabled = v, Feature.CHEST);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "CH map", config.crystalHollowsMap, v -> config.crystalHollowsMap = v, Feature.CH_MAP);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Robot part alert", config.nucleusAlertParts, v -> config.nucleusAlertParts = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Divan tool alert", config.nucleusAlertTools, v -> config.nucleusAlertTools = v);
-
-				y = featureCard(graphics, font, right, top, col, cardTop() + cardHead() + 54 + cardPad(), "Live");
-				var snap = MiningTracker.snapshot();
-				GuiDraw.menu(graphics, font, snap.ability(), rx, y + 2, ink());
-				GuiDraw.menu(graphics, font, snap.abilityReady() ? "Ready" : snap.abilityLabel(), rx, y + 14, snap.abilityReady() ? Theme.ACCENT : fade());
-				String jobs = snap.commissions().isEmpty() ? "No commissions" : snap.commissions().size() + " commission" + (snap.commissions().size() == 1 ? "" : "s");
-				GuiDraw.menu(graphics, font, jobs, rx, y + 26, fade());
-				String titanium = titaniumLiveLabel();
-				int titaniumColor = titanium == null ? Theme.MUTED : Theme.ACCENT;
-				if (titanium == null) {
-					titanium = "No titanium job";
-				}
-				GuiDraw.menu(graphics, font, clip(font, titanium, (int) iw - 4), rx, y + 38, titaniumColor);
-			}
-			case FARMING -> {
-				float farmingH = cardHeight(5);
-				float dnaH = cardHeight(1 + Feature.AUTO_DNA.rows());
-				float y = featureCard(graphics, font, left, top, col, farmingH, "Farming");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Yaw / Pitch", config.farmingYawPitch, v -> config.farmingYawPitch = v, Feature.FARMING);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Composter overlay", config.composterHudEnabled, v -> config.composterHudEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Garden plots", config.gardenPlotsWidget, v -> config.gardenPlotsWidget = v, Feature.PLOTS);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Pest ESP", config.pestEspEnabled, v -> config.pestEspEnabled = v, Feature.PEST);
-
-				y = featureCard(graphics, font, left, top + farmingH + 8, col, dnaH, "Auto DNA");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Enable", config.autoDnaEnabled, v -> config.autoDnaEnabled = v);
-				drawFeatureFields(graphics, font, mouseX, mouseY, ix, y, iw, Feature.AUTO_DNA);
-
-				y = featureCard(graphics, font, right, top, col, cardHeight(5), "Contest");
-				var contest = JacobContestTracker.snapshot();
-				if (contest.present()) {
-					GuiDraw.menu(graphics, font, clip(font, contest.crop() + "  " + contest.remaining(), (int) iw - 4), rx, y + 2, ink());
-					GuiDraw.menu(graphics, font, String.format(Locale.ROOT, "%,d collected", contest.score()), rx, y + 16, fade());
-					String projected = contest.projectedRank().name() + "  " + String.format(Locale.ROOT, "%,d", contest.projectedScore());
-					GuiDraw.menu(graphics, font, clip(font, projected, (int) iw - 4), rx, y + 30, Theme.ACCENT);
-					String details = contest.detailsLine();
-					if (!details.isEmpty()) {
-						GuiDraw.small(graphics, font, clip(font, details, (int) iw - 4), rx, y + 44, Theme.ACCENT);
-					}
-					String rate = String.format(Locale.ROOT, "%,.0f/s · %,.0f/update", contest.perSecond(), contest.perUpdate());
-					GuiDraw.small(graphics, font, clip(font, rate, (int) iw - 4), rx, y + 56, fade());
-				} else {
-					GuiDraw.menu(graphics, font, "No active Jacob contest", rx, y + 2, fade());
-					GuiDraw.small(graphics, font, "Reads the live player-list widget", rx, y + 16, fade());
-					if (minecraft.player != null && FarmingHud.holdingTool(minecraft.player)) {
-						GuiDraw.menu(graphics, font, "Yaw  " + FarmingHud.yawLabel(minecraft.player), rx, y + 32, ink());
-						GuiDraw.menu(graphics, font, "Pitch  " + FarmingHud.pitchLabel(minecraft.player), rx, y + 46, ink());
-					}
-				}
-			}
-			case PLAYER -> drawPlayerTab(graphics, font, mouseX, mouseY);
-			case SETTINGS -> drawControlSettings(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw);
-			default -> drawControlColumns(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw, config);
-		}
-	}
-
-	private void drawControlColumns(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float left,
-		float right,
-		float top,
-		float col,
-		float ix,
-		float rx,
-		float iw,
-		StrayConfig config
-	) {
-		switch (tab) {
-			case WORLD -> {
-				float y = sectionLabel(graphics, font, left, top, "Tint");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "World tint", config.worldTintEnabled, v -> config.worldTintEnabled = v, Feature.WORLD);
-				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Skybox", config.skyTintEnabled, v -> config.skyTintEnabled = v, Feature.SKY);
-			}
-			case CAMERA -> {
-				float y = sectionLabel(graphics, font, left, top, "Lens");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Fog", config.fogEnabled, v -> config.fogEnabled = v, Feature.FOG);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Aspect ratio", config.aspectEnabled, v -> config.aspectEnabled = v, Feature.VIEW);
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "1.8 skull hold", config.legacySkullHold, v -> config.legacySkullHold = v);
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Backwards walk", config.legacyBackwardsWalk, v -> config.legacyBackwardsWalk = v);
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Hand-only bobbing", config.handOnlyBobbing, v -> config.handOnlyBobbing = v);
-				y = sectionLabel(graphics, font, right, top, "Motion");
-				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Motion blur", config.motionBlurEnabled, v -> config.motionBlurEnabled = v, Feature.MOTION);
-			}
-			case COMBAT -> {
-				float y = sectionLabel(graphics, font, left, top, "Party");
-				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Party stats", config.partyFinderStats, v -> config.partyFinderStats = v);
-
-				y = sectionLabel(graphics, font, right, top, "Clicks");
-				float clickerH = config.autoClickerEnabled ? fitH(y, cardHeight(autoClickerFieldRows())) : cardHeight(0);
-				y = featureCard(graphics, font, right, y, col, clickerH, "Auto clicker", config.autoClickerEnabled, v -> config.autoClickerEnabled = v, mouseX, mouseY);
-				if (config.autoClickerEnabled) {
-					drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.AUTO_CLICKER);
-				}
-			}
-			case ESP -> {
-				float y = sectionLabel(graphics, font, left, top, "World");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Block outline", config.blockOutlineGlow, v -> config.blockOutlineGlow = v, Feature.BLOCK);
-				y = sectionLabel(graphics, font, right, top, "Items");
-				controlCard(graphics, font, right, y, col, mouseX, mouseY, "Held item", config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, Feature.HELD_ITEM);
-			}
-			case PLAYERS -> drawEntityVisualsTab(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw, EntityKind.PLAYER);
-			case CATALOG -> drawEntityVisualsTab(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw, EntityKind.MOB);
-			case STARS -> drawEntityVisualsTab(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw, EntityKind.STAR);
-			case OVERLAY -> {
-				float y = sectionLabel(graphics, font, left, top, "Info");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Watermark", config.watermarkEnabled, v -> config.watermarkEnabled = v, Feature.WATERMARK);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Picture in picture", config.pipEnabled, v -> config.pipEnabled = v, Feature.PIP);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Raw mats", config.rawmatsHudEnabled, v -> config.rawmatsHudEnabled = v, Feature.RAWMATS);
-				y = sectionLabel(graphics, font, right, top, "Inventory");
-				y = controlCard(graphics, font, right, y, col, mouseX, mouseY, "Inventory HUD", config.inventoryHudEnabled, v -> config.inventoryHudEnabled = v, Feature.INVENTORY);
-				featureCard(
-					graphics,
-					font,
-					right,
-					y,
-					col,
-					cardHeight(0),
-					"Custom title",
-					config.customTitleEnabled,
-					v -> config.customTitleEnabled = v,
-					mouseX,
-					mouseY,
-					"Edit",
-					() -> minecraft.gui.setScreen(new CustomTitleScreen(this))
-				);
-			}
-			case MEDIA -> {
-				float y = sectionLabel(graphics, font, left, top, "Now playing");
-				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Music", config.musicHudEnabled, v -> config.musicHudEnabled = v, Feature.MUSIC);
-			}
-			case BARS -> {
-				float y = sectionLabel(graphics, font, left, top, "Vanilla HUD");
-				y = featureCard(graphics, font, left, y, col, cardHeight(1) + 28, "Show");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Scoreboard", config.hudScoreboard, v -> config.hudScoreboard = v);
-				GuiDraw.menu(graphics, font, "Move and scale each piece", ix, y + 4, fade());
-				GuiDraw.menu(graphics, font, "from the toolbar HUD editor.", ix, y + 16, fade());
-			}
-			case TOOLS -> {
-				float y = sectionLabel(graphics, font, left, top, "World");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Command rings", config.commandRingsEnabled, v -> config.commandRingsEnabled = v, Feature.RINGS);
-				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "AOTV sim (singleplayer)", config.aotvSimEnabled, v -> config.aotvSimEnabled = v);
-				y = sectionLabel(graphics, font, right, top, "Routes");
-			}
-			case MENUS -> {
-				float y = sectionLabel(graphics, font, left, top, "Skyblock");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Loadouts", config.loadoutsEnabled, v -> config.loadoutsEnabled = v, Feature.LOADOUTS);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Wardrobe", config.wardrobeEnabled, v -> config.wardrobeEnabled = v, Feature.WARDROBE);
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Global IRC", config.strayIrcEnabled, v -> config.strayIrcEnabled = v);
-				y = featureCard(graphics, font, left, y, col, cardHeight(9), "Menus");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Profile viewer", config.profileViewerEnabled, v -> config.profileViewerEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Storage preview", config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Preview needs Shift", config.storagePreviewHoldShift, v -> config.storagePreviewHoldShift = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed GUIs", config.themedGuisEnabled, v -> config.themedGuisEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Themed chat", config.themedChatEnabled, v -> config.themedChatEnabled = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Compact stash chat", config.stashChatCompact, v -> config.stashChatCompact = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Cleaner NPC chat", config.npcChatClean, v -> config.npcChatClean = v);
-				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Open animation", config.loadoutsOpenAnim, v -> config.loadoutsOpenAnim = v);
-				float cursorY = sectionLabel(graphics, font, right, top, "Cursor");
-				float cursorH = cardHeight(3);
-				y = featureCard(graphics, font, right, cursorY, col, cursorH, "No cursor reset");
-				drawCursorReset(graphics, font, rx, y, iw, mouseX, mouseY);
-				y = sectionLabel(graphics, font, right, cursorY + cursorH + 8, "Experiments");
-				float expCardTop = y;
-				float expH = cardHeight(config.autoExperimentsEnabled ? Feature.AUTO_EXPERIMENTS.rows() : 0);
-				y = featureCard(graphics, font, right, expCardTop, col, expH, "Auto experiments", config.autoExperimentsEnabled, v -> config.autoExperimentsEnabled = v, mouseX, mouseY);
-				if (config.autoExperimentsEnabled) {
-					drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.AUTO_EXPERIMENTS);
-				}
-			}
-			case KEYS -> {
-				float y = sectionLabel(graphics, font, left, top, "Binds");
-				float bindsTop = y;
-				y = featureCard(graphics, font, left, y, col, cardHeight(9), "Keybinds");
-				drawMenuKeybinds(graphics, font, ix, y, iw, mouseX, mouseY);
-				y = featureCard(graphics, font, left, bindsTop + cardHeight(9) + 8, col, cardHeight(3), "Freecam & world editor", null, null, mouseX, mouseY, "Open editor", () -> {
-					minecraft.gui.setScreen(null);
-					dev.stray.client.EditionGate.openEditor();
-				});
-				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Freecam", 16, OdinClicks.parseKey(config.freecamKey));
-				y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "World editor", 17, OdinClicks.parseKey(config.editorKey));
-				GuiDraw.menu(graphics, font, "/stray freecam  ·  /stray editor", ix, GuiDraw.middle(y, ROW), fade());
-				float chatY = sectionLabel(graphics, font, right, top, "Chat");
-				float commandsH = cardHeight(5);
-				y = featureCard(graphics, font, right, chatY, col, commandsH, "Commands");
-				GuiDraw.menu(graphics, font, "/loadouts  /ld", rx, y + 2, ink());
-				GuiDraw.menu(graphics, font, "/wardrobe  /wd", rx, y + 16, ink());
-				GuiDraw.menu(graphics, font, "/pv  /profile", rx, y + 30, ink());
-				GuiDraw.menu(graphics, font, "/autoclicker add left", rx, y + 44, ink());
-				GuiDraw.menu(graphics, font, dev.stray.client.EditionGate.slotHint() + " equips and closes", rx, y + 58, fade());
-				float shortcutsY = chatY + commandsH + 8;
-				float shortcutsH = cardHeight(1);
-				y = featureCard(
-					graphics,
-					font,
-					right,
-					shortcutsY,
-					col,
-					shortcutsH,
-					"Shortcuts",
-					null,
-					null,
-					mouseX,
-					mouseY,
-					"Edit",
-					() -> minecraft.gui.setScreen(new CommandShortcutScreen(this))
-				);
-				{
-					toggle(
-						graphics,
-						font,
-						rx,
-						y,
-						iw,
-						mouseX,
-						mouseY,
-						"Pass arguments",
-						config.commandShortcutsPassArgs,
-						v -> config.commandShortcutsPassArgs = v
-					);
-				}
-				float keysY = shortcutsY + shortcutsH + 8;
-				int keyCount = config.commandKeys == null ? 0 : config.commandKeys.size();
-				y = featureCard(
-					graphics,
-					font,
-					right,
-					keysY,
-					col,
-					cardHeight(1),
-					"Command keys",
-					null,
-					null,
-					mouseX,
-					mouseY,
-					"Edit",
-					() -> minecraft.gui.setScreen(new CommandKeysScreen(this))
-				);
-				{
-					GuiDraw.menu(graphics, font, keyCount == 0 ? "No keys yet: Edit to add one" : keyCount + (keyCount == 1 ? " key" : " keys") + " set", rx, GuiDraw.middle(y, ROW), fade());
-				}
-			}
-			case STATUS -> {
-				float y = sectionLabel(graphics, font, left, top, "Server");
-				y = featureCard(graphics, font, left, y, col, cardHeight(5), "Location");
-				y = readout(graphics, font, ix, y, iw, "Hypixel", SkyblockLocation.onHypixel);
-				y = readout(graphics, font, ix, y, iw, "Skyblock", SkyblockLocation.inSkyblock);
-				y = readout(graphics, font, ix, y, iw, "The End", SkyblockLocation.inTheEnd);
-		y = statRow(graphics, font, ix, y, iw, "Lobby", StrayLive.roomId());
-				String area = SkyblockLocation.area.isEmpty() ? "Unknown" : SkyblockLocation.area;
-				GuiDraw.menu(graphics, font, clip(font, area, (int) iw - 4), ix, GuiDraw.middle(y, ROW), fade());
-				y = sectionLabel(graphics, font, right, top, "Client");
-				y = featureCard(graphics, font, right, y, col, cardHeight(2), "Performance");
-				y = statRow(graphics, font, rx, y, iw, "FPS", HudStats.fps() + "");
-				statRow(graphics, font, rx, y, iw, "Ping", HudStats.pingLabel());
-			}
-			case MINING -> {
-				float y = sectionLabel(graphics, font, left, top, "Dwarven mines");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Mining HUD", config.miningHudEnabled, v -> config.miningHudEnabled = v, Feature.MINING);
-				controlCard(graphics, font, left, y, col, mouseX, mouseY, "Commission ESP", config.titaniumEsp, v -> config.titaniumEsp = v, Feature.TITANIUM);
-				drawMiningLive(graphics, font, right, top, col, rx, iw);
-			}
-			case HOLLOWS -> {
-				float y = sectionLabel(graphics, font, left, top, "Crystal Hollows");
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Scatha timer", config.scathaHudEnabled, v -> config.scathaHudEnabled = v);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "CH waypoints", config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, Feature.CRYSTAL, "Dump", CrystalHollows::dumpChat);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "CH map", config.crystalHollowsMap, v -> config.crystalHollowsMap = v, Feature.CH_MAP);
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Powder Mining", config.powderMiningEnabled, v -> config.powderMiningEnabled = v, Feature.CHEST);
-				y = sectionLabel(graphics, font, right, top, "Mines of Divan");
-				y = controlCard(graphics, font, right, y, col, mouseX, mouseY, "Metal detector", config.metalDetectorSolver, v -> config.metalDetectorSolver = v, Feature.METAL);
-				y = sectionLabel(graphics, font, right, y, "Nucleus");
-				y = featureCard(graphics, font, right, y, col, cardHeight(Feature.NUCLEUS.rows()), "Alerts");
-				drawFeatureFields(graphics, font, mouseX, mouseY, rx, y, iw, Feature.NUCLEUS);
-			}
-			case FARMING -> {
-				float y = sectionLabel(graphics, font, left, top, "Overlays");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Yaw / Pitch", config.farmingYawPitch, v -> config.farmingYawPitch = v, Feature.FARMING);
-				toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Composter overlay", config.composterHudEnabled, v -> config.composterHudEnabled = v);
-				drawFarmingContest(graphics, font, right, top, col, rx, iw);
-			}
-			case GARDEN -> {
-				float y = sectionLabel(graphics, font, left, top, "Plots");
-				y = controlCard(graphics, font, left, y, col, mouseX, mouseY, "Garden plots", config.gardenPlotsWidget, v -> config.gardenPlotsWidget = v, Feature.PLOTS);
-				y = sectionLabel(graphics, font, left, y, "Overlays");
-				y = toggleCard(graphics, font, left, y, col, mouseX, mouseY, "Crop fever", config.cropFeverHudEnabled, v -> config.cropFeverHudEnabled = v);
-				y = sectionLabel(graphics, font, right, top, "Pests");
-				y = controlCard(graphics, font, right, y, col, mouseX, mouseY, "Pest ESP", config.pestEspEnabled, v -> config.pestEspEnabled = v, Feature.PEST);
-				y = controlCard(graphics, font, right, y, col, mouseX, mouseY, "Pest cooldown", config.pestCooldownHudEnabled, v -> config.pestCooldownHudEnabled = v, Feature.PEST_COOLDOWN);
-				y = sectionLabel(graphics, font, right, y, "Hunting");
-				toggleCard(graphics, font, right, y, col, mouseX, mouseY, "Lasso", config.lassoDisplay, v -> config.lassoDisplay = v);
-			}
-			case GREENHOUSE -> {
-				float y = sectionLabel(graphics, font, left, top, "Analyzer");
-				float dnaH = cardHeight(config.autoDnaEnabled ? Feature.AUTO_DNA.rows() : 0);
-				y = featureCard(graphics, font, left, y, col, dnaH, "Auto DNA", config.autoDnaEnabled, v -> config.autoDnaEnabled = v, mouseX, mouseY);
-				if (config.autoDnaEnabled) {
-					drawFeatureFields(graphics, font, mouseX, mouseY, ix, y, iw, Feature.AUTO_DNA);
-				}
-			}
-			case PLAYER -> drawPlayerTab(graphics, font, mouseX, mouseY);
-			case SETTINGS -> drawControlSettings(graphics, font, mouseX, mouseY, left, right, top, col, ix, rx, iw);
-			default -> {
-			}
-		}
-	}
-
-	private float controlCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		int mouseX,
-		int mouseY,
-		String title,
-		boolean enabled,
-		Consumer<Boolean> setter,
-		Feature feature
-	) {
-		return controlCard(graphics, font, x, y, w, mouseX, mouseY, title, enabled, setter, feature, null, null);
-	}
-
-	private float controlCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		int mouseX,
-		int mouseY,
-		String title,
-		boolean enabled,
-		Consumer<Boolean> setter,
-		Feature feature,
-		String action,
-		Runnable onAction
-	) {
-		float h = cardHeight(enabled ? feature.rows() : 0);
-		float iy = featureCard(graphics, font, x, y, w, h, title, enabled, setter, mouseX, mouseY, action, onAction);
-		if (enabled) {
-			drawFeatureFields(graphics, font, mouseX, mouseY, innerX(x), iy, innerW(w), feature);
-		}
-		return y + h + 8;
-	}
-
-	private float toggleCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		int mouseX,
-		int mouseY,
-		String title,
-		boolean enabled,
-		Consumer<Boolean> setter
-	) {
-		float h = cardHeight(0);
-		featureCard(graphics, font, x, y, w, h, title, enabled, setter, mouseX, mouseY);
-		return y + h + 8;
-	}
-
-	private float sectionLabel(GuiGraphicsExtractor graphics, Font font, float x, float y, String title) {
-		GuiDraw.small(graphics, font, title.toUpperCase(Locale.ROOT), x + 2, y + 1, ControlChrome.muted());
-		GuiDraw.rounded(graphics, x + 2, y + 12, 14, 1.2f, 0.6f, Theme.withAlpha(Theme.ACCENT, 90));
-		pageExtent = Math.max(pageExtent, y + 18);
-		return y + 18;
-	}
-
-	private void drawControlSettings(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		int mouseX,
-		int mouseY,
-		float left,
-		float right,
-		float top,
-		float col,
-		float ix,
-		float rx,
-		float iw
-	) {
-		StrayConfig config = StrayConfig.get();
-		float y = sectionLabel(graphics, font, left, top, "Window");
-		y = featureCard(graphics, font, left, y, col, cardHeight(6), "Control");
-		y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Menu", () -> config.clickGui ? "Click GUI" : "Stray", () -> {
-			config.clickGui = true;
-			UnloadState.markDirty();
-		});
-		y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Glass", config.controlPaneRgb, PickerTarget.CONTROL);
-		y = colorRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pills", config.controlPillRgb, PickerTarget.PILL);
-		y = slider(graphics, font, ix, y, iw, "Frost", Math.round(config.controlFrost * 100) + "%", config.controlFrost, v -> config.controlFrost = StrayConfig.clamp(v, 0f, 1f));
-		y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Menu stars", config.menuStarfield, v -> config.menuStarfield = v);
-		toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Animations", config.uiAnimations, v -> config.uiAnimations = v);
-
-		float accentH = cardTop() + cardHead() + 14 + swatchBlockH(Theme.PRESETS.length, iw) + rowH() * 4 + cardPad();
-		float lookY = sectionLabel(graphics, font, right, top, "Look");
-		y = featureCard(graphics, font, right, lookY, col, accentH, "Accent");
-		GuiDraw.small(graphics, font, "Preset", rx, y + 1, ControlChrome.muted());
-		y = swatchRow(graphics, mouseX, mouseY, rx + 2, y + 12, iw - 2, Theme.PRESETS, true);
-		y = colorRow(graphics, font, rx, y, iw, mouseX, mouseY, "Custom", config.themeAccentRgb, PickerTarget.THEME);
-		y = slider(graphics, font, rx, y, iw, "HUD", Math.round(config.hudOpacity * 100) + "%", (config.hudOpacity - 0.20f) / 0.80f, v -> {
-			config.hudOpacity = StrayConfig.clamp(0.20f + v * 0.80f, 0.20f, 1f);
-			Theme.refresh();
-		});
-		y = toggle(graphics, font, rx, y, iw, mouseX, mouseY, "HUD stars", config.hudStarfield, v -> config.hudStarfield = v);
-		toggle(graphics, font, rx, y, iw, mouseX, mouseY, "Accent outlines", config.accentOutlines, v -> {
-			config.accentOutlines = v;
-			Theme.refresh();
-		});
-
-		float scaleTop = lookY + accentH + 10;
-		y = featureCard(graphics, font, right, scaleTop, col, cardHeight(1) + 18, "Scale");
-		GuiDraw.small(graphics, font, "Menu", rx, y + 1, ControlChrome.muted());
-		y += 12;
-		y = chipRow(graphics, font, rx, y, iw, mouseX, mouseY, MenuScale.LABELS, MenuScale.index(), index -> {
-			MenuScale.set(index);
-		});
-	}
-
-	private void drawPageScrollbar(GuiGraphicsExtractor graphics) {
-		if (tabScrollMax <= 1f || pageClipH < 24f) {
-			return;
-		}
-		float radius = controlCenter() ? ControlChrome.WINDOW_R : Theme.WINDOW_RADIUS;
-		float trackW = 3.2f;
-		float rightInset = Math.max(8f, radius * 0.36f);
-		float trackX = pageClipX + pageClipW - trackW - rightInset;
-		float edgeInset = (pageClipX + pageClipW) - (trackX + trackW);
-		float corner = cornerClearance(radius, edgeInset);
-		float topPad = 8f;
-		float botPad = Math.max(8f, corner + 3f);
-		float trackY = pageClipY + topPad;
-		float trackH = pageClipH - topPad - botPad;
-		if (trackH < 16f) {
-			return;
-		}
-		int track = controlCenter() ? ControlChrome.TRACK : Theme.TRACK;
-		GuiDraw.rounded(graphics, trackX, trackY, trackW, trackH, 1.6f, track);
-		float thumbH = Math.max(16f, trackH * pageClipH / (pageClipH + tabScrollMax));
-		float thumbY = trackY + (tabScrollMax <= 0f ? 0f : tabScroll / tabScrollMax) * (trackH - thumbH);
-		GuiDraw.rounded(graphics, trackX, thumbY, trackW, thumbH, 1.6f, Theme.ACCENT);
-	}
-
-	private static float cornerClearance(float radius, float edgeInset) {
-		float r = Math.max(1f, radius);
-		float inset = Mth.clamp(edgeInset, 0.5f, r);
-		float inner = r - inset;
-		return r - (float) Math.sqrt(Math.max(0f, r * r - inner * inner));
-	}
-
-	private boolean pageHover(double mx, double my, float x, float y, float w, float h) {
-		if (!GuiDraw.hovered(mx, my, pageClipX, pageClipY, pageClipW, pageClipH)) {
-			return false;
-		}
-		return GuiDraw.hovered(mx, my + tabScroll, x, y, w, h);
-	}
-
-	private boolean mobListLive() {
-		return mobListH >= 2f && mobListW >= 2f && (tab == Tab.CATALOG || !controlCenter() && tab == Tab.ESP);
-	}
-
-	private boolean nametagListLive() {
-		return nametagEspListH >= 2f && nametagEspListW >= 2f && (tab == Tab.PLAYERS || !controlCenter() && tab == Tab.ESP);
-	}
-
-	private float innerX(float cardX) {
-		return cardX + cardPad();
-	}
-
-	private float innerW(float cardW) {
-		return cardW - cardPad() * 2;
-	}
-
-	private float cardHeight(int rows) {
-		return cardTop() + cardHead() + rows * rowH() + cardPad();
-	}
-
-	private float contentBottom() {
-		return windowY + windowH - pad();
-	}
-
-	private float fitH(float y, float h) {
-		return Math.min(h, Math.max(cardHeight(0), contentBottom() - y));
-	}
-
-	private int autoClickerFieldRows() {
-		return StrayConfig.get().autoClickerTerminatorOnly ? 6 : 8;
-	}
-
-	private void drawNametagEspList(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		int mouseX,
-		int mouseY,
-		boolean scrollable
-	) {
-		List<String> labels = StrayConfig.get().nametagEspLabels();
-		if (labels.isEmpty()) {
-			GuiDraw.menu(graphics, font, "No nametag filters", x + 1, GuiDraw.middle(y, ROW), fade());
-			GuiDraw.small(graphics, font, "/st esp <text>", x + 1, y + ROW + 1, fade());
-			return;
-		}
-		float scroll = 0f;
-		float maxScroll = Math.max(0f, labels.size() * ROW - h);
-		if (scrollable) {
-			nametagEspListX = x;
-			nametagEspListY = y;
-			nametagEspListW = w;
-			nametagEspListH = h;
-			nametagEspScroll = Mth.clamp(nametagEspScroll, 0f, maxScroll);
-			scroll = nametagEspScroll;
-		}
-		boolean clipped = h < labels.size() * ROW && GuiDraw.scissor(graphics, x, y, w, h);
-		int first = (int) (scroll / ROW);
-		int last = Math.min(labels.size() - 1, first + (int) (h / ROW) + 1);
-		for (int i = first; i <= last; i++) {
-			String label = labels.get(i);
-			float iy = y + i * ROW - scroll;
-			boolean rowHover = GuiDraw.hovered(mouseX, mouseY, x, iy, w, ROW)
-				&& GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-			float xW = 12f;
-			float xX = x + w - xW;
-			boolean xHover = GuiDraw.hovered(mouseX, mouseY, xX, iy, xW, ROW)
-				&& GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
-			if (rowHover && !xHover) {
-				GuiDraw.rounded(graphics, x - 2, iy, w + 4, ROW, 5, 0x10FFFFFF);
-			}
-			if (xHover) {
-				GuiDraw.rounded(graphics, xX - 1, iy + 1, xW + 2, ROW - 2, 4, Theme.withAlpha(Theme.WARN, 40));
-			}
-			GuiDraw.menu(graphics, font, clip(font, label, (int) (w - xW - 8)), x + 1, GuiDraw.middle(iy, ROW), ink());
-			GuiDraw.menu(graphics, font, "x", xX + (xW - GuiDraw.menuWidth(font, "x")) * 0.5f, GuiDraw.middle(iy, ROW), xHover ? Theme.WARN : Theme.MUTED);
-			float hitY = Math.max(iy, y);
-			float hitB = Math.min(iy + ROW, y + h);
-			if (hitB - hitY >= 3f) {
-				hits.add(new Hit(xX, hitY, xW, hitB - hitY, () -> removeNametagEsp(label)));
-			}
-		}
-		if (clipped) {
-			GuiDraw.disableScissor(graphics);
-		}
-		if (scrollable && maxScroll > 1f) {
-			float trackX = x + w + 3;
-			float trackH = h;
-			GuiDraw.rounded(graphics, trackX, y, 2.4f, trackH, 1.2f, Theme.TRACK);
-			float thumbH = Math.max(14f, trackH * trackH / (trackH + maxScroll));
-			float thumbY = y + (nametagEspScroll / maxScroll) * (trackH - thumbH);
-			GuiDraw.rounded(graphics, trackX - 0.4f, thumbY, 3.2f, thumbH, 1.6f, Theme.ACCENT);
-		}
-	}
-
-	private void removeNametagEsp(String label) {
-		StrayConfig config = StrayConfig.get();
-		if (!config.removeNametagEsp(label)) {
-			return;
-		}
-		EspMobPrint.drop(label.toLowerCase(Locale.ROOT));
-		config.save();
-		UnloadState.markDirty();
-	}
-
-	private float featureCard(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, float h, String title) {
-		return featureCard(graphics, font, x, y, w, h, title, null, null, 0, 0, null, null);
-	}
-
-	private float featureCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		String title,
-		Boolean value,
-		Consumer<Boolean> setter,
-		int mouseX,
-		int mouseY
-	) {
-		return featureCard(graphics, font, x, y, w, h, title, value, setter, mouseX, mouseY, null, null);
-	}
-
-	private float featureCard(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		float h,
-		String title,
-		Boolean value,
-		Consumer<Boolean> setter,
-		int mouseX,
-		int mouseY,
-		String action,
-		Runnable onAction
-	) {
-		if (controlCenter()) {
-			ControlChrome.card(graphics, x, y, w, h);
-			pageExtent = Math.max(pageExtent, y + h);
-			float headY = y + cardTop();
-			GuiDraw.menu(graphics, font, title, x + cardPad(), GuiDraw.middle(headY, cardHead()), ControlChrome.cardText());
-			float right = x + w - cardPad();
-			if (setter != null && value != null) {
-				float trackW = 28;
-				float trackH = 16;
-				float tx = right - trackW;
-				float ty = headY + (cardHead() - trackH) * 0.5f;
-				float t = anim("tog-card-" + title + "@" + Math.round(x) + ":" + Math.round(y), value ? 1f : 0f);
-				ControlChrome.toggle(graphics, tx, ty, trackW, trackH, t);
-				hits.add(new Hit(tx - 2, headY, trackW + 4, cardHead(), () -> {
-					setter.accept(!value);
-					UnloadState.markDirty();
-				}));
-				right = tx - 6;
-			}
-			if (action != null && onAction != null) {
-				float aw = GuiDraw.menuWidth(font, action) + 10;
-				float ah = 16;
-				float ax = right - aw;
-				float ay = headY + (cardHead() - ah) * 0.5f;
-				boolean hover = GuiDraw.hovered(mouseX, mouseY, ax, ay, aw, ah);
-				ControlChrome.search(graphics, ax, ay, aw, ah);
-				GuiDraw.menu(graphics, font, action, ax + 5, GuiDraw.middle(ay, ah), hover ? Theme.ACCENT : ControlChrome.cardText());
-				hits.add(new Hit(ax, headY, aw, cardHead(), onAction));
-			}
-			return headY + cardHead();
-		}
-		ClickLook.panel(graphics, x, y, w, h, Math.min(14f, h / 2f), Theme.CARD, Theme.LINE);
-		pageExtent = Math.max(pageExtent, y + h);
-		GuiDraw.small(graphics, font, title, x + CARD_PAD, y + 5, Theme.HEADER);
-		GuiDraw.hline(graphics, x + CARD_PAD, y + 16, w - CARD_PAD * 2, Theme.LINE);
-		return y + CARD_HEAD;
 	}
 
 	private float clickRow(
@@ -3173,10 +593,6 @@ public class StrayScreen extends Screen {
 	}
 
 	float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter) {
-		return toggle(graphics, font, x, y, w, mouseX, mouseY, label, value, setter, null);
-	}
-
-	float toggle(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY, String label, boolean value, Consumer<Boolean> setter, Feature feature) {
 		if (dev.stray.Edition.LEGIT && "Through walls".equals(label)) {
 			// Stray Legit: ESP only draws what you could see anyway.
 			return y;
@@ -3192,44 +608,15 @@ public class StrayScreen extends Screen {
 		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
 
 		float t = SignatureMenu.drawing() ? SignatureLook.spring("tog-" + fieldScope + animKey, value) : anim("tog-" + animKey, value ? 1f : 0f);
-		boolean clickList = StrayConfig.get().clickGui;
-		float trackW = clickList ? 18 : controlCenter() ? 28 : 22;
-		float trackH = clickList ? 10 : controlCenter() ? 16 : 11;
+		float trackW = 18;
+		float trackH = 10;
 		float tx = x + w - trackW;
 		float ty = y + (row - trackH) / 2f;
-		boolean showCog = feature != null && !controlCenter();
-		if (showCog) {
-			float cogX = tx - COG_W - 2;
-			boolean cogOn = featureOpen && featureId == feature;
-			boolean cogHover = GuiDraw.hovered(mouseX, mouseY, cogX, y, COG_W, row);
-			GuiDraw.icon(graphics, font, MenuFont.SETTINGS, cogX + 1, labelY, cogOn || cogHover ? Theme.ACCENT : fade());
-			hits.add(new Hit(cogX, y, COG_W, ROW, () -> openFeature(feature)));
-		}
-		if (clickList) {
-			clickToggle(graphics, tx, ty, trackW, trackH, t);
-		} else if (controlCenter()) {
-			ControlChrome.toggle(graphics, tx, ty, trackW, trackH, t);
-		} else {
-			int fill = t > 0.5f ? Theme.ACCENT : Theme.TRACK;
-			GuiDraw.pill(graphics, tx, ty, trackW, trackH, fill);
-			float knob = tx + 6 + t * (trackW - 12);
-			GuiDraw.circle(graphics, knob, ty + trackH / 2f, 4.6f, t > 0.5f ? Theme.TEXT : Theme.OFF);
-		}
-		if (showCog) {
-			hits.add(new Hit(x, y, tx - COG_W - 4 - x, row, () -> {
-				setter.accept(!value);
-				UnloadState.markDirty();
-			}));
-			hits.add(new Hit(tx, y, trackW, row, () -> {
-				setter.accept(!value);
-				UnloadState.markDirty();
-			}));
-		} else {
-			hits.add(new Hit(x, y, w, row, () -> {
-				setter.accept(!value);
-				UnloadState.markDirty();
-			}));
-		}
+		clickToggle(graphics, tx, ty, trackW, trackH, t);
+		hits.add(new Hit(x, y, w, row, () -> {
+			setter.accept(!value);
+			UnloadState.markDirty();
+		}));
 		return y + row;
 	}
 
@@ -3243,48 +630,7 @@ public class StrayScreen extends Screen {
 	}
 
 	private void clickToggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {
-		if (SignatureMenu.drawing()) {
-			SignatureLook.toggle(graphics, x, y, w, h, t);
-			return;
-		}
-
 		SignatureLook.toggle(graphics, x, y, w, h, t);
-	}
-
-	private void openFeature(Feature feature) {
-		if (featureOpen && featureId == feature) {
-			featureOpen = false;
-			return;
-		}
-		featureId = feature;
-		featureOpen = true;
-		bindListen = 0;
-		settingsOpen = false;
-		notesOpen = false;
-		searchOpen = false;
-		pickerTarget = null;
-	}
-
-	private void drawFeaturePanel(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		Feature feature = featureId;
-		if (feature == null) {
-			return;
-		}
-		float h = feature.height();
-		featureX = contentX() + contentW() - FEATURE_W;
-		featureY = windowY + toolbarH() + 2;
-		hits.add(new Hit(featureX, featureY, FEATURE_W, h, () -> {
-		}));
-		if (controlCenter()) {
-			ControlChrome.sheet(graphics, featureX, featureY, FEATURE_W, h * Math.max(0.2f, featureT));
-		} else {
-			GuiDraw.sheet(graphics, featureX, featureY, FEATURE_W, h * Math.max(0.2f, featureT), 8, Anim.fade(Theme.SHEET, featureT), Anim.fade(Theme.ACCENT, featureT));
-		}
-		if (featureT < 0.85f) {
-			return;
-		}
-		GuiDraw.menu(graphics, font, feature.title, featureX + 8, featureY + 6, Theme.HEADER);
-		drawFeatureFields(graphics, font, mouseX, mouseY, featureX + 8, featureY + 20, FEATURE_W - 16, feature);
 	}
 
 	private String accentPresetLabel() {
@@ -3619,16 +965,6 @@ public class StrayScreen extends Screen {
 		GuiDraw.menu(graphics, font, clip(font, label, (int) w - 8), x + 4, GuiDraw.middle(y, row), ink());
 		hits.add(new Hit(x, y, w, row, action));
 		return y + row;
-	}
-
-	/** Position alerts: the block you're standing in, as "x y z" (unchanged when not in a world). */
-	private static String myPosition(String current) {
-		net.minecraft.client.player.LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
-		if (player == null) {
-			return current;
-		}
-		net.minecraft.core.BlockPos pos = player.blockPosition();
-		return pos.getX() + " " + pos.getY() + " " + pos.getZ();
 	}
 
 	private void drawSlayerFields(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float ix, float y, float iw, Feature feature) {
@@ -4266,20 +1602,7 @@ public class StrayScreen extends Screen {
 					() -> dev.stray.client.dungeon.PositionAlerts.STYLES[Math.floorMod(config.positionAreasStyle, 3)],
 					() -> config.positionAreasStyle = Math.floorMod(config.positionAreasStyle + 1, 3));
 				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Colour", "positionAreaColor");
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Light up when occupied", config.positionAreasLight, v -> config.positionAreasLight = v);
-				java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> areas = config.positionAreas;
-				for (int i = 0; i < areas.size(); i++) {
-					dev.stray.client.dungeon.PositionAlerts.Area area = areas.get(i);
-					String id = "pos-" + System.identityHashCode(area);
-					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "Position " + (i + 1), id + "-name", () -> area.name, v -> area.name = v, "Name");
-					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  From", id + "-from", () -> area.from, v -> area.from = v, "x y z");
-					y = clickAction(graphics, font, ix, y, iw, "  Set From to my position", () -> area.from = myPosition(area.from));
-					y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "  To", id + "-to", () -> area.to, v -> area.to = v, "x y z");
-					y = clickAction(graphics, font, ix, y, iw, "  Set To to my position", () -> area.to = myPosition(area.to));
-					y = clickAction(graphics, font, ix, y, iw, "  Remove " + (area.name.isBlank() ? "position " + (i + 1) : area.name), () -> areas.remove(area));
-				}
-				y = clickAction(graphics, font, ix, y, iw, "+ Add position", () -> areas.add(new dev.stray.client.dungeon.PositionAlerts.Area()));
-				clickAction(graphics, font, ix, y, iw, "Test alert", dev.stray.client.dungeon.PositionAlerts::test);
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Light up when occupied", config.positionAreasLight, v -> config.positionAreasLight = v);
 			}
 			case PEST_ALERT -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.pestAlertTitle, v -> config.pestAlertTitle = v);
@@ -4541,8 +1864,8 @@ public class StrayScreen extends Screen {
 			}
 			case AUTO_CRIT -> {
 				if (!dev.stray.Edition.LEGIT) {
-					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "No tick delays", config.autoCritNoDelay, v -> config.autoCritNoDelay = v, Feature.AUTO_CRIT);
-					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Debug: work anywhere", config.autoCritAnywhere, v -> config.autoCritAnywhere = v, Feature.AUTO_CRIT);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "No tick delays", config.autoCritNoDelay, v -> config.autoCritNoDelay = v);
+					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Debug: work anywhere", config.autoCritAnywhere, v -> config.autoCritAnywhere = v);
 					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "critmode", "Swap with", dev.stray.client.dungeon.autoleap.AutoRag.MODES,
 						config.autoCritMode, i -> config.autoCritMode = i);
 					if (config.autoCritMode == 1) {
@@ -4555,7 +1878,7 @@ public class StrayScreen extends Screen {
 				}
 			}
 			case THEMED_GUIS -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Theme colour tooltip border", config.themedTooltipBorder, v -> config.themedTooltipBorder = v, Feature.THEMED_GUIS);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Theme colour tooltip border", config.themedTooltipBorder, v -> config.themedTooltipBorder = v);
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipstyle", "Tooltip style", dev.stray.client.render.TooltipFrames.LABELS,
 					Math.floorMod(config.tooltipStyle, dev.stray.client.render.TooltipFrames.LABELS.length), i -> config.tooltipStyle = i);
 				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "tooltipfrom", "Style from rarity", dev.stray.client.render.TooltipStyle.FROM_LABELS,
@@ -5161,37 +2484,6 @@ public class StrayScreen extends Screen {
 		return bindRow(graphics, font, x, y + rowH(), w, mouseX, mouseY, "Bind", bindWhich, key);
 	}
 
-	private float drawCursorReset(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, int mouseX, int mouseY) {
-		StrayConfig config = StrayConfig.get();
-		y = toggle(graphics, font, x, y, w, mouseX, mouseY, "No cursor reset", config.noCursorReset, v -> config.noCursorReset = v);
-		y = toggle(graphics, font, x, y, w, mouseX, mouseY, "Skip leap menus", config.noCursorResetSkipLeap, v -> config.noCursorResetSkipLeap = v);
-		int timeout = Math.round(StrayConfig.clamp(config.noCursorResetTimeout, 0, 1000) / 10f) * 10;
-		return slider(graphics, font, x, y, w, "Unhook", timeout + " ms", timeout / 1000f, v -> {
-			config.noCursorResetTimeout = Math.round(v * 100f) * 10;
-			UnloadState.markDirty();
-		});
-	}
-
-	private float drawMenuKeybinds(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		float x,
-		float y,
-		float w,
-		int mouseX,
-		int mouseY
-	) {
-		StrayConfig config = StrayConfig.get();
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Open menu", 3, OdinClicks.parseKey(config.openGuiKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Loadouts", 4, OdinClicks.parseKey(config.openLoadoutsKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Swap loadouts", 13, OdinClicks.parseKey(config.loadoutSwapKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Wardrobe", 5, OdinClicks.parseKey(config.openWardrobeKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Profile", 7, OdinClicks.parseKey(config.openProfileKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Chat peek", 11, OdinClicks.parseKey(config.chatPeekKey));
-		y = bindRow(graphics, font, x, y, w, mouseX, mouseY, "Empty bag", 14, OdinClicks.parseKey(config.emptyVacuumKey));
-		return bindRow(graphics, font, x, y, w, mouseX, mouseY, "Pest plot", 15, OdinClicks.parseKey(config.pestPlotKey));
-	}
-
 	private float drawSlotKeybinds(
 		GuiGraphicsExtractor graphics,
 		Font font,
@@ -5227,7 +2519,7 @@ public class StrayScreen extends Screen {
 		String value = "[ " + inner + " ]";
 		float valueWidth = GuiDraw.menuWidth(font, value);
 		float chipW = valueWidth + 8;
-		float chipH = Math.min(row - 2f, controlCenter() ? 16f : 14f);
+		float chipH = Math.min(row - 2f, 16f);
 		float chipX = x + w - chipW;
 		float chipY = y + (row - chipH) * 0.5f;
 		boolean hovered = GuiDraw.hovered(mouseX, mouseY, chipX, y, chipW, row);
@@ -5637,13 +2929,8 @@ public class StrayScreen extends Screen {
 			}
 			boolean on = i == selected;
 			boolean hover = GuiDraw.hovered(mouseX, mouseY, cx, rowY + 1, cw, ROW - 2);
-			if (controlCenter()) {
-				GuiDraw.rounded(graphics, cx, rowY + 1, cw, ROW - 2, 7, on ? Theme.ACCENT : hover ? 0x33FFFFFF : ControlChrome.searchFill());
-				GuiDraw.menu(graphics, font, labels[i], cx + 5, GuiDraw.middle(rowY, ROW), on ? 0xFFFFFFFF : ink());
-			} else {
-				ClickLook.panel(graphics, cx, rowY + 1, cw, ROW - 2, 5, on ? Theme.ACCENT : hover ? Theme.CARD_HOVER : Theme.CARD, on ? Theme.ACCENT : Theme.LINE);
-				GuiDraw.menu(graphics, font, labels[i], cx + 5, GuiDraw.middle(rowY, ROW), on ? Theme.WINDOW_SOLID : Theme.TEXT);
-			}
+			GuiDraw.rounded(graphics, cx, rowY + 1, cw, ROW - 2, 7, on ? Theme.ACCENT : hover ? 0x33FFFFFF : ControlChrome.searchFill());
+			GuiDraw.menu(graphics, font, labels[i], cx + 5, GuiDraw.middle(rowY, ROW), on ? 0xFFFFFFFF : ink());
 			int index = i;
 			hits.add(new Hit(cx, rowY, cw, ROW, () -> pick.accept(index)));
 			cx += cw + 4;
@@ -5692,12 +2979,8 @@ public class StrayScreen extends Screen {
 		float t = Mth.clamp(progress, 0f, 1f);
 		if (SignatureMenu.drawing()) {
 			SignatureLook.slider(graphics, barX, y + row * 0.5f, barW, t);
-		} else if (controlCenter()) {
-			ControlChrome.slider(graphics, barX, barY - 1, barW, 5, t);
 		} else {
-			GuiDraw.pill(graphics, barX, barY, barW, 3, Theme.TRACK);
-			GuiDraw.pill(graphics, barX, barY, Math.max(3, barW * t), 3, Theme.ACCENT);
-			GuiDraw.circle(graphics, barX + barW * t, barY + 1.5f, 3.6f, Theme.ACCENT);
+			ControlChrome.slider(graphics, barX, barY - 1, barW, 5, t);
 		}
 		hits.add(new Hit(barX - 2, y, barW + 4, row, mx -> setter.accept(Mth.clamp((float) ((mx - barX) / barW), 0f, 1f)), true));
 		return y + row;
@@ -5754,20 +3037,6 @@ public class StrayScreen extends Screen {
 			openPicker(target, rgb, px - PICKER_W + pw, pickerAt);
 		}));
 		return y + row;
-	}
-
-	private float readout(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, boolean on) {
-		float labelY = GuiDraw.middle(y, ROW);
-		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
-		GuiDraw.menu(graphics, font, on ? "ON" : "OFF", x + w - GuiDraw.menuWidth(font, on ? "ON" : "OFF"), labelY, on ? Theme.ACCENT : fade());
-		return y + ROW;
-	}
-
-	private float statRow(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String label, String value) {
-		float labelY = GuiDraw.middle(y, ROW);
-		GuiDraw.menu(graphics, font, label, x + 1, labelY, ink());
-		GuiDraw.menu(graphics, font, value, x + w - GuiDraw.menuWidth(font, value), labelY, Theme.ACCENT);
-		return y + ROW;
 	}
 
 	private float hint(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, String text) {
@@ -5847,7 +3116,7 @@ public class StrayScreen extends Screen {
 		hexFieldX = svX;
 		hexFieldY = fieldY;
 		hexFieldW = fieldW;
-		boolean hexHover = StrayConfig.get().clickGui && GuiDraw.hovered(ClickGui.pointerX(), ClickGui.pointerY(), svX, fieldY, fieldW, fieldH);
+		boolean hexHover = GuiDraw.hovered(ClickGui.pointerX(), ClickGui.pointerY(), svX, fieldY, fieldW, fieldH);
 		ClickLook.panel(graphics, svX, fieldY, fieldW, fieldH, 4, hexFocused || hexHover ? Theme.CARD_HOVER : Theme.CARD, hexFocused ? Theme.ACCENT : Theme.LINE);
 		markIf(hexFocused, graphics, svX, fieldY, fieldW, fieldH);
 		String hexShown = hexFocused ? "#" + ((System.currentTimeMillis() / 500L) % 2L == 0L ? TextKeys.withCaret(hexField, hexDraft) : hexDraft) : hex(current);
@@ -5905,27 +3174,22 @@ public class StrayScreen extends Screen {
 		pickerVal = hsv[2];
 		pickerAlpha = opacityToSlider(target);
 		float h = pickerHeight();
-		if (StrayConfig.get().clickGui) {
-			// uid? works in its own pixels; Shadow in GUI units.
-			float sw = width;
-			float sh = height;
-			float pw = pickerW();
-			float swatchRight = x + pw;
-			float right = swatchRight + 6f;
-			float placeX = right + pw <= sw - 4f ? right : x;
-			float maxX = Math.max(4f, sw - pw - 4f);
-			float maxY = Math.max(4f, sh - h - 4f);
-			float placeY = y;
-			if (placeY > maxY) {
-				float above = y - rowH() - 2f - h;
-				placeY = above >= 4f ? above : maxY;
-			}
-			pickerX = Mth.clamp(placeX, 4f, maxX);
-			pickerY = Mth.clamp(placeY, 4f, maxY);
-			return;
+		// uid? works in its own pixels; Shadow in GUI units.
+		float sw = width;
+		float sh = height;
+		float pw = pickerW();
+		float swatchRight = x + pw;
+		float right = swatchRight + 6f;
+		float placeX = right + pw <= sw - 4f ? right : x;
+		float maxX = Math.max(4f, sw - pw - 4f);
+		float maxY = Math.max(4f, sh - h - 4f);
+		float placeY = y;
+		if (placeY > maxY) {
+			float above = y - rowH() - 2f - h;
+			placeY = above >= 4f ? above : maxY;
 		}
-		pickerX = Mth.clamp(x, windowX + sidebarW() + 4, windowX + windowW - PICKER_W - 4);
-		pickerY = Mth.clamp(y, windowY + toolbarH(), windowY + windowH - h - 4);
+		pickerX = Mth.clamp(placeX, 4f, maxX);
+		pickerY = Mth.clamp(placeY, 4f, maxY);
 	}
 
 	private void commitPicker() {
@@ -6084,12 +3348,6 @@ public class StrayScreen extends Screen {
 		return min + Mth.clamp(slider, 0f, 1f) * (max - min);
 	}
 
-	private void startDrag(double mx, double my) {
-		dragging = true;
-		dragOffX = mx - windowX;
-		dragOffY = my - windowY;
-	}
-
 	private static String aspectLabel(float ratio) {
 		if (Math.abs(ratio - 1.00f) < 0.02f) {
 			return "Native";
@@ -6117,20 +3375,17 @@ public class StrayScreen extends Screen {
 			captureBind(InputConstants.Type.MOUSE.getOrCreate(event.button()));
 			return true;
 		}
-		if (StrayConfig.get().clickGui) {
-			double cx = localX(event.x());
-			double cy = localY(event.y());
-			ClickGui.pointer(cx, cy);
-			if (MouseButtons.right(event)) {
-				ClickGui.rightClick(cx, cy);
-				return true;
-			}
+		double cx = localX(event.x());
+		double cy = localY(event.y());
+		ClickGui.pointer(cx, cy);
+		if (MouseButtons.right(event)) {
+			ClickGui.rightClick(cx, cy);
+			return true;
 		}
 		if (!MouseButtons.left(event)) {
 			return super.mouseClicked(event, doubled);
 		}
 		lastClickY = localY(event.y());
-		dragging = false;
 		double lx = localX(event.x());
 		double ly = lastClickY;
 		boolean onCape = GuiDraw.hovered(lx, ly, capeFieldX, capeFieldY, capeFieldW, ROW);
@@ -6159,21 +3414,13 @@ public class StrayScreen extends Screen {
 			stealFocused = false;
 			commitSteal();
 		}
-		boolean onMobSearch = GuiDraw.hovered(lx, ly, mobFieldX, mobFieldY, mobFieldW, 14);
-		if (mobSearchFocused && !onMobSearch) {
-			mobSearchFocused = false;
-		}
-		boolean onFontSearch = fontPickerOpen && GuiDraw.hovered(lx, ly, fontListX, fontListY - FONT_SEARCH_H - 2, fontListW, FONT_SEARCH_H);
-		if (fontSearchFocused && !onFontSearch) {
-			fontSearchFocused = false;
-		}
-		if (StrayConfig.get().clickGui && !ClickGui.searchContains(lx, ly)) {
+		if (!ClickGui.searchContains(lx, ly)) {
 			ClickGui.blurSearch();
 		}
-		if (StrayConfig.get().clickGui && !ClickGui.mobSearchContains(lx, ly)) {
+		if (!ClickGui.mobSearchContains(lx, ly)) {
 			ClickGui.blurMobSearch();
 		}
-		if (StrayConfig.get().clickGui && ClickGui.configFocused() && !ClickGui.configContains(lx, ly)) {
+		if (ClickGui.configFocused() && !ClickGui.configContains(lx, ly)) {
 			ClickGui.blurConfig();
 		}
 		for (int i = hits.size() - 1; i >= 0; i--) {
@@ -6185,25 +3432,6 @@ public class StrayScreen extends Screen {
 		}
 		if (pickerTarget != null && !GuiDraw.hovered(lx, ly, pickerX, pickerY, pickerW(), pickerHeight())) {
 			pickerTarget = null;
-			return true;
-		}
-		if (settingsOpen && !GuiDraw.hovered(lx, ly, settingsX, settingsY, PANEL_W, settingsHeight())) {
-			settingsOpen = false;
-			fontPickerOpen = false;
-			fontSearchFocused = false;
-			return true;
-		}
-		if (notesOpen && !GuiDraw.hovered(lx, ly, notesX, notesY, PANEL_W, notesH)) {
-			notesOpen = false;
-			return true;
-		}
-		if (featureOpen && featureId != null && !GuiDraw.hovered(lx, ly, featureX, featureY, FEATURE_W, featureId.height())) {
-			featureOpen = false;
-			bindListen = 0;
-			return true;
-		}
-		if (searchOpen && !GuiDraw.hovered(lx, ly, searchFieldX, windowY + 5, searchFieldW, 80)) {
-			searchOpen = false;
 			return true;
 		}
 		if (StrayConfig.get().clickGui) {
@@ -6225,12 +3453,6 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 
-		if (MouseButtons.left(event) && dragging) {
-			windowX = localX(event.x()) - (float) dragOffX;
-			windowY = localY(event.y()) - (float) dragOffY;
-			moved = true;
-			return true;
-		}
 		if (MouseButtons.left(event)) {
 			lastClickY = localY(event.y());
 			double lx = localX(event.x());
@@ -6249,10 +3471,6 @@ public class StrayScreen extends Screen {
 	public boolean mouseReleased(MouseButtonEvent event) {
 		ClassicMenu.release();
 		SignatureMenu.release();
-		if (dragging && moved) {
-			persistMenuPosition();
-		}
-		dragging = false;
 		StrayConfig.get().save();
 		WorldTint.syncChunkMeshes(minecraft);
 		return super.mouseReleased(event);
@@ -6260,46 +3478,10 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		if (StrayConfig.get().clickGui && ClickGui.scroll(localX(mouseX), localY(mouseY), scrollY)) {
-			return true;
-		}
-		double lx = localX(mouseX);
-		double ly = localY(mouseY);
-		if (notesOpen && scrollY != 0 && GuiDraw.hovered(lx, ly, notesX, notesY, PANEL_W, notesH)) {
-			float maxScroll = Math.max(0f, ReleaseNotes.contentHeight(font, PANEL_W - 16, 11f) - (notesH - 28));
-			notesScroll = Mth.clamp(notesScroll - (float) scrollY * 18f, 0f, maxScroll);
-			return true;
-		}
-		if (fontPickerOpen && scrollY != 0 && GuiDraw.hovered(lx, ly, fontListX, fontListY, fontListW, fontListH)) {
-			float maxScroll = Math.max(0f, fontMatches().size() * FONT_ROW - fontListH);
-			fontScroll = Mth.clamp(fontScroll - (float) scrollY * FONT_ROW * 2.2f, 0f, maxScroll);
-			return true;
-		}
-		if (nametagListLive() && scrollY != 0 && pageHover(lx, ly, nametagEspListX, nametagEspListY, nametagEspListW, nametagEspListH)) {
-			float maxScroll = Math.max(0f, StrayConfig.get().nametagEspLabels().size() * ROW - nametagEspListH);
-			nametagEspScroll = Mth.clamp(nametagEspScroll - (float) scrollY * ROW * 2.2f, 0f, maxScroll);
-			return true;
-		}
-		if (mobListLive() && scrollY != 0 && pageHover(lx, ly, mobFieldX, mobFieldY, mobListW, mobListY + mobListH - mobFieldY)) {
-			List<MobCatalog.Entry> entries = MobCatalog.filtered(mobQuery);
-			float row = rowH();
-			float maxScroll = Math.max(0f, entries.size() * row - mobListH);
-			mobScroll = Mth.clamp(mobScroll - (float) scrollY * row * 2.2f, 0f, maxScroll);
-			return true;
-		}
-		if (scrollY != 0 && tabScrollMax > 0.5f && GuiDraw.hovered(lx, ly, pageClipX, pageClipY, pageClipW, pageClipH)) {
-			tabScroll = Mth.clamp(tabScroll - (float) scrollY * 28f, 0f, tabScrollMax);
+		if (ClickGui.scroll(localX(mouseX), localY(mouseY), scrollY)) {
 			return true;
 		}
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
-	}
-
-	private void persistMenuPosition() {
-		StrayConfig config = StrayConfig.get();
-		config.menuX = windowX;
-		config.menuY = windowY;
-		config.menuPlaced = true;
-		config.menuTab = tab.name();
 	}
 
 	@Override
@@ -6323,7 +3505,7 @@ public class StrayScreen extends Screen {
 				return true;
 			}
 		}
-		if (StrayConfig.get().clickGui && ClickGui.configFocused()) {
+		if (ClickGui.configFocused()) {
 			if (event.isEscape()) {
 				ClickGui.blurConfig();
 				return true;
@@ -6333,11 +3515,11 @@ public class StrayScreen extends Screen {
 				return true;
 			}
 		}
-		if (StrayConfig.get().clickGui && ClickGui.mobSearchFocused() && (event.isEscape() || event.key() == InputConstants.KEY_RETURN)) {
+		if (ClickGui.mobSearchFocused() && (event.isEscape() || event.key() == InputConstants.KEY_RETURN)) {
 			ClickGui.blurMobSearch();
 			return true;
 		}
-		if (StrayConfig.get().clickGui && ClickGui.searchFocused() && (event.isEscape() || event.key() == InputConstants.KEY_RETURN)) {
+		if (ClickGui.searchFocused() && (event.isEscape() || event.key() == InputConstants.KEY_RETURN)) {
 			ClickGui.blurSearch();
 			return true;
 		}
@@ -6346,7 +3528,7 @@ public class StrayScreen extends Screen {
 		if (field != null && TextKeys.key(event, field)) {
 			return true;
 		}
-		if (StrayConfig.get().clickGui && ClickGui.searchFocused()) {
+		if (ClickGui.searchFocused()) {
 			return true;
 		}
 		if (bindListen != 0) {
@@ -6385,49 +3567,8 @@ public class StrayScreen extends Screen {
 				stealDraft = NickSteal.target();
 				return true;
 			}
-			if (mobSearchFocused) {
-				if (!mobQuery.isEmpty()) {
-					mobQuery = "";
-					mobScroll = 0f;
-				} else {
-					mobSearchFocused = false;
-				}
-				return true;
-			}
-			if (fontSearchFocused) {
-				if (!fontQuery.isEmpty()) {
-					fontQuery = "";
-					fontScroll = 0f;
-				} else {
-					fontSearchFocused = false;
-				}
-				return true;
-			}
-			if (fontPickerOpen) {
-				fontPickerOpen = false;
-				return true;
-			}
-			if (searchOpen) {
-				searchOpen = false;
-				searchQuery = "";
-				return true;
-			}
-			if (settingsOpen) {
-				settingsOpen = false;
-				fontPickerOpen = false;
-				fontSearchFocused = false;
-				return true;
-			}
-			if (notesOpen) {
-				notesOpen = false;
-				return true;
-			}
 			if (pickerTarget != null) {
 				pickerTarget = null;
-				return true;
-			}
-			if (featureOpen) {
-				featureOpen = false;
 				return true;
 			}
 		}
@@ -6453,21 +3594,7 @@ public class StrayScreen extends Screen {
 			return true;
 		}
 		if (event.key() == InputConstants.KEY_F && event.hasControlDownWithQuirk()) {
-			if (StrayConfig.get().clickGui) {
-				ClickGui.focusSearch();
-				return true;
-			}
-			searchOpen = true;
-			settingsOpen = false;
-			notesOpen = false;
-			featureOpen = false;
-			capeFocused = false;
-			nickFocused = false;
-			stealFocused = false;
-			pestAlertFocus = 0;
-			mobSearchFocused = false;
-			fontPickerOpen = false;
-			fontSearchFocused = false;
+			ClickGui.focusSearch();
 			return true;
 		}
 		return super.keyPressed(event);
@@ -6514,20 +3641,19 @@ public class StrayScreen extends Screen {
 
 	/** The text field that has focus, in the order keys used to be routed. */
 	private TextKeys.Field focusedField() {
-		StrayConfig config = StrayConfig.get();
 		if (leapFocus != null && leapFieldRef != null) {
 			return leapFieldRef;
 		}
 		if (hexFocused) {
 			return hexField;
 		}
-		if (config.clickGui && ClickGui.configFocused()) {
+		if (ClickGui.configFocused()) {
 			return ClickGui.CONFIG_FIELD;
 		}
-		if (config.clickGui && ClickGui.mobSearchFocused()) {
+		if (ClickGui.mobSearchFocused()) {
 			return ClickGui.MOB_SEARCH_FIELD;
 		}
-		if (config.clickGui && ClickGui.searchFocused()) {
+		if (ClickGui.searchFocused()) {
 			return ClickGui.SEARCH_FIELD;
 		}
 		if (capeFocused) {
@@ -6554,15 +3680,6 @@ public class StrayScreen extends Screen {
 		if (stealFocused) {
 			return stealField;
 		}
-		if (mobSearchFocused) {
-			return mobField;
-		}
-		if (fontSearchFocused) {
-			return fontField;
-		}
-		if (searchOpen) {
-			return searchField;
-		}
 		return null;
 	}
 
@@ -6583,18 +3700,9 @@ public class StrayScreen extends Screen {
 	private final TextKeys.Field coopField = new TextKeys.Field("coop", () -> StrayConfig.get().slayer.coopMembers, v -> StrayConfig.get().slayer.coopMembers = v, 96);
 	private final TextKeys.Field nickField = new TextKeys.Field("nick", () -> StrayConfig.get().nick, v -> StrayConfig.get().nick = v, 48);
 	private final TextKeys.Field stealField = new TextKeys.Field("steal", () -> stealDraft, v -> stealDraft = v, 16, raw -> TextKeys.singleLine(raw).trim());
-	private final TextKeys.Field mobField = new TextKeys.Field("mob-search", () -> mobQuery, v -> {
-		mobQuery = v;
-		mobScroll = 0f;
-	}, 32);
-	private final TextKeys.Field fontField = new TextKeys.Field("font-search", () -> fontQuery, v -> {
-		fontQuery = v;
-		fontScroll = 0f;
-	}, 48);
-	private final TextKeys.Field searchField = new TextKeys.Field("search", () -> searchQuery, v -> searchQuery = v, 64);
 
 	public boolean shouldIgnoreMenuBinds() {
-		return bindListen != 0 || hexFocused || capeFocused || nickFocused || stealFocused || pestAlertFocus != 0 || searchOpen || ClickGui.searchFocused() || ClickGui.mobSearchFocused() || ClickGui.configFocused() || mobSearchFocused || fontSearchFocused;
+		return bindListen != 0 || hexFocused || capeFocused || nickFocused || stealFocused || pestAlertFocus != 0 || ClickGui.searchFocused() || ClickGui.mobSearchFocused() || ClickGui.configFocused();
 	}
 
 	public void requestClose() {
@@ -6603,18 +3711,13 @@ public class StrayScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		if (moved) {
-			persistMenuPosition();
-		} else {
-			StrayConfig.get().menuTab = tab.name();
-		}
 		StrayConfig.get().save();
 		commitCapeUrl();
 		if (stealFocused) {
 			stealFocused = false;
 			commitSteal();
 		}
-		boolean uidFade = StrayConfig.get().clickGui && SignatureMenu.active() && !ExMotion.reduced();
+		boolean uidFade = SignatureMenu.active() && !ExMotion.reduced();
 		if (!closing && (uidFade || (StrayConfig.get().uiAnimations && appear > 0.04f))) {
 			closing = true;
 			capeFocused = false;
@@ -6712,11 +3815,6 @@ public class StrayScreen extends Screen {
 		GuiDraw.menu(graphics, font, chevron, x + w - GuiDraw.menuWidth(font, chevron) - 1, labelY, hovered ? ink() : fade());
 		hits.add(new Hit(x, y, w, row, open));
 		return y + row;
-	}
-
-	/** uid?'s "Menu color" row: its accent, through the colour picker. */
-	float clickUidAccent(GuiGraphicsExtractor graphics, Font font, float x, float y, float w) {
-		return colorRow(graphics, font, x, y, w, (int) Math.round(ClickGui.pointerX()), (int) Math.round(ClickGui.pointerY()), "Menu color", StrayConfig.get().uidAccent, PickerTarget.UID_ACCENT);
 	}
 
 	/** The Stray look's "Accent colour" row, through the colour picker. */
@@ -6819,7 +3917,6 @@ public class StrayScreen extends Screen {
 		final Runnable click;
 		final DoubleConsumer dragClick;
 		final boolean drag;
-		final boolean scrolled;
 
 		Hit(float x, float y, float w, float h, Runnable click) {
 			this.x = x;
@@ -6829,7 +3926,6 @@ public class StrayScreen extends Screen {
 			this.click = click;
 			this.dragClick = null;
 			this.drag = false;
-			this.scrolled = contentHitMode;
 		}
 
 		Hit(float x, float y, float w, float h, DoubleConsumer dragClick, boolean drag) {
@@ -6840,16 +3936,9 @@ public class StrayScreen extends Screen {
 			this.click = null;
 			this.dragClick = dragClick;
 			this.drag = drag;
-			this.scrolled = contentHitMode;
 		}
 
 		boolean contains(double mx, double my) {
-			if (scrolled) {
-				if (mx < pageClipX || mx > pageClipX + pageClipW || my < pageClipY || my > pageClipY + pageClipH) {
-					return false;
-				}
-				my += tabScroll;
-			}
 			return mx >= x && mx <= x + w && my >= y && my <= y + h;
 		}
 

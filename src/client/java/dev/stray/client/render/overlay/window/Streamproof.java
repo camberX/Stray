@@ -161,10 +161,6 @@ public final class Streamproof {
 		return screen != null && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen);
 	}
 
-	public static boolean working() {
-		return failure == null;
-	}
-
 	public static void close() {
 		lastHash = 0L;
 		if (window != null) {

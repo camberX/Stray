@@ -21,7 +21,6 @@ import net.minecraft.network.chat.Component;
 public final class MusicHudRenderer {
 	public static final float WIDTH = 248;
 	public static final float HEIGHT = 46;
-	public static final float HEIGHT_IDLE = 36;
 	private static final float CONTROL_H = 18;
 	private static final float COVER = 36;
 	private static final float COVER_PAD = 5;
@@ -145,10 +144,6 @@ public final class MusicHudRenderer {
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.MUSIC, client.font, graphics.guiWidth(), graphics.guiHeight());
 		HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.MUSIC), track, deltaTracker);
-	}
-
-	public static void draw(GuiGraphicsExtractor graphics, Font font, float x, float y, float scale, NowPlaying track) {
-		draw(graphics, font, x, y, scale, track, DeltaTracker.ONE);
 	}
 
 	public static void draw(
@@ -601,10 +596,6 @@ public final class MusicHudRenderer {
 			this.expand = expand;
 		}
 
-		public String label() {
-			return label;
-		}
-
 		public float width() {
 			return width;
 		}
@@ -623,11 +614,6 @@ public final class MusicHudRenderer {
 
 		public String id() {
 			return name().toLowerCase(java.util.Locale.ROOT);
-		}
-
-		public Layout next() {
-			Layout[] all = values();
-			return all[(ordinal() + 1) % all.length];
 		}
 
 		public static Layout from(String value) {

@@ -162,7 +162,6 @@ public final class SlayerWorld {
 		return out.toString();
 	}
 
-	private static volatile Int2IntOpenHashMap marks = new Int2IntOpenHashMap();
 
 	/**
 	 * Outline alpha that tells the glow shader to also fill the mob's shape: 231..234 out of
@@ -572,7 +571,6 @@ public final class SlayerWorld {
 				}
 			}
 		}
-		marks = nextGlow;
 		glow = outGlow;
 		lines = List.copyOf(nextLines);
 		labels = List.copyOf(nextLabels);

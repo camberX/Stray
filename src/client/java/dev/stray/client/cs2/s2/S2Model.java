@@ -29,7 +29,6 @@ public final class S2Model {
 	public final String name;
 	public final List<Part> parts = new ArrayList<>();
 	public final List<Bone> bones = new ArrayList<>();
-	public final List<String> refAnimGroups = new ArrayList<>();
 	public final Map<String, Object> data;
 
 	@SuppressWarnings("unchecked")

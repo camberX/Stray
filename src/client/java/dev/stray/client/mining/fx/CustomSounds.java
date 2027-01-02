@@ -87,7 +87,6 @@ public final class CustomSounds {
 	});
 	private static final AtomicInteger PLAYING = new AtomicInteger();
 	private static final AtomicInteger PLAYED = new AtomicInteger();
-	private static volatile String lastSlot = "";
 	private static final java.util.Random RANDOM = new java.util.Random();
 
 	// ---------------------------------------------------------------- packs
@@ -158,10 +157,6 @@ public final class CustomSounds {
 	/** What may follow a moment's name for extra variants: "_2", "-3", " (4)". */
 	private static final Pattern VARIANT = Pattern.compile("[ _-]\\(?\\d+\\)?");
 
-	public static List<Pack> packs() {
-		return packs;
-	}
-
 	public static Pack find(String name) {
 		if (name == null || name.isEmpty()) return null;
 		if (name.equals(WINTER)) return winter;
@@ -171,11 +166,6 @@ public final class CustomSounds {
 
 	public static String[] names() {
 		return packs.stream().map(Pack::name).toArray(String[]::new);
-	}
-
-	/** Why a file couldn't be played, if it couldn't. */
-	public static String error(Path file) {
-		return ERRORS.get(file);
 	}
 
 	/** Decodes a pack's files in the background, so the first play has no delay. */
@@ -189,14 +179,6 @@ public final class CustomSounds {
 
 	// ---------------------------------------------------------------- playing
 
-	/**
-	 * Plays the first of these moments the pack has a file for. Returns false if it has none (then the caller
-	 * plays the built-in sound).
-	 */
-	public static boolean play(String packName, float volume, String... chain) {
-		return play(packName, volume, 1f, chain);
-	}
-
 	/** Like play, but faster and higher by this pitch multiplier (1 = normal). */
 	public static boolean play(String packName, float volume, float pitch, String... chain) {
 		Pack p = find(packName);
@@ -208,7 +190,6 @@ public final class CustomSounds {
 			files = files.stream().filter(f -> !ERRORS.containsKey(f)).toList();
 			if (files.isEmpty()) continue;
 			Path f = files.get(RANDOM.nextInt(files.size()));
-			lastSlot = slot;
 			float vol = volume * PristineFx.master();
 			Minecraft mc = Minecraft.getInstance();
 			if (mc.options != null) vol *= mc.options.getFinalSoundSourceVolume(SoundSource.MASTER);
@@ -283,11 +264,6 @@ public final class CustomSounds {
 	}
 
 	// ---------------------------------------------------------------- decoding
-
-	/** For tests and the menu: decodes a file now, returns its length in seconds. */
-	public static double decodeSeconds(Path f) throws Exception {
-		return decode(f).seconds();
-	}
 
 	private static Pcm decode(Path f) throws Exception {
 		if (Files.size(f) > 64L * 1024 * 1024) throw new IOException("file is too big (over 64 MB)");
@@ -364,14 +340,6 @@ public final class CustomSounds {
 	}
 
 	// ---------------------------------------------------------------- tests
-
-	public static int played() {
-		return PLAYED.get();
-	}
-
-	public static String lastSlot() {
-		return lastSlot;
-	}
 
 	// ---------------------------------------------------------------- readme
 

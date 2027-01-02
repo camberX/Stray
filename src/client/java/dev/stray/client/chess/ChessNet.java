@@ -35,9 +35,6 @@ public final class ChessNet implements WebSocket.Listener {
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 
 	public record Rating(int rating, int best, int wins, int draws, int losses) {
-		public int games() {
-			return wins + draws + losses;
-		}
 	}
 
 	/** Somebody waiting for a game. {@code to} is set when it is a challenge to one player. */

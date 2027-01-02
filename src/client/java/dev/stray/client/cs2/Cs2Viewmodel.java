@@ -48,10 +48,6 @@ public final class Cs2Viewmodel {
 		start(Action.INSPECT);
 	}
 
-	public static void draw() {
-		start(Action.DRAW);
-	}
-
 	private static void start(Action next) {
 		action = next;
 		startNs = System.nanoTime();

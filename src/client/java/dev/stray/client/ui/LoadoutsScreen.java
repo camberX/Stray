@@ -6,7 +6,6 @@ import dev.stray.client.input.MouseButtons;
 import dev.stray.client.item.LoadoutsMenus;
 import dev.stray.client.mixin.AbstractContainerScreenInvoker;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.LoadoutPreview;
 import dev.stray.client.render.PlayerPreview;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -105,10 +104,6 @@ public class LoadoutsScreen extends Screen {
 			return existing;
 		}
 		return new LoadoutsScreen(chest);
-	}
-
-	public static boolean open() {
-		return Minecraft.getInstance().gui.screen() instanceof LoadoutsScreen;
 	}
 
 	public static boolean hasCache() {
@@ -967,7 +962,6 @@ public class LoadoutsScreen extends Screen {
 		if (attaching || handingOff) {
 			return;
 		}
-		LoadoutPreview.clear();
 		rememberCache();
 		if (vanilla != null && !closingMenu) {
 			vanilla.removed();

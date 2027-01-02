@@ -94,14 +94,6 @@ public final class MobCatalog {
 		return new ArrayList<>(unique);
 	}
 
-	public static String displayName(String id) {
-		EntityType<?> type = type(id);
-		if (type == null) {
-			return "None";
-		}
-		return label(type);
-	}
-
 	public static Identifier parseId(String id) {
 		if (id == null || id.isBlank()) {
 			return null;

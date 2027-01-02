@@ -56,8 +56,4 @@ public final class KnifeMaterial {
 		}
 	}
 
-	public String input(String key) {
-		String v = inputs.get(key);
-		return v != null ? v : base.get(key);
-	}
 }

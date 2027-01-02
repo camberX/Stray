@@ -145,16 +145,6 @@ public final class StoragePreview {
 		return extract(screen, null, 0, 0, hovered, true);
 	}
 
-	public static boolean extract(
-		AbstractContainerScreen<?> screen,
-		GuiGraphicsExtractor graphics,
-		int mouseX,
-		int mouseY,
-		Slot hovered
-	) {
-		return extract(screen, graphics, mouseX, mouseY, hovered, false);
-	}
-
 	private static boolean extract(
 		AbstractContainerScreen<?> screen,
 		GuiGraphicsExtractor graphics,

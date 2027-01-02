@@ -54,8 +54,6 @@ public class StrayTitleScreen extends Screen {
 
 	private final List<Hit> hits = new ArrayList<>();
 	private final long openedNs = System.nanoTime();
-	private long lastNs = openedNs;
-	private float dt = 0.016f;
 	private String status = "";
 	private long statusNs;
 
@@ -456,8 +454,6 @@ public class StrayTitleScreen extends Screen {
 
 	private void tickAnim() {
 		long now = System.nanoTime();
-		dt = Math.min(0.05f, (now - lastNs) / 1_000_000_000f);
-		lastNs = now;
 	}
 
 	private boolean multiplayerOpen() {

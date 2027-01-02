@@ -56,15 +56,6 @@ public final class SlayerTags {
 		return lines == null ? List.of() : lines;
 	}
 
-	public static boolean has(Entity mob, String text) {
-		for (String line : of(mob)) {
-			if (line.contains(text)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	public static void clear() {
 		tags = List.of();
 		byOwner = new Int2ObjectOpenHashMap<>();

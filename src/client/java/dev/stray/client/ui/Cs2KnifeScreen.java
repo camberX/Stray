@@ -723,28 +723,6 @@ public final class Cs2KnifeScreen extends Screen implements ScaledScreen {
 		GuiDraw.alphaScale = toggleAlpha;
 	}
 
-	private static float hue(int rgb) {
-		float r = ((rgb >> 16) & 0xFF) / 255f;
-		float g = ((rgb >> 8) & 0xFF) / 255f;
-		float b = (rgb & 0xFF) / 255f;
-		float max = Math.max(r, Math.max(g, b));
-		float min = Math.min(r, Math.min(g, b));
-		float d = max - min;
-		if (d < 1e-5f) {
-			return 0f;
-		}
-		float h;
-		if (max == r) {
-			h = ((g - b) / d) % 6f;
-		} else if (max == g) {
-			h = (b - r) / d + 2f;
-		} else {
-			h = (r - g) / d + 4f;
-		}
-		h /= 6f;
-		return h < 0f ? h + 1f : h;
-	}
-
 	private static final int SV_H = 40;
 	/** The picker's hue in degrees; kept apart so greys and black keep their hue while editing. */
 	private float bladeHue = 270f;

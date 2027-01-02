@@ -127,7 +127,6 @@ public final class Scanner {
 			}
 			RoomTile tile = new RoomTile(x, z, data);
 			tile.addToUnique(row, column);
-			tile.uniqueRoom.highestBlock = roof;
 			if (data.type() == RoomType.FAIRY) {
 				int counted = 0;
 				for (DoorTile door : DOOR_TILES) {

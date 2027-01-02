@@ -40,15 +40,8 @@ public final class CustomCape {
 		.build();
 
 	private static volatile Status status = Status.EMPTY;
-	private static volatile String error = "";
 	private static volatile ClientAsset.Texture asset;
 	private static volatile CapeAnimation animation;
-	private static volatile int texW;
-	private static volatile int texH;
-	private static volatile int srcW;
-	private static volatile int srcH;
-	private static volatile boolean fitted;
-	private static volatile boolean cropped;
 	private static volatile byte[] lastPng = new byte[0];
 	private static volatile boolean picking;
 	private static int generation;
@@ -78,34 +71,6 @@ public final class CustomCape {
 
 	public static boolean picking() {
 		return picking;
-	}
-
-	public static String error() {
-		return error;
-	}
-
-	public static String statusLabel() {
-		if (picking) {
-			return "Selecting…";
-		}
-		return switch (status) {
-			case EMPTY -> "No cape";
-			case LOADING -> "Loading…";
-			case READY -> cropped ? "Cropped " + srcW + "×" + srcH : fitted ? "Fitted " + srcW + "×" + srcH : "Template " + srcW + "×" + srcH;
-			case ERROR -> error.isBlank() ? "Failed" : error;
-		};
-	}
-
-	public static Identifier textureId() {
-		return asset == null ? null : TEXTURE_ID;
-	}
-
-	public static int width() {
-		return texW;
-	}
-
-	public static int height() {
-		return texH;
 	}
 
 	public static boolean ready() {
@@ -164,7 +129,6 @@ public final class CustomCape {
 		}
 		int gen = ++generation;
 		status = Status.LOADING;
-		error = "";
 		Util.nonCriticalIoPool().execute(() -> {
 			if (gif != null) {
 				bakeGif(gen, gif, crop);
@@ -341,7 +305,6 @@ public final class CustomCape {
 			if (vanilla) {
 				int wearing = ++generation;
 				status = Status.LOADING;
-				error = "";
 				Util.nonCriticalIoPool().execute(() -> bakeGif(wearing, gif, null));
 				return;
 			}
@@ -435,7 +398,6 @@ public final class CustomCape {
 		config.capePath = "";
 		drop();
 		status = Status.EMPTY;
-		error = "";
 		lastPng = new byte[0];
 		ShopCape.unpublish();
 	}
@@ -453,13 +415,11 @@ public final class CustomCape {
 		if (trimmed.isEmpty()) {
 			drop();
 			status = Status.EMPTY;
-			error = "";
 			return;
 		}
 		int gen = ++generation;
 		if (!cropIfNeeded) {
 			status = Status.LOADING;
-			error = "";
 		}
 		Util.nonCriticalIoPool().execute(() -> {
 			try {
@@ -517,7 +477,6 @@ public final class CustomCape {
 		}
 		int gen = ++generation;
 		status = Status.LOADING;
-		error = "";
 		Util.nonCriticalIoPool().execute(() -> {
 			try {
 				if (!Files.isRegularFile(path)) {
@@ -626,15 +585,8 @@ public final class CustomCape {
 				Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, texture);
 				animation = CapeAnimation.of(gif, texture);
 				asset = new ClientAsset.ResourceTexture(TEXTURE_ID, TEXTURE_ID);
-				texW = atlas.getWidth();
-				texH = atlas.getHeight();
-				srcW = originalW;
-				srcH = originalH;
-				fitted = fittedImage;
-				cropped = croppedImage;
 				lastPng = png;
 				status = Status.READY;
-				error = "";
 				if (publish) {
 					ShopCape.publish(png);
 				}
@@ -666,7 +618,6 @@ public final class CustomCape {
 	private static void fail(String message) {
 		drop();
 		status = Status.ERROR;
-		error = message;
 	}
 
 	private static void stop() {
@@ -680,11 +631,5 @@ public final class CustomCape {
 	private static void drop() {
 		stop();
 		asset = null;
-		texW = 0;
-		texH = 0;
-		srcW = 0;
-		srcH = 0;
-		fitted = false;
-		cropped = false;
 	}
 }

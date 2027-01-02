@@ -33,9 +33,6 @@ public final class MotionBlurShaders {
 	private static final Identifier PRE_ID = Stray.id("velocity_pre");
 	private static final Identifier F5_ID = Stray.id("velocity_f5");
 	private static final Identifier POST_ID = Stray.id("velocity_post");
-	private static PostChain cachedPre;
-	private static PostChain cachedF5;
-	private static PostChain cachedPost;
 	private static final Set<String> LOAD_ERRORS = new HashSet<>();
 
 	private enum BlurPass {
@@ -172,19 +169,19 @@ public final class MotionBlurShaders {
 		int algo = config.motionBlurAlgorithm().ordinal();
 		switch (pass) {
 			case NORMAL_PRE -> {
-				PostChain chain = cachedPre = loadProcessor(client, PRE_ID, "velocity_pre");
+				PostChain chain = loadProcessor(client, PRE_ID, "velocity_pre");
 				if (chain != null) {
 					writeAndRun(chain, "PreEntityBlurUniforms", PRE_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
 				}
 			}
 			case SPECIAL_F5 -> {
-				PostChain chain = cachedF5 = loadProcessor(client, F5_ID, "velocity_f5");
+				PostChain chain = loadProcessor(client, F5_ID, "velocity_f5");
 				if (chain != null) {
 					writeAndRun(chain, "PreEntityBlurUniforms", F5_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
 				}
 			}
 			case NORMAL_POST -> {
-				PostChain chain = cachedPost = loadProcessor(client, POST_ID, "velocity_post");
+				PostChain chain = loadProcessor(client, POST_ID, "velocity_post");
 				if (chain != null) {
 					writeAndRun(chain, "PostRenderBlurUniforms", POST_UBO, blur.strength(), viewW, viewH, algo, blur.sampleAmount(), client);
 				}
@@ -221,10 +218,6 @@ public final class MotionBlurShaders {
 			refresh,
 			config.motionBlurRefreshScale && config.motionBlurAllowsRefreshScale()
 		);
-	}
-
-	static PostChain loadProcessor(Minecraft client, String shaderName) {
-		return loadProcessor(client, Stray.id(shaderName), shaderName);
 	}
 
 	static PostChain loadProcessor(Minecraft client, Identifier id, String shaderName) {

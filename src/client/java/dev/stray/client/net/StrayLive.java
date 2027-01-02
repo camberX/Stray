@@ -7,14 +7,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.util.Chat;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -28,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletionStage;
-import java.util.regex.Pattern;
 
 /**
  * Global IRC and lobby pings on the existing stray.gay websocket.
@@ -45,7 +41,6 @@ public final class StrayLive implements WebSocket.Listener {
 	private static final Style BRACKET = Style.EMPTY.withColor(ChatFormatting.YELLOW);
 	private static final Style NAME = Style.EMPTY.withColor(ChatFormatting.AQUA);
 	private static final Style TEXT = Style.EMPTY.withColor(ChatFormatting.WHITE);
-	private static final Pattern LIVE_ROOM = Pattern.compile("^[A-Za-z0-9_\\-]{1,64}$");
 
 	private static volatile WebSocket socket;
 	private static volatile boolean connecting;
@@ -151,81 +146,6 @@ public final class StrayLive implements WebSocket.Listener {
 			showUsers(lastUsers);
 		}
 		return true;
-	}
-
-	/** Hypixel lobby id, else the server address, else the singleplayer world. */
-	public static String roomId() {
-		return roomId(Minecraft.getInstance());
-	}
-
-	static String roomId(Minecraft client) {
-		String hypixel = SkyblockLocation.server == null ? "" : SkyblockLocation.server.trim();
-		if (LIVE_ROOM.matcher(hypixel).matches()) {
-			return hypixel;
-		}
-		if (client == null) {
-			return "world";
-		}
-		if (client.isLocalServer()) {
-			return slug("sp-" + localWorldName(client));
-		}
-		ServerData data = client.getCurrentServer();
-		if (data != null) {
-			String ip = data.ip == null ? "" : data.ip.trim();
-			if (!ip.isEmpty()) {
-				return slug("mp-" + ip);
-			}
-			String name = data.name == null ? "" : data.name.trim();
-			if (!name.isEmpty()) {
-				return slug("mp-" + name);
-			}
-		}
-		return "world";
-	}
-
-	private static String localWorldName(Minecraft client) {
-		IntegratedServer server = client.getSingleplayerServer();
-		if (server != null) {
-			String name = server.getWorldData().getLevelName();
-			if (name != null && !name.isBlank()) {
-				return name.trim();
-			}
-		}
-		return "singleplayer";
-	}
-
-	static String slug(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return "world";
-		}
-		StringBuilder out = new StringBuilder(raw.length());
-		boolean dash = false;
-		for (int i = 0; i < raw.length(); i++) {
-			char c = raw.charAt(i);
-			if (c >= 'A' && c <= 'Z') {
-				c += 32;
-			}
-			if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-') {
-				out.append(c);
-				dash = false;
-			} else if (!dash && !out.isEmpty()) {
-				out.append('-');
-				dash = true;
-			}
-		}
-		while (!out.isEmpty() && out.charAt(out.length() - 1) == '-') {
-			out.setLength(out.length() - 1);
-		}
-		String slug = out.isEmpty() ? "world" : out.toString();
-		if (LIVE_ROOM.matcher(slug).matches()) {
-			return slug;
-		}
-		if (slug.length() > 64) {
-			String hash = Integer.toHexString(raw.hashCode());
-			int keep = Math.max(8, 64 - 1 - hash.length());
-			slug = slug.substring(0, keep) + "-" + hash;
-		}
-		return LIVE_ROOM.matcher(slug).matches() ? slug : "world";
 	}
 
 	/** Always: besides IRC and pings, the socket brings live cosmetic changes (capes, skins...). */

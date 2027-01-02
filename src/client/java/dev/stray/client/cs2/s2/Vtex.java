@@ -134,11 +134,6 @@ public final class Vtex {
 		return Math.max(1, height >> mip);
 	}
 
-	/** RGBA8 pixels of the first face/slice of a mip. */
-	public byte[] rgba(int mip) {
-		return decode(format, mipBytes(mip), mipWidth(mip), mipHeight(mip));
-	}
-
 	/** Decodes raw mip bytes of a given vtex format to RGBA8. */
 	public static byte[] decode(int format, byte[] raw, int w, int h) {
 		switch (format) {

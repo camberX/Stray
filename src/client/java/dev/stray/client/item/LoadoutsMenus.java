@@ -1,18 +1,14 @@
 package dev.stray.client.item;
 
 import dev.stray.client.util.Text;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.equipment.Equippable;
 
@@ -439,32 +435,6 @@ public final class LoadoutsMenus {
 		return id != null && (id.equals("PET") || id.endsWith("_PET"));
 	}
 
-	public static String petType(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return "";
-		}
-		String info = extraString(stack, "petInfo");
-		if (!info.isBlank()) {
-			try {
-				JsonObject json = JsonParser.parseString(info).getAsJsonObject();
-				if (json.has("type")) {
-					return json.get("type").getAsString().trim().toUpperCase(Locale.ROOT);
-				}
-			} catch (RuntimeException ignored) {
-			}
-		}
-		String name = nameOf(stack);
-		Matcher match = PET_NAME.matcher(name);
-		if (match.find()) {
-			return match.group(1).trim().toUpperCase(Locale.ROOT).replace(' ', '_');
-		}
-		String id = ItemIds.skyblockId(stack);
-		if (id != null && id.endsWith("_PET")) {
-			return id.substring(0, id.length() - 4);
-		}
-		return "";
-	}
-
 	public static Component petName(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
 			return Component.empty();
@@ -479,19 +449,6 @@ public final class LoadoutsMenus {
 		} finally {
 			ItemAppearance.resume(prior);
 		}
-	}
-
-	private static String extraString(ItemStack stack, String key) {
-		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-		if (data == null || data.isEmpty()) {
-			return "";
-		}
-		CompoundTag tag = data.copyTag();
-		String value = tag.getStringOr(key, "");
-		if (!value.isBlank()) {
-			return value;
-		}
-		return tag.getCompoundOrEmpty("ExtraAttributes").getStringOr(key, "");
 	}
 
 	private static String blob(ItemStack stack) {

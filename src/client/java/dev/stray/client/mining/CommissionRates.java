@@ -48,10 +48,6 @@ public final class CommissionRates {
 		return new View(count, xp, playMs, !running);
 	}
 
-	public static boolean any() {
-		return count > 0 || xp > 0 || running;
-	}
-
 	public static void reset() {
 		count = 0;
 		xp = 0;

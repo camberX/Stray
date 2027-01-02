@@ -17,8 +17,6 @@ import java.util.Objects;
 import java.util.StringJoiner;
 
 import static dev.stray.client.cs2.s2.zstd.Util.checkState;
-import static java.lang.Math.min;
-import static java.lang.Math.toIntExact;
 
 class FrameHeader
 {
@@ -36,17 +34,6 @@ class FrameHeader
         this.contentSize = contentSize;
         this.dictionaryId = dictionaryId;
         this.hasChecksum = hasChecksum;
-    }
-
-    public int computeRequiredOutputBufferLookBackSize()
-    {
-        if (contentSize < 0) {
-            return windowSize;
-        }
-        if (windowSize < 0) {
-            return toIntExact(contentSize);
-        }
-        return toIntExact(min(windowSize, contentSize));
     }
 
     @Override

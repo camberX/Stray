@@ -110,11 +110,6 @@ public final class MenuChrome {
 		return;
 	}
 
-	/** A button box in the look in use, for screens that draw their own (the theme picker). */
-	public static void box(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover, boolean active) {
-		look(graphics, x, y, w, h, hover, active, 1f, false);
-	}
-
 	/** A vanilla button, field or slider box in the look in use. */
 	private static void look(GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean hover, boolean active, float alpha, boolean field) {
 		GuiDraw.alphaScale = alpha;
@@ -131,12 +126,6 @@ public final class MenuChrome {
 
 	public static void listSeparators(GuiGraphicsExtractor graphics, int x, int y, int w, int bottom) {
 		// None in any look: lists sit in their panel.
-	}
-
-	public static void selection(GuiGraphicsExtractor graphics, int x, int y, int w, int h) {
-		GuiDraw.fillSmooth(graphics, x, y, w, h, SignatureLook.PICKED);
-		GuiDraw.fillSmooth(graphics, x + 1f, y + 2f, 1.5f, Math.max(1f, h - 4f), SignatureLook.accent());
-		return;
 	}
 
 	public static void scrollbar(GuiGraphicsExtractor graphics, int x, int y, int w, int h, int thumbY, int thumbH, boolean active) {

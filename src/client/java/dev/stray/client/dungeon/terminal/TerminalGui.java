@@ -4,10 +4,8 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Anim;
 import dev.stray.client.ui.MenuFont;
-import dev.stray.client.ui.Looks;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.SignatureLook;
-import dev.stray.client.ui.UidLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -45,7 +43,6 @@ final class TerminalGui {
 	private static final float[] PULSE = new float[54];
 	private static final float[] HOVER = new float[54];
 	private static float open;
-	private static float progress;
 	private static float melodyX = -1f;
 	private static float melodyColumn = -1f;
 	private static float doneFade;
@@ -55,8 +52,6 @@ final class TerminalGui {
 	private static long openedNs;
 	private static float shownProgress;
 
-	/** Slot under the cursor after the last draw (Melody: the button row), or -1. */
-	static int hovered = -1;
 	// Where the grid was last drawn, so a click is matched to the slot under the
 	// cursor at the moment of the click (not at the last frame).
 	private static float lastGx;
@@ -128,11 +123,9 @@ final class TerminalGui {
 		java.util.Arrays.fill(PULSE, 0f);
 		java.util.Arrays.fill(HOVER, 0f);
 		open = 0f;
-		progress = 0f;
 		melodyX = -1f;
 		melodyColumn = -1f;
 		doneFade = 0f;
-		hovered = -1;
 		lastNs = 0L;
 		total = 0;
 		openedNs = 0L;
@@ -177,11 +170,10 @@ final class TerminalGui {
 		float pad = Mth.clamp(StrayConfig.get().terminalPadding, 0f, 12f) * s;
 		boolean titled = !StrayConfig.get().terminalHideTitle;
 		// Stray look: the click GUI's window, an accent line, a top bar and a status bar.
-		boolean stray = Looks.signature();
-		float accentH = stray ? 2f * s : 0f;
-		float header = titled ? (stray ? 18f : 15f) * s : 0f;
+		float accentH = 2f * s;
+		float header = titled ? 18f * s : 0f;
 		// No name, no bars: the status bar alone would look like a chin.
-		float footer = stray && titled ? 14f * s : 0f;
+		float footer = titled ? 14f * s : 0f;
 		int cols;
 		int rows;
 		if (term == Term.MELODY) {
@@ -217,14 +209,7 @@ final class TerminalGui {
 		float radius = dev.stray.client.ui.ShadowLook.WINDOW_R * s;
 		window(graphics, px, py, panelW, panelH, radius, s);
 
-		if (stray) {
-			strayChrome(graphics, font, term, loaded, blocked, px, py, panelW, panelH, accentH, header, footer, s, dt, now);
-		} else if (titled) {
-			// Header: name left.
-			float ty = py + pad * 0.75f;
-			text(graphics, font, term.name, px + pad, ty, s, Anim.fade(blocked ? muted() : ink(), open));
-		}
-		hovered = -1;
+		strayChrome(graphics, font, term, loaded, blocked, px, py, panelW, panelH, accentH, header, footer, s, dt, now);
 		lastGx = gx;
 		lastGy = gy;
 		lastCell = cell;
@@ -277,9 +262,6 @@ final class TerminalGui {
 				}
 				PRESENT[slot] = Anim.exp(PRESENT[slot], tint != 0 ? 1f : 0f, 16f, dt);
 				HOVER[slot] = Anim.exp(HOVER[slot], over && tint != 0 ? 1f : 0f, 22f, dt);
-				if (over) {
-					hovered = slot;
-				}
 
 				empty(graphics, x, y, cell, r, over, open);
 				float p = PRESENT[slot];
@@ -325,12 +307,12 @@ final class TerminalGui {
 	/** The solution colour; in the Stray look the accent, unless it was changed from the default. */
 	private static int solution() {
 		int rgb = color("solution");
-		return Looks.signature() && rgb == 0x6EE7B7 ? SignatureLook.accent() & 0xFFFFFF : rgb;
+		return rgb == 0x6EE7B7 ? SignatureLook.accent() & 0xFFFFFF : rgb;
 	}
 
 	/** A slot's corners: the Stray look follows its Corners setting. */
 	private static float cellR(float s) {
-		return Looks.signature() ? SignatureLook.CONTROL_R * 1.5f * s : 4.5f * s;
+		return SignatureLook.CONTROL_R * 1.5f * s;
 	}
 
 	/**
@@ -458,9 +440,6 @@ final class TerminalGui {
 		for (int row = 0; row < rows; row++) {
 			float y = gy + row * step;
 			boolean over = mouseX >= bx && mouseX < bx + cell && mouseY >= y && mouseY < y + cell;
-			if (over) {
-				hovered = row;
-			}
 			int slot = Term.Melody.CLAY[row];
 			HOVER[slot] = Anim.exp(HOVER[slot], over ? 1f : 0f, 22f, dt);
 			boolean live = loaded && row == term.buttonRow;
@@ -479,51 +458,33 @@ final class TerminalGui {
 		}
 	}
 
-	/** The window in the theme's own panel: the item tooltip (Minecraft), a grey panel (Modern), the bevelled frame (Skeet). */
+	/** The window in the click GUI's style. */
 	private static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float s) {
-		if (Looks.signature()) {
-			// The click GUI's window (glass included), at the terminal's scale.
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(x, y);
-			graphics.pose().scale(s, s);
-			try {
-				SignatureLook.window(graphics, 0f, 0f, w / s, h / s, open);
-			} finally {
-				graphics.pose().popMatrix();
-			}
-			return;
-		}
-		float was = GuiDraw.alphaScale;
-		GuiDraw.alphaScale = was * open;
+		// The click GUI's window (glass included), at the terminal's scale.
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(s, s);
 		try {
-			UidLook.frame(graphics, x, y, w, h, 0xF0);
+			SignatureLook.window(graphics, 0f, 0f, w / s, h / s, open);
 		} finally {
-			GuiDraw.alphaScale = was;
+			graphics.pose().popMatrix();
 		}
 	}
 
 	/** A filled cell or highlight: square in Skeet and Minecraft, small corners in Modern. */
 	private static void shape(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		if (Looks.signature()) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.5f), color);
-		} else {
-			GuiDraw.fillSmooth(graphics, x, y, w, h, color);
-		}
+		GuiDraw.roundedFine(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.5f), color);
 	}
 
 	private static void outline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		GuiDraw.hairline(graphics, x, y, w, h, Looks.signature() ? Math.min(r, Math.min(w, h) * 0.5f) : 0f, color);
+		GuiDraw.hairline(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.5f), color);
 	}
 
 	/** An empty slot: uid?'s sunken control, an Expressive container tone, Shadow's card. */
 	private static void empty(GuiGraphicsExtractor graphics, float x, float y, float cell, float r, boolean over, float open) {
-		if (Looks.signature()) {
-			// Sunk into the window: the theme's picked tone, a hairline that lights on hover.
-			GuiDraw.roundedFine(graphics, x, y, cell, cell, r, Anim.fade(SignatureLook.glassFill(SignatureLook.PICKED), open));
-			GuiDraw.hairline(graphics, x, y, cell, cell, r, Anim.fade(over ? SignatureLook.LINE_HOT : SignatureLook.LINE, open));
-			return;
-		}
-		GuiDraw.roundedFine(graphics, x, y, cell, cell, r, Anim.fade(over ? ShadowLook.CARD_HOVER : ShadowLook.CARD, open));
+		// Sunk into the window: the theme's picked tone, a hairline that lights on hover.
+		GuiDraw.roundedFine(graphics, x, y, cell, cell, r, Anim.fade(SignatureLook.glassFill(SignatureLook.PICKED), open));
+		GuiDraw.hairline(graphics, x, y, cell, cell, r, Anim.fade(over ? SignatureLook.LINE_HOT : SignatureLook.LINE, open));
 	}
 
 	private static int ink() {

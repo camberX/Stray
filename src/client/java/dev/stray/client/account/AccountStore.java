@@ -35,7 +35,6 @@ public final class AccountStore {
 	private static final List<Entry> ACCOUNTS = new ArrayList<>();
 	private static SessionApplier.Snapshot launcher;
 	private static volatile String deviceUrl;
-	private static volatile String deviceCode;
 	private static volatile UUID lastFailedId;
 
 	private AccountStore() {
@@ -170,10 +169,6 @@ public final class AccountStore {
 		return deviceUrl;
 	}
 
-	public static String deviceCode() {
-		return deviceCode;
-	}
-
 	public static UUID lastFailedId() {
 		return lastFailedId;
 	}
@@ -228,7 +223,6 @@ public final class AccountStore {
 			return;
 		}
 		deviceUrl = null;
-		deviceCode = null;
 		status.accept("Asking Microsoft for a device code…");
 		Thread thread = new Thread(() -> {
 			try {
@@ -239,7 +233,6 @@ public final class AccountStore {
 				status.accept(fail(exception));
 			} finally {
 				deviceUrl = null;
-				deviceCode = null;
 				BUSY.set(false);
 			}
 		}, "stray-ms-login");
@@ -568,7 +561,6 @@ public final class AccountStore {
 
 	private static void onDeviceCode(MsaDeviceCode code, Consumer<String> status) {
 		deviceUrl = code.getDirectVerificationUri();
-		deviceCode = code.getUserCode();
 		Minecraft client = Minecraft.getInstance();
 		if (client != null) {
 			client.execute(() -> {

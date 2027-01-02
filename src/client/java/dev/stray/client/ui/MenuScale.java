@@ -65,14 +65,6 @@ public final class MenuScale {
 		return (float) (wholePixels() / gui());
 	}
 
-	/**
-	 * The view scale of the menus that are drawn at 75 % (profile viewer, wardrobe, loadouts):
-	 * that size at 1440p GUI scale 3, kept on every screen, but never bigger than the screen.
-	 */
-	public static float view(float windowW, float windowH, float screenW, float screenH) {
-		return view(windowW, windowH, screenW, screenH, 0.75f);
-	}
-
 	/** {@link #view(float, float, float, float)} at {@code size} of the menu scale instead of 75 %. */
 	public static float view(float windowW, float windowH, float screenW, float screenH, float size) {
 		float want = size * unit();

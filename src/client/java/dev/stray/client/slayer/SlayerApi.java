@@ -8,7 +8,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.Scoreboard;
@@ -53,11 +52,9 @@ public final class SlayerApi {
 
 	// purse
 	private static long purse = -1;
-	private static long purseAt;
 
 	// own boss
 	private static LivingEntity boss;
-	private static ArmorStand bossNameStand;
 	private static final List<String> BOSS_TAGS = new ArrayList<>();
 	private static long bossSpawnMs;
 	/** When this boss fight started; kept while the boss swaps entities (Inferno demons, Tarantula phases). */
@@ -208,7 +205,6 @@ public final class SlayerApi {
 		progress = "";
 		state = State.NONE;
 		boss = null;
-		bossNameStand = null;
 		BOSS_TAGS.clear();
 		purse = -1;
 	}
@@ -413,7 +409,6 @@ public final class SlayerApi {
 			SlayerProfit.onPurseChange(value - purse, now - questStartMs < 4000);
 		}
 		purse = value;
-		purseAt = now;
 	}
 
 	// ---------------------------------------------------------------- chat
@@ -586,7 +581,6 @@ public final class SlayerApi {
 		SlayerType t = type;
 		int bt = bossTier;
 		boss = null;
-		bossNameStand = null;
 		bossHealth = -1;
 		bossSpawnMs = 0;
 		if (t != null && alive > 0) {
@@ -595,10 +589,6 @@ public final class SlayerApi {
 	}
 
 	// ---------------------------------------------------------------- helpers
-
-	public static String clean(Component component) {
-		return SlayerTags.clean(component);
-	}
 
 	/** "1,234", "45.5M", "1.9k" -> number. */
 	public static long parseShort(String raw) {

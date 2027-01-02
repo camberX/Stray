@@ -81,10 +81,6 @@ public final class NickSteal {
 		return status;
 	}
 
-	public static String error() {
-		return error;
-	}
-
 	public static boolean active() {
 		return status == Status.READY && stolen != null;
 	}

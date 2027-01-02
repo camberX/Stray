@@ -16,11 +16,7 @@ import java.util.regex.Pattern;
  * personal bests, and the alert panel those (and the boss features) show.
  */
 public final class SlayerAlerts {
-	public record Title(String text, int color, long until) {
-	}
-
 	private static final Pattern PROGRESS = Pattern.compile("\\(?([\\d,.]+[kK]?)/([\\d,.]+[kK]?)\\)?\\s");
-	private static Title title;
 	private static boolean warnedSoon;
 	private static double lastCompletion;
 	private static boolean needQuest;
@@ -43,11 +39,6 @@ public final class SlayerAlerts {
 	/** Shows the alert panel for a number of ticks. */
 	public static void title(String text, int rgb, int ticks) {
 		dev.stray.client.hud.StrayTitle.show(text, rgb, ticks * 50);
-	}
-
-	public static Title currentTitle() {
-		Title t = title;
-		return t == null || System.currentTimeMillis() > t.until ? null : t;
 	}
 
 	public static void chat(String text) {

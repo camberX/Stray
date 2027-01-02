@@ -2,7 +2,6 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.slayer.SlayerAlerts;
 import dev.stray.client.slayer.SlayerApi;
 import dev.stray.client.slayer.SlayerBosses;
 import dev.stray.client.slayer.SlayerKills;
@@ -16,7 +15,6 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 import java.util.ArrayList;

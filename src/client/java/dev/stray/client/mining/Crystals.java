@@ -18,7 +18,6 @@ public final class Crystals {
 	public enum State { MISSING, FOUND, PLACED }
 
 	public static final String[] NAMES = {"Jade", "Amber", "Amethyst", "Sapphire", "Topaz"};
-	public static final String[] COLORS = {"§a", "§6", "§5", "§b", "§e"};
 	private static final Pattern TAB_LINE = Pattern.compile("^(Jade|Amber|Amethyst|Sapphire|Topaz):\\s*(.*)$");
 	private static final Pattern FOUND_CHAT = Pattern.compile("^✦ CRYSTAL FOUND \\(\\d/5\\)$");
 	private static final Pattern NAME_LINE = Pattern.compile("^(Jade|Amber|Amethyst|Sapphire|Topaz) Crystal$");
@@ -43,14 +42,6 @@ public final class Crystals {
 	/** Whether anything has been read yet (from the tab list or chat). */
 	public static boolean known() {
 		return known;
-	}
-
-	public static int have() {
-		int n = 0;
-		for (State state : STATES) {
-			n += state == State.MISSING ? 0 : 1;
-		}
-		return n;
 	}
 
 	public static void tick(Minecraft client) {

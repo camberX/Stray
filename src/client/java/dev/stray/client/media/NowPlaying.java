@@ -72,38 +72,6 @@ public record NowPlaying(
 		);
 	}
 
-	public NowPlaying overlay(NowPlaying extra) {
-		return overlay(extra, null);
-	}
-
-	public NowPlaying overlay(NowPlaying extra, NowPlaying previous) {
-		NowPlaying base = cleaned();
-		if (extra == null || !extra.present()) {
-			return base;
-		}
-		NowPlaying other = extra.cleaned();
-		String mergedAlbum = Text.firstNonBlank(base.album, other.album);
-		boolean companion = companionSource(other.source);
-		boolean playing = companion ? other.playing : base.playing;
-		long sourcePos = pickSourcePosition(other.sourcePositionMs, base.sourcePositionMs, companion);
-		long pos = sourcePos >= 0L ? sourcePos : Math.max(0L, base.positionMs);
-		long dur = other.durationMs > 0L ? other.durationMs : base.durationMs;
-		long sampled = other.sampledAtNanos > 0L ? other.sampledAtNanos : base.sampledAtNanos;
-		return new NowPlaying(
-			base.title,
-			preferArtist(mergedAlbum, base.artist, other.artist),
-			mergedAlbum,
-			Text.firstNonBlank(other.app, base.app),
-			companion ? other.source : Text.firstNonBlank(base.source, other.source),
-			Text.firstNonBlank(base.cover, other.cover),
-			playing,
-			pos,
-			dur,
-			sampled > 0L ? sampled : System.nanoTime(),
-			sourcePos
-		);
-	}
-
 	public NowPlaying withCatalog(String catalogTitle, String catalogArtist, String catalogAlbum, String catalogCover, long catalogDurationMs) {
 		NowPlaying base = cleaned();
 		boolean missingArtist = placeholder(base.artist) || (!placeholder(base.album) && sameName(base.artist, base.album));
@@ -137,22 +105,6 @@ public record NowPlaying(
 			|| lower.equals("cider")
 			|| lower.equals("companion")
 			|| lower.equals("playerctl");
-	}
-
-	private static long pickSourcePosition(long other, long base, boolean companion) {
-		if (companion && other >= 0L) {
-			return other;
-		}
-		if (other > 0L) {
-			return other;
-		}
-		if (base > 0L) {
-			return base;
-		}
-		if (other >= 0L) {
-			return other;
-		}
-		return base;
 	}
 
 	/**
@@ -209,10 +161,6 @@ public record NowPlaying(
 		return withTimeline(origin, dur, sampled, source);
 	}
 
-	public NowPlaying withTimeline(long positionMs, long durationMs, long sampledAtNanos) {
-		return withTimeline(positionMs, durationMs, sampledAtNanos, sourcePositionMs);
-	}
-
 	public NowPlaying withTimeline(long positionMs, long durationMs, long sampledAtNanos, long sourcePositionMs) {
 		return new NowPlaying(
 			title,
@@ -255,16 +203,6 @@ public record NowPlaying(
 			System.nanoTime(),
 			raw
 		);
-	}
-
-	static boolean related(NowPlaying left, NowPlaying right) {
-		if (left == null || right == null || !left.present() || !right.present()) {
-			return false;
-		}
-		return titlesClose(left.title(), right.title())
-			|| titlesClose(left.title(), right.artist())
-			|| titlesClose(left.artist(), right.title())
-			|| (!placeholder(left.artist()) && titlesClose(left.artist(), right.artist()));
 	}
 
 	public String artistLine() {

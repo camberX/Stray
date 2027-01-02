@@ -253,7 +253,4 @@ public final class ChessReview {
 		return n;
 	}
 
-	public boolean brokeBook(int index) {
-		return book[index] && !book[index + 1];
-	}
 }

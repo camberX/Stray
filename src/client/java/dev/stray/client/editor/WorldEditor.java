@@ -16,7 +16,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -92,7 +91,6 @@ public final class WorldEditor {
 	private static BlockPos maskMin;
 	/** The wand selection's outline: joined outside faces and edges. */
 	private static SelectionMesh maskMesh = new SelectionMesh();
-	private static BlockPos maskMax;
 	private static BlockHitResult hover;
 	private static final Deque<Op> UNDO = new ArrayDeque<>();
 	private static final Deque<Op> REDO = new ArrayDeque<>();
@@ -111,7 +109,6 @@ public final class WorldEditor {
 	private static boolean selectDragging;
 	/** Cursor position in the viewport as 0..1 of the window, or NaN when it isn't over the viewport. */
 	private static double cursorX = Double.NaN;
-	private static double cursorY = Double.NaN;
 
 	private WorldEditor() {
 	}
@@ -222,7 +219,6 @@ public final class WorldEditor {
 	/** The cursor moved over the workspace: where it is over the viewport (or NaN for "not over it"). */
 	public static void cursor(double nx, double ny) {
 		cursorX = nx;
-		cursorY = ny;
 	}
 
 	/** A mouse button went down over the viewport. */
@@ -781,12 +777,10 @@ public final class WorldEditor {
 		if (mask == null || mask.isEmpty()) {
 			mask = null;
 			maskMin = null;
-			maskMax = null;
 			maskMesh = new SelectionMesh();
 			return;
 		}
 		int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
-		int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
 		for (long pos : mask) {
 			int x = BlockPos.getX(pos);
 			int y = BlockPos.getY(pos);
@@ -794,12 +788,8 @@ public final class WorldEditor {
 			x0 = Math.min(x0, x);
 			y0 = Math.min(y0, y);
 			z0 = Math.min(z0, z);
-			x1 = Math.max(x1, x);
-			y1 = Math.max(y1, y);
-			z1 = Math.max(z1, z);
 		}
 		maskMin = new BlockPos(x0, y0, z0);
-		maskMax = new BlockPos(x1, y1, z1);
 		maskMesh = SelectionMesh.build(mask);
 	}
 
@@ -1268,14 +1258,6 @@ public final class WorldEditor {
 		return hover;
 	}
 
-	public static BlockPos cornerA() {
-		return cornerA;
-	}
-
-	public static BlockPos cornerB() {
-		return cornerB;
-	}
-
 	// ------------------------------------------------------------------ text
 
 	public static String status() {
@@ -1304,10 +1286,6 @@ public final class WorldEditor {
 		return hasSelection() ? selectionSize().substring(3) + " (" + selectionVolume() + ")" : "none";
 	}
 
-	private static String text(BlockPos pos) {
-		return pos.getX() + " " + pos.getY() + " " + pos.getZ();
-	}
-
 	public static String name(BlockState state) {
 		if (state == null) {
 			return "";
@@ -1320,7 +1298,4 @@ public final class WorldEditor {
 		return net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).getPath().toLowerCase(Locale.ROOT);
 	}
 
-	static Component literal(String text) {
-		return Component.literal(text);
-	}
 }

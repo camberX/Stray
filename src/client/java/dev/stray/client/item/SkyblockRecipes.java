@@ -99,14 +99,6 @@ public final class SkyblockRecipes {
 		return get(id) != null;
 	}
 
-	public static Map<String, Long> expand(String id) {
-		return expand(id, 1L, Expand.RAW);
-	}
-
-	public static Map<String, Long> expand(String id, long quantity) {
-		return expand(id, quantity, Expand.RAW);
-	}
-
 	public static Map<String, Long> expand(String id, long quantity, Expand expand) {
 		Map<String, Long> out = new LinkedHashMap<>();
 		collect(id, quantity, expand, null, out, null);

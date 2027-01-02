@@ -168,11 +168,6 @@ public final class ProcTracker {
 		return n;
 	}
 
-	/** Gemstone blocks broken that didn't proc. */
-	public static int noProcs() {
-		return Math.max(0, FxStats.get().gemBreaks - totalProcs());
-	}
-
 	public static void reset() {
 		FxConfig cfg = FxConfig.get();
 		FxStats.get().procCounts = new int[6];
@@ -196,23 +191,11 @@ public final class ProcTracker {
 
 	// ---------------------------------------------------------------- drawing
 
-	/** All gemstones you mined: your own breaks plus the ones Gemstone Spread broke. */
-	public static int totalMined() {
-		return FxStats.get().gemBreaks + FxStats.get().spreadGems;
-	}
-
 	/** " (3.2%)", or nothing without breaks. Two decimals for rare ones. */
 	private static String percent(int n, int of) {
 		if (of <= 0) return "";
 		double p = 100.0 * n / of;
 		return String.format(java.util.Locale.ROOT, n > 0 && p < 1 ? " (%.2f%%)" : " (%.1f%%)", p);
-	}
-
-	/** For tests: the box as text. */
-	public static String text() {
-		StringBuilder sb = new StringBuilder();
-		for (Line l : lines(false)) sb.append(l.text()).append('|');
-		return sb.toString();
 	}
 
 	private record Line(String text, int color) {}

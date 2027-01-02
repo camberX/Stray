@@ -200,7 +200,6 @@ public final class Cs2Knives {
 	private static volatile String status = "";
 	private static String libraryPath;
 	private static Knife current;
-	private static String wantedKey;
 	private static NmSkeleton viewmodel;
 	private static boolean wasInspect;
 
@@ -213,10 +212,6 @@ public final class Cs2Knives {
 
 	public static String status() {
 		return status;
-	}
-
-	public static Knife current() {
-		return current;
 	}
 
 	public static boolean enabled() {
@@ -438,7 +433,6 @@ public final class Cs2Knives {
 		}
 		syncPerSword(client);
 		String key = key();
-		wantedKey = key;
 		// Finished builds join the cache.
 		for (var it = BUILDING.entrySet().iterator(); it.hasNext(); ) {
 			var e = it.next();
@@ -716,8 +710,4 @@ public final class Cs2Knives {
 		knife.uploaded = true;
 	}
 
-	public static List<Cs2Library.Knife> knives() {
-		Cs2Library lib = library;
-		return lib == null ? List.of() : List.copyOf(lib.knives().values());
-	}
 }

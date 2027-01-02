@@ -4,7 +4,6 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -14,8 +13,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.stray.Stray;
 import dev.stray.client.render.RenderCompat;
 import dev.stray.client.config.StrayConfig;
@@ -46,13 +43,9 @@ import java.util.Optional;
 public final class GuiFrostBlur {
 	private static final Identifier BLUR_SHADER = Stray.id("post/frost_blur");
 	private static final Identifier ROUNDED_BLIT_SHADER = Stray.id("core/gui_rounded_blit");
-	private static final Identifier LIQUID_BLIT_SHADER = Stray.id("core/gui_liquid_glass");
 	private static final int ROUNDS = 3;
 	private static final float REGION_PAD_GUI = 3f;
-	/** CSS blur(6px) on the liquid-glass backdrop, before the displacement. */
-	private static final float LIQUID_BLUR = 4f;
 	/** The lens reads about 21px outside the pane, plus the blur kernel. */
-	private static final float LIQUID_PAD_GUI = 32f;
 	private static final int MAX_REGIONS = 256;
 	/**
 	 * The frost is blurred at half resolution: a 2x2 average first, then the same
@@ -64,16 +57,12 @@ public final class GuiFrostBlur {
 	private static final Vector2f UV_B = new Vector2f();
 
 	private static TextureTarget frost;
-	private static TextureTarget glass;
 	private static TextureTarget swap;
-	private static TextureTarget glassSwap;
 	private static boolean haveFrost;
-	private static boolean haveGlass;
 	private static float lastFrost = -1f;
 	private static final java.util.Map<Float, GpuBuffer[]> CONFIGS = new java.util.HashMap<>();
 	private static RenderPipeline blurPipeline;
 	private static RenderPipeline roundedBlitPipeline;
-	private static RenderPipeline liquidBlitPipeline;
 
 	/**
 	 * GUI-space rectangles of every glass blit recorded since the last capture.
@@ -81,9 +70,7 @@ public final class GuiFrostBlur {
 	 * these are exactly the panes about to be drawn this frame.
 	 */
 	private static final List<float[]> BLITS = new ArrayList<>();
-	private static final List<float[]> LIQUID = new ArrayList<>();
 	private static boolean blitOverflow;
-	private static boolean liquidOverflow;
 
 	private GuiFrostBlur() {
 	}
@@ -95,10 +82,7 @@ public final class GuiFrostBlur {
 		Minecraft client = Minecraft.getInstance();
 		List<Region> regions = takeRegions(client, BLITS, blitOverflow, REGION_PAD_GUI);
 		blitOverflow = false;
-		List<Region> liquid = takeRegions(client, LIQUID, liquidOverflow, LIQUID_PAD_GUI);
-		liquidOverflow = false;
 		if (TitleScene.draw()) {
-			haveGlass = false;
 			if (regions == null || !regions.isEmpty()) {
 				blurScene(StrayConfig.get().controlFrost, regions);
 			} else {
@@ -107,9 +91,8 @@ public final class GuiFrostBlur {
 			}
 			return;
 		}
-		if (client == null || !StrayConfig.get().guiDesignControl()) {
+		if (client == null) {
 			haveFrost = false;
-			haveGlass = false;
 			lastFrost = -1f;
 			return;
 		}
@@ -117,32 +100,17 @@ public final class GuiFrostBlur {
 		boolean hud = client.level != null && (client.options == null || !client.gui.hud.isHidden());
 		if (!menu && !hud) {
 			haveFrost = false;
-			haveGlass = false;
 			lastFrost = -1f;
 			return;
 		}
 		boolean frostWanted = regions == null || !regions.isEmpty();
-		boolean glassWanted = liquid == null || !liquid.isEmpty();
 		if (!frostWanted) {
 			haveFrost = false;
 			lastFrost = -1f;
 		}
-		if (!glassWanted) {
-			haveGlass = false;
-		}
 		if (frostWanted) {
 			capture(StrayConfig.get().controlFrost, regions);
 		}
-		if (glassWanted) {
-			captureLiquid(liquid);
-		}
-	}
-
-	public static void capture(float frost01) {
-		if (!StrayShaders.ready()) {
-			return;
-		}
-		capture(frost01, null);
 	}
 
 	private static void capture(float frost01, List<Region> regions) {
@@ -186,19 +154,6 @@ public final class GuiFrostBlur {
 		} catch (RuntimeException ignored) {
 			haveFrost = false;
 		}
-	}
-
-	public static void blitWindow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		blitWindow(graphics, x, y, w, h, radius, 1f);
-	}
-
-	/** Like {@link #blitWindow(GuiGraphicsExtractor, float, float, float, float, float)} but faded, so it can animate out. */
-	public static void blitWindow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float alpha) {
-		// The one blur toggle: off means no blurred panels anywhere, and nothing is captured.
-		if (!StrayConfig.get().shadowBlur) {
-			return;
-		}
-		blitFrost(graphics, x, y, w, h, radius, alpha);
 	}
 
 	/**
@@ -245,119 +200,6 @@ public final class GuiFrostBlur {
 		graphics.pose().scale(w, h);
 		invoker.stray$innerBlit(roundedBlitPipeline, view, sampler, 0, 0, 1, 1, 0f, 1f, 0f, 1f, color);
 		graphics.pose().popMatrix();
-	}
-
-	/**
-	 * Standard liquid-glass lens: a 6px blur, then the red/blue displacement map
-	 * at scale 70 with the library's chromatic split.
-	 */
-	public static void blitLiquid(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		blitLiquid(graphics, x, y, w, h, radius, 1f);
-	}
-
-	/**
-	 * @param shine specular strength, 0 to 1. 1 matches the control-menu lens.
-	 */
-	public static void blitLiquid(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float shine) {
-		if (!StrayShaders.ready()) {
-			return;
-		}
-		note(LIQUID, graphics, x, y, w, h, true);
-		if (!haveGlass || glass == null || w <= 0f || h <= 0f) {
-			return;
-		}
-		GpuTextureView view = glass.getColorTextureView();
-		if (view == null) {
-			return;
-		}
-		GpuSampler sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-		float r = Math.min(radius, Math.min(w, h) / 2f);
-		if (r < 0.75f || !(graphics instanceof GuiGraphicsExtractorInvoker invoker)) {
-			blitRegion(graphics, view, sampler, x, y, w, h);
-			return;
-		}
-		ensureLiquidBlitPipeline();
-		int ru = Math.max(1, Math.min(255, Math.round(r / w * 255f)));
-		int rv = Math.max(1, Math.min(255, Math.round(r / h * 255f)));
-		int scaleByte = packScale(framebufferScale(graphics, x, y, w));
-		float[] cursor = cursorInQuad(graphics, x, y, w, h);
-		int mouse = packMouse((cursor[0] - 0.5f) * 100f, (cursor[1] - 0.5f) * 100f, shine);
-		int color = (mouse << 24) | (ru << 16) | (rv << 8) | scaleByte;
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(w, h);
-		invoker.stray$innerBlit(liquidBlitPipeline, view, sampler, 0, 0, 1, 1, 0f, 1f, 0f, 1f, color);
-		graphics.pose().popMatrix();
-	}
-
-	private static void captureLiquid(List<Region> regions) {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.level == null) {
-			haveGlass = false;
-			return;
-		}
-		RenderTarget main = client.gameRenderer.mainRenderTarget();
-		if (main == null || main.getColorTextureView() == null || main.width <= 0 || main.height <= 0) {
-			haveGlass = false;
-			return;
-		}
-		ensure(main.width, main.height);
-		if (glass == null || glassSwap == null || glass.getColorTextureView() == null || glassSwap.getColorTextureView() == null) {
-			haveGlass = false;
-			return;
-		}
-		try {
-			ensureBlurPipeline();
-			blur(main.getColorTextureView(), glass, glassSwap, regions, main.width, main.height, LIQUID_BLUR, 1);
-			haveGlass = true;
-		} catch (RuntimeException ignored) {
-			haveGlass = false;
-		}
-	}
-
-	/** Cursor in quad space. 0.5, 0.5 when it cannot be read. */
-	private static float[] cursorInQuad(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		float[] out = {0.5f, 0.5f};
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.mouseHandler == null || client.getWindow() == null) {
-			return out;
-		}
-		graphics.pose().transformPosition(x, y, UV_A);
-		graphics.pose().transformPosition(x + w, y + h, UV_B);
-		float left = Math.min(UV_A.x, UV_B.x);
-		float right = Math.max(UV_A.x, UV_B.x);
-		float top = Math.min(UV_A.y, UV_B.y);
-		float bottom = Math.max(UV_A.y, UV_B.y);
-		double mx = client.mouseHandler.getScaledXPos(client.getWindow());
-		double my = client.mouseHandler.getScaledYPos(client.getWindow());
-		out[0] = (float) ((mx - left) / Math.max(0.001f, right - left));
-		out[1] = (float) ((my - top) / Math.max(0.001f, bottom - top));
-		return out;
-	}
-
-	/** Framebuffer pixels per local GUI pixel, packed into one color byte. */
-	private static int packScale(float scale) {
-		return Math.max(1, Math.min(255, Math.round(scale * 40f)));
-	}
-
-	/**
-	 * Alpha byte: shine 0–3 in the top two bits, mouse offset about -100..100
-	 * in 3 bits per axis. Shine 3 is the full control-menu specular.
-	 */
-	private static int packMouse(float offsetX, float offsetY, float shine) {
-		int level = Math.max(0, Math.min(3, Math.round(Math.max(0f, Math.min(1f, shine)) * 3f)));
-		int mx = Math.max(0, Math.min(7, Math.round((offsetX + 100f) / 200f * 7f)));
-		int my = Math.max(0, Math.min(7, Math.round((offsetY + 100f) / 200f * 7f)));
-		return (level << 6) | (mx << 3) | my;
-	}
-
-	private static float framebufferScale(GuiGraphicsExtractor graphics, float x, float y, float w) {
-		graphics.pose().transformPosition(x, y, UV_A);
-		graphics.pose().transformPosition(x + Math.max(w, 1f), y, UV_B);
-		float gui = Math.abs(UV_B.x - UV_A.x);
-		Minecraft client = Minecraft.getInstance();
-		double guiScale = client == null || client.getWindow() == null ? 1.0 : client.getWindow().getGuiScale();
-		return (float) (gui * guiScale / Math.max(1f, w));
 	}
 
 	/**
@@ -516,19 +358,15 @@ public final class GuiFrostBlur {
 	}
 
 	private static void noteBlit(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		note(BLITS, graphics, x, y, w, h, false);
+		note(BLITS, graphics, x, y, w, h);
 	}
 
-	private static void note(List<float[]> rects, GuiGraphicsExtractor graphics, float x, float y, float w, float h, boolean liquid) {
-		if (liquid ? liquidOverflow : blitOverflow) {
+	private static void note(List<float[]> rects, GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
+		if (blitOverflow) {
 			return;
 		}
 		if (rects.size() >= MAX_REGIONS) {
-			if (liquid) {
-				liquidOverflow = true;
-			} else {
-				blitOverflow = true;
-			}
+			blitOverflow = true;
 			rects.clear();
 			return;
 		}
@@ -581,23 +419,6 @@ public final class GuiFrostBlur {
 		).build();
 	}
 
-	private static synchronized void ensureLiquidBlitPipeline() {
-		if (liquidBlitPipeline != null) {
-			return;
-		}
-		liquidBlitPipeline = RenderPipeline.builder()
-			.withLocation(Stray.id("pipeline/gui_liquid_glass"))
-			.withVertexShader(ROUNDED_BLIT_SHADER)
-			.withFragmentShader(LIQUID_BLIT_SHADER)
-			.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.PROJECTION)
-			.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.DYNAMIC_TRANSFORMS)
-			.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.SAMPLER0)
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.QUADS)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.build();
-	}
-
 	private static synchronized void ensureBlurPipeline() {
 		if (blurPipeline != null) {
 			return;
@@ -610,7 +431,9 @@ public final class GuiFrostBlur {
 	}
 
 	private static void ensure(int width, int height) {
-		if (glass != null && glass.width == width && glass.height == height) {
+		int smallW = (width + FROST_DOWNSCALE - 1) / FROST_DOWNSCALE;
+		int smallH = (height + FROST_DOWNSCALE - 1) / FROST_DOWNSCALE;
+		if (frost != null && frost.width == smallW && frost.height == smallH) {
 			return;
 		}
 		if (frost != null) {
@@ -621,22 +444,9 @@ public final class GuiFrostBlur {
 			swap.destroyBuffers();
 			swap = null;
 		}
-		if (glass != null) {
-			glass.destroyBuffers();
-			glass = null;
-		}
-		if (glassSwap != null) {
-			glassSwap.destroyBuffers();
-			glassSwap = null;
-		}
 		haveFrost = false;
-		haveGlass = false;
-		int smallW = (width + FROST_DOWNSCALE - 1) / FROST_DOWNSCALE;
-		int smallH = (height + FROST_DOWNSCALE - 1) / FROST_DOWNSCALE;
 		frost = RenderCompat.colorTarget("stray control frost", smallW, smallH);
 		swap = RenderCompat.colorTarget("stray control frost swap", smallW, smallH);
-		glass = RenderCompat.colorTarget("stray liquid glass", width, height);
-		glassSwap = RenderCompat.colorTarget("stray liquid glass swap", width, height);
 	}
 
 	/** Framebuffer rectangle in GL scissor convention (origin bottom-left). */

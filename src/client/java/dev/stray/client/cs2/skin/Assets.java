@@ -67,7 +67,4 @@ public abstract class Assets {
 		return t;
 	}
 
-	public void clearCache() {
-		cache.clear();
-	}
 }

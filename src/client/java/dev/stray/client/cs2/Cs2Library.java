@@ -99,10 +99,6 @@ public final class Cs2Library {
 		}
 	}
 
-	public Path csgo() {
-		return csgo;
-	}
-
 	public Assets assets() {
 		return assets;
 	}

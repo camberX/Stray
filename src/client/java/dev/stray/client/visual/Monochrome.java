@@ -66,10 +66,6 @@ public final class Monochrome {
 		rebuild();
 	}
 
-	public static boolean active() {
-		return active;
-	}
-
 	/** True when this block's quads get the marker. */
 	public static boolean marks(Block block) {
 		return active && marked.contains(block);

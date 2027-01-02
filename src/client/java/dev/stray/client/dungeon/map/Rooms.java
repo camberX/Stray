@@ -51,10 +51,6 @@ public final class Rooms {
 		return byName.get(name);
 	}
 
-	public static int size() {
-		return byName.size();
-	}
-
 	public static String source() {
 		return source + ", update: " + download;
 	}

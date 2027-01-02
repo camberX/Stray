@@ -12,7 +12,4 @@ public class MalformedInputException extends RuntimeException {
 		this.offset = offset;
 	}
 
-	public long getOffset() {
-		return offset;
-	}
 }

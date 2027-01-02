@@ -20,8 +20,6 @@ import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.ARGB;
 
 public final class MiningWorldRenderer {
-	/** ESP styles, as stored in the config. */
-	public static final int STYLE_BOTH = 0;
 	public static final int STYLE_FILL = 1;
 	public static final int STYLE_OUTLINE = 2;
 	public static final int STYLE_HAZE = 3;

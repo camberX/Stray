@@ -83,11 +83,6 @@ public final class ShopSkin {
 		}
 	}
 
-	public static boolean has(UUID uuid) {
-		Entry entry = uuid == null ? null : SKINS.get(uuid);
-		return entry != null && entry.asset != null;
-	}
-
 	public static PlayerSkin patch(UUID uuid, PlayerSkin skin) {
 		Entry entry = uuid == null || skin == null ? null : SKINS.get(uuid);
 		if (entry == null || entry.asset == null) {

@@ -96,15 +96,6 @@ public final class Position {
 		hash ^= CASTLE_KEYS[castle] ^ (side < 0 ? SIDE_KEY : 0) ^ (passant >= 0 ? FILE_KEYS[passant & 7] : 0);
 	}
 
-	/** The position after the given moves ("e2e4 e7e5") from the start. */
-	public static Position after(Iterable<String> moves) {
-		Position p = new Position();
-		for (String text : moves) {
-			p.make(p.parse(text));
-		}
-		return p;
-	}
-
 	public Position copy() {
 		Position p = new Position("8/8/8/8/8/8/8/8 w - -");
 		System.arraycopy(board, 0, p.board, 0, 128);
@@ -443,10 +434,6 @@ public final class Position {
 
 	public static int parseMove(String text) {
 		return move(square(text, 0), square(text, 2), text.length() > 4 ? "pnbrqk".indexOf(text.charAt(4)) + 1 : 0);
-	}
-
-	public int parse(String text) {
-		return parseMove(text);
 	}
 
 	/** A legal move as it is written down: "Nbd7", "exd5", "O-O", "e8=Q#". */

@@ -72,16 +72,10 @@ public final class MenuFont {
 		}
 	}
 	public static final Identifier BODY_ID = Stray.id("nl");
-	public static final Identifier SMALL_ID = Stray.id("nl_small");
 	public static final Identifier TITLE_ID = Stray.id("nl_title");
 	public static final Identifier ICON_ID = Stray.id("nl_icon");
-	public static final Identifier UI_ID = Stray.id("ui");
-	public static final Identifier UI_SMALL_ID = Stray.id("ui_small");
-	public static final Identifier UI_TITLE_ID = Stray.id("ui_title");
 
 	public static final Style BODY = Style.EMPTY.withFont(new FontDescription.Resource(BODY_ID));
-	public static final Style SMALL = Style.EMPTY.withFont(new FontDescription.Resource(SMALL_ID));
-	public static final Style TITLE = Style.EMPTY.withFont(new FontDescription.Resource(TITLE_ID));
 	public static final Style ICON = Style.EMPTY.withFont(new FontDescription.Resource(ICON_ID));
 	public static final Style VANILLA = Style.EMPTY.withFont(FontDescription.DEFAULT);
 
@@ -91,15 +85,13 @@ public final class MenuFont {
 	 * pick the copy for the current GUI scale.
 	 */
 	private static final Style[][] HYPR_SCALED = new Style[20][6];
-	/** uid?'s fonts rasterized at 100 % to 300 % in quarters (uid_d100 ... uid_d300). */
-	private static final Style[][] UID_EXACT = new Style[2][9];
 	/** Every scaled copy (and the base icon font) mapped to its family, for {@link #crisp}. */
 	private static final java.util.Map<FontDescription, Integer> FAMILY = new java.util.HashMap<>();
 
 	static {
-		String[] names = {"hypr", "hypr_small", "hypr_title", "nl_icon", "shadow", "shadow_small", "shadow_title", "uid", "uid_bold", "uid_small",
-			null, null, null, "uidh", "uidh_small", "uidh_title", "shadow_bold", null, "uidh_bold", "inter"};
-		// The nulls are Expressive's old families (removed); the slots stay so the numbers after them do.
+		String[] names = {null, null, null, "nl_icon", "shadow", "shadow_small", "shadow_title", null, null, null,
+			null, null, null, null, null, null, "shadow_bold", null, null, "inter"};
+		// The nulls are removed looks' families; the slots stay so the numbers after them do.
 		for (int f = 0; f < names.length; f++) {
 			if (names[f] == null) {
 				continue;
@@ -110,31 +102,11 @@ public final class MenuFont {
 				FAMILY.put(desc, f);
 			}
 		}
-		String[] exact = {"uid", "uid_bold"};
-		for (int f = 0; f < exact.length; f++) {
-			for (int q = 4; q <= 12; q++) {
-				FontDescription desc = new FontDescription.Resource(Stray.id(exact[f] + "_d" + (q * 25)));
-				UID_EXACT[f][q - 4] = Style.EMPTY.withFont(desc);
-				FAMILY.put(desc, 7 + f);
-			}
-		}
 		FAMILY.put(new FontDescription.Resource(ICON_ID), 3);
-		FAMILY.put(new FontDescription.Resource(Stray.id("hypr")), 0);
-		FAMILY.put(new FontDescription.Resource(Stray.id("hypr_small")), 1);
-		FAMILY.put(new FontDescription.Resource(Stray.id("hypr_title")), 2);
 		FAMILY.put(new FontDescription.Resource(Stray.id("shadow")), 4);
 		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_small")), 5);
 		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_title")), 6);
-		FAMILY.put(new FontDescription.Resource(Stray.id("uid")), 7);
-		FAMILY.put(new FontDescription.Resource(Stray.id("uid_bold")), 8);
-		FAMILY.put(new FontDescription.Resource(Stray.id("uid_small")), 9);
-		String[] looks = {null, null, null, "uidh", "uidh_small", "uidh_title", "shadow_bold", null, "uidh_bold"};
-		for (int i = 0; i < looks.length; i++) {
-			if (looks[i] == null) {
-				continue;
-			}
-			FAMILY.put(new FontDescription.Resource(Stray.id(looks[i])), 10 + i);
-		}
+		FAMILY.put(new FontDescription.Resource(Stray.id("shadow_bold")), 16);
 	}
 
 	/**
@@ -154,17 +126,8 @@ public final class MenuFont {
 		double gui = client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
 		// Never a smaller copy than needed: shrinking a sharper glyph (now smoothly sampled) beats
 		// blowing up a blurrier one.
-		int step = (int) Math.ceil(gui * poseScale - 0.05);
-		Style target;
-		if (family == 7 || family == 8) {
-			// uid?'s 9 px text: the copy rasterized at exactly this scale (100 % to 300 % in
-			// quarters), so with its origin on a whole pixel every glyph lands 1:1 and stays sharp.
-			int quarter = Mth.clamp((int) Math.round(gui * poseScale * 4.0), 4, 12);
-			target = UID_EXACT[family - 7][quarter - 4];
-		} else {
-			step = Math.max(1, Math.min(6, step));
-			target = HYPR_SCALED[family][step - 1];
-		}
+		int step = Mth.clamp((int) Math.ceil(gui * poseScale - 0.05), 1, 6);
+		Style target = HYPR_SCALED[family][step - 1];
 		if (target.getFont().equals(value.getStyle().getFont())) {
 			return value;
 		}
@@ -233,10 +196,7 @@ public final class MenuFont {
 		return HYPR_SCALED[family][scale - 1];
 	}
 
-	/**
-	 * Stray's text font for the look in use: Google Sans Flex (Shadow), DejaVu Sans (uid?) or
-	 * Roboto Flex (Expressive); inside the uid? menu its exact 9 px copies.
-	 */
+	/** Stray's text font: Google Sans Flex. */
 	public static int bodyFamily() {
 		return 4;
 	}
@@ -249,9 +209,9 @@ public final class MenuFont {
 		return 6;
 	}
 
-	/** The real bold face for a body family (Shadow, Expressive, uid? HUD), or -1 when it has none. */
+	/** The real bold face for a body family, or -1 when it has none. */
 	private static int boldOf(int family) {
-		return family == 4 ? 16 : family == 13 ? 18 : -1;
+		return family == 4 ? 16 : -1;
 	}
 
 	/**
@@ -360,8 +320,6 @@ public final class MenuFont {
 		return true;
 	}
 
-	/** uid?: DejaVu Sans at 9 px, the stand-in for Verdana 9. */
-	/** 7 for uid?'s regular face, 8 for its bold one, -1 for anything else (one plain run only). */
 	/**
 	 * The Panels menu's FreeType family for one plain run of Shadow's text (body, small, title,
 	 * bold), or -1: drawn by {@link UidText} so it lands 1:1 on screen pixels at any menu scale.
@@ -382,60 +340,23 @@ public final class MenuFont {
 		return out > 0 && text.indexOf('\u00A7') < 0 && UidText.covers(out, text) ? out : -1;
 	}
 
-	public static int uidFamily(Component value) {
-		if (value == null || !value.getSiblings().isEmpty()) {
-			return -1;
-		}
-		Integer family = FAMILY.get(value.getStyle().getFont());
-		return family != null && (family == 7 || family == 8) ? family : -1;
-	}
-
-	public static Component uid(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(7));
-	}
-
-	/** uid?: bold DejaVu Sans at 9 px, for group titles. */
-	public static Component uidBold(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(8));
-	}
-
-	/** uid?: Tiny5 at 8 px, the stand-in for Small Fonts 7 (slider values, key names). */
-	public static Component uidSmall(String value) {
-		return Component.literal(value == null ? "" : value).withStyle(hyprStyle(9));
-	}
-	public static final String MINECRAFT_FAMILY = "Minecraft";
-	private static final Style UI_BODY = Style.EMPTY.withFont(new FontDescription.Resource(UI_ID));
-	private static final Style UI_SMALL = Style.EMPTY.withFont(new FontDescription.Resource(UI_SMALL_ID));
-	private static final Style UI_TITLE = Style.EMPTY.withFont(new FontDescription.Resource(UI_TITLE_ID));
-
-	public static final String GLOBE = "\uE80B";
-	public static final String EYE = "\uE8F4";
 	public static final String CUBE = "\uE1BD";
 	public static final String CHECK = "\uE5CA";
 	public static final String CROSS = "\uE5CD";
-	public static final String MONITOR = "\uE30C";
-	public static final String SIGNAL = "\uE01D";
-	public static final String CLOUD = "\uE2BD";
-	public static final String SAVE = "\uE161";
 	public static final String SETTINGS = "\uE8B8";
 	public static final String BELL = "\uE7F4";
 	public static final String SEARCH = "\uE8B6";
 	public static final String CHEVRON = "\uE5CF";
 	public static final String PERSON = "\uE7FD";
-	public static final String FLAG = "\uE227";
 	public static final String BAG = "\uE8CC";
 	public static final String HUD = "\uE871";
 	public static final String DISPLAY = "\uE66B";
 	public static final String MOB = "\uE91D";
-	public static final String LANDSCAPE = "\uE3F7";
 	public static final String FLASH = "\uE3E7";
 	public static final String SWORD = "\uF889";
-	public static final String QUILT = "\uE8CB";
 	public static final String BARS = "\uE947";
-	public static final String PIN = "\uE55F";
 	public static final String DIAMOND = "\uEAD5";
 	public static final String AGRICULTURE = "\uEA79";
-	public static final String GRAIN = "\uE8EA";
 	public static final String HANGER = "\uEF4F";
 	public static final String SPEED = "\uE9E1";
 	public static final String CATEGORY = "\uE574";
@@ -451,77 +372,16 @@ public final class MenuFont {
 	private MenuFont() {
 	}
 
-	public static boolean minecraftFamily(String family) {
-		return family != null && family.equalsIgnoreCase(MINECRAFT_FAMILY);
-	}
-
-	public static boolean minecraft() {
-		return true;
-	}
-
-	public static boolean custom() {
-		return false;
-	}
-
 	public static Style bodyStyle() {
-		if (minecraft()) {
-			return VANILLA;
-		}
-		return custom() ? UI_BODY : BODY;
-	}
-
-	public static Style smallStyle() {
-		if (minecraft()) {
-			return VANILLA;
-		}
-		return custom() ? UI_SMALL : SMALL;
-	}
-
-	public static Style titleStyle() {
-		if (minecraft()) {
-			return VANILLA;
-		}
-		return custom() ? UI_TITLE : TITLE;
-	}
-
-	/**
-	 * Vanilla bitmap letters are ~8px with a heavy stroke, so they read larger
-	 * than Nunito at the same em. These sit in the same 16px rows as body/small.
-	 */
-	private static final float MC_SMALL = 0.56f;
-	private static final float LINE = 9.0f;
-	private static final float GLYPH = 8.0f;
-
-	public static float smallScale() {
-		return minecraft() ? MC_SMALL : 1.0f;
-	}
-
-	/** Nunito uses a -1 nudge; scaled vanilla is centered in the 9px line box. */
-	public static float menuY(float y, float scale) {
-		if (!minecraft()) {
-			return y - 1.0f;
-		}
-		return y + (LINE - GLYPH * scale) * 0.5f;
+		return VANILLA;
 	}
 
 	public static Component body(String value) {
 		return withFallback(value == null ? "" : value, bodyStyle());
 	}
 
-	public static Component small(String value) {
-		return withFallback(value == null ? "" : value, smallStyle());
-	}
-
-	public static Component title(String value) {
-		return withFallback(value == null ? "" : value, titleStyle());
-	}
-
 	public static Component brand(String value) {
 		return Component.literal(value).withStyle(BODY);
-	}
-
-	public static Component brandSmall(String value) {
-		return Component.literal(value).withStyle(SMALL);
 	}
 
 	public static Component vanilla(String value) {

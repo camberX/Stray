@@ -1,12 +1,8 @@
 package dev.stray.client.ui;
 
-import dev.stray.client.config.StrayConfig;
-import dev.stray.client.render.GuiDraw;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.Font;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 public final class ReleaseNotes {
@@ -2562,86 +2558,4 @@ public final class ReleaseNotes {
 	private ReleaseNotes() {
 	}
 
-	public static String currentVersion() {
-		return FabricLoader.getInstance()
-			.getModContainer("stray")
-			.map(container -> container.getMetadata().getVersion().getFriendlyString())
-			.orElse(ENTRIES[0].version);
-	}
-
-	public static List<Entry> visible() {
-		int n = Math.min(VISIBLE, ENTRIES.length);
-		return Arrays.asList(ENTRIES).subList(0, n);
-	}
-
-	public static boolean unread() {
-		String seen = StrayConfig.get().changelogSeen;
-		if (seen == null || seen.isBlank()) {
-			return true;
-		}
-		return !seen.equals(currentVersion());
-	}
-
-	public static void markSeen() {
-		StrayConfig config = StrayConfig.get();
-		config.changelogSeen = currentVersion();
-		config.save();
-	}
-
-	public static float contentHeight(Font font, float width, float row) {
-		float bullet = GuiDraw.menuWidth(font, "• ");
-		float wrapW = Math.max(8f, width - bullet);
-		float h = 0f;
-		for (Entry entry : visible()) {
-			h += 12f;
-			for (String line : entry.lines()) {
-				h += Math.max(1, wrapLine(font, line, wrapW).size()) * row;
-			}
-			h += 6f;
-		}
-		return h;
-	}
-
-	public static List<String> wrapLine(Font font, String text, float maxW) {
-		List<String> out = new ArrayList<>();
-		if (text == null || text.isBlank()) {
-			return out;
-		}
-		StringBuilder row = new StringBuilder();
-		for (String word : text.split(" ")) {
-			if (word.isEmpty()) {
-				continue;
-			}
-			String next = row.isEmpty() ? word : row + " " + word;
-			if (GuiDraw.menuWidth(font, next) <= maxW) {
-				row.setLength(0);
-				row.append(next);
-				continue;
-			}
-			if (!row.isEmpty()) {
-				out.add(row.toString());
-				row.setLength(0);
-			}
-			if (GuiDraw.menuWidth(font, word) <= maxW) {
-				row.append(word);
-			} else {
-				out.add(clipWord(font, word, maxW));
-			}
-		}
-		if (!row.isEmpty()) {
-			out.add(row.toString());
-		}
-		return out;
-	}
-
-	private static String clipWord(Font font, String word, float maxW) {
-		if (GuiDraw.menuWidth(font, word) <= maxW) {
-			return word;
-		}
-		String trimmed = word;
-		while (trimmed.length() > 1 && GuiDraw.menuWidth(font, trimmed + "..") > maxW) {
-			trimmed = trimmed.substring(0, trimmed.length() - 1);
-		}
-		return trimmed + "..";
-	}
 }

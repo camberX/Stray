@@ -227,43 +227,6 @@ public final class ItemStorage {
 		}
 	}
 
-	public static long sackCount(String id) {
-		String key = SkyblockRecipes.normalize(id);
-		if (key.isBlank()) {
-			return 0L;
-		}
-		return Math.max(0L, apiSacks.getOrDefault(key, 0L) - sackAdjust.getOrDefault(key, 0L));
-	}
-
-	/**
-	 * Sack amounts from GUIs the player has opened, plus live sack chat after
-	 * that. Does not fetch the profile API.
-	 */
-	public static long openedSackCount(String id) {
-		String key = SkyblockRecipes.normalize(id);
-		if (key.isBlank()) {
-			return 0L;
-		}
-		long n = OPENED_SACKS.getOrDefault(key, 0L);
-		if (sacksLive) {
-			n = Math.max(n, sackCount(key));
-		}
-		return Math.max(0L, n);
-	}
-
-	public static long openedSackNamed(String name) {
-		String folded = foldName(name);
-		if (folded.isEmpty()) {
-			return 0L;
-		}
-		long n = OPENED_SACK_NAMES.getOrDefault(folded, 0L);
-		String id = SkyblockItems.idFromName(name);
-		if (id != null && !id.isBlank()) {
-			n = Math.max(n, openedSackCount(id));
-		}
-		return Math.max(0L, n);
-	}
-
 	/**
 	 * A supercraft uses up sack items at once, but the sack message saying so comes up to 30 seconds
 	 * later. Until then the craft is taken off here.

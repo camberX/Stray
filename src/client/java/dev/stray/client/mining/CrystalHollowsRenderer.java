@@ -16,7 +16,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3fc;
 
-import java.util.List;
 
 public final class CrystalHollowsRenderer {
 	private static final float TAG_H = 14f;

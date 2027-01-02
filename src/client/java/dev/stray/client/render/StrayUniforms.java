@@ -122,12 +122,6 @@ public final class StrayUniforms {
 		return source.substring(0, at) + BLOCK + "\n" + source.substring(at);
 	}
 
-	public static void cut(float y, float radius, float enabled) {
-		cutY = y;
-		cutRadius = radius;
-		cutEnabled = enabled;
-	}
-
 	public static void tint(float red, float green, float blue, float strength) {
 		tintRed = red;
 		tintGreen = green;

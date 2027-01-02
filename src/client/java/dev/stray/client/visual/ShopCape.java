@@ -104,10 +104,6 @@ public final class ShopCape {
 		return "Refresh capes";
 	}
 
-	public static boolean refreshReady() {
-		return !refreshing && refreshWait().isEmpty();
-	}
-
 	private static String refreshWait() {
 		if (lastRefreshAt <= 0) {
 			return "";

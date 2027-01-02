@@ -8,7 +8,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -86,10 +85,6 @@ public final class TitaniumTracker {
 
 	public List<BlockPos> snapshot() {
 		return view;
-	}
-
-	public int count() {
-		return blocks.size();
 	}
 
 	public static MiningAreas.TitaniumFilter filter() {
@@ -201,16 +196,4 @@ public final class TitaniumTracker {
 		}
 	}
 
-	public BlockPos nearest(Vec3 from) {
-		BlockPos best = null;
-		double bestDist = Double.MAX_VALUE;
-		for (BlockPos pos : blocks.values()) {
-			double dist = from.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5);
-			if (dist < bestDist) {
-				bestDist = dist;
-				best = pos;
-			}
-		}
-		return best;
-	}
 }

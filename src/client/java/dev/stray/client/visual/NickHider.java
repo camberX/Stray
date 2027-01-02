@@ -41,10 +41,6 @@ public final class NickHider {
 		return !realName().isEmpty();
 	}
 
-	public static void suppress() {
-		DEPTH.get().value++;
-	}
-
 	public static void resume() {
 		Depth depth = DEPTH.get();
 		depth.value = Math.max(0, depth.value - 1);

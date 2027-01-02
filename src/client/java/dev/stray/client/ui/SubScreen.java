@@ -55,7 +55,6 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	protected static final String ICON_CLOSE = "";
 	protected static final String ICON_DELETE = "";
-	protected static final String ICON_ADD = "";
 
 	protected final Screen parent;
 	private final float preferredW;

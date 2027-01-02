@@ -61,20 +61,14 @@ public final class SkyblockProfileApi {
 	private static String loadedProfile = "";
 	/** The profile being played, from chat. Empty until Hypixel says it. */
 	private static volatile String playing = "";
-	private static volatile long lastFetchMs;
 	private static volatile boolean force;
 	private static volatile Status status = Status.IDLE;
-	private static volatile String error = "";
 
 	private SkyblockProfileApi() {
 	}
 
 	public static Status status() {
 		return status;
-	}
-
-	public static String error() {
-		return error == null ? "" : error;
 	}
 
 	/** Reads the counts unless this account's are there already: those are newer than the API's. */
@@ -111,7 +105,6 @@ public final class SkyblockProfileApi {
 
 	public static void refresh() {
 		force = true;
-		lastFetchMs = 0L;
 		Minecraft client = Minecraft.getInstance();
 		UUID uuid = uuidOf(client);
 		if (uuid != null) {
@@ -136,7 +129,6 @@ public final class SkyblockProfileApi {
 		}
 		force = false;
 		status = Status.LOADING;
-		error = "";
 		Util.nonCriticalIoPool().execute(() -> fetch(uuid));
 	}
 
@@ -149,19 +141,19 @@ public final class SkyblockProfileApi {
 				.build();
 			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
 			if (response.statusCode() < 200 || response.statusCode() >= 300) {
-				fail("HTTP " + response.statusCode());
+				fail();
 				return;
 			}
 			JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
 			if (root.has("success") && root.get("success").isJsonPrimitive() && !root.get("success").getAsBoolean()) {
-				fail("profile lookup failed");
+				fail();
 				return;
 			}
 			String wanted = playing;
 			JsonObject profile = profileOf(root, uuid, wanted);
 			JsonObject member = profile == null ? null : memberIn(profile, compact(uuid));
 			if (member == null) {
-				fail("no Skyblock profile");
+				fail();
 				return;
 			}
 			Runnable apply = applyMember(member);
@@ -178,11 +170,9 @@ public final class SkyblockProfileApi {
 				loaded = uuid;
 				loadedProfile = id;
 				status = Status.READY;
-				error = "";
-				lastFetchMs = System.currentTimeMillis();
 			});
 		} catch (Exception exception) {
-			fail(exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage());
+			fail();
 			Stray.LOGGER.warn("Skyblock storage lookup failed", exception);
 		} finally {
 			IN_FLIGHT.set(false);
@@ -219,7 +209,7 @@ public final class SkyblockProfileApi {
 		Map<String, Long> sacks = new HashMap<>();
 		boolean sawSacks = ingestSacks(member, inventory, sacks);
 		if (!sawEnder && !sawBags && !sawSacks) {
-			fail("inventory hidden");
+			fail();
 			return null;
 		}
 		Map<String, Long> enderFound = sawEnder ? ender : null;
@@ -690,8 +680,7 @@ public final class SkyblockProfileApi {
 		return null;
 	}
 
-	private static void fail(String message) {
-		error = message == null || message.isBlank() ? "lookup failed" : message;
+	private static void fail() {
 		status = ItemStorage.hasApiStorage() ? Status.READY : Status.ERROR;
 	}
 }

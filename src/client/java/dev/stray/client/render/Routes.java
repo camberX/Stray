@@ -112,10 +112,6 @@ public final class Routes {
 		return island == null || island.active.isEmpty() ? null : island.routes.get(island.active);
 	}
 
-	public static boolean editing() {
-		return editing;
-	}
-
 	public static List<String> presetNames() {
 		return PRESETS.stream().map(Preset::name).toList();
 	}
@@ -123,23 +119,6 @@ public final class Routes {
 	public static List<String> routeNames() {
 		Island island = SAVED.get(IslandSaves.key());
 		return island == null ? List.of() : List.copyOf(island.routes.keySet());
-	}
-
-	public static int version() {
-		return version;
-	}
-
-	/** The active route's blocks on this island (empty when Routes is off or there's none). */
-	public static List<BlockPos> activePoints() {
-		Route route = active();
-		if (!StrayConfig.get().routes || route == null) {
-			return List.of();
-		}
-		List<BlockPos> out = new ArrayList<>(route.points.size());
-		for (Point point : route.points) {
-			out.add(new BlockPos(point.x, point.y, point.z));
-		}
-		return out;
 	}
 
 	/** Loads a built-in route onto this island as a fresh route and makes it active. */

@@ -73,9 +73,7 @@ public final class SlayerBosses {
 	private static boolean stuck;
 	private static double stuckX;
 	private static double stuckZ;
-	private static long lastAttack;
 	private static long lastGummy;
-	private static int pillarId = -1;
 	private static String pillar;
 	private static long pillarSeen;
 	private static String tabFooter = "";
@@ -192,7 +190,6 @@ public final class SlayerBosses {
 	}
 
 	public static void onAttack(Entity target) {
-		lastAttack = System.currentTimeMillis();
 		Minecraft client = Minecraft.getInstance();
 		if (client.player == null || !SkyblockLocation.inSkyblock) {
 			return;
@@ -308,11 +305,9 @@ public final class SlayerBosses {
 		}
 		if (found != null) {
 			pillar = found;
-			pillarId = foundId;
 			pillarSeen = System.currentTimeMillis();
 		} else if (System.currentTimeMillis() - pillarSeen > 500) {
 			pillar = null;
-			pillarId = -1;
 		}
 	}
 

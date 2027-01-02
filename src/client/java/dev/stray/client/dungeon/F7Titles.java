@@ -333,11 +333,6 @@ public final class F7Titles {
 		return at;
 	}
 
-	/** True while a simulated run is playing. */
-	public static boolean simulating() {
-		return !SIM_DO.isEmpty();
-	}
-
 	private static void runSimulation() {
 		long elapsed = System.currentTimeMillis() - simStart;
 		while (!SIM_DO.isEmpty() && SIM_AT.get(0)[0] <= elapsed) {

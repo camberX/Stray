@@ -152,69 +152,19 @@ public final class WatermarkRenderer {
 		}
 	}
 
-	private static int parseInt(String value) {
-		try {
-			return Integer.parseInt(value.trim());
-		} catch (NumberFormatException e) {
-			return Integer.MAX_VALUE;
-		}
-	}
-
-	// ---- uid?: the classic cheat-menu watermark: a 30 px box of seven 1 px bands, then
-	// "stray" with ".gay" in the menu colour and the stats, " | " between them, in sharp DejaVu.
-
-	/** Inside the bands: 16 px tall, text 4 px from the sides (the original's 30 / 11 minus its 7 bands). */
-	private static final float UID_INNER_H = 16f;
-	private static final float UID_INNER_PAD = 4f;
-
-	/** One grey band in screen pixels: half the scale, at least 1, so the outline stays thin. */
-	/** How many screen pixels each half of the uid? colour strip is (the watermark's, for every strip). */
-	public static int uidBarPx() {
-		return Math.max(1, (int) Math.round(uidScale()));
-	}
-
-	/** How many screen pixels one band of the uid? frame is: every uid? frame uses the watermark's. */
-	public static int uidBandPx() {
-		return band(uidScale());
-	}
-
-	private static int band(double s) {
-		return Math.max(1, (int) Math.round(s * 0.5));
-	}
-
-	/** The bands' total thickness on one side, in watermark pixels. */
-	private static float frame(double s) {
-		return UID_BANDS.length * band(s) / (float) s;
-	}
-
-	private static final int[] UID_BANDS = {10, 60, 40, 40, 40, 60, 20};
-	private static final int UID_TEXT = 0xE6FFFFFF;
-
-	/** Screen pixels per watermark pixel: sized for 1080p like the menu (125 % at 1440p). */
-	private static double uidScale() {
-		Minecraft client = Minecraft.getInstance();
-		int h = client.getWindow() == null ? 1080 : client.getWindow().getHeight();
-		return net.minecraft.util.Mth.clamp(Math.round(h / 1080.0 * 4.0) / 4.0, 1.0, 3.0);
-	}
-
-	// ---- Windows 98: a little taskbar, Start button and a tray with the stats
-
 	private static int widthTick = Integer.MIN_VALUE;
 	private static float widthCache;
-	private static String widthLook = "";
 
 	public static float width(Font font) {
 		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
 		int tick = client.player == null ? -1 : client.player.tickCount;
-		String look = dev.stray.client.ui.Looks.current();
-		if (tick == widthTick && widthCache > 0f && look.equals(widthLook)) {
+		if (tick == widthTick && widthCache > 0f) {
 			return widthCache;
 		}
 		float w = panelsWidth(font);
 		widthTick = tick;
 		widthCache = w;
-		widthLook = look;
 		return w;
 	}
 

@@ -85,14 +85,6 @@ public abstract class Term {
 		return solution.size();
 	}
 
-	public int max() {
-		return total > 0 ? total : -1;
-	}
-
-	public int done() {
-		return total == -1 ? 0 : total - remaining();
-	}
-
 	/** First column of the grid inside the 9-wide chest, the same for every terminal. */
 	public int startCol() {
 		return (9 - gridW) / 2;
@@ -425,16 +417,6 @@ public abstract class Term {
 		@Override
 		Click clickFor(int row) {
 			return row >= 0 && row < rows ? new Click(CLAY[row], 0) : null;
-		}
-
-		@Override
-		public int max() {
-			return rows;
-		}
-
-		@Override
-		public int done() {
-			return Math.max(0, buttonRow);
 		}
 
 		@Override

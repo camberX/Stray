@@ -55,13 +55,10 @@ dev/stray/client/ui/WardrobeScreen*.class
 dev/stray/client/ui/OutfitBar*.class
 dev/stray/client/ui/PetsScreen*.class
 dev/stray/client/ui/MenuSlotBinds*.class
-dev/stray/client/render/LoadoutPreview*.class
-# Movement automation: command rings, recorded movement replay, path walking, aim easing.
+# Movement automation: command rings, recorded movement replay, aim easing.
 # (Freecam's code stays: the world editor flies with it. Only the standalone freecam
 # key and /stray freecam are left out.)
 dev/stray/client/movement/CommandRing*.class
-dev/stray/client/movement/PathWalker*.class
-dev/stray/client/movement/PathFinder*.class
 dev/stray/client/mining/SmoothRotate*.class
 # Edge jump: jumps at block edges
 dev/stray/client/movement/EdgeJump*.class

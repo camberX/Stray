@@ -49,10 +49,6 @@ public final class DungeonTree {
 		}
 	}
 
-	public static UniqueRoom currentRoom() {
-		return currentRoom;
-	}
-
 	public static boolean isFairy(DoorTile door) {
 		if (currentRoom == null || lastRoom == null) {
 			return false;

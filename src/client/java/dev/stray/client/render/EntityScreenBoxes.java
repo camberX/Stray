@@ -42,10 +42,6 @@ final class EntityScreenBoxes {
 		return new Box(minX, minY, maxX - minX, maxY - minY);
 	}
 
-	static AABB bounds(LivingEntity living, Vec3 feet) {
-		return bounds(living, feet, 1.0, 1.0);
-	}
-
 	/** Collision AABB grown so a 2D box sits around the model, not inside it. */
 	static AABB boxBounds(LivingEntity living, Vec3 feet) {
 		return bounds(living, feet, 1.28, 1.12);

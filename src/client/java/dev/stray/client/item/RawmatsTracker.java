@@ -142,10 +142,6 @@ public final class RawmatsTracker {
 		snapTick = Integer.MIN_VALUE;
 	}
 
-	public static String set(String query) {
-		return set(query, 1L);
-	}
-
 	public static String set(String query, long count) {
 		String id = SkyblockRecipes.normalize(query);
 		if (id.isBlank()) {

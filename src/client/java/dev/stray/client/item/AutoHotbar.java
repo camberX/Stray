@@ -509,10 +509,6 @@ public final class AutoHotbar {
 
 	// ---------------------------------------------------------------- HUD
 
-	public static State state() {
-		return state;
-	}
-
 	/** In the middle of its swaps: Auto Pet waits with opening its menu. */
 	public static boolean midSwap() {
 		return !queue.isEmpty() && state == State.SWAPPING || locked();
@@ -538,10 +534,6 @@ public final class AutoHotbar {
 
 	public static float width(Font font) {
 		return font.width(statusText(HudLayout.editorOpen() || state == State.IDLE));
-	}
-
-	public static float height() {
-		return 9f;
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics) {

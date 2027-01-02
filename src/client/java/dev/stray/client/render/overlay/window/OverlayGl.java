@@ -62,8 +62,6 @@ final class OverlayGl implements Canvas {
 	private int fontTexture;
 	private STBTTPackedchar.Buffer chars;
 	private float ascent;
-	private int width;
-	private int height;
 	private final Vector2f tmp = new Vector2f();
 
 	void init() {
@@ -337,8 +335,6 @@ final class OverlayGl implements Canvas {
 	}
 
 	void begin(int width, int height, float scale) {
-		this.width = width;
-		this.height = height;
 		GL33C.glViewport(0, 0, width, height);
 		GL33C.glDisable(GL33C.GL_DEPTH_TEST);
 		GL33C.glDisable(GL33C.GL_CULL_FACE);
@@ -361,34 +357,6 @@ final class OverlayGl implements Canvas {
 
 	void end() {
 		flush();
-	}
-
-	/**
-	 * Darkens what was drawn as if it sat under a menu's dark background: colour becomes
-	 * colour * (1 - d) + shade * d where something was drawn; transparent pixels stay clear.
-	 */
-	void dim(float d, int shade) {
-		flush();
-		GL33C.glBlendFuncSeparate(GL33C.GL_DST_ALPHA, GL33C.GL_ONE_MINUS_SRC_ALPHA, GL33C.GL_ZERO, GL33C.GL_ONE);
-		pose.pushMatrix();
-		pose.identity();
-		int a = Math.round(Math.max(0f, Math.min(1f, d)) * 255f);
-		fill(0, 0, width, height, (a << 24) | (shade & 0xFFFFFF));
-		pose.popMatrix();
-		flush();
-		GL33C.glBlendFunc(GL33C.GL_ONE, GL33C.GL_ONE_MINUS_SRC_ALPHA);
-	}
-
-	/** Clears a window-pixel rect back to see-through (the game's GUI shows there). */
-	void erase(int x, int y, int w, int h) {
-		flush();
-		if (w <= 0 || h <= 0) {
-			return;
-		}
-		GL33C.glEnable(GL33C.GL_SCISSOR_TEST);
-		GL33C.glScissor(x, height - y - h, w, h);
-		GL33C.glClear(GL33C.GL_COLOR_BUFFER_BIT);
-		GL33C.glDisable(GL33C.GL_SCISSOR_TEST);
 	}
 
 	private void state(int newMode, int tex, boolean lin) {
@@ -619,11 +587,4 @@ final class OverlayGl implements Canvas {
 		return w * TEXT_EM / ATLAS_EM;
 	}
 
-	int width() {
-		return width;
-	}
-
-	int height() {
-		return height;
-	}
 }

@@ -3,14 +3,11 @@ package dev.stray.client.render;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mining.MiningTracker;
 import dev.stray.client.mining.ScathaTimer;
-import dev.stray.client.ui.Anim;
-import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.network.chat.Component;
 
 import java.util.List;
 
@@ -171,16 +168,6 @@ public final class MiningHudRenderer {
 		return x;
 	}
 
-	private static String compact(long value) {
-		if (value >= 1_000_000) {
-			return String.format(java.util.Locale.ROOT, "%.2fm", value / 1_000_000.0);
-		}
-		if (value >= 10_000) {
-			return String.format(java.util.Locale.ROOT, "%.1fk", value / 1_000.0);
-		}
-		return String.format(java.util.Locale.ROOT, "%,d", value);
-	}
-
 	private static List<Row> rows(MiningTracker.Snapshot snap) {
 		StrayConfig config = StrayConfig.get();
 		boolean editor = HudLayout.editorOpen();
@@ -290,10 +277,6 @@ public final class MiningHudRenderer {
 		HudChrome.panel(graphics, 0, 0, width, height, 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
 		GuiDraw.small(graphics, font, text, PAD + 1, PAD, color);
 		graphics.pose().popMatrix();
-	}
-
-	private static Component alertLine(String value) {
-		return MenuFont.body(value == null ? "" : value).copy().withStyle(style -> style.withBold(true));
 	}
 
 	private static float heightOf(MiningTracker.Snapshot snap) {

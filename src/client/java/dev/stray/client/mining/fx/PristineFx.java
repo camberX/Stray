@@ -115,16 +115,6 @@ public final class PristineFx {
 	}
 
 	// ---------------------------------------------------------------- state for tests
-	private static int lastMultiplier;
-	private static long lastCoins;
-
-	public static int lastMultiplier() {
-		return lastMultiplier;
-	}
-
-	public static long lastCoins() {
-		return lastCoins;
-	}
 
 	// ---------------------------------------------------------------- where the block was
 
@@ -177,9 +167,6 @@ public final class PristineFx {
 		ProcTracker.onProc(mult, coins);
 		if (cfg.funPristine) {
 			trigger(mult, coins, m.group(2));
-		} else {
-			lastMultiplier = mult;
-			lastCoins = coins;
 		}
 	}
 
@@ -192,8 +179,6 @@ public final class PristineFx {
 	public static void trigger(int mult, long coins, String gemType) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.player == null || mc.level == null) return;
-		lastMultiplier = mult;
-		lastCoins = coins;
 		// Only the newest proc shows its text, older ones fade out quickly (no stacked, overlapping texts).
 		long now = System.nanoTime();
 		for (Burst old : BURSTS) old.textEnd = Math.min(old.textEnd, now + 150_000_000L);
@@ -241,14 +226,6 @@ public final class PristineFx {
 		FxConfig cfg = FxConfig.get();
 		if (!cfg.procPitch) return 1f;
 		return 1f + Math.min(n * cfg.procPitchStep, cfg.procPitchMax) / 100f;
-	}
-
-	public static int streak() {
-		return streak;
-	}
-
-	public static float pitchUp() {
-		return lastPitch;
 	}
 
 	// ---------------------------------------------------------------- visuals

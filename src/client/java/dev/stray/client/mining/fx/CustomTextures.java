@@ -61,10 +61,6 @@ public final class CustomTextures {
 			this.runs = runs;
 		}
 
-		public int quads() {
-			return runs.length / 4;
-		}
-
 		int[] hued(int hue) {
 			if (hue % 360 == 0) return runs;
 			if (shiftedHue != hue) {
@@ -132,10 +128,6 @@ public final class CustomTextures {
 		return new Pack(dir.getFileName().toString(), files, unknown);
 	}
 
-	public static List<Pack> packs() {
-		return packs;
-	}
-
 	public static Pack find(String name) {
 		if (name == null || name.isEmpty()) return null;
 		for (Pack p : packs) if (p.name().equals(name)) return p;
@@ -144,10 +136,6 @@ public final class CustomTextures {
 
 	public static String[] names() {
 		return packs.stream().map(Pack::name).toArray(String[]::new);
-	}
-
-	public static String error(Path file) {
-		return ERRORS.get(file);
 	}
 
 	// ---------------------------------------------------------------- sprites

@@ -1,8 +1,6 @@
 package dev.stray.client.visual;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -118,10 +116,6 @@ final class SpaceDebris {
 		}
 	}
 
-
-	private static void corner(VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, float u, float v, int argb) {
-		consumer.addVertex(pose, x, y, z).setUv(u, v).setColor(argb);
-	}
 
 	static void clear() {
 		count = 0;

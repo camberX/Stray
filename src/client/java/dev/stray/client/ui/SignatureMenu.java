@@ -1175,19 +1175,6 @@ public final class SignatureMenu {
 		}
 	}
 
-	/** Opens a feature by name (the Theme settings' shortcuts). */
-	static void open(String name) {
-		ClickGui.Mod mod = find(name);
-		if (mod != null && listLayout()) {
-			openFloat(mod.name());
-			return;
-		}
-		if (mod != null) {
-			pickCategory(mod.column());
-			select(mod.name());
-		}
-	}
-
 	// ------------------------------------------------------------------ list layout
 
 	// NoammAddons' click GUI (CategoryPanel) in the Stray look: a panel per category, left click
@@ -1235,7 +1222,7 @@ public final class SignatureMenu {
 	 */
 	public static void dimUnderHud(GuiGraphicsExtractor graphics) {
 		dimmed = false;
-		if (hudCached || SignatureLook.glass() <= 0f || !StrayConfig.get().clickGui || !(Minecraft.getInstance().gui.screen() instanceof StrayScreen screen)) {
+		if (hudCached || SignatureLook.glass() <= 0f || !(Minecraft.getInstance().gui.screen() instanceof StrayScreen screen)) {
 			return;
 		}
 		float was = GuiDraw.alphaScale;

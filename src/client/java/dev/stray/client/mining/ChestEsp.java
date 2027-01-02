@@ -194,17 +194,6 @@ public final class ChestEsp {
 		return critView;
 	}
 
-	public void drop(Mark mark) {
-		if (mark == null) {
-			return;
-		}
-		synchronized (crits) {
-			if (crits.remove(mark)) {
-				dirty = true;
-			}
-		}
-	}
-
 	public Mark nearestChest(Vec3 from) {
 		Mark best = null;
 		double bestDist = Double.MAX_VALUE;
@@ -342,8 +331,6 @@ public final class ChestEsp {
 		public double boxY;
 		public double boxZ;
 		public boolean hasBox;
-		public boolean moved;
-		public long boxAt;
 
 		private Mark(BlockPos pos, double x, double y, double z, long born) {
 			this.pos = pos;
@@ -358,23 +345,11 @@ public final class ChestEsp {
 		}
 
 		private void placeBox(double nx, double ny, double nz, long now) {
-			if (hasBox && !nearBox(nx, ny, nz, 0.15)) {
-				moved = true;
-			}
 			boxX = nx;
 			boxY = ny;
 			boxZ = nz;
 			hasBox = true;
-			boxAt = now;
 			born = now;
-		}
-
-		public boolean consumeMove() {
-			if (!moved) {
-				return false;
-			}
-			moved = false;
-			return true;
 		}
 
 		private boolean nearCurrent(double ox, double oy, double oz, double radius) {

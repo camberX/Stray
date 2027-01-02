@@ -212,10 +212,6 @@ public final class KnifeGpu {
 		}
 	}
 
-	public static void queue(RenderType type, Mesh mesh, boolean blade, Matrix4f pose, Matrix4f toView, Matrix4f[] skin, int light) {
-		queue(type, mesh, blade, pose, toView, skin, light, null, null);
-	}
-
 	/**
 	 * Records a knife draw for the batch being built (called from the knife's custom geometry, right
 	 * after Minecraft prepared its batch). Bone matrices are written now, before the render pass.

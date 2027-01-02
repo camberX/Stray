@@ -36,7 +36,6 @@ public final class DungeonMap {
 	private static final Pattern SECRETS = Pattern.compile("(\\d+)/(\\d+) Secrets");
 	private static final Pattern PUZZLES = Pattern.compile("Puzzles: \\((\\d)\\)");
 	public static int maxPuzzleCount;
-	public static boolean started;
 	private static final Map<String, MapPlayer> PLAYERS = new LinkedHashMap<>();
 	private static ClientLevel lastLevel;
 	private static boolean wasInDungeon;
@@ -108,7 +107,6 @@ public final class DungeonMap {
 			dev.stray.client.dungeon.SecretWaypoints.reset();
 		}
 		maxPuzzleCount = 0;
-		started = false;
 	}
 
 	private static void syncPlayers(Minecraft client) {
@@ -161,7 +159,6 @@ public final class DungeonMap {
 		if (data == null || !MapUtils.calibrate(data)) {
 			return;
 		}
-		started = true;
 		updateRooms(client, data);
 		updatePlayers(data);
 	}

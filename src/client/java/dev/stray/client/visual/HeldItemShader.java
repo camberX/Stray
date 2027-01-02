@@ -133,10 +133,6 @@ public final class HeldItemShader {
 		return active() && context != null && context.firstPerson();
 	}
 
-	public static boolean applies(ItemDisplayContext context) {
-		return appliesFill(context);
-	}
-
 	public static boolean playerFill() {
 		return playerFillDepth > 0;
 	}
@@ -193,10 +189,6 @@ public final class HeldItemShader {
 
 	public static boolean isFillItem(Object submit) {
 		return submit != null && !FILL_ITEMS.isEmpty() && FILL_ITEMS.contains(submit);
-	}
-
-	public static void pushPlayerFill() {
-		pushPlayerFill(null);
 	}
 
 	public static void pushPlayerFill(LivingEntityRenderState state) {
@@ -786,10 +778,6 @@ public final class HeldItemShader {
 		}
 	}
 
-	public static Vector4fc colorModulator() {
-		return colorModulator(null);
-	}
-
 	public static Vector4fc colorModulator(RenderPipeline pipeline) {
 		StrayConfig config = StrayConfig.get();
 		if (isBladePipeline(pipeline)) {
@@ -832,10 +820,6 @@ public final class HeldItemShader {
 			return StrayConfig.clamp(fillOrPlayer().shaderOutline, 0.15f, 1.50f);
 		}
 		return StrayConfig.clamp(config.heldItemShaderOutline, 0.15f, 1.50f);
-	}
-
-	public static Vector3fc modelOffset() {
-		return modelOffset(null);
 	}
 
 	public static Vector3fc modelOffset(RenderPipeline pipeline) {

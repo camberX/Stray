@@ -1,14 +1,11 @@
 package dev.stray.client.render;
 
-import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class HudChrome {
 
 	private static boolean hudPass;
-	/** This draw skips accent strokes. Inventory HUD minimal uses it. */
-	private static boolean neutralOutline;
 
 	private HudChrome() {
 	}
@@ -59,21 +56,7 @@ public final class HudChrome {
 		return element == null || HudLayout.background(element);
 	}
 
-	/** HUD text drawn in the Shadow style (Google Sans Flex, no shadow): true while the HUD draws. */
-	public static boolean shadowInk() {
-		return hudPass;
-	}
-
 	public static void neutralOutline(boolean neutral) {
-		neutralOutline = neutral;
-	}
-
-	/** Black, or the accent color when accent outlines are on. */
-	public static int outline() {
-		if (neutralOutline) {
-			return 0xFF000000;
-		}
-		return StrayConfig.get().accentOutlines ? Theme.ACCENT : 0xFF000000;
 	}
 
 	public static void panel(

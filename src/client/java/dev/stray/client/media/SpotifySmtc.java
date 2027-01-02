@@ -87,10 +87,6 @@ public final class SpotifySmtc {
 			return Math.min(this.durationMs, this.positionMs + Math.max(0, elapsed));
 		}
 
-		public String durationLabel() {
-			return this.durationMs <= 0L ? "" : format(this.durationMs);
-		}
-
 		public String timeLabel() {
 			return format(this.displayPositionMs()) + " / " + format(this.durationMs);
 		}
@@ -124,10 +120,6 @@ public final class SpotifySmtc {
 	public static Track live() {
 		Track value = INSTANCE.track.get();
 		return value == null ? Track.NONE : value;
-	}
-
-	public static String identity() {
-		return INSTANCE.lastTrackKey;
 	}
 
 	private void tickEnabled(boolean enabled) {

@@ -106,16 +106,6 @@ public final class NucleusAlerts {
 		allToolsShown = false;
 	}
 
-	private static int owned(Map<String, String> set) {
-		int n = 0;
-		for (String id : set.keySet()) {
-			if (lastCounts.getOrDefault(id, 0) > 0) {
-				n++;
-			}
-		}
-		return n;
-	}
-
 	private static void check(Minecraft client, Map<String, Integer> counts, Map<String, String> set, String heading, int color) {
 		for (Map.Entry<String, String> entry : set.entrySet()) {
 			int now = counts.getOrDefault(entry.getKey(), 0);

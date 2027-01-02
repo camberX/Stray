@@ -19,7 +19,6 @@ public final class GemModels {
 
 	/** Gem cuts, smallest to biggest. */
 	public static final int ROUGH = 0, FLAWED = 1, FINE = 2, FLAWLESS = 3, PERFECT = 4;
-	public static final String[] TIER_NAMES = {"Rough", "Flawed", "Fine", "Flawless", "Perfect"};
 
 	public static final String[] GEM_TYPES = {"Ruby", "Amber", "Sapphire", "Jade", "Amethyst", "Topaz", "Jasper",
 			"Opal", "Onyx", "Aquamarine", "Citrine", "Peridot"};

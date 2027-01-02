@@ -56,10 +56,6 @@ final class Openings {
 		NAMES.put(p.hash, name);
 	}
 
-	static int count() {
-		return NAMES.size();
-	}
-
 	/** The name of this exact position, or null. */
 	static String name(Position p) {
 		return NAMES.get(p.hash);

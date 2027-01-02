@@ -50,10 +50,6 @@ public final class ConfigStore {
 	private ConfigStore() {
 	}
 
-	public static Path dir() {
-		return DIR;
-	}
-
 	/** Saved configs, newest first. Read from disk once, then after every change. */
 	public static List<Entry> list() {
 		List<Entry> current = cache;

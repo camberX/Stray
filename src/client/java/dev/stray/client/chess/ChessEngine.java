@@ -135,10 +135,6 @@ public final class ChessEngine {
 		return cancelled;
 	}
 
-	public long nodes() {
-		return nodes;
-	}
-
 	public Found search(Position position, int maxDepth, long millis) {
 		return search(position, maxDepth, millis, 0);
 	}

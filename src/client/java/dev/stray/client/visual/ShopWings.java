@@ -70,7 +70,4 @@ public final class ShopWings {
 		return uuid == null ? null : WINGS.get(uuid);
 	}
 
-	public static void clear() {
-		WINGS.clear();
-	}
 }

@@ -1278,11 +1278,6 @@ public final class SpaceRoof {
 
 	// ------------------------------------------------------------------ baking and drawing
 
-	/** UV carries the shader's inside value and the opacity; the colour is the tint. */
-	private static void vertex(VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, int rgb, float inside, float opacity) {
-		consumer.addVertex(pose, x, y, z).setUv(inside, opacity).setColor(0xFF000000 | rgb);
-	}
-
 	/**
 	 * The room's layers in the world: a fully opaque quad per cell, and on every block in the
 	 * {@code fade} blocks under a layer (walls, pillars, hanging pieces, stairs), sky on each

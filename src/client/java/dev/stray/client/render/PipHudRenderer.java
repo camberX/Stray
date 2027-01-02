@@ -19,10 +19,6 @@ public final class PipHudRenderer {
 	public static void init() {
 	}
 
-	public static boolean showing() {
-		return StrayConfig.get().pipEnabled && (PipCapture.hasFrame() || HudLayout.editorOpen());
-	}
-
 	public static float drawWidth() {
 		return WIDTH + PAD * 2f;
 	}

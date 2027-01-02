@@ -24,7 +24,6 @@ import dev.stray.client.farming.FarmKeys;
 import dev.stray.client.hunting.LassoReel;
 import dev.stray.client.farming.FarmingHud;
 import dev.stray.client.farming.ComposterTracker;
-import dev.stray.client.farming.JacobContestTracker;
 import dev.stray.client.account.AccountStore;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
@@ -53,7 +52,6 @@ import dev.stray.client.mining.ScathaTimer;
 import dev.stray.client.movement.AotvSim;
 import dev.stray.client.movement.CommandRingCommands;
 import dev.stray.client.movement.CommandRings;
-import dev.stray.client.movement.PathWalker;
 import dev.stray.client.pip.PipCapture;
 import dev.stray.client.mining.MiningTracker;
 import dev.stray.client.mining.TitaniumTracker;
@@ -121,7 +119,6 @@ public final class StrayClient implements ClientModInitializer {
 	private static boolean itemAppearancesLoaded;
 	private static boolean wasGui;
 	private static boolean wasLoadouts;
-	private static boolean wasLoadoutSwap;
 	private static boolean wasWardrobe;
 	private static boolean wasProfile;
 	private static boolean wasFreecam;
@@ -151,7 +148,6 @@ public final class StrayClient implements ClientModInitializer {
 		StrayConfig config = StrayConfig.get();
 		wasGui = menuKeyHeld(config.openGuiKey);
 		wasLoadouts = menuKeyHeld(config.openLoadoutsKey);
-		wasLoadoutSwap = menuKeyHeld(config.loadoutSwapKey);
 		if (!dev.stray.Edition.LEGIT) { LoadoutSwap.syncEdge(); }
 		if (!dev.stray.Edition.LEGIT) { EmptyVacuum.syncEdge(); }
 		PestPlotTp.syncEdge();
@@ -202,7 +198,6 @@ public final class StrayClient implements ClientModInitializer {
 		}
 		dev.stray.client.editor.WorldEditor.init();
 		StrayLive.init();
-		if (!dev.stray.Edition.LEGIT) { PathWalker.init(); }
 		if (!dev.stray.Edition.LEGIT) { CommandRings.init(); }
 		dev.stray.client.visual.combat.KillBurst.init();
 		dev.stray.client.visual.combat.SalvationBeam.init();
@@ -662,7 +657,6 @@ public final class StrayClient implements ClientModInitializer {
 			if (!dev.stray.Edition.LEGIT) { WardrobeScreen.tickSwap(client); }
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.ui.PetsScreen.tick(client); }
 			NoCursorReset.tick(client);
-			JacobContestTracker.tick(client);
 			ComposterTracker.tick(client);
 			PestCooldown.tick(client);
 			StrayDebug.tick(client);
@@ -684,7 +678,6 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.dungeon.EtherwarpAim.tick(client);
 			}
 			if (!dev.stray.Edition.LEGIT) { CommandRings.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { PathWalker.tick(client); }
 			PipCapture.tick(client);
 			AotvSim.tick();
 			ShopCape.tick();
@@ -716,7 +709,6 @@ public final class StrayClient implements ClientModInitializer {
 			dev.stray.client.chat.ChatStacker.onWorldChange();
 			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.EtherwarpAim.onWorldChange(); }
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
-			if (!dev.stray.Edition.LEGIT) { PathWalker.stop(false); }
 			NucleusAlerts.reset();
 		});
 
@@ -738,7 +730,6 @@ public final class StrayClient implements ClientModInitializer {
 			LassoReel.reset();
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
-			JacobContestTracker.reset();
 			ComposterTracker.reset();
 			SkyblockProfileApi.load();
 			ShopCape.onJoin();
@@ -760,7 +751,6 @@ public final class StrayClient implements ClientModInitializer {
 			LassoReel.reset();
 			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
-			JacobContestTracker.reset();
 			ComposterTracker.reset();
 			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
 			ConnectionPing.reset();
@@ -881,7 +871,6 @@ public final class StrayClient implements ClientModInitializer {
 		}
 		wasGui = gui;
 		wasLoadouts = loadouts;
-		wasLoadoutSwap = swapLoadout;
 		wasWardrobe = wardrobe;
 		wasProfile = profile;
 		wasFreecam = freecam;

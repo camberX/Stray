@@ -6,7 +6,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.dungeon.LeapMenu;
 import dev.stray.client.mixin.CameraAccessor;
 import dev.stray.client.mixin.GameRendererAccessor;
@@ -273,9 +272,4 @@ public final class PovCapture {
 		return new MainTarget(w, h);
 	}
 
-	/** Party members are looked up by their tab name; kept here so the view code stays small. */
-	public static DungeonParty.Member member(int index) {
-		LeapMenu.Entry entry = index >= 0 && index < 4 ? LeapMenu.players()[index] : null;
-		return entry == null ? null : entry.player();
-	}
 }

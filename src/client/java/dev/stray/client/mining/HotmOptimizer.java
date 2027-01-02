@@ -4,7 +4,6 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.ToDoubleFunction;
 
 /**
  * Works out which Heart of the Mountain perks to level for one activity with the powder and tokens
@@ -115,10 +114,6 @@ public final class HotmOptimizer {
 
 	public static int tokens(int hotm, int core) {
 		return TIER_TOKENS[Math.clamp(hotm, 0, 10)] + CORE_TOKENS[Math.clamp(core, 0, 10)];
-	}
-
-	public static long coreCost(int level) {
-		return CORE_COST[level];
 	}
 
 	public static int corePowder(int level) {

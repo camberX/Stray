@@ -13,8 +13,6 @@
  */
 package dev.stray.client.cs2.s2.zstd;
 
-
-
 import java.util.Arrays;
 
 import static dev.stray.client.cs2.s2.zstd.BitInputStream.peekBits;
@@ -937,13 +935,6 @@ public class ZstdFrameDecompressor
                 contentSize,
                 dictionaryId,
                 hasChecksum);
-    }
-
-    public static long getDecompressedSize(final Object inputBase, final long inputAddress, final long inputLimit)
-    {
-        long input = inputAddress;
-        input += verifyMagic(inputBase, input, inputLimit);
-        return readFrameHeader(inputBase, input, inputLimit).contentSize;
     }
 
     static int verifyMagic(Object inputBase, long inputAddress, long inputLimit)

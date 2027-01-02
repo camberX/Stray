@@ -12,19 +12,15 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 public final class ShadowLook {
 	public static int TEXT = 0xFFEEF1F5;
 	public static int MUTED = 0xFF8A94A0;
-	public static int FAINT = 0xFF5A636E;
 	public static int LINE = 0x1CFFFFFF;
 	public static int CARD = 0x0EFFFFFF;
 	public static int CARD_HOVER = 0x1AFFFFFF;
-	public static int SELECTED = 0x22FFFFFF;
-	public static int SELECTED_LINE = 0x30FFFFFF;
 	private static final int BLACK = 0x050709;
 
 	/** Corner radii, so every Shadow surface rounds the same way: menus and screens, HUD panels, controls, slots. */
 	public static final float WINDOW_R = 12f;
 	public static final float HUD_R = 8f;
 	public static final float CONTROL_R = 6f;
-	public static final float SLOT_R = 3f;
 
 	private ShadowLook() {
 	}
@@ -41,12 +37,9 @@ public final class ShadowLook {
 	static void look() {
 		TEXT = SignatureLook.TEXT;
 		MUTED = SignatureLook.MUTED;
-		FAINT = SignatureLook.FAINT;
 		LINE = SignatureLook.LINE;
 		CARD = SignatureLook.RAISED;
 		CARD_HOVER = SignatureLook.PICKED;
-		SELECTED = SignatureLook.PICKED;
-		SELECTED_LINE = SignatureLook.accent();
 		FILL = Theme.withAlpha(SignatureLook.BG, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.2f, 1f) * 255f));
 	}
 
@@ -63,11 +56,6 @@ public final class ShadowLook {
 	/** A window or HUD panel: shadow outside the edge, translucent black inside, hairline edge. */
 	/** A panel: frosted behind when the Blur setting is on (menus, screens, HUD and chat alike). */
 	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill) {
-		panel(graphics, x, y, w, h, radius, fill, true);
-	}
-
-	/** A menu window; the same as {@link #panel}. */
-	public static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill) {
 		panel(graphics, x, y, w, h, radius, fill, true);
 	}
 
@@ -236,22 +224,4 @@ public final class ShadowLook {
 		at[0] = i + 8;
 	}
 
-	/** A row, button or slot inside a panel: no shadow, faint white fill. */
-	public static void card(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, boolean hover, boolean selected) {
-		if (w < 1f || h < 1f) {
-			return;
-		}
-		SignatureLook.control(graphics, x, y, w, h, hover, selected);
-		return;
-
-	}
-
-	/** A pill switch: white with a dark knob when on, a faint track when off; {@code t} fades it. */
-	public static void toggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float k, float t) {
-		float half = h * 0.5f;
-		GuiDraw.roundedFine(graphics, x, y, w, h, half, Anim.fade(Anim.mix(0x26FFFFFF, 0xFFEEF1F5, k), t));
-		float knobR = half - 1.6f;
-		float kx = x + half + k * (w - h);
-		GuiDraw.circle(graphics, kx, y + half, knobR, Anim.fade(Anim.mix(0xFFB8C0CA, 0xFF0B0E13, k), t));
-	}
 }

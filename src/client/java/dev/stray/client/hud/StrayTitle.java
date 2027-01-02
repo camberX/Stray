@@ -56,10 +56,6 @@ public final class StrayTitle {
 			0xFF000000 | rgb, System.currentTimeMillis() + Math.max(0, durationMs), offset, scale, shadow);
 	}
 
-	public static void clear() {
-		shown = null;
-	}
-
 	/** The title showing now, to take down later with {@link #clear(Object)}; null when none is. */
 	public static Object current() {
 		return shown;
@@ -70,12 +66,6 @@ public final class StrayTitle {
 		if (title != null && shown == title) {
 			shown = null;
 		}
-	}
-
-	/** True while a title is showing (vanilla titles are hidden meanwhile so they don't overlap). */
-	public static boolean active() {
-		Shown current = shown;
-		return current != null && System.currentTimeMillis() < current.until;
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics) {

@@ -18,7 +18,6 @@ public final class UniqueRoom {
 	public final RoomData data;
 	public final String name;
 	public final String[] nameLines;
-	public Integer highestBlock;
 	private int foundSecrets;
 	private boolean boundsDirty = true;
 	public float maxWidth;

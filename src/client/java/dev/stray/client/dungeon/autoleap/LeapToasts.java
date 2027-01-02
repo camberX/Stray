@@ -1,11 +1,9 @@
 package dev.stray.client.dungeon.autoleap;
 
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.ui.Looks;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.Theme;
-import dev.stray.client.ui.UidLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -56,11 +54,6 @@ public final class LeapToasts {
 	private static final java.util.function.Supplier<ItemStack> PEARL = dev.stray.client.item.SafeStacks.lazy(() -> Items.ENDER_PEARL);
 
 	private LeapToasts() {
-	}
-
-	/** A leap note as it would go to chat ("§aLeaping to §fArcher"); its first colour picks the kind. */
-	public static void push(String source, String text) {
-		push(source, text, null);
 	}
 
 	/** {@link #push(String, String)} with the player it was about, whose face the banner shows. */

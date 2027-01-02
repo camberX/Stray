@@ -36,14 +36,4 @@ public final class MenuSlotBinds {
 		return name.length() > 4 ? name.substring(0, 4) : name;
 	}
 
-	public static String hint() {
-		String[] keys = StrayConfig.normalizeMenuSlotKeys(StrayConfig.get().menuSlotKeys);
-		String[] defaults = StrayConfig.defaultMenuSlotKeys();
-		for (int i = 0; i < keys.length; i++) {
-			if (!defaults[i].equals(keys[i])) {
-				return "Slot keys";
-			}
-		}
-		return "1-9, 0, -, =";
-	}
 }

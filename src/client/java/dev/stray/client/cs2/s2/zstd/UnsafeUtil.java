@@ -40,10 +40,6 @@ final class UnsafeUtil {
 			((byte[]) base)[(int) a] = v;
 		}
 
-		void putShort(Object base, long a, short v) {
-			S.set((byte[]) base, (int) a, v);
-		}
-
 		void putInt(Object base, long a, int v) {
 			I.set((byte[]) base, (int) a, v);
 		}

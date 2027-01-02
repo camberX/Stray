@@ -54,12 +54,6 @@ public final class Freecam {
 		}
 	}
 
-	public static void set(boolean on) {
-		if (on != active) {
-			toggle();
-		}
-	}
-
 	public static void enable() {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
@@ -264,13 +258,6 @@ public final class Freecam {
 	/** Unit vector the camera looks along. */
 	public static Vec3 look() {
 		return Vec3.directionFromRotation(pitch, yaw);
-	}
-
-	public static void teleport(Vec3 pos) {
-		x = prevX = pos.x;
-		y = prevY = pos.y;
-		z = prevZ = pos.z;
-		velocity = Vec3.ZERO;
 	}
 
 	private static void releaseMovementKeys(Minecraft client) {

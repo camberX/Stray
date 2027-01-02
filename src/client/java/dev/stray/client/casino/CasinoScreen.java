@@ -34,10 +34,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private int primary2;
 	private int onPrimary;
 	private int surface;
-	private int surfaceLow;
 	private int container;
 	private int containerHigh;
-	private int containerHighest;
 	private int line;
 	private int TEXT;
 	private int MUTED;
@@ -48,8 +46,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private static final int CARD_RED = 0xFFD62F3A;
 	private static final int FELT_TOP = 0xFF17694A;
 	private static final int FELT_BOTTOM = 0xFF0A3524;
-	/** Window and control corners: the main menu's. */
-	private static final float R = dev.stray.client.ui.SignatureLook.WINDOW_R;
 	private static final float CR = dev.stray.client.ui.SignatureLook.CONTROL_R;
 
 	private static final int W = 460;
@@ -138,7 +134,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	// blackjack state
 	private JsonObject bj;
 	private final List<DCard> cards = new ArrayList<>();
-	private float bjRevealAt;
 
 	// roulette state
 	private int chip = 1;
@@ -152,7 +147,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 	private int rouletteNumber = -1;
 	private float rouletteDoneAt = -10f;
 	private long rouletteWin;
-	private JsonObject rouletteResult;
 	private final List<String> rouletteHistory = new ArrayList<>();
 
 	public CasinoScreen() {
@@ -248,10 +242,8 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		primary2 = primary;
 		onPrimary = dev.stray.client.ui.SignatureLook.onAccent();
 		surface = dev.stray.client.ui.SignatureLook.BG;
-		surfaceLow = dev.stray.client.ui.SignatureLook.BG;
 		container = dev.stray.client.ui.SignatureLook.RAISED;
 		containerHigh = dev.stray.client.ui.SignatureLook.PICKED;
-		containerHighest = 0xFF222222;
 		line = dev.stray.client.ui.SignatureLook.LINE;
 		TEXT = dev.stray.client.ui.SignatureLook.TEXT;
 		MUTED = dev.stray.client.ui.SignatureLook.MUTED;
@@ -964,9 +956,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		}
 		cards.clear();
 		cards.addAll(next);
-		if (done) {
-			bjRevealAt = lastCardTime();
-		}
 	}
 
 	private DCard take(List<DCard> pool, String code, boolean dealer, int index) {
@@ -1252,7 +1241,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 				setStatus(r.error(), true);
 				return;
 			}
-			rouletteResult = r.body();
 			int number = r.body().get("number").getAsInt();
 			planRoll(number);
 			rouletteNumber = -1;
@@ -1620,11 +1608,6 @@ public final class CasinoScreen extends Screen implements dev.stray.client.ui.Sc
 		float w = tw(lbl, T.BODY) + 20;
 		button(g, mx, my, x, y, w, h, lbl, on, false, null, action);
 		return x + w + 6;
-	}
-
-	/** A label pill; returns its right edge. */
-	private float badge(GuiGraphicsExtractor g, float x, float y, String lbl, int bg, int fg) {
-		return badge(g, x, y, 16, lbl, bg, bg, fg);
 	}
 
 	private float badge(GuiGraphicsExtractor g, float x, float y, float h, String lbl, int from, int to, int fg) {

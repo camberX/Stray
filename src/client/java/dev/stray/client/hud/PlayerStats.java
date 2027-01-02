@@ -36,7 +36,6 @@ public final class PlayerStats {
 	/** 0 while the action bar shows no vitality. */
 	public static int maxVitality;
 	public static int stacks;
-	public static String stackSymbol = "";
 	/** "+12.5 Combat (1,234/5,000)", or empty. */
 	public static String skill = "";
 	/** How far that skill's level is, 0 to 1. */
@@ -130,7 +129,6 @@ public final class PlayerStats {
 		m = STACKS.matcher(plain);
 		found = m.find();
 		stacks = found ? number(m.group(1)) : 0;
-		stackSymbol = found ? m.group(2) : "";
 		mark(drop, m, found && hide != null && hide.stacks);
 		m = SKILL.matcher(plain);
 		found = m.find();

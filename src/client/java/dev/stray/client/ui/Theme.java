@@ -8,8 +8,6 @@ public final class Theme {
 	public static int WINDOW = 0xFF0B0E14;
 	public static int WINDOW_SOLID = 0xFF0B0E14;
 	public static int SHEET = 0xEB0B0E14;
-	public static int SIDEBAR = 0xB3142032;
-	public static int NAV_PILL = 0xE01E5F8C;
 	public static int CARD = 0xFF12151C;
 	public static int CARD_HOVER = 0xFF171B24;
 	public static int LINE = 0xFF1C2430;
@@ -22,15 +20,12 @@ public final class Theme {
 	public static int HUD_TRACK = 0xFF1A222C;
 	public static int HUD_CARD = 0xFF12151C;
 	public static int HUD_CARD_HOVER = 0xFF171B24;
-	public static int HUD_PANEL = 0xFF0B1118;
 	public static int TEXT = 0xFFF2F4F7;
 	public static int MUTED = 0xFF8A9AAB;
 	public static int HEADER = 0xFFC4CED8;
 	public static int OFF = 0xFF3D4A58;
 	public static int DANGER = 0xFFE8B86D;
 	public static int WARN = 0xFFF5C16C;
-	public static float WINDOW_RADIUS = ShadowLook.WINDOW_R;
-	public static float PILL_RADIUS = 8f;
 
 	public static final Swatch[] PRESETS = {
 		new Swatch("Cyan", 0x2FB5FF),
@@ -72,56 +67,26 @@ public final class Theme {
 
 		ACCENT = 0xFF000000 | accent;
 		ACCENT_DIM = 0xFF000000 | mix(accent, pane, 0.42f);
-		if (StrayConfig.get().guiDesignControl()) {
-			int glass = ControlChrome.paneRgb();
-			int pill = ControlChrome.pillRgb();
-			WINDOW_SOLID = 0xFF000000 | glass;
-			WINDOW = ControlChrome.windowFill();
-			SHEET = Theme.withAlpha(glass, 210);
-			CARD = ControlChrome.cardFill();
-			CARD_HOVER = Theme.withAlpha(pill, Math.min(255, ((ControlChrome.cardFill() >>> 24) & 0xFF) + 28));
-			LINE = Theme.withAlpha(0xFFFFFF, ControlChrome.darkText() ? 48 : 32);
-			TRACK = ControlChrome.TRACK;
-			PANEL = ControlChrome.searchFill();
-			HUD_WINDOW = ControlChrome.hudFill();
-			HUD_LINE = LINE;
-			HUD_LINE_NEUTRAL = HUD_LINE;
-			HUD_TRACK = TRACK;
-			HUD_CARD = CARD;
-			HUD_CARD_HOVER = CARD_HOVER;
-			HUD_PANEL = PANEL;
-			OFF = Theme.withAlpha(mix(pill, 0x000000, 0.25f), 160);
-			TEXT = ControlChrome.text();
-			MUTED = ControlChrome.muted();
-			HEADER = TEXT;
-			NAV_PILL = ControlChrome.selectedFill();
-			SIDEBAR = ControlChrome.railFill();
-			shadow(hudOpacity, opacity);
-			look();
-			applyAccentOutlines(ACCENT & 0xFFFFFF);
-			return;
-		}
-		TEXT = 0xFFF2F4F7;
-		MUTED = 0xFF8A9AAB;
-		WINDOW_SOLID = 0xFF000000 | pane;
-		WINDOW = withAlpha(pane, paneA);
-		SHEET = withAlpha(pane, Math.max(paneA, 232));
-		CARD = withAlpha(mix(pane, 0xFFFFFF, 0.055f), paneA);
-		CARD_HOVER = withAlpha(mix(pane, 0xFFFFFF, 0.10f), paneA);
-		LINE = withAlpha(mix(pane, 0xFFFFFF, 0.14f), Math.max(paneA, 90));
-		TRACK = withAlpha(mix(pane, 0xFFFFFF, 0.08f), paneA);
-		PANEL = withAlpha(mix(pane, 0x000000, 0.18f), paneA);
-		HUD_WINDOW = withAlpha(pane, hudA);
-		HUD_LINE = withAlpha(mix(pane, 0xFFFFFF, 0.14f), Math.max(hudA, 90));
+		int glass = ControlChrome.paneRgb();
+		int pill = ControlChrome.pillRgb();
+		WINDOW_SOLID = 0xFF000000 | glass;
+		WINDOW = ControlChrome.windowFill();
+		SHEET = Theme.withAlpha(glass, 210);
+		CARD = ControlChrome.cardFill();
+		CARD_HOVER = Theme.withAlpha(pill, Math.min(255, ((ControlChrome.cardFill() >>> 24) & 0xFF) + 28));
+		LINE = Theme.withAlpha(0xFFFFFF, ControlChrome.darkText() ? 48 : 32);
+		TRACK = ControlChrome.TRACK;
+		PANEL = ControlChrome.searchFill();
+		HUD_WINDOW = ControlChrome.hudFill();
+		HUD_LINE = LINE;
 		HUD_LINE_NEUTRAL = HUD_LINE;
-		HUD_TRACK = withAlpha(mix(pane, 0xFFFFFF, 0.08f), hudA);
-		HUD_CARD = withAlpha(mix(pane, 0xFFFFFF, 0.055f), hudA);
-		HUD_CARD_HOVER = withAlpha(mix(pane, 0xFFFFFF, 0.10f), hudA);
-		HUD_PANEL = withAlpha(mix(pane, 0x000000, 0.18f), hudA);
-		OFF = withAlpha(mix(pane, 0xFFFFFF, 0.22f), paneA);
-		HEADER = 0xFF000000 | mix(0xC4CED8, pane, 0.10f);
-		NAV_PILL = withAlpha(mix(pane, accent, 0.55f), Math.round(230 * opacity));
-		SIDEBAR = withAlpha(mix(0x101820, pane, 0.45f), Math.round(185 * opacity));
+		HUD_TRACK = TRACK;
+		HUD_CARD = CARD;
+		HUD_CARD_HOVER = CARD_HOVER;
+		OFF = Theme.withAlpha(mix(pill, 0x000000, 0.25f), 160);
+		TEXT = ControlChrome.text();
+		MUTED = ControlChrome.muted();
+		HEADER = TEXT;
 		shadow(hudOpacity, opacity);
 		look();
 		applyAccentOutlines(ACCENT & 0xFFFFFF);
@@ -129,7 +94,6 @@ public final class Theme {
 
 	/** uid? and Expressive repaint every shared colour after Shadow's: the whole UI follows the look. */
 	private static void look() {
-		WINDOW_RADIUS = ShadowLook.WINDOW_R;
 		// Stray: near-black, hairlines, warm off-white text, the chosen accent.
 		int accent = SignatureLook.accent();
 		int hudA = Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f) * 255);
@@ -149,14 +113,10 @@ public final class Theme {
 		HUD_TRACK = SignatureLook.TRACK;
 		HUD_CARD = SignatureLook.RAISED;
 		HUD_CARD_HOVER = SignatureLook.PICKED;
-		HUD_PANEL = 0xFF0A0A0A;
 		TEXT = SignatureLook.TEXT;
 		MUTED = SignatureLook.MUTED;
 		HEADER = SignatureLook.TEXT;
 		OFF = SignatureLook.FAINT;
-		NAV_PILL = SignatureLook.PICKED;
-		SIDEBAR = 0xFF0A0A0A;
-		WINDOW_RADIUS = SignatureLook.WINDOW_R;
 		ShadowLook.look();
 	}
 
@@ -169,7 +129,6 @@ public final class Theme {
 		HUD_TRACK = 0x14FFFFFF;
 		HUD_CARD = ShadowLook.CARD;
 		HUD_CARD_HOVER = ShadowLook.CARD_HOVER;
-		HUD_PANEL = 0x10000000;
 		WINDOW = ShadowLook.FILL;
 		SHEET = ShadowLook.fill(Math.max(opacity, 0.92f));
 		CARD = ShadowLook.CARD;
@@ -181,8 +140,6 @@ public final class Theme {
 		TEXT = ShadowLook.TEXT;
 		MUTED = ShadowLook.MUTED;
 		HEADER = ShadowLook.TEXT;
-		NAV_PILL = ShadowLook.SELECTED;
-		SIDEBAR = 0x0AFFFFFF;
 	}
 
 	private static void applyAccentOutlines(int accent) {

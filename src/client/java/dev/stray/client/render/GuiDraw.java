@@ -1,7 +1,6 @@
 package dev.stray.client.render;
 
 import dev.stray.Stray;
-import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.StrayScreen;
 import dev.stray.client.ui.Theme;
@@ -1024,14 +1023,6 @@ public final class GuiDraw {
 		}
 	}
 
-	public static void roundLeft(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int color) {
-		float r = Math.min(radius, Math.min(w, h) / 2f);
-		fillSmooth(graphics, x + r, y, w - r, h, color);
-		fillSmooth(graphics, x, y + r, r, h - 2f * r, color);
-		corner(graphics, x, y, r, 0f, 0f, color);
-		corner(graphics, x, y + h - r, r, 0f, CIRCLE_HALF, color);
-	}
-
 	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, int outline) {
 		panel(graphics, x, y, w, h, radius, fill, outline, 0);
 	}
@@ -1052,19 +1043,7 @@ public final class GuiDraw {
 		int accent,
 		boolean accentRight
 	) {
-		if (StrayConfig.get().guiDesignControl()) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, radius, fill);
-			return;
-		}
-		rounded(graphics, x, y, w, h, radius, outline);
-		rounded(graphics, x + 1, y + 1, w - 2, h - 2, Math.max(0.5f, radius - 1f), fill);
-		if ((accent & 0xFF000000) != 0) {
-			if (accentRight) {
-				accentRight(graphics, x, y, w, h, radius, 3f, accent);
-			} else {
-				accentLeft(graphics, x, y, h, radius, 3f, accent);
-			}
-		}
+		GuiDraw.roundedFine(graphics, x, y, w, h, radius, fill);
 	}
 
 	/**
@@ -1075,19 +1054,6 @@ public final class GuiDraw {
 	public static void sheet(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, int outline) {
 		rounded(graphics, x, y, w, h, radius, fill);
 		roundedOutline(graphics, x, y, w, h, radius, outline, 0.5f);
-	}
-
-	public static void gradientRim(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float radius,
-		int high,
-		int low
-	) {
-		ringOutline(graphics, x, y, w, h, radius, high, low);
 	}
 
 	private static int mixArgb(int from, int to, float t) {
@@ -1191,102 +1157,6 @@ public final class GuiDraw {
 			return;
 		}
 		ringOutline(graphics, x, y, w, h, r, color, color);
-	}
-
-	/**
-	 * Vertical left rail of the panel's full height. The outer edge follows the
-	 * rounded silhouette; nothing is drawn along the top or bottom edges.
-	 */
-	public static void accentLeft(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float h,
-		float radius,
-		float thickness,
-		int accent
-	) {
-		float t = Math.max(1.5f, thickness);
-		float r = Math.min(radius, h * 0.5f);
-		if (r < 0.75f) {
-			fill(graphics, x, y, t, h, accent);
-			return;
-		}
-		// Keep the strip narrower than the radius so the rail never runs onto the top/bottom.
-		float strip = Math.min(t, Math.max(1f, r - 0.35f));
-		float mid = h - 2f * r;
-		if (mid > 0.5f) {
-			fill(graphics, x, y + r, strip, mid, accent);
-		}
-		cornerBand(graphics, x, y, r, strip, 0f, 0f, accent);
-		cornerBand(graphics, x, y + h - r, r, strip, 0f, CIRCLE_HALF, accent);
-	}
-
-	/**
-	 * Vertical right rail of the panel's full height. Mirrors {@link #accentLeft} so a HUD
-	 * pane on the right edge can keep its rail against the screen.
-	 */
-	public static void accentRight(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float radius,
-		float thickness,
-		int accent
-	) {
-		float t = Math.max(1.5f, thickness);
-		float r = Math.min(radius, h * 0.5f);
-		if (r < 0.75f) {
-			fill(graphics, x + w - t, y, t, h, accent);
-			return;
-		}
-		float strip = Math.min(t, Math.max(1f, r - 0.35f));
-		float mid = h - 2f * r;
-		if (mid > 0.5f) {
-			fill(graphics, x + w - strip, y + r, strip, mid, accent);
-		}
-		int regionU = Math.max(1, Math.round((strip / r) * CIRCLE_HALF));
-		float u = CIRCLE_TEX - regionU;
-		cornerBand(graphics, x + w - strip, y, r, strip, u, 0f, accent);
-		cornerBand(graphics, x + w - strip, y + h - r, r, strip, u, CIRCLE_HALF, accent);
-	}
-
-	/** Left {@code thickness} pixels of a quarter-circle so the rail follows the arc without wrapping. */
-	private static void cornerBand(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float radius,
-		float thickness,
-		float u,
-		float v,
-		int color
-	) {
-		if (radius <= 0 || thickness <= 0) {
-			return;
-		}
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(thickness, radius);
-		int regionU = Math.max(1, Math.round((thickness / radius) * CIRCLE_HALF));
-		graphics.blit(
-			RenderPipelines.GUI_TEXTURED,
-			CIRCLE,
-			0,
-			0,
-			u,
-			v,
-			1,
-			1,
-			regionU,
-			CIRCLE_HALF,
-			CIRCLE_TEX,
-			CIRCLE_TEX,
-			fade(color)
-		);
-		graphics.pose().popMatrix();
 	}
 
 	/**
@@ -1400,10 +1270,6 @@ public final class GuiDraw {
 
 	public static void brand(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, int color) {
 		title(graphics, font, value, x, y, color);
-	}
-
-	public static void brandSmall(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, int color) {
-		menu(graphics, font, value, x, y, color);
 	}
 
 	public static void hud(GuiGraphicsExtractor graphics, Font font, Component value, float x, float y, int color) {
@@ -1559,38 +1425,11 @@ public final class GuiDraw {
 		return mouseX >= x && mouseX <= x + w && mouseY >= y && mouseY <= y + h;
 	}
 
-	public static String compass(float deltaYaw) {
-		float wrapped = wrapDegrees(deltaYaw);
-		float abs = Math.abs(wrapped);
-		if (abs < 18) {
-			return "ahead";
-		}
-		if (abs > 162) {
-			return "behind";
-		}
-		return wrapped < 0 ? "left" : "right";
-	}
-
 	public static String meters(double distance) {
 		if (distance < 10) {
 			return String.format(Locale.ROOT, "%.1fm", distance);
 		}
 		return String.format(Locale.ROOT, "%.0fm", distance);
-	}
-
-	public static float wrapDegrees(float value) {
-		float wrapped = value % 360.0f;
-		if (wrapped >= 180.0f) {
-			wrapped -= 360.0f;
-		}
-		if (wrapped < -180.0f) {
-			wrapped += 360.0f;
-		}
-		return wrapped;
-	}
-
-	public static void knob(GuiGraphicsExtractor graphics, float cx, float cy, float radius, int color) {
-		circle(graphics, cx, cy, radius, color);
 	}
 
 	public static void pill(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int color) {

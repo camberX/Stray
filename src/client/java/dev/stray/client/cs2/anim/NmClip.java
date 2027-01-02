@@ -59,10 +59,6 @@ public final class NmClip {
 		}
 	}
 
-	public int bones() {
-		return tracks.length;
-	}
-
 	@SuppressWarnings("unchecked")
 	private static float[] range(Object o) {
 		if (!(o instanceof Map<?, ?> m)) {

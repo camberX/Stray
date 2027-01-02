@@ -39,8 +39,6 @@ import java.util.UUID;
  * extracted state only — in-world rendering is unchanged.
  */
 public final class PlayerPreview {
-	private static final float NAME_PAD = 20f;
-	private static final float HINT_PAD = 16f;
 	/** A standing player's height in blocks. */
 	private static final float BODY = 1.8f;
 	/** What a worn head and the hat layer reach over that, so the clip box leaves room for them. */
@@ -66,33 +64,6 @@ public final class PlayerPreview {
 		public static Gear none() {
 			return new Gear(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY);
 		}
-	}
-
-	public static Drawn draw(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view
-	) {
-		return draw(graphics, x, y, w, h, yaw, pitch, view, Gear.none(), true);
-	}
-
-	public static Drawn drawEquipped(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear
-	) {
-		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, 62f, null);
 	}
 
 	public static Drawn drawEquipped(
@@ -227,58 +198,6 @@ public final class PlayerPreview {
 		float height = (BODY + (noamm.halo() == null ? HEAD : 0.4f)) * tall;
 		float span = (noamm.wings() == null ? 1.1f : 2.2f) * wide;
 		return new Fit(height, Math.min(maxSize, (w - 4f) / span));
-	}
-
-	public static Drawn draw(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear,
-		boolean strip
-	) {
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
-		if (player == null || view == null) {
-			return null;
-		}
-		float scale = Math.max(0.35f, view.scale);
-		if (w < 24f || h < 40f) {
-			return null;
-		}
-		EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-		EntityRenderState state = dispatcher.extractEntity(player, 1f);
-		state.shadowPieces.clear();
-		state.outlineColor = 0;
-		state.nameTag = null;
-		freeze(state, yaw, pitch, strip ? Gear.none() : gear, strip);
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, 62f, 20f, 16f, 44f, 4.5f);
-	}
-
-	public static Drawn drawEntity(
-		GuiGraphicsExtractor graphics,
-		EntityRenderState state,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		float minBody
-	) {
-		if (state == null || view == null || w < 16f || h < 24f) {
-			return null;
-		}
-		state.shadowPieces.clear();
-		state.outlineColor = 0;
-		state.nameTag = null;
-		freeze(state, yaw, pitch, Gear.none(), true);
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, Math.max(0.35f, view.scale), minBody, 48f, NAME_PAD, HINT_PAD, 44f, 4.5f);
 	}
 
 	/**

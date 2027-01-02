@@ -7,7 +7,6 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mining.SmoothRotate;
 import dev.stray.client.net.ServerTicks;
 import dev.stray.client.net.SlotGuard;
-import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.util.Chat;
 import dev.stray.client.visual.combat.CombatColors;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;

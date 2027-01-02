@@ -2,7 +2,6 @@ package dev.stray.client.ui;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
-import dev.stray.client.render.GuiFrostBlur;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
@@ -14,34 +13,17 @@ import net.minecraft.world.entity.player.PlayerSkin;
 public final class ControlChrome {
 	public static final int TEXT = 0xFF1C1C1E;
 	public static final int MUTED = 0x991C1C1E;
-	public static final int LIGHT_TEXT = 0xFFF5F5F7;
-	public static final int LIGHT_MUTED = 0x99EBEBF0;
 	public static final int TRACK = 0x59FFFFFF;
 	public static final int KNOB = 0xFFFFFFFF;
 	public static final float WINDOW_R = 24f;
-	public static final float CARD_R = 18f;
-	public static final float RAIL_INSET = 10f;
 	public static final float RAIL_W = 56f;
 
 	private ControlChrome() {
 	}
 
-	public static boolean on() {
-		return false;
-	}
-
 	public static int hudFill() {
 		float hud = StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.20f, 1f);
 		return Theme.withAlpha(paneRgb(), Math.round(paneOpacity() * hud * 255f));
-	}
-
-	/** Stray surfaces: a raised card for rows and buttons, the main menu's window for anything bigger. */
-	public static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill) {
-		if (h <= 40f) {
-			SignatureLook.control(graphics, x, y, w, h, fill == Theme.CARD_HOVER, false);
-		} else {
-			SignatureLook.window(graphics, x, y, w, h, 1f);
-		}
 	}
 
 	public static int paneRgb() {
@@ -97,23 +79,8 @@ public final class ControlChrome {
 		return Theme.withAlpha(pillRgb(), pillAlpha());
 	}
 
-	public static int railFill() {
-		return cardFill();
-	}
-
-	public static float railRadius() {
-		return Math.max(8f, WINDOW_R - RAIL_INSET);
-	}
-
 	public static int accent() {
 		return Theme.ACCENT;
-	}
-
-	public static int selectedFill() {
-		int rgb = darkText()
-			? Theme.mix(paneRgb(), 0x000000, 0.22f)
-			: Theme.mix(paneRgb(), 0xFFFFFF, 0.22f);
-		return Theme.withAlpha(rgb, Math.round(Math.min(0.56f, paneOpacity() + 0.16f) * 255f));
 	}
 
 	private static int pillAlpha() {
@@ -129,99 +96,6 @@ public final class ControlChrome {
 
 	public static int clipFill() {
 		return Theme.withAlpha(paneRgb(), Math.min(255, Math.round(paneOpacity() * 255f) + 48));
-	}
-
-	public static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		surface(graphics, x, y, w, h, WINDOW_R);
-	}
-
-	public static void card(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		surface(graphics, x, y, w, h, CARD_R);
-	}
-
-	public static void rail(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		surface(graphics, x, y, w, h, railRadius());
-	}
-
-	public static void search(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		surface(graphics, x, y, w, h, h * 0.5f);
-	}
-
-	/**
-	 * The control menu's copy of liquid-glass-react: no tint, a 12px drop shadow,
-	 * and the lens blit (light blur, scale-70 displacement, specular rim).
-	 */
-	private static void surface(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		if (w < 2f || h < 2f) {
-			return;
-		}
-		float r = Math.min(Math.max(4f, radius), Math.min(w, h) * 0.5f);
-		GuiDraw.roundedFine(graphics, x, y + 16f, w, h, r, 0x12000000);
-		GuiDraw.roundedFine(graphics, x, y + 10f, w, h, r, 0x18000000);
-		GuiDraw.roundedFine(graphics, x, y + 6f, w, h, r, 0x24000000);
-		GuiFrostBlur.blitLiquid(graphics, x, y, w, h, r);
-	}
-
-	public static void rim(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		int hi;
-		int lo;
-		if (StrayConfig.get().accentOutlines) {
-			int accent = Theme.ACCENT & 0xFFFFFF;
-			hi = Theme.withAlpha(accent, darkText() ? 210 : 190);
-			lo = Theme.withAlpha(accent, darkText() ? 78 : 58);
-		} else {
-			hi = Theme.withAlpha(0xFFFFFF, darkText() ? 58 : 40);
-			lo = Theme.withAlpha(0xFFFFFF, darkText() ? 16 : 11);
-		}
-		GuiDraw.gradientRim(graphics, x, y, w, h, radius, hi, lo);
-	}
-
-	public static void sheet(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		surface(graphics, x, y, w, h, 16f);
-	}
-
-	/** Click GUI column backdrop. Same lens as the control menu. */
-	public static void backdrop(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		surface(graphics, x, y, w, h, radius);
-	}
-
-	/**
-	 * Liquid-glass pane: a dark fallback, the lens, then a tint. Shine 1 matches
-	 * the click GUI columns. Smaller cards should pass a lower shine.
-	 */
-	public static void glassPane(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float radius,
-		float shine,
-		int tint
-	) {
-		if (w < 2f || h < 2f) {
-			return;
-		}
-		float r = Math.min(Math.max(1.5f, radius), Math.min(w, h) * 0.5f);
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, 0x66000000);
-		lens(graphics, x, y, w, h, r, shine);
-		if ((tint & 0xFF000000) != 0) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, r, tint);
-		}
-	}
-
-	/** Liquid-glass lens without the column drop shadow. */
-	public static void lens(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius) {
-		lens(graphics, x, y, w, h, radius, 1f);
-	}
-
-	/** @param shine specular strength, 0 to 1. 1 matches the column and category panes. */
-	public static void lens(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float shine) {
-		if (w < 2f || h < 2f) {
-			return;
-		}
-		float r = Math.min(Math.max(1.5f, radius), Math.min(w, h) * 0.5f);
-		GuiFrostBlur.blitLiquid(graphics, x, y, w, h, r, shine);
 	}
 
 	public static void face(GuiGraphicsExtractor graphics, float x, float y, float size, PlayerSkin skin) {
@@ -245,11 +119,6 @@ public final class ControlChrome {
 		}
 		ClientAsset.Texture body = skin.body();
 		return body.texturePath();
-	}
-
-	/** The click GUI's switch. */
-	public static void toggle(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {
-		SignatureLook.toggle(graphics, x, y, w, h, t);
 	}
 
 	public static void slider(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float t) {

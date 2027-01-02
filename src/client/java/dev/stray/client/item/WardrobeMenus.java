@@ -85,17 +85,6 @@ public final class WardrobeMenus {
 			return sets != null && !sets.isEmpty();
 		}
 
-		public ArmorSet selected() {
-			if (sets == null) {
-				return null;
-			}
-			for (ArmorSet set : sets) {
-				if (set.selected()) {
-					return set;
-				}
-			}
-			return null;
-		}
 	}
 
 	private static final Pattern PAGE = Pattern.compile("\\((\\d+)\\s*/\\s*(\\d+)\\)");

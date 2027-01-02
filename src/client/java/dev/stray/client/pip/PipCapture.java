@@ -30,7 +30,6 @@ public final class PipCapture {
 	private static int texW;
 	private static int texH;
 	private static boolean registered;
-	private static volatile String status = "Pick a window";
 	private static WindowInfo cached;
 	private static long cachedAt;
 	private static int[] recycle;
@@ -48,10 +47,6 @@ public final class PipCapture {
 		return PipWin32.available();
 	}
 
-	public static String status() {
-		return status;
-	}
-
 	public static List<WindowInfo> windows() {
 		if (!supported()) {
 			return List.of();
@@ -62,14 +57,6 @@ public final class PipCapture {
 			Stray.LOGGER.debug("PiP window list failed", exception);
 			return List.of();
 		}
-	}
-
-	public static String currentTitle() {
-		StrayConfig config = StrayConfig.get();
-		if (config.pipWindowTitle != null && !config.pipWindowTitle.isBlank()) {
-			return config.pipWindowTitle;
-		}
-		return "None";
 	}
 
 	private static List<WindowInfo> listed = List.of();
@@ -104,13 +91,11 @@ public final class PipCapture {
 		cachedAt = System.nanoTime();
 		FRAME.set(null);
 		DIRTY.set(false);
-		status = next.title();
 	}
 
 	public static void cycleWindow() {
 		List<WindowInfo> list = windows();
 		if (list.isEmpty()) {
-			status = supported() ? "No windows found" : "Windows only";
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
@@ -128,7 +113,6 @@ public final class PipCapture {
 		cachedAt = System.nanoTime();
 		FRAME.set(null);
 		DIRTY.set(false);
-		status = next.title();
 	}
 
 	public static void tick(Minecraft client) {
@@ -226,7 +210,6 @@ public final class PipCapture {
 			try {
 				grab();
 			} catch (Throwable exception) {
-				status = "Capture failed";
 				Stray.LOGGER.debug("PiP capture failed", exception);
 			}
 			int fps = StrayConfig.clamp(StrayConfig.get().pipFps, 15, 60);
@@ -240,13 +223,11 @@ public final class PipCapture {
 
 	private static void grab() {
 		if (!supported()) {
-			status = "Windows only";
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
 		WindowInfo target = resolve(config);
 		if (target == null) {
-			status = "Pick a window";
 			return;
 		}
 		int[] size = new int[2];
@@ -258,13 +239,11 @@ public final class PipCapture {
 		int[] argb = PipWin32.capture(target.id(), size, back);
 		if (argb == null || size[0] < 1 || size[1] < 1) {
 			cached = null;
-			status = "Can't capture";
 			return;
 		}
 		recycle = shown != null && shown.argb != argb ? shown.argb : null;
 		FRAME.set(new Frame(argb, size[0], size[1], target.title()));
 		DIRTY.set(true);
-		status = target.title();
 		if (!target.title().equals(config.pipWindowTitle)) {
 			config.pipWindowTitle = target.title();
 			config.pipWindowId = target.id();

@@ -78,19 +78,6 @@ public final class SkyblockLore {
 		return READY.get(norm(id));
 	}
 
-	public static boolean loading(String id) {
-		if (id == null || id.isBlank()) {
-			return false;
-		}
-		String key = norm(id);
-		return PENDING.containsKey(key) && !READY.containsKey(key);
-	}
-
-	public static boolean failed(String id) {
-		Snapshot snapshot = snapshot(id);
-		return snapshot != null && !snapshot.present();
-	}
-
 	public static String skin(String id) {
 		Snapshot snapshot = snapshot(id);
 		if (snapshot == null || snapshot.skinHash() == null) {

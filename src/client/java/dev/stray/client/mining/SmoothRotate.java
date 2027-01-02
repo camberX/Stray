@@ -24,10 +24,6 @@ public final class SmoothRotate {
 		return Mth.clamp(pitch, -90f, 90f);
 	}
 
-	public static float lerp(float from, float to, float t) {
-		return from + (to - from) * t;
-	}
-
 	public static Rotation to(Vec3 from, Vec3 target) {
 		double dx = target.x - from.x;
 		double dy = target.y - from.y;
@@ -69,8 +65,4 @@ public final class SmoothRotate {
 		player.forceSetRotation(yaw, false, pitch, false);
 	}
 
-	public static boolean close(Rotation current, Rotation target, float tolerance) {
-		return Math.abs(normalizeYaw(current.yaw - target.yaw)) <= tolerance
-			&& Math.abs(current.pitch - target.pitch) <= tolerance;
-	}
 }

@@ -392,53 +392,6 @@ public final class HudLayout {
 		}
 	}
 
-	public static void reset(Id id) {
-		boxTick = Integer.MIN_VALUE;
-		StrayConfig config = StrayConfig.get();
-		StrayConfig.HudSlot slot = slot(id);
-		if (slot != null) {
-			slot.x = -1f;
-			slot.y = -1f;
-			return;
-		}
-		switch (id) {
-			case WATERMARK -> {
-				config.hudWatermarkX = -1f;
-				config.hudWatermarkY = -1f;
-			}
-			case INVENTORY -> {
-				config.hudInventoryX = -1f;
-				config.hudInventoryY = -1f;
-			}
-			case MUSIC -> {
-				config.hudMusicX = -1f;
-				config.hudMusicY = -1f;
-			}
-			case PIP -> {
-				config.hudPipX = -1f;
-				config.hudPipY = -1f;
-			}
-			case RAWMATS -> {
-				config.hudRawmatsX = -1f;
-				config.hudRawmatsY = -1f;
-			}
-			case MINING -> {
-				config.hudMiningX = -1f;
-				config.hudMiningY = -1f;
-			}
-			case CRYSTAL_MAP -> {
-				config.hudCrystalMapX = -1f;
-				config.hudCrystalMapY = -1f;
-			}
-			case COMPOSTER -> {
-				config.hudComposterX = -1f;
-				config.hudComposterY = -1f;
-			}
-			default -> {
-			}
-		}
-	}
-
 	public static boolean enabled(Id id) {
 		StrayConfig config = StrayConfig.get();
 		return switch (id) {

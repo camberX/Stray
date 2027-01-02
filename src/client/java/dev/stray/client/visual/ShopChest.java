@@ -18,10 +18,6 @@ public final class ShopChest {
 	private ShopChest() {
 	}
 
-	public static void set(UUID uuid, boolean on) {
-		set(uuid, on, 1f, 0f);
-	}
-
 	public static void set(UUID uuid, boolean on, float size, float y) {
 		if (uuid == null) {
 			return;

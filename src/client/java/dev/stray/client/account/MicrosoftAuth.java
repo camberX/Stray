@@ -40,14 +40,6 @@ final class MicrosoftAuth {
 		return loginRefreshToken(refreshToken, null, null, null);
 	}
 
-	static Session loginRefreshToken(String refreshToken, String clientId) throws Exception {
-		return loginRefreshToken(refreshToken, clientId, null, null);
-	}
-
-	static Session loginRefreshToken(String refreshToken, String clientId, MsaEnvironment environment) throws Exception {
-		return loginRefreshToken(refreshToken, clientId, environment, null);
-	}
-
 	static Session loginRefreshToken(String refreshToken, String clientId, MsaEnvironment environment, String scope) throws Exception {
 		JavaAuthManager.Builder builder = JavaAuthManager.create(HTTP);
 		if (clientId != null && !clientId.isBlank()) {

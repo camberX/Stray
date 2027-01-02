@@ -1,6 +1,5 @@
 package dev.stray.client.mixin;
 
-import dev.stray.client.movement.PathWalker;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.KeyboardInput;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,9 +16,6 @@ public abstract class KeyboardInputMixin extends ClientInput {
 			return;
 		}
 		if (!dev.stray.Edition.LEGIT) {
-			if (PathWalker.walking()) {
-				PathWalker.applyInput(this);
-			}
 			dev.stray.client.movement.EdgeJump.applyInput(this);
 			dev.stray.client.item.AutoHotbar.lockInput(this);
 		}

@@ -1,8 +1,6 @@
 package dev.stray.client.visual;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
@@ -124,10 +122,6 @@ final class SpaceDust {
 		}
 	}
 
-
-	private static void corner(VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, float u, float v, int argb) {
-		consumer.addVertex(pose, x, y, z).setUv(u, v).setColor(argb);
-	}
 
 	/** Fades in, twinkles, fades out at the end of its life (fast once it has landed). */
 	private static float alpha(int i, float partial) {

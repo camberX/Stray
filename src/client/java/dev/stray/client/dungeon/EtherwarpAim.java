@@ -141,10 +141,6 @@ public final class EtherwarpAim {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
 	}
 
-	public static boolean active() {
-		return StrayConfig.get().etherwarpAim;
-	}
-
 	public static void onWorldChange() {
 		WaitPoints.clear();
 		DungeonRooms.reset();

@@ -3835,8 +3835,4 @@ public class ProfileViewerScreen extends Screen {
 		}
 	}
 
-	@FunctionalInterface
-	private interface RowDraw {
-		void draw(int index, float x, float y, float w);
-	}
 }

@@ -22,12 +22,6 @@ public final class EditionGate {
 		dev.stray.client.editor.WorldEditor.enable();
 	}
 
-	public static void toggleFreecam() {
-		if (!Edition.LEGIT) {
-			dev.stray.client.movement.Freecam.toggle();
-		}
-	}
-
 	/** Scroll changes the freecam speed while it is on. */
 	public static boolean freecamScroll(double amount) {
 		return dev.stray.client.movement.Freecam.scroll(amount);
@@ -64,11 +58,4 @@ public final class EditionGate {
 		return screen;
 	}
 
-	/** "1-9" or the remapped keys that pick loadout and wardrobe slots. */
-	public static String slotHint() {
-		if (!Edition.LEGIT) {
-			return dev.stray.client.ui.MenuSlotBinds.hint();
-		}
-		return "";
-	}
 }
