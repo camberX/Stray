@@ -575,7 +575,7 @@ public final class SlayerHudRenderer {
 		return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60);
 	}
 
-	static String shortNumber(double v) {
+	public static String shortNumber(double v) {
 		double a = Math.abs(v);
 		if (a >= 1e9) {
 			return trim(v / 1e9) + "B";

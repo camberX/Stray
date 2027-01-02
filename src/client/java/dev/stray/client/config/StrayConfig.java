@@ -442,6 +442,16 @@ public final class StrayConfig {
 	public boolean corpseEsp = false;
 	public boolean corpseEspThroughWalls = true;
 	public boolean corpseEspHideLooted = false;
+	/** Corpse profit: a chat line per looted corpse and a running total. */
+	public boolean corpseProfit = false;
+	public boolean corpseProfitChat = true;
+	public boolean corpseProfitHud = true;
+	/** An index into CorpseProfit.PRICES. */
+	public int corpseProfitPrice = 0;
+	/** The HUD counts this session instead of all time. */
+	public boolean corpseProfitSession = true;
+	public int corpseProfitRows = 5;
+	public java.util.Map<String, dev.stray.client.mining.CorpseProfit.Totals> corpseProfitData = new java.util.HashMap<>();
 	public boolean titaniumEspAll = false;
 	/** Commission ESP: also show the gemstones an unfinished "… Gemstone Collector" commission needs. */
 	public boolean commissionEspGems = true;
@@ -1263,6 +1273,7 @@ public final class StrayConfig {
 	public HudSlot slotPowderMining = new HudSlot();
 	public HudSlot slotProcTracker = new HudSlot();
 	public HudSlot slotCollection = new HudSlot();
+	public HudSlot slotCorpseProfit = new HudSlot();
 	public HudSlot slotAutoHotbar = new HudSlot();
 	public HudSlot slotM4Timer = new HudSlot();
 	public HudSlot slotM4Bear = new HudSlot();
@@ -2447,6 +2458,11 @@ public final class StrayConfig {
 				loaded.slotPowderMining = hudSlot(loaded.slotPowderMining);
 				loaded.slotProcTracker = hudSlot(loaded.slotProcTracker);
 				loaded.slotCollection = hudSlot(loaded.slotCollection);
+				loaded.slotCorpseProfit = hudSlot(loaded.slotCorpseProfit);
+				if (loaded.corpseProfitData == null) {
+					loaded.corpseProfitData = new java.util.HashMap<>();
+				}
+				loaded.corpseProfitData.values().removeIf(totals -> totals == null || totals.items == null);
 				loaded.collectionTracked = loaded.collectionTracked == null ? "" : loaded.collectionTracked;
 				if (loaded.marketRecentAuction == null) {
 					loaded.marketRecentAuction = new java.util.ArrayList<>();

@@ -146,7 +146,7 @@ public final class CompactChestChat {
 	}
 
 	/** A reward line without the four-space indent. */
-	private static Component trimmed(Component reward) {
+	static Component trimmed(Component reward) {
 		MutableComponent out = Component.empty();
 		boolean[] leading = {true};
 		reward.visit((style, part) -> {

@@ -28,19 +28,22 @@ import java.util.regex.Pattern;
 /** Corpse ESP: boxes and labels on Glacite Mineshaft corpses, by type, greyed out once looted. */
 public final class CorpseEsp {
 	public enum Type {
-		LAPIS("Lapis", 0x5555FF, "LAPIS_ARMOR_HELMET"),
-		TUNGSTEN("Tungsten", 0xAAAAAA, "MINERAL_HELMET"),
-		UMBER("Umber", 0xFFAA00, "ARMOR_OF_YOG_HELMET"),
-		VANGUARD("Vanguard", 0xFFFFFF, "VANGUARD_HELMET");
+		LAPIS("Lapis", 0x5555FF, "LAPIS_ARMOR_HELMET", null),
+		TUNGSTEN("Tungsten", 0xAAAAAA, "MINERAL_HELMET", "TUNGSTEN_KEY"),
+		UMBER("Umber", 0xFFAA00, "ARMOR_OF_YOG_HELMET", "UMBER_KEY"),
+		VANGUARD("Vanguard", 0xFFFFFF, "VANGUARD_HELMET", "SKELETON_KEY");
 
 		final String label;
 		final int rgb;
 		final String helmet;
+		/** The key it takes, or null when it opens without one. */
+		final String key;
 
-		Type(String label, int rgb, String helmet) {
+		Type(String label, int rgb, String helmet, String key) {
 			this.label = label;
 			this.rgb = rgb;
 			this.helmet = helmet;
+			this.key = key;
 		}
 
 		static Type ofHelmet(String id) {

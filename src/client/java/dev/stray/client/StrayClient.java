@@ -251,6 +251,7 @@ public final class StrayClient implements ClientModInitializer {
 				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.mining.PowderProgress.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.collection.CollectionTracker.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				dev.stray.client.mining.CorpseProfit.onChat(message);
 				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				SkyblockProfileApi.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
 				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
@@ -577,6 +578,7 @@ public final class StrayClient implements ClientModInitializer {
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseProfit::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.chess.ChessNet::tick);
@@ -758,6 +760,7 @@ public final class StrayClient implements ClientModInitializer {
 			TitaniumTracker.get().clear();
 			dev.stray.client.mining.GemstoneTracker.get().clear();
 			dev.stray.client.render.MiningWorldRenderer.onWorldChange();
+			dev.stray.client.mining.CorpseProfit.onWorldChange();
 			ChestEsp.get().clear();
 			PestEsp.reset();
 			PestCooldown.reset();

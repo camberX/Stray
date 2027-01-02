@@ -84,6 +84,7 @@ public class StrayScreen extends Screen {
 		COMMISSIONS("Commissions", 5),
 		TITANIUM("Commission ESP", 9),
 		CORPSE_ESP("Corpse ESP", 2),
+		CORPSE_PROFIT("Corpse profit", 7),
 		GEMSTONE("Gemstone ESP", 9),
 		CRYSTAL("CH waypoints", 5),
 		METAL("Metal detector", 1),
@@ -2309,6 +2310,23 @@ public class StrayScreen extends Screen {
 					y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Keep digging", config.autoExcavatorRepeat, v -> config.autoExcavatorRepeat = v);
 					slider(graphics, font, ix, y, iw, "Close delay", config.autoExcavatorReopen + "ms", (config.autoExcavatorReopen - 300) / 2700f, v -> config.autoExcavatorReopen = snapInt(300 + v * 2700f, 300, 3000, 50));
 				}
+			}
+			case CORPSE_PROFIT -> {
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chat message", config.corpseProfitChat, v -> config.corpseProfitChat = v);
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "corpseprice", "Loot price", dev.stray.client.mining.CorpseProfit.PRICES, config.corpseProfitPrice == 1 ? 1 : 0, i -> {
+					config.corpseProfitPrice = i;
+					dev.stray.client.mining.CorpseProfit.refresh();
+				});
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "HUD", config.corpseProfitHud, v -> config.corpseProfitHud = v);
+				if (config.corpseProfitHud) {
+					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "corpsecount", "HUD counts", new String[]{"All time", "This session"}, config.corpseProfitSession ? 1 : 0, i -> {
+						config.corpseProfitSession = i == 1;
+						dev.stray.client.mining.CorpseProfit.refresh();
+					});
+					y = slider(graphics, font, ix, y, iw, "Item rows", String.valueOf(config.corpseProfitRows), config.corpseProfitRows / 12f, v -> config.corpseProfitRows = snapInt(v * 12f, 0, 12, 1));
+				}
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Reset session", () -> dev.stray.client.mining.CorpseProfit.reset(false));
+				clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Reset all time", () -> dev.stray.client.mining.CorpseProfit.reset(true));
 			}
 			case CORPSE_ESP -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Hide looted", config.corpseEspHideLooted, v -> config.corpseEspHideLooted = v);
