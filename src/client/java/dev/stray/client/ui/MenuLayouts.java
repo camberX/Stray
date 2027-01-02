@@ -101,12 +101,13 @@ public final class MenuLayouts {
 
 	/** The current screen is one of these menus, so the HUD would only show between its buttons. */
 	public static boolean hidesHud() {
-		return active() && Minecraft.getInstance().gui.screen() == screen && (arranged || dialog || screen instanceof StatsScreen || screen instanceof CreateWorldScreen);
+		return LoadingLook.applies(Minecraft.getInstance().gui.screen())
+			|| active() && Minecraft.getInstance().gui.screen() == screen && (arranged || dialog || screen instanceof StatsScreen || screen instanceof CreateWorldScreen);
 	}
 
 	/** Molten's text stands on the left, so its backgrounds are darker there. */
 	public static boolean leftShade() {
-		return active() && style() == StrayTitleScreen.MOLTEN && arranged();
+		return active() && style() == StrayTitleScreen.MOLTEN && (arranged() || LoadingLook.is(Minecraft.getInstance().gui.screen()));
 	}
 
 	private static int style() {
@@ -131,6 +132,10 @@ public final class MenuLayouts {
 		screen = now;
 		style = style();
 		if (!now.getClass().getName().startsWith("net.minecraft.")) {
+			return;
+		}
+		if (LoadingLook.is(now)) {
+			loading(now);
 			return;
 		}
 		List<AbstractWidget> texts = new ArrayList<>();
@@ -175,6 +180,20 @@ public final class MenuLayouts {
 			hub(buttons, icons);
 		} else {
 			list(lists, fields.isEmpty() ? null : fields.get(0), buttons, icons);
+		}
+	}
+
+	/** A loading screen's text is drawn by LoadingLook; a button it has goes under that. */
+	private static void loading(Screen now) {
+		for (GuiEventListener child : now.children()) {
+			if (child instanceof AbstractButton button) {
+				float s = LoadingLook.scale(now);
+				float w = 120;
+				float x = style == StrayTitleScreen.MOLTEN ? 58 * s : (now.width - w) * 0.5f;
+				place(button, Role.ACTION, x, LoadingLook.buttonY(now, style), w, 20);
+			} else if (child instanceof AbstractWidget text) {
+				text.visible = false;
+			}
 		}
 	}
 
@@ -510,6 +529,10 @@ public final class MenuLayouts {
 		if (style == StrayTitleScreen.MOLTEN) {
 			MoltenMenu.frame(now, mouseX, mouseY);
 		}
+		if (LoadingLook.is(now)) {
+			LoadingLook.draw(graphics, now, style);
+			return;
+		}
 		if (dialog) {
 			dialog(graphics, now);
 			return;
@@ -567,7 +590,7 @@ public final class MenuLayouts {
 		}
 	}
 
-	private static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float on, boolean shadow) {
+	static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float on, boolean shadow) {
 		boolean see = SignatureLook.glass() > 0f && GuiFrostBlur.ready();
 		if (shadow) {
 			ShadowLook.shadow(graphics, x, y, w, h, r, 12, 0x60);
@@ -881,7 +904,7 @@ public final class MenuLayouts {
 		return true;
 	}
 
-	private static void label(GuiGraphicsExtractor graphics, String text, float x, float y, float scale, int color, boolean big) {
+	public static void label(GuiGraphicsExtractor graphics, String text, float x, float y, float scale, int color, boolean big) {
 		Font font = Minecraft.getInstance().font;
 		GuiDraw.exactUnits = latin(text) ? 1f : 0f;
 		graphics.pose().pushMatrix();
@@ -897,7 +920,7 @@ public final class MenuLayouts {
 		GuiDraw.exactUnits = 0f;
 	}
 
-	private static float width(String text, float scale, boolean big) {
+	public static float width(String text, float scale, boolean big) {
 		Font font = Minecraft.getInstance().font;
 		// Measured at the size it's drawn at: letters land on whole pixels there.
 		GuiDraw.exactUnits = latin(text) ? scale : 0f;
@@ -906,7 +929,7 @@ public final class MenuLayouts {
 		return w;
 	}
 
-	private static String cut(String text, float max) {
+	static String cut(String text, float max) {
 		if (width(text, 1f, false) <= max) {
 			return text;
 		}

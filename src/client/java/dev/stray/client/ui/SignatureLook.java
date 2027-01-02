@@ -82,7 +82,7 @@ public final class SignatureLook {
 	/** Glass, 0..1: how see-through the windows are (the Glass slider). */
 	public static float glass() {
 		StrayConfig config = StrayConfig.get();
-		return config == null ? 0f : Math.max(0, Math.min(100, config.strayGlass)) / 100f;
+		return config == null || LoadingLook.hidesWorld() ? 0f : Math.max(0, Math.min(100, config.strayGlass)) / 100f;
 	}
 
 	/** A window fill made see-through by Glass: at full, 30 % of its own alpha is left. */

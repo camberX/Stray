@@ -16,6 +16,8 @@
 		"AbstractClientPlayerMixin",
 		"AbstractSoundInstanceMixin",
 		"AbstractSelectionListMixin",
+		"ConnectScreenMixin",
+		"LevelLoadingScreenMixin",
 		"MenuRowWidthMixin",
 		"MenuRowTextMixin",
 		"MenuLinesTextMixin",

@@ -83,6 +83,11 @@ public abstract class ScreenMixin {
 	@Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
 	private void stray$starfield(GuiGraphicsExtractor graphics, float delta, CallbackInfo ci) {
 		Screen self = (Screen) (Object) this;
+		if (dev.stray.client.ui.LoadingLook.applies(self)) {
+			dev.stray.client.ui.LoadingLook.background(graphics, self);
+			ci.cancel();
+			return;
+		}
 		if (!MenuChrome.applies(self) || !MenuChrome.outOfWorld()) {
 			return;
 		}
@@ -105,7 +110,12 @@ public abstract class ScreenMixin {
 		if (!MenuChrome.applies(self)) {
 			return;
 		}
-		if (!MenuChrome.outOfWorld()) {
+		if (dev.stray.client.ui.LoadingLook.applies(self)) {
+			// The game leaves the panorama out while a world is loaded, except on these two.
+			if (!MenuChrome.outOfWorld() && !(self instanceof net.minecraft.client.gui.screens.LevelLoadingScreen) && !(self instanceof net.minecraft.client.gui.screens.GenericMessageScreen)) {
+				dev.stray.client.ui.LoadingLook.background(graphics, self);
+			}
+		} else if (!MenuChrome.outOfWorld()) {
 			dev.stray.client.render.TitleBackdrop.overWorld(graphics, width, height);
 		}
 		ci.cancel();
