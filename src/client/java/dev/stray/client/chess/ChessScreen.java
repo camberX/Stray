@@ -650,22 +650,21 @@ public final class ChessScreen extends Screen implements ScaledScreen {
 				}
 			}
 		} else if (canPremove(game)) {
+			// What stands in the way may be gone by then, so the piece moves as if it were alone.
+			// If the premove isn't legal when it's your turn, it's simply dropped.
 			int color = game.mine ? 1 : -1;
 			Position p = game.last().copy();
 			p.makeNull();
-			int[] moves = new int[256];
-			for (int pass = 0; pass < 2; pass++) {
-				int n = p.generate(moves, false);
-				for (int i = 0; i < n; i++) {
-					if (Position.from(moves[i]) == selected && !out.contains(Position.to(moves[i]))) {
-						out.add(Position.to(moves[i]));
-					}
+			for (int at = 0; at < 120; at++) {
+				if (at != selected) {
+					p.board[at] = 0;
 				}
-				// Second pass: your own pieces may be taken by then, so taking back counts as well.
-				for (int at = 0; at < 120; at++) {
-					if ((at & 0x88) == 0 && at != selected && p.board[at] * color > 0 && Math.abs(p.board[at]) != Position.KING) {
-						p.board[at] = (byte) (-color * Position.PAWN);
-					}
+			}
+			int[] moves = new int[256];
+			int n = p.generate(moves, false);
+			for (int i = 0; i < n; i++) {
+				if (!out.contains(Position.to(moves[i]))) {
+					out.add(Position.to(moves[i]));
 				}
 			}
 			if (Math.abs(p.piece(selected)) == Position.PAWN) {
@@ -689,8 +688,26 @@ public final class ChessScreen extends Screen implements ScaledScreen {
 		return square >= 0 && game.last().piece(square) * (game.mine ? 1 : -1) > 0;
 	}
 
+	/** The king put on its own rook castles, like on the big chess sites: that is the king's move two squares over. */
+	private int castling(ChessGame game, int to) {
+		Position p = game.last();
+		int color = game.mine ? 1 : -1;
+		int file = to & 7;
+		if (p.piece(selected) != Position.KING * color || p.piece(to) != Position.ROOK * color || (selected & 7) != 4 || to >> 4 != selected >> 4 || file != 0 && file != 7) {
+			return to;
+		}
+		int king = selected + (file == 7 ? 2 : -2);
+		for (int target : targets(game)) {
+			if (target == king) {
+				return king;
+			}
+		}
+		return to;
+	}
+
 	/** Moves the selected piece to a square if it can go there. */
 	private boolean go(ChessGame game, int to, boolean dropped) {
+		to = castling(game, to);
 		boolean allowed = false;
 		for (int target : targets(game)) {
 			allowed |= target == to;
@@ -1727,9 +1744,8 @@ public final class ChessScreen extends Screen implements ScaledScreen {
 			return true;
 		}
 		if (view >= 0) {
-			// Looking at an old position: a click goes back to the game.
+			// Looking at an old position: a click goes back to the game, and picks up the piece you clicked.
 			view = -1;
-			return true;
 		}
 		if (selected >= 0 && selected != square && go(shown, square, false)) {
 			return true;
