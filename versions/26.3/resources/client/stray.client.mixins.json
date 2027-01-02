@@ -18,6 +18,7 @@
 		"AbstractSelectionListMixin",
 		"ConnectScreenMixin",
 		"LevelLoadingScreenMixin",
+		"ServerRowMixin",
 		"MenuRowWidthMixin",
 		"MenuRowTextMixin",
 		"MenuLinesTextMixin",
