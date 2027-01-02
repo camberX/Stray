@@ -11,6 +11,12 @@ public final class ReleaseNotes {
 
 	public static final int VISIBLE = 10;
 	public static final Entry[] ENTRIES = {
+		new Entry("1.6.28", new String[]{
+			"Customize item: a Tint that recolors any item, with a hex colour, a gradient or SkyBlock dyes. Heads are tinted while you wear them too.",
+			"Corpse profit: shows what each Glacite Mineshaft corpse was worth after its key, in chat and as a running total on your HUD.",
+			"Mining HUD: pick which parts the panel leaves out, like finished commissions, forge slots or Sky Mall.",
+			"Menu: features are in the categories they belong to. Gemstone, Commission and Corpse ESP are in Mining, star mobs, withers and secrets in Dungeons, and arrow and hit effects in Combat. Your settings and pins stay as they were."
+		}),
 		new Entry("1.6.27", new String[]{
 			"Profile viewer: a level calculator in Dungeons. Enter a Catacombs or class level and it shows how many runs are left, with a box for event XP boosts.",
 			"Profile viewer: a player's loadouts are in Gear. Copper is under Mining, collection maximums are right, missing pet and item icons are back, and heads are no longer cut off.",
