@@ -30,14 +30,9 @@ public class SodiumGhostSectionMixin {
 		if (section == null || !GhostBlocks.touches(level, pos.getX(), pos.getY(), pos.getZ())) {
 			return;
 		}
-		PalettedContainer<BlockState> states;
-		if (this.blockData instanceof PalettedContainer<BlockState> clone && this.blockData != section.getStates()) {
-			states = clone;
-		} else {
-			// Shared empty container, or not a plain copy: start from a fresh copy instead.
-			states = section.getStates().copy();
+		PalettedContainer<BlockState> states = GhostBlocks.decorated(level, section, pos.getX(), pos.getY(), pos.getZ());
+		if (states != null) {
 			this.blockData = states;
 		}
-		GhostBlocks.decorate(level, pos.getX(), pos.getY(), pos.getZ(), states);
 	}
 }

@@ -485,10 +485,27 @@ public final class WorldEditor {
 
 	// ------------------------------------------------------------------ sharing
 
+	/** Reads a build in the background (block configs can be tens of megabytes), then adds it to this place. */
+	public static void importBuild(java.util.function.Supplier<GhostBlocks.Build> read, String from) {
+		if (!GhostBlocks.ready()) {
+			say("Still finding out where you are...");
+			return;
+		}
+		String area = GhostBlocks.areaKey();
+		say("Reading " + from + "...");
+		java.util.concurrent.CompletableFuture.supplyAsync(read).whenCompleteAsync((build, error) -> {
+			if (!area.equals(GhostBlocks.areaKey())) {
+				say("You changed places, nothing was imported");
+				return;
+			}
+			importBuild(error == null ? build : null, from);
+		}, Minecraft.getInstance());
+	}
+
 	/** Adds a shared build's blocks and rules to this place (one undo step). */
 	public static void importBuild(GhostBlocks.Build build, String from) {
 		if (build == null) {
-			say("That isn't a Stray build");
+			say("That isn't a Stray build or a block config");
 			return;
 		}
 		if (!GhostBlocks.ready()) {
@@ -498,9 +515,11 @@ public final class WorldEditor {
 		finishStroke();
 		Op op = new Op();
 		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		for (var entry : build.placed().long2ObjectEntrySet()) {
-			apply(op, cursor.set(entry.getLongKey()).immutable(), entry.getValue());
-		}
+		GhostBlocks.bulk(() -> {
+			for (var entry : build.placed().long2ObjectEntrySet()) {
+				apply(op, cursor.set(entry.getLongKey()).immutable(), entry.getValue());
+			}
+		});
 		if (!build.rules().isEmpty()) {
 			List<GhostBlocks.Rule> before = new ArrayList<>(GhostBlocks.rules());
 			boolean changed = false;
@@ -518,7 +537,8 @@ public final class WorldEditor {
 		push(op);
 		String origin = build.area() == null || build.area().isEmpty() || build.area().equals(GhostBlocks.areaKey())
 			? "" : " (made in " + EditArea.label(build.area()) + ")";
-		say("Imported " + build.placed().size() + " blocks, " + build.rules().size() + " rules" + (from == null ? "" : " from " + from) + origin);
+		say("Imported " + build.placed().size() + " blocks, " + build.rules().size() + " rules" + (from == null ? "" : " from " + from) + origin
+			+ (build.skipped() == 0 ? "" : ", skipped " + build.skipped() + " unknown"));
 	}
 
 	public static void exportBuild() {
@@ -919,7 +939,7 @@ public final class WorldEditor {
 			say("Nothing to undo");
 			return;
 		}
-		GhostBlocks.visible(() -> op.revert());
+		GhostBlocks.bulk(op::revert);
 		REDO.push(op);
 		say("Undid " + op.describe());
 	}
@@ -930,7 +950,7 @@ public final class WorldEditor {
 			say("Nothing to redo");
 			return;
 		}
-		GhostBlocks.visible(() -> op.replay());
+		GhostBlocks.bulk(op::replay);
 		UNDO.push(op);
 		say("Redid " + op.describe());
 	}

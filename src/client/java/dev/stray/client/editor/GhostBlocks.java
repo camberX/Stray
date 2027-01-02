@@ -38,13 +38,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The world editor's block layer: purely visual. The client's world data is never changed, so
  * movement, collisions, clicks, fluids, other mods and the server all see the real blocks, as
  * if no edit existed. Edits only go into the copies of chunk sections the renderer builds its
  * meshes from (vanilla's {@code SectionCopy} and Sodium's {@code ClonedChunkSection}), see
- * {@link #decorate}.
+ * {@link #decorated}.
  *
  * <p>Two kinds of edits, saved per {@link EditArea} (island, dungeon floor, Kuudra tier):
  * placed blocks (one position, one block; air means "removed") and replace rules (every block
@@ -76,12 +77,28 @@ public final class GhostBlocks {
 		}
 	}
 
+	/** The placed blocks of one 16x16x16 section. */
+	private static final class Placed {
+		static final int SIZE = 4096;
+		final BlockState[] states = new BlockState[SIZE];
+		int count;
+		/** Goes up with every edit, so a merged section knows when it's outdated. */
+		int version;
+
+		void set(long pos, BlockState state) {
+			int i = (BlockPos.getY(pos) & 15) << 8 | (BlockPos.getZ(pos) & 15) << 4 | BlockPos.getX(pos) & 15;
+			count += (state == null ? 0 : 1) - (states[i] == null ? 0 : 1);
+			states[i] = state;
+			version++;
+		}
+	}
+
 	/** One area's saved edits. */
 	private static final class Area {
 		final String key;
 		final Long2ObjectOpenHashMap<BlockState> placed = new Long2ObjectOpenHashMap<>();
-		/** Section key -> placed positions in it. */
-		final Long2ObjectOpenHashMap<LongOpenHashSet> bySection = new Long2ObjectOpenHashMap<>();
+		/** Section key -> placed blocks in it. */
+		final Long2ObjectOpenHashMap<Placed> bySection = new Long2ObjectOpenHashMap<>();
 		final List<Rule> rules = new ArrayList<>();
 
 		Area(String key) {
@@ -89,19 +106,18 @@ public final class GhostBlocks {
 		}
 
 		void put(long pos, BlockState state) {
-			if (placed.put(pos, state) == null) {
-				bySection.computeIfAbsent(sectionOf(pos), k -> new LongOpenHashSet()).add(pos);
-			}
+			placed.put(pos, state);
+			bySection.computeIfAbsent(sectionOf(pos), k -> new Placed()).set(pos, state);
 		}
 
 		BlockState remove(long pos) {
 			BlockState old = placed.remove(pos);
 			if (old != null) {
 				long section = sectionOf(pos);
-				LongOpenHashSet set = bySection.get(section);
-				if (set != null) {
-					set.remove(pos);
-					if (set.isEmpty()) {
+				Placed in = bySection.get(section);
+				if (in != null) {
+					in.set(pos, null);
+					if (in.count == 0) {
 						bySection.remove(section);
 					}
 				}
@@ -118,12 +134,17 @@ public final class GhostBlocks {
 	private static ClientLevel level;
 	private static final Reference2ObjectOpenHashMap<Block, Rule> BY_FROM = new Reference2ObjectOpenHashMap<>();
 
+	/** Sections edited so far while {@link #bulk} runs, else null. */
+	private static LongOpenHashSet bulkSections;
+	private static int rulesVersion;
 	private static boolean dirty;
 	private static long saveAt;
 	/** Where-am-I bookkeeping. */
 	private static String pendingKey;
 	private static int pendingTicks;
 	private static int settleTicks;
+	private static String loadingKey;
+	private static CompletableFuture<Area> loading;
 	private static ClientLevel seenLevel;
 	private static int redrawAgain;
 	private static int redrawAt;
@@ -147,7 +168,7 @@ public final class GhostBlocks {
 
 	// ------------------------------------------------------------------ the render hook
 
-	/** Whether {@link #decorate} would change anything in this section (checked before copying it). */
+	/** Whether {@link #decorated} would change anything in this section (checked before copying it). */
 	public static boolean touches(Level from, int sx, int sy, int sz) {
 		if (from != level || !applied()) {
 			return false;
@@ -156,13 +177,20 @@ public final class GhostBlocks {
 	}
 
 	/**
-	 * Called with the renderer's private copy of one chunk section: puts the edits into it.
-	 * Rules first (every block of a type), then placed blocks on top.
+	 * The section as it should be drawn: rules first (every block of a type), then placed blocks on top.
+	 * Renderers ask for the same section again and again (also as a neighbour) on the render thread, so the
+	 * result is kept on the section until its blocks or its edits change. Shared: never write to it.
 	 */
-	public static void decorate(Level from, int sx, int sy, int sz, PalettedContainer<BlockState> states) {
-		if (states == null || from != level || !applied()) {
-			return;
+	public static PalettedContainer<BlockState> decorated(Level from, LevelChunkSection section, int sx, int sy, int sz) {
+		if (from != level || !applied() || !(section instanceof GhostSection ghost)) {
+			return null;
 		}
+		Placed placed = area.bySection.get(SectionPos.asLong(sx, sy, sz));
+		int edits = placed == null ? 0 : placed.version;
+		if (ghost.stray$merged() instanceof Merged merged && merged.placed == placed && merged.edits == edits && merged.rules == rulesVersion) {
+			return merged.states;
+		}
+		PalettedContainer<BlockState> states = section.getStates().copy();
 		try {
 			if (!BY_FROM.isEmpty() && states.maybeHas(state -> BY_FROM.containsKey(state.getBlock()))) {
 				for (int y = 0; y < 16; y++) {
@@ -177,18 +205,22 @@ public final class GhostBlocks {
 					}
 				}
 			}
-			LongOpenHashSet placed = area.bySection.get(SectionPos.asLong(sx, sy, sz));
 			if (placed != null) {
-				for (long pos : placed) {
-					BlockState state = area.placed.get(pos);
+				for (int i = 0; i < Placed.SIZE; i++) {
+					BlockState state = placed.states[i];
 					if (state != null) {
-						states.getAndSetUnchecked(BlockPos.getX(pos) & 15, BlockPos.getY(pos) & 15, BlockPos.getZ(pos) & 15, state);
+						states.getAndSetUnchecked(i & 15, i >> 8, i >> 4 & 15, state);
 					}
 				}
 			}
 		} catch (RuntimeException e) {
 			// Never break chunk rendering over an edit.
 		}
+		ghost.stray$setMerged(new Merged(states, placed, edits, rulesVersion));
+		return states;
+	}
+
+	private record Merged(PalettedContainer<BlockState> states, Placed placed, int edits, int rules) {
 	}
 
 	/**
@@ -215,8 +247,10 @@ public final class GhostBlocks {
 	private static void tag(LevelChunkSection section, long key) {
 		if (section instanceof GhostSection ghost && !ghost.stray$ghost()) {
 			ghost.stray$setGhost(true);
-			if (level != null && section.hasOnlyAir()) {
+			if (level != null && ghost.stray$reallyEmpty()) {
 				level.getChunkSource().getLightEngine().updateSectionStatus(SectionPos.of(key), false);
+				// The renderer keeps its own list of empty sections it never draws.
+				level.getChunkSource().onSectionEmptinessChanged(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key), false);
 			}
 		}
 	}
@@ -228,11 +262,40 @@ public final class GhostBlocks {
 		void stray$setGhost(boolean ghost);
 
 		boolean stray$reallyEmpty();
+
+		/** The section with its edits merged in, or null when its blocks changed since. */
+		Object stray$merged();
+
+		void stray$setMerged(Object merged);
 	}
 
 	// ------------------------------------------------------------------ redrawing
 
+	/** Runs many edits in one go: every section they touch is redrawn once at the end instead of per block. */
+	public static void bulk(Runnable edits) {
+		if (bulkSections != null) {
+			edits.run();
+			return;
+		}
+		LongOpenHashSet sections = new LongOpenHashSet();
+		bulkSections = sections;
+		try {
+			edits.run();
+		} finally {
+			bulkSections = null;
+			if (level != null) {
+				for (long key : sections) {
+					level.setSectionDirtyWithNeighbors(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key));
+				}
+			}
+		}
+	}
+
 	private static void redrawPos(long pos) {
+		if (bulkSections != null) {
+			bulkSections.add(sectionOf(pos));
+			return;
+		}
 		if (level != null) {
 			level.setSectionDirtyWithNeighbors(BlockPos.getX(pos) >> 4, BlockPos.getY(pos) >> 4, BlockPos.getZ(pos) >> 4);
 		}
@@ -467,6 +530,7 @@ public final class GhostBlocks {
 	}
 
 	private static void rebuildRuleIndex() {
+		rulesVersion++;
 		BY_FROM.clear();
 		if (area == null) {
 			return;
@@ -539,6 +603,7 @@ public final class GhostBlocks {
 			pendingKey = null;
 			pendingTicks = 0;
 			settleTicks = 40;
+			loading = null;
 		}
 		if (settleTicks > 0) {
 			settleTicks--;
@@ -554,10 +619,11 @@ public final class GhostBlocks {
 				}
 				// A new place has to stay the same for a second, so a flickering scoreboard
 				// doesn't swap edits back and forth.
-				if (pendingTicks >= 20 || current == null && pendingTicks >= 5) {
+				if ((pendingTicks >= 20 || current == null && pendingTicks >= 5) && loaded(key)) {
 					Area old = area;
 					saveNow();
-					area = load(key);
+					area = loading.join();
+					loading = null;
 					rebuildRuleIndex();
 					WorldEditor.forgetHistory();
 					pendingKey = null;
@@ -651,6 +717,22 @@ public final class GhostBlocks {
 		return root;
 	}
 
+	/** Starts reading the edits for {@code key} if needed; true once they're there. Big ones are read in the background. */
+	private static boolean loaded(String key) {
+		if (loading == null || !key.equals(loadingKey)) {
+			saveNow();
+			loadingKey = key;
+			long size;
+			try {
+				size = Files.size(DIR.resolve(key + ".json"));
+			} catch (IOException e) {
+				size = 0;
+			}
+			loading = size < 500_000 ? CompletableFuture.completedFuture(load(key)) : CompletableFuture.supplyAsync(() -> load(key));
+		}
+		return loading.isDone();
+	}
+
 	private static Area load(String key) {
 		Area out = new Area(key);
 		Path file = DIR.resolve(key + ".json");
@@ -706,8 +788,8 @@ public final class GhostBlocks {
 
 	private static final String CODE_PREFIX = "stray-build:";
 
-	/** A shared build: where it was made, its placed blocks and its replace rules. */
-	public record Build(String area, Long2ObjectOpenHashMap<BlockState> placed, List<Rule> rules) {
+	/** A shared build: where it was made, its placed blocks, its replace rules and how many entries couldn't be read. */
+	public record Build(String area, Long2ObjectOpenHashMap<BlockState> placed, List<Rule> rules, int skipped) {
 	}
 
 	public static Path sharedDir() {
@@ -766,14 +848,53 @@ public final class GhostBlocks {
 			}
 			JsonObject root = JsonParser.parseString(json).getAsJsonObject();
 			if (!root.has("placed") && !root.has("rules")) {
-				return null;
+				return readBlockConfig(root);
 			}
 			Area read = new Area(root.has("area") ? root.get("area").getAsString() : "");
 			fill(read, root);
-			return new Build(read.key, read.placed, read.rules);
+			return new Build(read.key, read.placed, read.rules, 0);
 		} catch (IOException | RuntimeException e) {
 			return null;
 		}
+	}
+
+	/**
+	 * A "cb" block config: {@code {"minecraft:overworld": {"x,y,z": "minecraft:stone", ...}}}. A "!" in front
+	 * of a block is a flag of the mod it comes from; the block shown there is the same. Returns null when it isn't one.
+	 */
+	private static Build readBlockConfig(JsonObject root) {
+		ClientLevel world = Minecraft.getInstance().level;
+		String here = world == null ? "" : world.dimension().identifier().toString();
+		JsonObject blocks = null;
+		for (var entry : root.entrySet()) {
+			if (entry.getValue().isJsonObject() && (blocks == null || entry.getKey().equals(here))) {
+				blocks = entry.getValue().getAsJsonObject();
+			}
+		}
+		if (blocks == null) {
+			return null;
+		}
+		Long2ObjectOpenHashMap<BlockState> placed = new Long2ObjectOpenHashMap<>(blocks.size());
+		java.util.Map<String, BlockState> states = new java.util.HashMap<>();
+		int skipped = 0;
+		for (var entry : blocks.entrySet()) {
+			String[] bits = entry.getKey().split(",");
+			BlockState state = null;
+			if (bits.length == 3 && entry.getValue().isJsonPrimitive()) {
+				String name = entry.getValue().getAsString();
+				state = states.computeIfAbsent(name, raw -> parseState(raw.startsWith("!") ? raw.substring(1) : raw));
+			}
+			if (state == null || placed.size() >= MAX_PLACED) {
+				skipped++;
+				continue;
+			}
+			try {
+				placed.put(BlockPos.asLong(Integer.parseInt(bits[0].trim()), Integer.parseInt(bits[1].trim()), Integer.parseInt(bits[2].trim())), state);
+			} catch (NumberFormatException e) {
+				skipped++;
+			}
+		}
+		return placed.isEmpty() ? null : new Build("", placed, List.of(), skipped);
 	}
 
 	public static Build readBuild(Path file) {

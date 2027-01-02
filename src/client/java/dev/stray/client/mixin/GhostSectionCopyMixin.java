@@ -35,9 +35,9 @@ public class GhostSectionCopyMixin {
 		if (!GhostBlocks.touches(chunk.getLevel(), sx, sy, sz)) {
 			return;
 		}
-		if (this.section == null) {
-			this.section = sections[sectionIndex].getStates().copy();
+		PalettedContainer<BlockState> states = GhostBlocks.decorated(chunk.getLevel(), sections[sectionIndex], sx, sy, sz);
+		if (states != null) {
+			this.section = states;
 		}
-		GhostBlocks.decorate(chunk.getLevel(), sx, sy, sz, this.section);
 	}
 }

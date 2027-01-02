@@ -541,11 +541,15 @@ public class EditorScreen extends Screen {
 		float half = (w - 3) / 2f;
 		widget(graphics, font, mouseX, mouseY, x, y, half, 13, "Paste code", false, TEXT, () -> {
 			String clip = minecraft.keyboardHandler.getClipboard();
-			WorldEditor.importBuild(GhostBlocks.readBuild(clip), "clipboard");
+			WorldEditor.importBuild(() -> GhostBlocks.readBuild(clip), "clipboard");
 		});
 		widget(graphics, font, mouseX, mouseY, x + half + 3, y, half, 13, "Import file", false, TEXT, () ->
-			dev.stray.client.util.FilePicker.open("Import a Stray build", "Stray build", "json",
-				path -> WorldEditor.importBuild(GhostBlocks.readBuild(path), path.getFileName().toString()),
+			dev.stray.client.util.FilePicker.open("Import a build or block config", "Build", "json",
+				path -> {
+					if (path != null) {
+						WorldEditor.importBuild(() -> GhostBlocks.readBuild(path), path.getFileName().toString());
+					}
+				},
 				WorldEditor::say)
 		);
 		y += 15;
@@ -577,7 +581,7 @@ public class EditorScreen extends Screen {
 			}
 			txt(graphics, font, clip(font, name, (int) w - 22), x, GuiDraw.middle(y, 11), hover ? TEXT : DIM);
 			txt(graphics, font, "Add", x + w - tw(font, "Add"), GuiDraw.middle(y, 11), hover ? ACTIVE_HOVER : FAINT);
-			addHit(x, y, w, 11, () -> WorldEditor.importBuild(GhostBlocks.readBuild(file), name));
+			addHit(x, y, w, 11, () -> WorldEditor.importBuild(() -> GhostBlocks.readBuild(file), name));
 			y += 12;
 		}
 		return y + 3;
