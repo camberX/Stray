@@ -25,8 +25,8 @@ public final class HudChrome {
 
 	private static boolean measuring;
 
-	/** While on, text is measured as the HUD draws it. Returns what it was before. */
-	static boolean measure(boolean on) {
+	/** While on, text is made (and measured) as the HUD draws it. Returns what it was before. */
+	public static boolean measure(boolean on) {
 		boolean before = measuring;
 		measuring = on;
 		return before;

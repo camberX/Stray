@@ -3,6 +3,7 @@ package dev.stray.client.editor;
 import dev.stray.client.movement.Freecam;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.ClickLook;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -33,7 +34,7 @@ public final class EditorHud {
 				String text = "Freecam · " + String.format(Locale.ROOT, "%.2f", Freecam.speed()) + " · scroll changes speed";
 				float w = GuiDraw.smallWidth(font, text) + 14;
 				ClickLook.outside(graphics, (width - w) / 2f, 6, w, 14, 6, Theme.HUD_WINDOW, Theme.HUD_LINE);
-				GuiDraw.small(graphics, font, text, (width - w) / 2f + 7, 9, Theme.MUTED);
+				EditorScreen.line(graphics, font, MenuFont.shadowSmall(text), (width - w) / 2f + 7, 6, 14, Theme.MUTED);
 			}
 			return;
 		}

@@ -187,6 +187,10 @@ public final class UidText {
 		int w = bitmap.width();
 		int h = bitmap.rows();
 		int advance = (int) Math.round(slot.advance().x() / 64.0);
+		if (family == 31 && codepoint == ' ') {
+			// Hinting rounds the small font's space down, which left words touching at low GUI scales.
+			advance = Math.max(advance, Math.round(a.px * 0.3f));
+		}
 		if (w == 0 || h == 0) {
 			g = new Glyph(0, 0, 0, 0, 0, 0, advance);
 			a.glyphs.put(codepoint, g);
