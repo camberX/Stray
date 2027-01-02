@@ -102,6 +102,8 @@ dev/stray/client/menu/AutoHarp*.class
 # Kuudra build and supply triggerbots (click for you)
 dev/stray/client/kuudra/BuildTriggerbot*.class
 dev/stray/client/kuudra/SupplyTriggerbot*.class
+# Auto rend (sword, loadout and Rend bow after your Bonemerang throw)
+dev/stray/client/kuudra/AutoRend*.class
 # Auto excavator (digs the Fossil Excavator for you)
 dev/stray/client/mining/AutoExcavator*.class
 dev/stray/client/mining/FossilSolver*.class

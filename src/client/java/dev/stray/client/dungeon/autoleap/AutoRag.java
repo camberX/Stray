@@ -107,7 +107,7 @@ public final class AutoRag {
 	/** Another feature that uses the menu job is on. */
 	private static boolean othersOn() {
 		StrayConfig config = StrayConfig.get();
-		return config.autoCrit || config.autoPet || config.autoLoadout;
+		return config.autoCrit || config.autoPet || config.autoLoadout || config.kuudraAutoRend;
 	}
 
 	private static boolean loadoutMode() {

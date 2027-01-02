@@ -24,6 +24,7 @@ public class MinecraftMixin {
 			dev.stray.client.dungeon.AlignTriggerbot.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.kuudra.BuildTriggerbot.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.kuudra.SupplyTriggerbot.beforeKeybinds((Minecraft) (Object) this);
+			dev.stray.client.kuudra.AutoRend.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.EtherwarpAim.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.AutoLeap.beforeKeybinds((Minecraft) (Object) this);
 			dev.stray.client.dungeon.autoleap.LeapRunner.beforeKeybinds((Minecraft) (Object) this);
@@ -71,6 +72,7 @@ public class MinecraftMixin {
 	private void stray$aotvSim(CallbackInfo ci) {
 		if (!dev.stray.Edition.LEGIT) {
 			dev.stray.client.dungeon.AutoI4.onUse((Minecraft) (Object) this);
+			dev.stray.client.kuudra.AutoRend.onUse((Minecraft) (Object) this);
 		}
 		if (AotvSim.use((Minecraft) (Object) this)) {
 			ci.cancel();

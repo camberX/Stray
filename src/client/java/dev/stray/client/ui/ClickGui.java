@@ -491,6 +491,7 @@ public final class ClickGui {
 		java.util.Map.entry("Kuudra GFS", "Kuudra: when the ballista is built, runs /gfs toxic arrow poison 32 to fill up from your sacks."),
 		java.util.Map.entry("Build triggerbot", "Kuudra build: while you sneak next to an unfinished pile, it left clicks for you."),
 		java.util.Map.entry("Supply triggerbot", "Kuudra supplies: when your rod's hook is in range of a supply, it reels in and throws the rod out again."),
+		java.util.Map.entry("Auto rend (WIP)", "Kuudra: after you throw the Bonemerang, it right clicks your sword, swaps the loadout, then rends with your Rend bow as the bone hits on its way back. Changing slot yourself stops it."),
 		java.util.Map.entry(AUTO_CRIT, "M7 P2: when you let go of a Death Bow shot, swaps to a wither blade in your hotbar, then 1 tick later equips your Monster Hunter wardrobe set (or loadout) No tick delays: both right as the shot is let go."),
 		java.util.Map.entry(AUTO_RAG, "M7 P5: after placing your relic, swaps to your Ragnarock and casts it once your crosshair is free, with Golden Dragon and your wardrobe set during the cast and Ender Dragon after, or your loadout after. Hotbar keys and scrolling are ignored until it says CASTING."),
 		java.util.Map.entry("Party stats", "Shows the stats of whoever joins from the party finder, on a card and in chat: Catacombs, secrets, pets, armor and more. Pick what shows and which pets matter to you."),
@@ -674,7 +675,7 @@ public final class ClickGui {
 	private static final java.util.Set<String> LEGIT_REMOVED = java.util.Set.of(
 		"Auto clicker", "Experiments", "Loadouts", "Wardrobe", "Pets menu", "Auto DNA",
 		"Command rings", "Movement rings", "Align triggerbot", "Auto I4", "Wither door ESP", "Secret waypoints", "Terminal GUI", "Hitboxes", "Etherwarp aim", "Auto leap", "Fast leap", "Auto rag", "Auto crit",
-		"Build triggerbot", "Supply triggerbot", "Auto excavator", "Mineshaft party"
+		"Build triggerbot", "Supply triggerbot", "Auto rend (WIP)", "Auto excavator", "Mineshaft party"
 	);
 
 	/**
@@ -781,6 +782,7 @@ public final class ClickGui {
 		mods.add(mod("Kuudra GFS", "Combat", null, null, () -> config.kuudraGfs, v -> config.kuudraGfs = v, true, false));
 		mods.add(mod("Build triggerbot", "Combat", null, null, () -> config.kuudraBuildTriggerbot, v -> config.kuudraBuildTriggerbot = v, true, false));
 		mods.add(mod("Supply triggerbot", "Combat", null, null, () -> config.kuudraSupplyTriggerbot, v -> config.kuudraSupplyTriggerbot = v, true, false));
+		mods.add(mod("Auto rend (WIP)", "Combat", StrayScreen.Feature.AUTO_REND, null, () -> config.kuudraAutoRend, v -> config.kuudraAutoRend = v, true, false));
 		mods.add(mod("Diana", "Combat", StrayScreen.Feature.DIANA, null, () -> config.diana, v -> config.diana = v, true, false));
 		mods.add(mod("World tint", "World", StrayScreen.Feature.WORLD, null, () -> config.worldTintEnabled, v -> config.worldTintEnabled = v, true, false));
 		mods.add(mod("Skybox", "World", StrayScreen.Feature.SKY, null, () -> config.skyTintEnabled, v -> config.skyTintEnabled = v, true, false));

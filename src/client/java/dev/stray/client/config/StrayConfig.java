@@ -697,6 +697,14 @@ public final class StrayConfig {
 	/** Kuudra supplies (full edition): reels the rod in when the hook is in a crate's pull circle, then throws it again. */
 	public boolean kuudraSupplyTriggerbot = false;
 	public int kuudraSupplyRecastDelay = 250;
+	/** Kuudra (full edition): after you throw the Bonemerang, sword right click, loadout, then the Rend bow's left click. */
+	public boolean kuudraAutoRend = false;
+	/** Server ticks from the throw to the rend (the bone's hit on its way back). */
+	public int kuudraAutoRendTicks = 21;
+	/** 0 off, 1 the first katana, 2-10 hotbar slot 1-9. */
+	public int kuudraAutoRendSword = 1;
+	/** 0 = off. */
+	public int kuudraAutoRendLoadout = 0;
 	public int alignTriggerbotDelay = 150;
 	/** Secret hitboxes (full edition): bigger levers, buttons, secret skulls and mushrooms to aim at. */
 	public boolean secretHitboxes = false;

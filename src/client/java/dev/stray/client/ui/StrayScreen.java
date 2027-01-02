@@ -127,6 +127,7 @@ public class StrayScreen extends Screen {
 		AUTO_LEAP("Auto leap", 1),
 		AUTO_RAG("Auto rag", 1),
 		AUTO_CRIT("Auto crit", 1),
+		AUTO_REND("Auto rend (WIP)", 3),
 		FAST_LEAP("Fast leap", 1),
 		AUTO_HOTBAR("Auto hotbar", 8),
 		AUTO_PET("Auto pet", 3),
@@ -277,6 +278,9 @@ public class StrayScreen extends Screen {
 			}
 			if (this == AUTO_RAG) {
 				return 2 + ("ragmode".equals(dropdownOpen) ? 2 : 0) + ("ragwardrobe".equals(dropdownOpen) ? 19 : 0) + ("ragloadout".equals(dropdownOpen) ? 13 : 0);
+			}
+			if (this == AUTO_REND) {
+				return 3 + ("rendsword".equals(dropdownOpen) ? 11 : 0) + ("rendloadout".equals(dropdownOpen) ? 13 : 0);
 			}
 			if (this == AUTO_CRIT) {
 				return 4 + ("critmode".equals(dropdownOpen) ? 2 : 0) + ("critwardrobe".equals(dropdownOpen) ? 19 : 0) + ("critloadout".equals(dropdownOpen) ? 13 : 0);
@@ -1863,6 +1867,16 @@ public class StrayScreen extends Screen {
 						dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "ragwardrobe", "Wardrobe set", dev.stray.client.dungeon.autoleap.AutoRag.WARDROBE_SETS,
 							config.autoRagWardrobe, i -> config.autoRagWardrobe = i);
 					}
+				}
+			}
+			case AUTO_REND -> {
+				if (!dev.stray.Edition.LEGIT) {
+					y = slider(graphics, font, ix, y, iw, "Rend after the throw", config.kuudraAutoRendTicks + " ticks", (config.kuudraAutoRendTicks - 15) / 15f,
+						v -> config.kuudraAutoRendTicks = snapInt(15 + v * 15f, 15, 30, 1));
+					y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "rendsword", "Sword right click", dev.stray.client.kuudra.AutoRend.SWORDS,
+						config.kuudraAutoRendSword, i -> config.kuudraAutoRendSword = i);
+					dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "rendloadout", "Loadout", dev.stray.client.dungeon.autoleap.AutoRag.LOADOUTS,
+						config.kuudraAutoRendLoadout, i -> config.kuudraAutoRendLoadout = i);
 				}
 			}
 			case AUTO_CRIT -> {
