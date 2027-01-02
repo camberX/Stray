@@ -322,9 +322,9 @@ public final class ProfileViewer {
 		}
 	}
 
-	public record Pet(String name, String type, String tier, int level, boolean active, String held, int candy, String skin) {
+	public record Pet(String name, String type, String tier, int level, boolean active, String held, int candy, String skin, String uid) {
 		public Pet(String name, String type, String tier, int level, boolean active) {
-			this(name, type, tier, level, active, "", 0, "");
+			this(name, type, tier, level, active, "", 0, "", "");
 		}
 	}
 
@@ -406,6 +406,16 @@ public final class ProfileViewer {
 	public record Collection(String id, String name, String type, long amount, boolean maxed) {
 	}
 
+	/**
+	 * A saved loadout: the numbers of its armor and equipment sets (from 1, -1 for none), its
+	 * pet's {@link Pet#uid}, power stone, tuning slot and Heart of the Mountain and Forest trees.
+	 */
+	public record Loadout(int id, String name, int armor, int equipment, String pet, String power, int tuning, int mountain, int forest) {
+		boolean vacant() {
+			return armor <= 0 && equipment <= 0 && pet.isBlank() && power.isBlank();
+		}
+	}
+
 	/** Gear and storage beyond the inventory: equipment, wardrobe and the other bags. */
 	public record Extras(
 		Bag equipment,
@@ -420,7 +430,8 @@ public final class ProfileViewer {
 		List<Bag> other,
 		int equipmentSlot,
 		int magicalPower,
-		String selectedPower
+		String selectedPower,
+		List<Loadout> loadouts
 	) {
 		public static Extras empty() {
 			return new Extras(
@@ -436,7 +447,8 @@ public final class ProfileViewer {
 				List.of(),
 				-1,
 				0,
-				""
+				"",
+				List.of()
 			);
 		}
 
@@ -1789,7 +1801,28 @@ public final class ProfileViewer {
 			magicalPower = estimateMagicalPower(accessories);
 		}
 		return new Extras(equipment, wardrobe, wardrobeSlot, equipmentWardrobe, accessories, vault, quiver, potions, fishing,
-			List.copyOf(other), equipmentSlot, magicalPower, power == null ? "" : power);
+			List.copyOf(other), equipmentSlot, magicalPower, power == null ? "" : power, parseLoadouts(Json.object(loadout, "loadouts")));
+	}
+
+	private static List<Loadout> parseLoadouts(JsonObject saved) {
+		List<Loadout> out = new ArrayList<>();
+		if (saved == null) {
+			return out;
+		}
+		for (String key : saved.keySet()) {
+			JsonObject one = Json.object(saved, key);
+			if (one == null) {
+				continue;
+			}
+			Loadout loadout = new Loadout(intOf(one, "id"), string(one, "name"), intOf(one, "armor_set_id"), intOf(one, "equipment_set_id"),
+				string(one, "pet"), string(one, "power_stone"), intOf(one, "tuning_points_slot"),
+				intOf(one, "mining_core_selected_slot"), intOf(one, "foraging_core_selected_slot"));
+			if (!loadout.vacant()) {
+				out.add(loadout);
+			}
+		}
+		out.sort(Comparator.comparingInt(Loadout::id));
+		return List.copyOf(out);
 	}
 
 	private static int intOf(JsonObject object, String key) {
@@ -2461,7 +2494,7 @@ public final class ProfileViewer {
 			int level = SkyblockPetLore.level(type, string(pet, "tier"), num(pet, "exp"));
 			String held = string(pet, "heldItem");
 			int candy = (int) num(pet, "candyUsed");
-			out.add(new Pet(pretty(type), type, tier, level, Json.bool(pet, "active"), held, candy, string(pet, "skin")));
+			out.add(new Pet(pretty(type), type, tier, level, Json.bool(pet, "active"), held, candy, string(pet, "skin"), string(pet, "uniqueId")));
 			int rarity = switch (string(pet, "tier").toUpperCase(Locale.ROOT)) {
 				case "UNCOMMON" -> 1;
 				case "RARE" -> 2;

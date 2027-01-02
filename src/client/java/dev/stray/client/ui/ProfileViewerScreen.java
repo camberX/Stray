@@ -2301,11 +2301,23 @@ public class ProfileViewerScreen extends Screen {
 		cy += slot + 10;
 
 		boolean hasEquipWardrobe = !extras.equipmentWardrobe().vacant();
-		boolean showEquip = hasEquipWardrobe && equipPage < 0;
+		boolean showLoadouts = equipPage == -2 && !extras.loadouts().isEmpty();
+		boolean showEquip = hasEquipWardrobe && equipPage == -1;
 		float tabX = rx;
-		tabX = paneChip(graphics, font, mouseX, mouseY, tabX, cy - 2, "Wardrobe", !showEquip, () -> equipPage = 0);
+		tabX = paneChip(graphics, font, mouseX, mouseY, tabX, cy - 2, "Wardrobe", !showEquip && !showLoadouts, () -> equipPage = 0);
 		if (hasEquipWardrobe) {
 			tabX = paneChip(graphics, font, mouseX, mouseY, tabX, cy - 2, "Equipment Wardrobe", showEquip, () -> equipPage = -1);
+		}
+		if (!extras.loadouts().isEmpty()) {
+			paneChip(graphics, font, mouseX, mouseY, tabX, cy - 2, "Loadouts", showLoadouts, () -> {
+				equipPage = -2;
+				listScroll = 0f;
+			});
+		}
+		if (showLoadouts) {
+			ProfileViewer.Loadout over = drawLoadouts(graphics, font, mouseX, mouseY, rx, cy + 22, rw, y + h - PAD - 8 - (cy + 22), profile);
+			drawGearModel(graphics, font, modelX, y, modelW, h, snap, over == null ? gearOf(profile.armor()) : loadoutGear(profile, over), over == null ? "Wearing now" : loadoutName(over));
+			return;
 		}
 		ProfileViewer.Bag bag = showEquip ? extras.equipmentWardrobe() : extras.wardrobe();
 		int pages = Math.max(1, (int) Math.ceil(bag.size() / 36.0));
@@ -2369,6 +2381,112 @@ public class ProfileViewerScreen extends Screen {
 			gear = new PlayerPreview.Gear(stackOf(w4.at(base)), stackOf(w4.at(base + 9)), stackOf(w4.at(base + 18)), stackOf(w4.at(base + 27)));
 			caption = "Wardrobe slot " + (wardrobePage * 9 + hovered + 1);
 		}
+		drawGearModel(graphics, font, modelX, y, modelW, h, snap, gear, caption);
+	}
+
+	/** One saved set of a wardrobe; what's worn of it isn't in the wardrobe, so that comes from {@code worn}. */
+	private static ProfileViewer.SlotItem setPiece(ProfileViewer.Bag wardrobe, int set, int row, boolean on, ProfileViewer.SlotItem worn) {
+		if (set <= 0) {
+			return null;
+		}
+		ProfileViewer.SlotItem item = wardrobe.at((set - 1) / 9 * 36 + row * 9 + (set - 1) % 9);
+		return on && (item == null || item.empty()) ? worn : item;
+	}
+
+	private static ProfileViewer.SlotItem loadoutArmor(ProfileViewer.Profile profile, ProfileViewer.Loadout loadout, int row) {
+		ProfileViewer.Extras extras = profile.extras();
+		return setPiece(extras.wardrobe(), loadout.armor(), row, loadout.armor() == extras.wardrobeSlot(), profile.armor().at(3 - row));
+	}
+
+	private static PlayerPreview.Gear loadoutGear(ProfileViewer.Profile profile, ProfileViewer.Loadout loadout) {
+		return new PlayerPreview.Gear(stackOf(loadoutArmor(profile, loadout, 0)), stackOf(loadoutArmor(profile, loadout, 1)),
+			stackOf(loadoutArmor(profile, loadout, 2)), stackOf(loadoutArmor(profile, loadout, 3)));
+	}
+
+	private static String loadoutName(ProfileViewer.Loadout loadout) {
+		return loadout.name().isBlank() ? "Loadout " + loadout.id() : loadout.name();
+	}
+
+	/** The saved loadouts as cards: armor, equipment and pet, with the power stone and tuning. Returns the hovered one. */
+	private ProfileViewer.Loadout drawLoadouts(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY, float x, float y, float w, float h, ProfileViewer.Profile profile) {
+		List<ProfileViewer.Loadout> loadouts = profile.extras().loadouts();
+		ProfileViewer.Extras extras = profile.extras();
+		int cols = w >= 380f ? 2 : 1;
+		float gap = 6f;
+		float cardW = (w - gap * (cols - 1)) / cols;
+		float size = Mth.clamp((cardW - 16f - 7 * 2f - 2 * 7f) / 9f, 12f, 24f);
+		float cardH = size + 29f;
+		float totalH = (loadouts.size() + cols - 1) / cols * (cardH + gap) - gap;
+		listScroll = Mth.clamp(listScroll, 0f, Math.max(0f, totalH - h));
+		boolean inside = GuiDraw.hovered(mouseX, mouseY, x, y, w, h);
+		int mx = inside ? mouseX : -10000;
+		ProfileViewer.Loadout hovered = null;
+		float kept = slot;
+		slot = size;
+		boolean clip = GuiDraw.scissor(graphics, x - 3, y, w + 6, h);
+		for (int i = 0; i < loadouts.size(); i++) {
+			ProfileViewer.Loadout loadout = loadouts.get(i);
+			float cx = x + i % cols * (cardW + gap);
+			float cy = y + i / cols * (cardH + gap) - listScroll;
+			if (cy + cardH < y || cy > y + h) {
+				continue;
+			}
+			boolean over = GuiDraw.hovered(mx, mouseY, cx, cy, cardW, cardH);
+			if (over) {
+				hovered = loadout;
+			}
+			card(graphics, cx, cy, cardW, cardH, 6, over ? Theme.CARD_HOVER : Theme.CARD, LINE);
+			List<String> facts = new ArrayList<>();
+			if (!loadout.power().isBlank()) {
+				facts.add(prettyPower(loadout.power()));
+			}
+			if (loadout.tuning() > 0) {
+				facts.add("Tuning " + loadout.tuning());
+			}
+			if (loadout.mountain() > 0) {
+				facts.add("HOTM " + loadout.mountain());
+			}
+			if (loadout.forest() > 0) {
+				facts.add("HOTF " + loadout.forest());
+			}
+			String name = clip(font, loadoutName(loadout), cardW * 0.5f);
+			ink(graphics, font, name, cx + 8, cy + 7, StageUi.TEXT);
+			String fact = clip(font, String.join("  ", facts), cardW - 28 - inkWidth(font, name));
+			ink(graphics, font, fact, cx + cardW - 8 - inkWidth(font, fact), cy + 7, StageUi.MUTED);
+			float sx = cx + 8;
+			float sy = cy + 21;
+			for (int row = 0; row < 4; row++) {
+				drawSlot(graphics, font, mx, mouseY, sx, sy, loadoutArmor(profile, loadout, row));
+				sx += size + 2;
+			}
+			sx += 5;
+			for (int row = 0; row < 4; row++) {
+				drawSlot(graphics, font, mx, mouseY, sx, sy, setPiece(extras.equipmentWardrobe(), loadout.equipment(), row,
+					loadout.equipment() == extras.equipmentSlot(), extras.equipment().at(row)));
+				sx += size + 2;
+			}
+			sx += 5;
+			drawSlot(graphics, font, mx, mouseY, sx, sy, null);
+			for (ProfileViewer.Pet pet : profile.pets()) {
+				if (!loadout.pet().isBlank() && loadout.pet().equals(pet.uid())) {
+					ItemStack icon = petStack(pet);
+					paintItem(graphics, font, icon, sx + 1.5f, sy + 1.5f, size - 3f, false);
+					if (GuiDraw.hovered(mx, mouseY, sx, sy, size, size)) {
+						hoverStack = icon;
+					}
+					break;
+				}
+			}
+		}
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
+		}
+		slot = kept;
+		return hovered;
+	}
+
+	/** The Gear page's model column. */
+	private void drawGearModel(GuiGraphicsExtractor graphics, Font font, float modelX, float y, float modelW, float h, ProfileViewer.Snapshot snap, PlayerPreview.Gear gear, String caption) {
 		float modelY = y + PAD + 8;
 		float modelH = h - PAD * 2 - 34;
 		float size = 110f;
