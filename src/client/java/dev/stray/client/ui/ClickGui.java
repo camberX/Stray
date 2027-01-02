@@ -432,6 +432,7 @@ public final class ClickGui {
 			case 5 -> config.openWardrobeKey;
 			case 7 -> config.openProfileKey;
 			case 11 -> config.chatPeekKey;
+			case 35 -> config.pastSalesKey;
 			case 13 -> config.loadoutSwapKey;
 			case 14 -> config.emptyVacuumKey;
 			case 15 -> config.pestPlotKey;
@@ -890,7 +891,7 @@ public final class ClickGui {
 		mods.add(mod("Profile viewer", "Menus", null, null, () -> config.profileViewerEnabled, v -> config.profileViewerEnabled = v, true, false));
 		mods.add(mod("Pets menu", "Menus", null, null, () -> config.petsMenu, v -> config.petsMenu = v, true, false));
 		mods.add(mod("Storage overlay", "Menus", StrayScreen.Feature.STORAGE_OVERLAY, null, () -> config.storageOverlay, v -> config.storageOverlay = v, true, false));
-		mods.add(mod("Lowest BIN", "Menus", null, null, () -> config.lowestBinLore, v -> config.lowestBinLore = v, true, false));
+		mods.add(mod("Lowest BIN", "Menus", StrayScreen.Feature.LOWEST_BIN, null, () -> config.lowestBinLore, v -> config.lowestBinLore = v, true, false));
 		mods.add(mod("Container value", "Menus", StrayScreen.Feature.CONTAINER_VALUE, null, () -> config.containerValue, v -> config.containerValue = v, true, false));
 		mods.add(mod("Auction total", "Menus", null, null, () -> config.auctionTotal, v -> config.auctionTotal = v, true, false));
 		mods.add(mod("Auction and bazaar search", "Menus", null, null, () -> config.marketSearch, v -> config.marketSearch = v, true, false));

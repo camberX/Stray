@@ -944,6 +944,7 @@ public final class StrayConfig {
 	/** Container value: what the open chest or storage page is worth (ContainerValue). */
 	/** Lowest BIN of the hovered item at the bottom of its lore (exact match, else the recent sales average). */
 	public boolean lowestBinLore = false;
+	public String pastSalesKey = "key.keyboard.h";
 	public boolean containerValue = false;
 	/** Beside your own auctions: the coins you'd claim if all of them sold (AuctionTotal). */
 	public boolean auctionTotal = false;
@@ -2098,6 +2099,7 @@ public final class StrayConfig {
 				}
 				loaded.openWardrobeKey = blankKey(loaded.openWardrobeKey, "key.keyboard.unknown");
 				loaded.openProfileKey = blankKey(loaded.openProfileKey, "key.keyboard.unknown");
+				loaded.pastSalesKey = blankKey(loaded.pastSalesKey, "key.keyboard.h");
 				loaded.chatPeekKey = blankKey(loaded.chatPeekKey, "key.keyboard.unknown");
 				loaded.menuSlotKeys = normalizeMenuSlotKeys(loaded.menuSlotKeys);
 				if (!json.has("profileViewerEnabled")) {

@@ -138,10 +138,19 @@ public class AbstractContainerScreenMixin {
 			cir.setReturnValue(true);
 			return;
 		}
+		if (dev.stray.client.value.LowestBinLore.openSales((AbstractContainerScreen<?>) (Object) this, com.mojang.blaze3d.platform.InputConstants.getKey(event))) {
+			cir.setReturnValue(true);
+		}
 	}
 
 	@Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
 	private void stray$menuClick(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
+		if (!dev.stray.client.input.MouseButtons.left(event) && !dev.stray.client.input.MouseButtons.right(event)
+			&& dev.stray.client.value.LowestBinLore.openSales((AbstractContainerScreen<?>) (Object) this,
+				com.mojang.blaze3d.platform.InputConstants.Type.MOUSE.getOrCreate(event.button()))) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (dev.stray.client.menu.ContainerValue.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.AuctionTotal.mouseClicked((AbstractContainerScreen<?>) (Object) this, event.x(), event.y())
 			|| dev.stray.client.menu.TalismanGuide.mouseClicked((AbstractContainerScreen<?>) (Object) this, event)

@@ -157,6 +157,7 @@ public class StrayScreen extends Screen {
 		THEMED_BOSS_BAR("Themed boss bar", 1),
 		THEMED_GUIS("Themed GUIs", 6),
 		TALISMAN_GUIDE("Talisman guide", 1),
+		LOWEST_BIN("Lowest BIN", 1),
 		CHEST("Powder Mining", 6),
 		FX_PROCS("Pristine procs", 32),
 		FX_TRACKER("Proc tracker", 2),
@@ -4561,8 +4562,9 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Line under the name", config.tooltipStyleLine, v -> config.tooltipStyleLine = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Centred name", config.tooltipStyleCentered, v -> config.tooltipStyleCentered = v);
 			}
-			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v, Feature.THEMED_BOSS_BAR);
-			case TALISMAN_GUIDE -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Max tiers only", config.talismanGuideMaxTiers, v -> config.talismanGuideMaxTiers = v, Feature.TALISMAN_GUIDE);
+			case THEMED_BOSS_BAR -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Use the boss's colour", config.themedBossBarBossColor, v -> config.themedBossBarBossColor = v);
+			case LOWEST_BIN -> y = bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Past sales key", 35, OdinClicks.parseKey(config.pastSalesKey));
+			case TALISMAN_GUIDE -> y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Max tiers only", config.talismanGuideMaxTiers, v -> config.talismanGuideMaxTiers = v);
 			case CONTAINER_VALUE -> {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "My inventory too", config.containerValueInventory, v -> config.containerValueInventory = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Outline hovered item", config.containerValueOutline, v -> config.containerValueOutline = v);
@@ -5279,6 +5281,7 @@ public class StrayScreen extends Screen {
 			case 5 -> config.openWardrobeKey = name;
 			case 7 -> config.openProfileKey = name;
 			case 11 -> config.chatPeekKey = name;
+			case 35 -> config.pastSalesKey = name;
 			case 13 -> config.loadoutSwapKey = name;
 			case 14 -> config.emptyVacuumKey = name;
 			case 15 -> config.pestPlotKey = name;

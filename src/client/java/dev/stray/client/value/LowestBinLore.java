@@ -3,6 +3,11 @@ package dev.stray.client.value;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.stray.client.combat.OdinClicks;
+import dev.stray.client.ui.PastSalesScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
@@ -56,6 +61,8 @@ public final class LowestBinLore {
 	private static final long SPACING_MS = 300L;
 	private static final long RATE_LIMIT_MS = 60_000L;
 	private static final int CACHE_MAX = 1000;
+	/** How long after its tooltip was drawn an item still counts as hovered. */
+	private static final long HOVER_MS = 250L;
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
 	/** {@code <enchants> <reforge> <[attr, value],...> <TIER> <count>...}, as Coflnet writes its keys. */
 	private static final Pattern KEY = Pattern.compile(
@@ -100,6 +107,8 @@ public final class LowestBinLore {
 		if (extra.getString("id").orElse("").isEmpty()) {
 			return null;
 		}
+		hovered = stack;
+		hoveredAt = System.currentTimeMillis();
 		extra.remove("uuid");
 		extra.remove("timestamp");
 		String key = extra + "#" + stack.getCount();
@@ -143,7 +152,25 @@ public final class LowestBinLore {
 						: estimate.from.failed() ? " (from its parts)" : " (no sales like it, from its parts)").withStyle(ChatFormatting.DARK_GRAY)));
 			}
 		}
+		InputConstants.Key bound = OdinClicks.parseKey(StrayConfig.get().pastSalesKey);
+		if (bound != InputConstants.UNKNOWN) {
+			add.add(grey("[" + OdinClicks.keyLabel(bound) + "] past sales"));
+		}
 		return withLines(lines, add);
+	}
+
+	/** The item whose tooltip was last drawn, and when: the one under the mouse, in any menu. */
+	private static ItemStack hovered = ItemStack.EMPTY;
+	private static long hoveredAt;
+
+	/** The past sales key over an item in a container opens its past sales; true when it did. */
+	public static boolean openSales(Screen screen, InputConstants.Key pressed) {
+		if (!StrayConfig.get().lowestBinLore || pressed == InputConstants.UNKNOWN || !pressed.equals(OdinClicks.parseKey(StrayConfig.get().pastSalesKey))
+			|| hovered.isEmpty() || System.currentTimeMillis() - hoveredAt > HOVER_MS) {
+			return false;
+		}
+		Minecraft.getInstance().gui.setScreen(new PastSalesScreen(screen, hovered.copy()));
+		return true;
 	}
 
 	/** {@code sales} is 0 when it's only the sum of the item's parts. */
