@@ -217,7 +217,7 @@ final class SpaceDust {
 	/** Inside a block's collision shape (not air or barriers; glass counts as solid so specks land on it). */
 	private static boolean solid(ClientLevel level, BlockPos.MutableBlockPos at, double x, double y, double z) {
 		at.set(Math.floor(x), Math.floor(y), Math.floor(z));
-		BlockState state = level.getBlockState(at);
+		BlockState state = dev.stray.client.editor.GhostBlocks.shown(at, level.getBlockState(at));
 		if (state.isAir() || SpaceRoof.invisible(state)) {
 			return false;
 		}

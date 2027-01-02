@@ -285,7 +285,7 @@ public final class GhostBlocks {
 			bulkSections = null;
 			if (level != null) {
 				for (long key : sections) {
-					level.setSectionDirtyWithNeighbors(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key));
+					redrawn(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key));
 				}
 			}
 		}
@@ -297,8 +297,14 @@ public final class GhostBlocks {
 			return;
 		}
 		if (level != null) {
-			level.setSectionDirtyWithNeighbors(BlockPos.getX(pos) >> 4, BlockPos.getY(pos) >> 4, BlockPos.getZ(pos) >> 4);
+			redrawn(BlockPos.getX(pos) >> 4, BlockPos.getY(pos) >> 4, BlockPos.getZ(pos) >> 4);
 		}
+	}
+
+	/** Draws a section again, and lets the space roof know its blocks look different now. */
+	private static void redrawn(int sx, int sy, int sz) {
+		level.setSectionDirtyWithNeighbors(sx, sy, sz);
+		dev.stray.client.visual.SpaceRoof.onEdited(sx, sy, sz);
 	}
 
 	/** Redraws every loaded section that has placed blocks or blocks the given rules touch. */
@@ -313,7 +319,7 @@ public final class GhostBlocks {
 		LongOpenHashSet done = new LongOpenHashSet();
 		for (long key : of.bySection.keySet()) {
 			if (done.add(key)) {
-				level.setSectionDirtyWithNeighbors(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key));
+				redrawn(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key));
 			}
 		}
 		if (ruleBlocks.isEmpty()) {
@@ -326,7 +332,7 @@ public final class GhostBlocks {
 				if (section == null || section.hasOnlyAir() || !section.maybeHas(state -> ruleBlocks.contains(state.getBlock()))) {
 					continue;
 				}
-				level.setSectionDirtyWithNeighbors(chunk.getPos().x(), chunk.getSectionYFromSectionIndex(i), chunk.getPos().z());
+				redrawn(chunk.getPos().x(), chunk.getSectionYFromSectionIndex(i), chunk.getPos().z());
 			}
 		});
 	}
@@ -410,6 +416,41 @@ public final class GhostBlocks {
 		}
 		Rule rule = BY_FROM.get(real.getBlock());
 		return rule == null ? real : rule.apply(real);
+	}
+
+	/**
+	 * The world as it is drawn now, edits included, for reading on another thread (the space roof's
+	 * builds). Null when nothing is edited here. Blocks placed while it is read may or may not show up;
+	 * {@link #redrawn} tells the roof to build again then.
+	 */
+	public static View view() {
+		if (!applied() || area.empty()) {
+			return null;
+		}
+		return new View(level, new Long2ObjectOpenHashMap<>(area.bySection), new Reference2ObjectOpenHashMap<>(BY_FROM));
+	}
+
+	public static final class View {
+		private final Level world;
+		private final Long2ObjectOpenHashMap<Placed> bySection;
+		private final Reference2ObjectOpenHashMap<Block, Rule> byFrom;
+
+		private View(Level world, Long2ObjectOpenHashMap<Placed> bySection, Reference2ObjectOpenHashMap<Block, Rule> byFrom) {
+			this.world = world;
+			this.bySection = bySection;
+			this.byFrom = byFrom;
+		}
+
+		public BlockState at(BlockPos pos) {
+			Placed in = bySection.get(SectionPos.asLong(pos.getX() >> 4, pos.getY() >> 4, pos.getZ() >> 4));
+			BlockState placed = in == null ? null : in.states[(pos.getY() & 15) << 8 | (pos.getZ() & 15) << 4 | pos.getX() & 15];
+			if (placed != null) {
+				return placed;
+			}
+			BlockState real = world.getBlockState(pos);
+			Rule rule = byFrom.isEmpty() ? null : byFrom.get(real.getBlock());
+			return rule == null ? real : rule.apply(real);
+		}
 	}
 
 	/** Every placed block in this place (position as a long, state). */

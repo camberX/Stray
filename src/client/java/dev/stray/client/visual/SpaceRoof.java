@@ -14,6 +14,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.stray.Stray;
 import dev.stray.client.config.IslandSaves;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.editor.GhostBlocks;
 import dev.stray.client.dungeon.DevMode;
 import dev.stray.client.dungeon.DungeonRooms;
 import dev.stray.client.location.SkyblockLocation;
@@ -566,6 +567,20 @@ public final class SpaceRoof {
 		}
 	}
 
+	/** The world editor changed how a section looks: the parts it lies in are built again soon after the last edit. */
+	public static void onEdited(int sx, int sy, int sz) {
+		int margin = REGROW + 8;
+		for (Baked baked : BAKED.values()) {
+			if (!baked.empty() && (sx << 4) + 15 >= baked.minX - margin && sx << 4 <= baked.maxX + margin
+				&& (sz << 4) + 15 >= baked.minZ - margin && sz << 4 <= baked.maxZ + margin
+				&& (sy << 4) + 15 >= baked.lowY && sy << 4 <= baked.highY) {
+				CHANGED.put(baked.name, ticks - CHANGE_SETTLE / 2);
+				// The wait between rebuilds is for blocks the server keeps changing, not for edits.
+				BUILT_AT.remove(baked.name);
+			}
+		}
+	}
+
 	/** Loaded chunks over a place's area, with a margin for its walls and the gap filling. */
 	private static int chunksLoaded(ClientLevel level, double minX, double minZ, double maxX, double maxZ) {
 		int margin = REGROW + 8;
@@ -677,10 +692,11 @@ public final class SpaceRoof {
 			List<Sheet> sheetsCopy = sheets == null ? List.of() : List.copyOf(sheets);
 			List<int[]> carved = carves(seen);
 			ClientLevel level = client.level;
+			GhostBlocks.View edits = GhostBlocks.view();
 			int v = version;
 			if (mainThreadBake) {
 				try {
-					BAKED.put(seen.name(), bake(level, seen, sheetsCopy, carved, v, fade, glow, floor, lift));
+					BAKED.put(seen.name(), bake(level, edits, seen, sheetsCopy, carved, v, fade, glow, floor, lift));
 				} catch (RuntimeException e) {
 					bakeError = String.valueOf(e);
 					Stray.LOGGER.warn("Space roof: bake failed", e);
@@ -689,7 +705,7 @@ public final class SpaceRoof {
 				return;
 			}
 			bakingLevel = level;
-			baking = BAKER.submit(() -> bake(level, seen, sheetsCopy, carved, v, fade, glow, floor, lift));
+			baking = BAKER.submit(() -> bake(level, edits, seen, sheetsCopy, carved, v, fade, glow, floor, lift));
 			return;
 		}
 	}
@@ -797,7 +813,7 @@ public final class SpaceRoof {
 	 */
 	static final String[] F7_PARTS = {"p1", "p2", "p3s1", "p3s2", "p3s3", "p3s4", "p3core", "p3", "p4", "p5"};
 
-	static String f7Part(int bx, int by, int bz) {
+	public static String f7Part(int bx, int by, int bz) {
 		double x = bx + 0.5;
 		double z = bz + 0.5;
 		if (by > 210) {
@@ -1275,7 +1291,7 @@ public final class SpaceRoof {
 	 * blocks always join up. Blocks just outside a layer (walls around a boss room) get it on
 	 * the faces turned to the layer.
 	 */
-	private static Baked bake(ClientLevel level, DungeonRooms.Room room, List<Sheet> sheets, List<int[]> carved, int version,
+	private static Baked bake(ClientLevel level, GhostBlocks.View edits, DungeonRooms.Room room, List<Sheet> sheets, List<int[]> carved, int version,
 		float fade, int glowFlags, int floor, int lift) {
 		if (sheets.isEmpty()) {
 			return new Baked(room.name(), version, fade, glowFlags, floor, lift, new Tile[0], new Tile[0], new Tile[0], new Tile[0], Map.of(), 0, 0, 0, 0, -1, new int[0], 0, -1, new long[3]);
@@ -1322,6 +1338,9 @@ public final class SpaceRoof {
 			if (isBoss(room) && regrowOn) {
 				worldCells = regrow(level, worldCells, top, partOf(room));
 			}
+			if (edits != null) {
+				openedByEdits(level, edits, worldCells, top, isBoss(room) ? partOf(room) : null);
+			}
 			for (long k : worldCells) {
 				if (carved(carved, x(k), top, z(k)) || carved(carved, x(k), top - 1, z(k))) {
 					continue;
@@ -1349,7 +1368,7 @@ public final class SpaceRoof {
 				maxZ = Math.max(maxZ, r[3] + 1);
 			}
 			if (floor != 0) {
-				bakeFloor(level, plan, top, carved, floor, floorTiles);
+				bakeFloor(level, edits, plan, top, carved, floor, floorTiles);
 			}
 			if (lowest <= 0) {
 				continue;
@@ -1386,7 +1405,7 @@ public final class SpaceRoof {
 				boolean inside = dist == 0;
 				for (int k = 1; k <= lowest; k++) {
 					int yy = top - k;
-					BlockState state = level.getBlockState(at.set(cx, yy, cz));
+					BlockState state = look(level, edits, at.set(cx, yy, cz));
 					if (empty(state) || carved(carved, cx, yy, cz)) {
 						continue;
 					}
@@ -1410,7 +1429,7 @@ public final class SpaceRoof {
 						}
 						// Open unless the neighbour covers that whole face (walls, fences and stairs from
 						// the side leave most of it showing).
-						BlockState next = level.getBlockState(near.set(cx + face[0], yy + face[1], cz + face[2]));
+						BlockState next = look(level, edits, near.set(cx + face[0], yy + face[1], cz + face[2]));
 						boolean open = empty(next) || !next.isFaceSturdy(level, near, SIDES[f].getOpposite());
 						for (AABB box : boxes) {
 							// A face on the block's own edge shows only if the neighbour there is open;
@@ -1571,7 +1590,7 @@ public final class SpaceRoof {
 	 * following the blocks' real shapes, each corner carrying its height over its column's floor
 	 * (v). With only the starlit floor or constellations on, just the floor's top faces.
 	 */
-	private static void bakeFloor(ClientLevel level, Set<Long> plan, int top, List<int[]> carved, int flags, Map<Long, List<float[]>> tiles) {
+	private static void bakeFloor(ClientLevel level, GhostBlocks.View edits, Set<Long> plan, int top, List<int[]> carved, int flags, Map<Long, List<float[]>> tiles) {
 		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
 		BlockPos.MutableBlockPos near = new BlockPos.MutableBlockPos();
 		// Floors per column, from the top down, {block y, surface height}: under the ceiling's
@@ -1587,7 +1606,7 @@ public final class SpaceRoof {
 			boolean above = false;
 			int run = 0;
 			for (int yy = top - 1; yy >= top - FLOOR_SCAN; yy--) {
-				BlockState state = level.getBlockState(at.set(cx, yy, cz));
+				BlockState state = look(level, edits, at.set(cx, yy, cz));
 				net.minecraft.world.phys.shapes.VoxelShape shape = state.getCollisionShape(level, at);
 				boolean solid = !shape.isEmpty() && !empty(state);
 				if (!air) {
@@ -1654,7 +1673,7 @@ public final class SpaceRoof {
 				}
 				double surface = floor[1];
 				int surfaceKey = (int) Math.round(surface * 1000.0);
-				BlockState state = level.getBlockState(at.set(cx, yy, cz));
+				BlockState state = look(level, edits, at.set(cx, yy, cz));
 				if (empty(state) || carved(carved, cx, yy, cz)) {
 					continue;
 				}
@@ -1675,7 +1694,7 @@ public final class SpaceRoof {
 					if (!inside && (f == 5 || f != 0 && !plan.contains(key(cx + face[0], cz + face[2])))) {
 						continue;
 					}
-					BlockState next = level.getBlockState(near.set(cx + face[0], yy + face[1], cz + face[2]));
+					BlockState next = look(level, edits, near.set(cx + face[0], yy + face[1], cz + face[2]));
 					boolean open = empty(next) || !next.isFaceSturdy(level, near, SIDES[f].getOpposite());
 					for (AABB box : boxes) {
 						boolean onEdge = face[0] > 0 ? box.maxX >= 1 : face[0] < 0 ? box.minX <= 0
@@ -2041,20 +2060,54 @@ public final class SpaceRoof {
 	 * the check ends at the bottom of the part, so open space in the phase below doesn't count.
 	 */
 	private static boolean wall(ClientLevel level, BlockPos.MutableBlockPos at, int x, int y, int z, String part) {
+		return wall(level, null, at, x, y, z, part);
+	}
+
+	private static boolean wall(ClientLevel level, GhostBlocks.View edits, BlockPos.MutableBlockPos at, int x, int y, int z, String part) {
 		for (int k = 1; k <= WALL_DEPTH; k++) {
 			if (part != null && !part.equals(f7Part(x, y - k, z))) {
 				return true;
 			}
-			if (!stops(level, at.set(x, y - k, z))) {
+			if (!stops(level, edits, at.set(x, y - k, z))) {
 				return false;
 			}
 		}
 		return true;
 	}
 
+	/** The block as it is drawn: with the world editor's changes, when there are any. */
+	private static BlockState look(ClientLevel level, GhostBlocks.View edits, BlockPos pos) {
+		return edits == null ? level.getBlockState(pos) : edits.at(pos);
+	}
+
+	/**
+	 * Layers stop at walls and thick pillars. Where the world editor took one away, the layer next to
+	 * it closes over the gap: only columns that are solid in the real world and open as drawn are
+	 * added, so it can't spread anywhere else.
+	 */
+	private static void openedByEdits(ClientLevel level, GhostBlocks.View edits, Set<Long> cells, int y, String part) {
+		ArrayDeque<Long> queue = new ArrayDeque<>(cells);
+		BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+		int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+		while (!queue.isEmpty() && cells.size() < BOSS_MAX) {
+			long cell = queue.poll();
+			for (int[] step : steps) {
+				int x = x(cell) + step[0];
+				int z = z(cell) + step[1];
+				long k = key(x, z);
+				if (cells.contains(k) || part != null && !part.equals(f7Part(x, y - 1, z))
+					|| !wall(level, at, x, y, z, part) || wall(level, edits, at, x, y, z, part)) {
+					continue;
+				}
+				cells.add(k);
+				queue.add(k);
+			}
+		}
+	}
+
 	/** A full block the boss fill stops at (not an invisible one like a barrier). */
-	private static boolean stops(ClientLevel level, BlockPos.MutableBlockPos at) {
-		BlockState state = level.getBlockState(at);
+	private static boolean stops(ClientLevel level, GhostBlocks.View edits, BlockPos.MutableBlockPos at) {
+		BlockState state = look(level, edits, at);
 		return !empty(state) && state.isCollisionShapeFullBlock(level, at);
 	}
 

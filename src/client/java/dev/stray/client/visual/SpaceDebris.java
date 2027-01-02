@@ -160,7 +160,7 @@ final class SpaceDebris {
 			}
 			budget -= 1f;
 			double y = top - 1.2 - RANDOM.nextDouble() * (fade + 2.0);
-			net.minecraft.world.level.block.state.BlockState there = level.getBlockState(at.set(Math.floor(x), Math.floor(y), Math.floor(z)));
+			net.minecraft.world.level.block.state.BlockState there = dev.stray.client.editor.GhostBlocks.shown(at.set(Math.floor(x), Math.floor(y), Math.floor(z)), level.getBlockState(at));
 			if (!there.isAir() && !SpaceRoof.invisible(there)) {
 				continue;
 			}
