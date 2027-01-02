@@ -733,6 +733,11 @@ public final class ClickGui {
 		mods.add(mod(AUTO_CRIT, "Dungeons", StrayScreen.Feature.AUTO_CRIT, null, () -> config.autoCrit, v -> config.autoCrit = v, true, false));
 		mods.add(mod("Party stats", "Dungeons", StrayScreen.Feature.PARTY_STATS, null, () -> config.partyFinderStats, v -> config.partyFinderStats = v, true, false));
 
+		mods.add(mod("Star mobs", "Dungeons", StrayScreen.Feature.STAR_ESP, null, () -> config.starVisuals.styles() != 0, config.starVisuals::setOn, true, false));
+		mods.add(mod("Wither ESP", "Dungeons", StrayScreen.Feature.WITHER_ESP, null, () -> config.witherVisuals.styles() != 0, config.witherVisuals::setOn, true, false));
+		mods.add(mod("Wither door ESP", "Dungeons", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
+		mods.add(mod("Secret waypoints", "Dungeons", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
+		mods.add(mod("Dungeon speed", "Dungeons", null, null, () -> config.dungeonStats, v -> config.dungeonStats = v, true, false));
 		mods.add(mod("M4 Features", "Dungeons", StrayScreen.Feature.M4_ALL, null, () -> config.m4.enabled, v -> config.m4.enabled = v, true, false));
 
 		addSlayer(mods, config);
@@ -746,6 +751,9 @@ public final class ClickGui {
 		mods.add(mod("Commissions", "Mining", StrayScreen.Feature.COMMISSIONS, null, () -> config.commissions, v -> config.commissions = v, true, false));
 		mods.add(mod("Auto excavator", "Mining", StrayScreen.Feature.AUTO_EXCAVATOR, null, () -> config.autoExcavator, v -> config.autoExcavator = v, true, false));
 		mods.add(mod("CH waypoints", "Mining", StrayScreen.Feature.CRYSTAL, null, () -> config.crystalHollowsWaypoints, v -> config.crystalHollowsWaypoints = v, true, false));
+		mods.add(mod("Commission ESP", "Mining", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
+		mods.add(mod("Gemstone ESP", "Mining", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
+		mods.add(mod("Corpse ESP", "Mining", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
 		mods.add(mod("Corpse profit", "Mining", StrayScreen.Feature.CORPSE_PROFIT, null, () -> config.corpseProfit, v -> config.corpseProfit = v, true, false));
 		mods.add(mod("Powder Mining", "Mining", StrayScreen.Feature.CHEST, null, () -> config.powderMiningEnabled, v -> config.powderMiningEnabled = v, true, false));
 		mods.add(mod("Pristine procs", "Mining", StrayScreen.Feature.FX_PROCS, null, () -> config.miningFx.funPristine, v -> config.miningFx.funPristine = v, true, false));
@@ -786,13 +794,6 @@ public final class ClickGui {
 		mods.add(group("Hotbar", "HUD",
 			part("Smooth slot change", StrayScreen.Feature.SMOOTH_HOTBAR, null, () -> config.smoothHotbar, v -> config.smoothHotbar = v),
 			part("Themed", null, null, () -> config.themedHotbar, v -> config.themedHotbar = v)));
-		mods.add(mod("Held item", "World", StrayScreen.Feature.HELD_ITEM, null, () -> config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, true, false));
-		mods.add(mod(CS2, "World", null, null, () -> config.cs2KnifeEnabled, v -> config.cs2KnifeEnabled = v, true, false));
-		mods.add(group("1.8 animations", "World",
-			part("Sword block", null, null, () -> config.fakeSwordBlock, v -> config.fakeSwordBlock = v),
-			part("Skull hold", null, null, () -> config.legacySkullHold, v -> config.legacySkullHold = v),
-			part("Backwards walk", null, null, () -> config.legacyBackwardsWalk, v -> config.legacyBackwardsWalk = v),
-			part("Hand-only bobbing", null, null, () -> config.handOnlyBobbing, v -> config.handOnlyBobbing = v)));
 		mods.add(mod("Command rings", "World", StrayScreen.Feature.RINGS, null, () -> config.commandRingsEnabled, v -> config.commandRingsEnabled = v, true, false));
 
 		mods.add(group("Players", "ESP",
@@ -804,13 +805,6 @@ public final class ClickGui {
 			part("ESP", StrayScreen.Feature.MOB_ESP, EntityKind.MOB, () -> config.mobVisuals.styles() != 0, config.mobVisuals::setOn),
 			part("Nametags", StrayScreen.Feature.NAMETAGS, EntityKind.MOB, () -> config.mobVisuals.nametagsEnabled, v -> config.mobVisuals.nametagsEnabled = v),
 			part("Health bar", StrayScreen.Feature.HEALTH, EntityKind.MOB, () -> config.mobVisuals.healthEnabled, v -> config.mobVisuals.healthEnabled = v)));
-		mods.add(mod("Star mobs", "ESP", StrayScreen.Feature.STAR_ESP, null, () -> config.starVisuals.styles() != 0, config.starVisuals::setOn, true, false));
-		mods.add(mod("Wither ESP", "ESP", StrayScreen.Feature.WITHER_ESP, null, () -> config.witherVisuals.styles() != 0, config.witherVisuals::setOn, true, false));
-		mods.add(mod("Wither door ESP", "ESP", StrayScreen.Feature.DOOR_ESP, null, () -> config.doorEsp, v -> config.doorEsp = v, true, false));
-		mods.add(mod("Secret waypoints", "ESP", StrayScreen.Feature.SECRET_WAYPOINTS, null, () -> config.secretWaypoints, v -> config.secretWaypoints = v, true, false));
-		mods.add(mod("Commission ESP", "ESP", StrayScreen.Feature.TITANIUM, null, () -> config.titaniumEsp, v -> config.titaniumEsp = v, true, false));
-		mods.add(mod("Corpse ESP", "ESP", StrayScreen.Feature.CORPSE_ESP, null, () -> config.corpseEsp, v -> config.corpseEsp = v, true, false));
-		mods.add(mod("Gemstone ESP", "ESP", StrayScreen.Feature.GEMSTONE, null, () -> config.gemstoneEsp, v -> config.gemstoneEsp = v, true, false));
 
 		mods.add(mod("Watermark", "HUD", StrayScreen.Feature.WATERMARK, null, () -> config.watermarkEnabled, v -> config.watermarkEnabled = v, true, false));
 		mods.add(mod("Music", "HUD", StrayScreen.Feature.MUSIC, null, () -> config.musicHudEnabled, v -> config.musicHudEnabled = v, true, false));
@@ -818,7 +812,6 @@ public final class ClickGui {
 		mods.add(mod("Collection tracker", "HUD", null, null, () -> config.collectionHud, v -> config.collectionHud = v, true, false));
 		mods.add(mod("Raw mats", "HUD", StrayScreen.Feature.RAWMATS, null, () -> config.rawmatsHudEnabled, v -> config.rawmatsHudEnabled = v, true, false));
 		mods.add(mod("Inventory", "HUD", StrayScreen.Feature.INVENTORY, null, () -> config.inventoryHudEnabled, v -> config.inventoryHudEnabled = v, true, false));
-		mods.add(mod("Custom title", "HUD", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
 		mods.add(mod("Scoreboard", "HUD", StrayScreen.Feature.SCOREBOARD, null, () -> config.hudScoreboard, v -> config.hudScoreboard = v, true, false));
 		mods.add(mod("Custom crosshair", "HUD", StrayScreen.Feature.CROSSHAIR, null, () -> config.crosshairEnabled, v -> config.crosshairEnabled = v, true, false));
 		mods.add(mod("HUD glow", "HUD", StrayScreen.Feature.HUD_GLOW, null, () -> config.hudGlow, v -> config.hudGlow = v, true, false));
@@ -849,7 +842,6 @@ public final class ClickGui {
 		mods.add(mod("Auction total", "Menus", null, null, () -> config.auctionTotal, v -> config.auctionTotal = v, true, false));
 		mods.add(mod("Auction and bazaar search", "Menus", null, null, () -> config.marketSearch, v -> config.marketSearch = v, true, false));
 		mods.add(mod("Talisman guide", "Menus", StrayScreen.Feature.TALISMAN_GUIDE, null, () -> config.talismanGuide, v -> config.talismanGuide = v, true, false));
-		mods.add(mod("Dungeon speed", "Menus", null, null, () -> config.dungeonStats, v -> config.dungeonStats = v, true, false));
 		mods.add(mod("Storage preview", "Menus", null, null, () -> config.storagePreviewEnabled, v -> config.storagePreviewEnabled = v, true, false));
 		mods.add(mod("Themed GUIs", "Menus", StrayScreen.Feature.THEMED_GUIS, null, () -> config.themedGuisEnabled, v -> config.themedGuisEnabled = v, true, false));
 		mods.add(mod("No cursor reset", "Menus", null, null, () -> config.noCursorReset, v -> config.noCursorReset = v, true, true));
@@ -866,16 +858,23 @@ public final class ClickGui {
 		mods.add(mod("Visual words", "Player", StrayScreen.Feature.VISUAL_WORDS, null, () -> config.visualWordsEnabled, v -> config.visualWordsEnabled = v, true, false));
 		mods.add(mod("Skin", "Player", StrayScreen.Feature.SKIN, null, () -> config.skinEnabled, v -> config.skinEnabled = v, true, false));
 		mods.add(mod("Player size", "Player", StrayScreen.Feature.PLAYER_SIZE, null, () -> config.playerSize, v -> config.playerSize = v, true, false));
+		mods.add(mod("Held item", "Player", StrayScreen.Feature.HELD_ITEM, null, () -> config.heldItemShaderEnabled, v -> config.heldItemShaderEnabled = v, true, false));
+		mods.add(mod(CS2, "Player", null, null, () -> config.cs2KnifeEnabled, v -> config.cs2KnifeEnabled = v, true, false));
+		mods.add(group("1.8 animations", "Player",
+			part("Sword block", null, null, () -> config.fakeSwordBlock, v -> config.fakeSwordBlock = v),
+			part("Skull hold", null, null, () -> config.legacySkullHold, v -> config.legacySkullHold = v),
+			part("Backwards walk", null, null, () -> config.legacyBackwardsWalk, v -> config.legacyBackwardsWalk = v),
+			part("Hand-only bobbing", null, null, () -> config.handOnlyBobbing, v -> config.handOnlyBobbing = v)));
 		if (!dev.stray.Edition.LEGIT) {
-			mods.add(mod("Trajectories", "Player", StrayScreen.Feature.TRAJECTORIES, null, () -> config.trajectories, v -> config.trajectories = v, true, false));
+			mods.add(mod("Trajectories", "Combat", StrayScreen.Feature.TRAJECTORIES, null, () -> config.trajectories, v -> config.trajectories = v, true, false));
 		}
-		mods.add(mod("Salvation beam", "Player", StrayScreen.Feature.SALVATION_BEAM, null, () -> config.salvationBeam, v -> config.salvationBeam = v, true, false));
-		mods.add(mod("Arrow hit sounds", "Player", StrayScreen.Feature.HIT_SOUNDS, null, () -> config.arrowHitSound, v -> config.arrowHitSound = v, true, false));
+		mods.add(mod("Salvation beam", "Combat", StrayScreen.Feature.SALVATION_BEAM, null, () -> config.salvationBeam, v -> config.salvationBeam = v, true, false));
+		mods.add(mod("Arrow hit sounds", "Combat", StrayScreen.Feature.HIT_SOUNDS, null, () -> config.arrowHitSound, v -> config.arrowHitSound = v, true, false));
 		mods.add(mod("Swing trail", "Player", StrayScreen.Feature.SWING_TRAIL, null, () -> config.swingTrail, v -> config.swingTrail = v, true, false));
 		mods.add(mod("Hide vanilla glow", "ESP", null, null, () -> config.hideVanillaGlow, v -> config.hideVanillaGlow = v, true, false));
-		mods.add(mod("Hit flash", "Player", StrayScreen.Feature.HIT_FLASH, null, () -> config.hitFlash, v -> config.hitFlash = v, true, false));
-		mods.add(mod("Kill burst", "Player", StrayScreen.Feature.KILL_BURST, null, () -> config.killBurst, v -> config.killBurst = v, true, false));
-		mods.add(mod("Auto clicker", "Player", StrayScreen.Feature.AUTO_CLICKER, null, () -> config.autoClickerEnabled, v -> config.autoClickerEnabled = v, true, false));
+		mods.add(mod("Hit flash", "Combat", StrayScreen.Feature.HIT_FLASH, null, () -> config.hitFlash, v -> config.hitFlash = v, true, false));
+		mods.add(mod("Kill burst", "Combat", StrayScreen.Feature.KILL_BURST, null, () -> config.killBurst, v -> config.killBurst = v, true, false));
+		mods.add(mod("Auto clicker", "Combat", StrayScreen.Feature.AUTO_CLICKER, null, () -> config.autoClickerEnabled, v -> config.autoClickerEnabled = v, true, false));
 
 		mods.add(hold("Accent", "Client", StrayScreen.Feature.ACCENT));
 		mods.add(hold("Shortcuts", "Client", StrayScreen.Feature.SHORTCUTS));
@@ -883,6 +882,7 @@ public final class ClickGui {
 		mods.add(new Mod(HUD_LOOK, "Client", null, null, () -> true, v -> { }, false, false, true, true, null));
 		mods.add(mod("Main menu", "Client", null, null, () -> config.strayMainMenu, v -> config.strayMainMenu = v, true, false));
 		mods.add(mod("Button textures", "Client", null, null, () -> config.strayButtons, v -> config.strayButtons = v, true, false));
+		mods.add(mod("Custom title", "Client", null, null, () -> config.customTitleEnabled, v -> config.customTitleEnabled = v, false, false));
 		return mods;
 	}
 
