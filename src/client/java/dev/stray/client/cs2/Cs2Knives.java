@@ -295,7 +295,7 @@ public final class Cs2Knives {
 		if (java.util.Objects.equals(sk, activeSword)) {
 			return selection(c);
 		}
-		return sk == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(sk, c.cs2DefaultSkin);
+		return sk == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(sk, inherited(c, sk, dev.stray.client.item.ItemIds.idOf(stack)));
 	}
 
 	/**
@@ -318,8 +318,9 @@ public final class Cs2Knives {
 		return k;
 	}
 
-	/** Item key of the sword whose skin is in the config fields right now (null = the default skin). */
+	/** Key of the sword whose skin is in the config fields right now (null = the default skin), and its item id. */
 	private static String activeSword;
+	private static String activeItem;
 	private static String activeSwordName;
 
 	/** Display name of the sword being edited in per-sword mode, or null for the default skin. */
@@ -327,17 +328,19 @@ public final class Cs2Knives {
 		return StrayConfig.get().cs2PerSword ? activeSwordName : null;
 	}
 
-	/** A sword's identity: its SkyBlock id when it has one, else the item id. */
+	/** A sword's identity: its own UUID, so two of the same sword differ; its item id when it has none. */
 	public static String swordKey(ItemStack stack) {
 		if (stack == null || stack.isEmpty()) {
 			return null;
 		}
 		// Cached per stack (no NBT copy): this runs every frame.
-		String id = dev.stray.client.item.ItemIds.skyblockId(stack);
-		if (id != null && !id.isEmpty()) {
-			return "sb:" + id;
-		}
-		return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+		String uuid = dev.stray.client.item.ItemIds.uuidOf(stack);
+		return uuid != null ? "uuid:" + uuid : dev.stray.client.item.ItemIds.idOf(stack);
+	}
+
+	/** What a sword without a skin of its own shows: one picked for its item id (they were kept that way before), else the default. */
+	private static StrayConfig.Cs2Skin inherited(StrayConfig c, String key, String item) {
+		return item == null || item.equals(key) ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(item, c.cs2DefaultSkin);
 	}
 
 	private static StrayConfig.Cs2Skin selection(StrayConfig c) {
@@ -368,18 +371,21 @@ public final class Cs2Knives {
 			// after a restart stored it as the default (and other swords then showed it).
 			activeRestored = true;
 			activeSword = c.cs2PerSword ? c.cs2ActiveSword : null;
+			activeItem = c.cs2PerSword ? c.cs2ActiveSwordItem : null;
 		}
 		if (c.cs2DefaultSkin == null) {
 			c.cs2DefaultSkin = selection(c);
 		}
 		if (!c.cs2PerSword) {
 			if (activeSword != null) {
-				stash(c, activeSword);
+				stash(c, activeSword, activeItem);
 				apply(c, c.cs2DefaultSkin);
 				activeSword = null;
+				activeItem = null;
 				activeSwordName = null;
 			}
 			c.cs2ActiveSword = null;
+			c.cs2ActiveSwordItem = null;
 			c.cs2DefaultSkin = selection(c);
 			return;
 		}
@@ -394,18 +400,21 @@ public final class Cs2Knives {
 			}
 			return;
 		}
-		stash(c, activeSword);
-		apply(c, key == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(key, c.cs2DefaultSkin));
+		stash(c, activeSword, activeItem);
+		String item = key == null ? null : dev.stray.client.item.ItemIds.idOf(held);
+		apply(c, key == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(key, inherited(c, key, item)));
 		activeSword = key;
+		activeItem = item;
+		c.cs2ActiveSwordItem = item;
 		c.cs2ActiveSword = key;
 		activeSwordName = key == null ? null : held.getHoverName().getString();
 	}
 
-	private static void stash(StrayConfig c, String key) {
+	private static void stash(StrayConfig c, String key, String item) {
 		StrayConfig.Cs2Skin now = selection(c);
 		if (key == null) {
 			c.cs2DefaultSkin = now;
-		} else if (now.equals(c.cs2DefaultSkin)) {
+		} else if (now.equals(inherited(c, key, item))) {
 			c.cs2SwordSkins.remove(key);
 		} else {
 			c.cs2SwordSkins.put(key, now);

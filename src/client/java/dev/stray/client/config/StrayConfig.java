@@ -181,12 +181,13 @@ public final class StrayConfig {
 	public float cs2BladeShaderSmoke = 0.60f;
 	/** Moves the whole first-person viewmodel (arm and knife): right, up, distance (blocks). */
 	public float[] cs2ViewOffset = {0f, 0f, 0f};
-	/** Per sword: each sword (by SkyBlock id, else item id) can have its own knife and skin. */
+	/** Per sword: each sword (by its UUID, else its item id) can have its own knife and skin. */
 	public boolean cs2PerSword = false;
 	public java.util.Map<String, Cs2Skin> cs2SwordSkins = new java.util.HashMap<>();
 	public Cs2Skin cs2DefaultSkin;
 	/** Which sword's skin the knife fields hold (per-sword mode), so a restart stores it back to the right sword. */
 	public String cs2ActiveSword;
+	public String cs2ActiveSwordItem;
 
 	/** One knife choice: knife, finish, seed and float. */
 	public static final class Cs2Skin {
