@@ -634,7 +634,7 @@ public final class HudLayout {
 			case PLAYER_HEALTH, PLAYER_DEFENSE, PLAYER_MANA, PLAYER_OVERFLOW, PLAYER_VITALITY, PLAYER_EFFECTIVE, PLAYER_SPEED, PLAYER_STACKS, PLAYER_SKILL -> PlayerHud.defaultY(id, guiH, h);
 			case DUNGEON_MAP -> guiH * 0.5f - h * 0.5f;
 			case RUN_SPLITS -> guiH * 0.3f;
-			case P3_START -> guiH * 0.5f - 24f;
+			case P3_START -> guiH * 0.5f - 14f - h;
 			case FORGE_CRAFT -> guiH * 0.25f;
 			case FUEL -> guiH * 0.5f + 44f;
 			case CRYSTALS -> guiH * 0.55f;

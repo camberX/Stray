@@ -762,6 +762,15 @@ public final class StrayConfig {
 	/** Bonzo / Spirit Mask and Phoenix Pet cooldowns (NoammAddons, Zyryon look). */
 	/** F7/M7: 3 second server-tick countdown from Storm's death to P3 (Blade Addons). */
 	public boolean p3StartTimer = false;
+	/** The countdown fades from the first colour (or the accent) to the second. */
+	public boolean p3StartAccent = true;
+	public int p3StartColor = 0xFF19CEFE;
+	public int p3StartEndColor = 0xFF4BE08A;
+	/** An index into P3StartTimer.FORMATS. */
+	public int p3StartFormat = 0;
+	/** Under the number; empty for none. */
+	public String p3StartLabel = "P3 start";
+	public boolean p3StartSound = false;
 	/** Archer on F7/M7: no ultimate in the boss fight before Storm's first lightning (UltimateBlock). */
 	public boolean archerUltBlock = false;
 	/** Dungeon run splits HUD (NoammAddons' timings) with personal bests. */
@@ -2414,6 +2423,9 @@ public final class StrayConfig {
 				loaded.slotF7Leaped = hudSlot(loaded.slotF7Leaped);
 				loaded.slotRunSplits = hudSlot(loaded.slotRunSplits);
 				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
+				if (loaded.p3StartLabel == null) {
+					loaded.p3StartLabel = "";
+				}
 				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
 				loaded.slotFuel = hudSlot(loaded.slotFuel);
 				loaded.slotCrystals = hudSlot(loaded.slotCrystals);

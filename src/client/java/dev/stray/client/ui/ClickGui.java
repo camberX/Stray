@@ -769,7 +769,7 @@ public final class ClickGui {
 		mods.add(mod("Run splits", "Dungeons", StrayScreen.Feature.RUN_SPLITS, null, () -> config.runSplits, v -> config.runSplits = v, true, false));
 		mods.add(mod("Terminal highlight", "Dungeons", StrayScreen.Feature.TERM_HIGHLIGHT, null, () -> config.terminalHighlight, v -> config.terminalHighlight = v, true, false));
 		mods.add(mod("Block archer ultimate", "Dungeons", null, null, () -> config.archerUltBlock, v -> config.archerUltBlock = v, true, false));
-		mods.add(mod("P3 start timer", "Dungeons", null, null, () -> config.p3StartTimer, v -> config.p3StartTimer = v, true, false));
+		mods.add(mod("P3 start timer", "Dungeons", StrayScreen.Feature.P3_START, null, () -> config.p3StartTimer, v -> config.p3StartTimer = v, true, false));
 		mods.add(mod(ALIGN, "Dungeons", StrayScreen.Feature.ALIGN_BOT, null, () -> config.alignTriggerbot, v -> config.alignTriggerbot = v, true, false));
 		mods.add(mod("Auto I4", "Dungeons", StrayScreen.Feature.AUTO_I4, null, () -> config.autoI4, v -> config.autoI4 = v, true, false));
 		mods.add(mod("Hitboxes", "Dungeons", StrayScreen.Feature.SECRET_HITBOXES, null, () -> config.secretHitboxes, v -> config.secretHitboxes = v, true, false));

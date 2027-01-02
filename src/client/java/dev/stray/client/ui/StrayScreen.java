@@ -186,6 +186,7 @@ public class StrayScreen extends Screen {
 		TERMINALS("Terminal GUI", 15),
 		LEAP_MENU("Leap menu", 10),
 		LAG_TRACKER("Lag tracker", 4),
+		P3_START("P3 start timer", 6),
 		PLAYER_SIZE("Player size", 5),
 		HIT_FLASH("Hit flash", 3),
 		TRAJECTORIES("Trajectories", 8),
@@ -4326,6 +4327,17 @@ public class StrayScreen extends Screen {
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show last door opener", config.leapShowDoorOpener, v -> config.leapShowDoorOpener = v);
 				y = slider(graphics, font, ix, y, iw, "Card size", config.leapScale + "%", (config.leapScale - 50) / 250f, v -> config.leapScale = snapInt(50 + v * 250f, 50, 300, 5));
 				slider(graphics, font, ix, y, iw, "Background opacity", config.leapBgOpacity + "%", config.leapBgOpacity / 100f, v -> config.leapBgOpacity = snapInt(v * 100f, 0, 100, 1));
+			}
+			case P3_START -> {
+				y = leapField(graphics, font, ix, y, iw, mouseX, mouseY, "Label", "p3-label", () -> config.p3StartLabel, v -> config.p3StartLabel = v, "None");
+				y = dropdown(graphics, font, ix, y, iw, mouseX, mouseY, "p3-format", "Time", dev.stray.client.dungeon.P3StartTimer.FORMATS,
+					Math.max(0, Math.min(dev.stray.client.dungeon.P3StartTimer.FORMATS.length - 1, config.p3StartFormat)), i -> config.p3StartFormat = i);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Start in the accent colour", config.p3StartAccent, v -> config.p3StartAccent = v);
+				if (!config.p3StartAccent) {
+					y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "Start colour", "p3StartColor");
+				}
+				y = argbColor(graphics, font, ix, y, iw, mouseX, mouseY, "End colour", "p3StartEndColor");
+				toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Tick in the last second", config.p3StartSound, v -> config.p3StartSound = v);
 			}
 			case LAG_TRACKER -> {
 				int ms = LagTrackerUi.ms();
