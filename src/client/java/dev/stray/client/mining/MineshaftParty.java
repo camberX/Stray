@@ -12,7 +12,6 @@ import net.minecraft.network.chat.TextColor;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -21,7 +20,8 @@ import java.util.regex.Pattern;
 /**
  * Mineshaft party: you enter a Glacite Mineshaft, the party is asked for the lead ("!pt") and who
  * is ready, and once everyone online has said "r" in party chat they are warped in with /p warp.
- * Who is in the party comes from one /p list, whose answer is kept out of chat.
+ * Who is in the party comes from one /p list, whose answer is kept out of chat. It is asked for
+ * at the portal already, so the party hears from you as soon as you are inside.
  */
 public final class MineshaftParty {
 	private static final String TRANSFER = "!pt";
@@ -43,10 +43,17 @@ public final class MineshaftParty {
 	private static final Pattern LEADER = Pattern.compile("^(?:The party was transferred to " + NAME + " (?:by|because) .+|.+ has promoted " + NAME + " to Party Leader)$");
 	private static final Pattern SUMMONED = Pattern.compile("^Party Leader, " + NAME + ", summoned you to their server\\.$");
 
+	/** Only you get this line, when you take a portal and before you are moved. */
+	private static final Pattern PORTAL = Pattern.compile("(?m)^\\s*" + NAME + " entered Glacite Mineshafts!\\s*$");
+
 	/** In the world this long before anything is sent. */
-	private static final int SETTLE_TICKS = 20;
+	private static final int SETTLE_TICKS = 5;
 	/** Between two commands. */
-	private static final int GAP_TICKS = 15;
+	private static final int GAP_TICKS = 8;
+	/** No answer (lost while changing servers) after this long inside: send it once more. */
+	private static final int RETRY_TICKS = 40;
+	/** From the portal to the mineshaft at most, the queue can take a few tries. */
+	private static final long PORTAL_MS = 20_000L;
 	private static final long LIST_MS = 5_000L;
 	/** Entering this soon after a party warp means someone else found the mineshaft. */
 	private static final long SUMMONED_MS = 30_000L;
@@ -59,6 +66,14 @@ public final class MineshaftParty {
 	private static boolean handled;
 	private static long summonedAt;
 	private static long listedAt;
+	private static long portalAt;
+	/** In the mineshaft; before that only the party list is asked for. */
+	private static boolean inside;
+	private static boolean listSent;
+	private static boolean listRetried;
+	/** Ticks since the question went out, -1 while it hasn't or once it showed up in chat. */
+	private static int unheard = -1;
+	private static boolean askRetried;
 	private static boolean listOpen;
 
 	private static final ArrayDeque<String> QUEUE = new ArrayDeque<>();
@@ -79,8 +94,17 @@ public final class MineshaftParty {
 		if (client.level != level) {
 			level = client.level;
 			ticks = 0;
-			handled = false;
-			stop();
+			if (level != null) {
+				// Through the portal: settled there already, also when nobody is left to ask.
+				handled = System.currentTimeMillis() - portalAt < PORTAL_MS;
+				portalAt = 0L;
+				if (handled && state != State.IDLE) {
+					inside = true;
+					listedAt = System.currentTimeMillis();
+				} else {
+					stop();
+				}
+			}
 		}
 		if (client.player == null || level == null) {
 			return;
@@ -88,34 +112,54 @@ public final class MineshaftParty {
 		ticks++;
 		if (!StrayConfig.get().mineshaftParty) {
 			// Turned on while already inside: that is not entering one.
-			handled |= ticks >= SETTLE_TICKS && SkyblockLocation.inMineshaft();
+			handled |= SkyblockLocation.inMineshaft();
 			stop();
 			return;
 		}
 		if (!handled && ticks >= SETTLE_TICKS && SkyblockLocation.inMineshaft()) {
+			// The portal line was missed.
 			handled = true;
 			if (System.currentTimeMillis() - summonedAt > SUMMONED_MS) {
-				me = client.getUser().getName();
-				state = State.LISTING;
-				listOpen = false;
-				listedAt = System.currentTimeMillis();
-				client.player.connection.sendCommand("p list");
-				gap = GAP_TICKS;
+				begin(client.getUser().getName());
+				inside = true;
 			}
 		}
-		if (state == State.LISTING && System.currentTimeMillis() - listedAt > LIST_MS) {
+		if (state != State.IDLE && !inside && System.currentTimeMillis() - portalAt > PORTAL_MS) {
 			stop();
-			say("No party list from Hypixel, so nobody was asked.");
+		}
+		if (state == State.LISTING) {
+			if (!listSent) {
+				listSent = true;
+				listedAt = System.currentTimeMillis();
+				client.player.connection.sendCommand("p list");
+			} else if (inside && !listRetried && !listOpen && ticks >= RETRY_TICKS) {
+				listRetried = true;
+				client.player.connection.sendCommand("p list");
+			} else if (inside && System.currentTimeMillis() - listedAt > LIST_MS) {
+				stop();
+				say("No party list from Hypixel, so nobody was asked.");
+			}
 		}
 		if (gap > 0) {
 			gap--;
 			return;
 		}
-		if (state != State.WAITING) {
+		if (state != State.WAITING || !inside || ticks < SETTLE_TICKS) {
 			return;
 		}
+		if (unheard >= 0 && ++unheard > RETRY_TICKS + GAP_TICKS) {
+			unheard = -1;
+			if (!askRetried) {
+				askRetried = true;
+				QUEUE.add("pc " + ASK);
+			}
+		}
 		if (!QUEUE.isEmpty()) {
-			client.player.connection.sendCommand(QUEUE.poll());
+			String command = QUEUE.poll();
+			client.player.connection.sendCommand(command);
+			if (command.endsWith(ASK)) {
+				unheard = 0;
+			}
 			gap = GAP_TICKS;
 			return;
 		}
@@ -141,23 +185,32 @@ public final class MineshaftParty {
 			summonedAt = System.currentTimeMillis();
 			return false;
 		}
-		if (state == State.LISTING) {
-			return onList(message, line);
-		}
-		if (state != State.WAITING) {
+		Matcher m = PORTAL.matcher(line);
+		if (m.find()) {
+			begin(m.group(1));
+			portalAt = System.currentTimeMillis();
 			return false;
 		}
-		Matcher m = SAID.matcher(line);
+		if (state == State.IDLE) {
+			return false;
+		}
+		m = SAID.matcher(line);
 		if (m.matches()) {
 			String text = m.group(2).trim();
 			if (text.equals(ASK)) {
 				// Your own line names you, also while nicked.
 				me = m.group(1);
-				MISSING.remove(me);
-			} else if (text.equalsIgnoreCase("r") && MISSING.remove(m.group(1))) {
-				READY.add(m.group(1).toLowerCase(Locale.ROOT));
+				unheard = -1;
+				gone(me);
+			} else if (text.equalsIgnoreCase("r") && !m.group(1).equalsIgnoreCase(me)) {
+				// Also before you asked: they saw the portal and are quicker.
+				MISSING.remove(m.group(1));
+				READY.add(m.group(1));
 			}
 			return false;
+		}
+		if (state == State.LISTING) {
+			return onList(message, line);
 		}
 		if (ENDED.matcher(line).matches() || NO_PARTY.matcher(line).matches()) {
 			stop();
@@ -195,6 +248,7 @@ public final class MineshaftParty {
 		}
 		if (NO_PARTY.matcher(line).matches()) {
 			MISSING.clear();
+			READY.clear();
 			return true;
 		}
 		Matcher row = LIST_ROW.matcher(line);
@@ -205,7 +259,7 @@ public final class MineshaftParty {
 				if (row.group(1).equals("Leader")) {
 					leader = entry.group(1);
 				}
-				if (!entry.group(1).equalsIgnoreCase(me) && (i >= online.size() || online.get(i))) {
+				if (!entry.group(1).equalsIgnoreCase(me) && !READY.contains(entry.group(1)) && (i >= online.size() || online.get(i))) {
 					MISSING.add(entry.group(1));
 				}
 			}
@@ -216,15 +270,15 @@ public final class MineshaftParty {
 
 	/** The list is complete: ask the party, unless nobody else is there. */
 	private static void listed() {
-		if (MISSING.isEmpty()) {
+		if (MISSING.isEmpty() && READY.isEmpty()) {
 			stop();
 			return;
 		}
 		state = State.WAITING;
+		QUEUE.add("pc " + ASK);
 		if (!leader.equalsIgnoreCase(me)) {
 			QUEUE.add("pc " + TRANSFER);
 		}
-		QUEUE.add("pc " + ASK);
 	}
 
 	/** For every "●" of a list row: green is online, red is not. */
@@ -249,8 +303,21 @@ public final class MineshaftParty {
 		return out;
 	}
 
+	private static void begin(String name) {
+		stop();
+		me = name;
+		state = State.LISTING;
+	}
+
 	private static void stop() {
 		state = State.IDLE;
+		inside = false;
+		listOpen = false;
+		listSent = false;
+		listRetried = false;
+		unheard = -1;
+		askRetried = false;
+		gap = 0;
 		QUEUE.clear();
 		MISSING.clear();
 		READY.clear();
