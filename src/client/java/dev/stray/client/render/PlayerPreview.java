@@ -43,6 +43,8 @@ public final class PlayerPreview {
 	private static final float HINT_PAD = 16f;
 	/** A standing player's height in blocks. */
 	private static final float BODY = 1.8f;
+	/** What a worn head and the hat layer reach over that, so the clip box leaves room for them. */
+	private static final float HEAD = 0.2f;
 
 	private PlayerPreview() {
 	}
@@ -174,7 +176,7 @@ public final class PlayerPreview {
 				return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 0.3f, fit.size, 16f, 10f, w, 7f);
 			}
 		}
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 1.5f, maxSize, 16f, 10f, 44f, 4.5f);
+		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, BODY + HEAD, maxSize, 16f, 10f, 44f, 4.5f);
 	}
 
 	/** Swaps your cosmetics on the model for the ones {@code who} has. */
@@ -217,13 +219,12 @@ public final class PlayerPreview {
 	private static Fit fit(UUID who, float w, float maxSize) {
 		NoammCosmetics.Look noamm = NoammCosmetics.get(who);
 		if (noamm == null) {
-			return new Fit(BODY, maxSize);
+			return new Fit(BODY + HEAD, maxSize);
 		}
 		float[] size = noamm.size();
 		float tall = size == null ? 1f : Math.abs(size[1]);
 		float wide = size == null ? 1f : Math.max(Math.abs(size[0]), Math.abs(size[2]) * 0.6f);
-		// The head reaches a little over BODY, which only shows on models made bigger.
-		float height = BODY * tall + Math.max(0f, tall - 1f) * 0.15f + (noamm.halo() == null ? 0f : 0.4f * tall);
+		float height = (BODY + (noamm.halo() == null ? HEAD : 0.4f)) * tall;
 		float span = (noamm.wings() == null ? 1.1f : 2.2f) * wide;
 		return new Fit(height, Math.min(maxSize, (w - 4f) / span));
 	}
@@ -285,7 +286,7 @@ public final class PlayerPreview {
 	 * floor shadow can be painted under them before the model.
 	 */
 	public static float equippedFeet(float y, float h, float maxSize) {
-		return feet(y, h, maxSize, BODY);
+		return feet(y, h, maxSize, BODY + HEAD);
 	}
 
 	/** The same for the player {@code who}, whose cosmetics can change their size. */
