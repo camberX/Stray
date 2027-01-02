@@ -195,6 +195,7 @@ public final class Freecam {
 		if (dev.stray.client.visual.SkyEditor.active()) {
 			dev.stray.client.visual.SkyEditor.onInput(client, picks);
 		}
+		dev.stray.client.dungeon.PositionPlacer.onInput(client);
 		if (WorldEditor.active()) {
 			int[] slots = new int[options.keyHotbarSlots.length];
 			for (int i = 0; i < slots.length; i++) {
@@ -222,6 +223,9 @@ public final class Freecam {
 		}
 		if (dev.stray.client.visual.SkyEditor.active()) {
 			return dev.stray.client.visual.SkyEditor.scroll(amount);
+		}
+		if (dev.stray.client.dungeon.PositionPlacer.scroll(amount)) {
+			return true;
 		}
 		StrayConfig config = StrayConfig.get();
 		double next = speed() * (amount > 0 ? 1.15 : 1 / 1.15);

@@ -12,15 +12,93 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Position alerts: named boxes (from one corner to the other) set in the menu. When a dungeon
- * teammate walks into one, shows a title and/or a chat line: "Mage is at Early enter 2"
- * (or their name instead of the class).
+ * Positions: named boxes (from one corner to the other) placed in the Positions menu. When a dungeon
+ * teammate walks into one, shows a title and/or a chat line: "Mage is at Early enter 2" (or their
+ * name instead of the class). When you walk into one that has a party message, sends it once.
  */
 public final class PositionAlerts {
 	public static final class Area {
 		public String name = "";
 		public String from = "";
 		public String to = "";
+		/** Tells you when a teammate gets here. */
+		public boolean alert = true;
+		/** Sent to party chat when you get here; empty for nothing. */
+		public String message = "";
+		/** 1 to 7 (Master Mode too), or 0 for every floor. */
+		public int floor;
+
+		public String label() {
+			return !name.isBlank() ? name : message.isBlank() ? "(no name)" : message;
+		}
+
+		public boolean on(int where) {
+			return floor == 0 || floor == where;
+		}
+	}
+
+	/** Party messages at least this far apart, and the same one again only after the longer wait. */
+	private static final long MESSAGE_GAP_MS = 1000L;
+	private static final long MESSAGE_REPEAT_MS = 5000L;
+	/** Areas you are in right now, and when each last sent its message. */
+	private static final Set<Area> MINE = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+	private static final java.util.Map<Area, Long> SENT = new java.util.WeakHashMap<>();
+	private static long lastMessage;
+	/** The floor the menu acts as if you were on, outside runs; 0 for none. */
+	private static int forced;
+
+	public static int forced() {
+		return forced;
+	}
+
+	public static void force(int floor) {
+		forced = Math.clamp(floor, 0, 7);
+		MINE.clear();
+	}
+
+	public static boolean inRun() {
+		return SkyblockLocation.inDungeon;
+	}
+
+	/** The floor you are on (in a run always the real one), or 0. */
+	public static int floor() {
+		return inRun() ? SkyblockLocation.dungeonFloor : forced;
+	}
+
+	public static boolean valid(Area area) {
+		return parse(area.from) != null && parse(area.to) != null;
+	}
+
+	/** "F7 · P3 S2 · 108 120 94" for the menu. */
+	public static String where(Area area) {
+		double[] at = parse(area.from);
+		if (at == null) {
+			return "not placed";
+		}
+		String place = area.floor == 0 ? "Any floor" : "F" + area.floor;
+		if (area.floor == 7) {
+			String part = dev.stray.client.visual.SpaceRoof.f7Part((int) at[0], (int) at[1], (int) at[2]);
+			place += " · " + switch (part) {
+				case "p3s1", "p3s2", "p3s3", "p3s4" -> "P3 S" + part.charAt(3);
+				case "p3core" -> "P3 core";
+				default -> part.toUpperCase(java.util.Locale.ROOT);
+			};
+		}
+		return place;
+	}
+
+	/** A new area {@code radius} blocks around your feet, or null without a world. */
+	public static Area around(int radius) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null) {
+			return null;
+		}
+		net.minecraft.core.BlockPos at = client.player.blockPosition();
+		Area area = new Area();
+		area.from = PositionPlacer.text(at.getX() - radius, at.getY(), at.getZ() - radius);
+		area.to = PositionPlacer.text(at.getX() + radius, at.getY() + 2, at.getZ() + radius);
+		area.floor = floor();
+		return area;
 	}
 
 	private static final Set<String> INSIDE = new HashSet<>();
@@ -69,15 +147,25 @@ public final class PositionAlerts {
 	private static void draw() {
 		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
-		if (!config.positionAlerts || !config.positionAreasShow || client.player == null || !SkyblockLocation.inDungeon) {
+		if (client.player == null) {
 			return;
 		}
+		PositionPlacer.draw();
+		// Trying out a floor or placing shows them all, with names, whatever the settings say.
+		boolean editing = PositionPlacer.active() || !inRun() && forced > 0;
+		if (!editing && (!config.positionAlerts || !config.positionAreasShow || !inRun())) {
+			return;
+		}
+		int floor = floor();
 		List<Area> areas = config.positionAreas;
 		int argb = config.positionAreaColor;
 		int rgb = argb & 0xFFFFFF;
 		int alpha = argb >>> 24;
 		for (int i = 0; i < areas.size(); i++) {
 			Area area = areas.get(i);
+			if (floor > 0 && !area.on(floor)) {
+				continue;
+			}
 			double[] a = parse(area.from);
 			double[] b = parse(area.to);
 			if (a == null || b == null) {
@@ -86,7 +174,7 @@ public final class PositionAlerts {
 			net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(
 				Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2]),
 				Math.max(a[0], b[0]) + 1, Math.max(a[1], b[1]) + 1, Math.max(a[2], b[2]) + 1);
-			boolean lit = config.positionAreasLight && occupied(i);
+			boolean lit = config.positionAreasLight && (occupied(i) || MINE.contains(area));
 			int line = ((lit ? 0xFF : Math.max(0x60, alpha)) << 24) | rgb;
 			int fill = ((lit ? Math.min(0xA0, alpha * 2 + 0x30) : alpha / 2) << 24) | rgb;
 			float width = lit ? 3f : 2f;
@@ -96,6 +184,10 @@ public final class PositionAlerts {
 				default -> net.minecraft.gizmos.GizmoStyle.strokeAndFill(line, width, fill);
 			};
 			net.minecraft.gizmos.Gizmos.cuboid(box, style);
+			if (editing) {
+				Vec3 top = new Vec3(box.getCenter().x, box.maxY + 0.4, box.getCenter().z);
+				net.minecraft.gizmos.Gizmos.billboardText(area.label(), top, net.minecraft.gizmos.TextGizmo.Style.whiteAndCentered().withScale(0.6f)).setAlwaysOnTop();
+			}
 		}
 	}
 
@@ -128,11 +220,19 @@ public final class PositionAlerts {
 	}
 
 	public static void tick(Minecraft client) {
+		PositionPlacer.tick(client);
 		StrayConfig config = StrayConfig.get();
-		if (!config.positionAlerts || client.player == null || !SkyblockLocation.inDungeon) {
+		if (client.player == null || !config.positionAlerts && (inRun() || forced == 0) || floor() == 0 && !inRun()) {
+			INSIDE.clear();
+			MINE.clear();
+			return;
+		}
+		own(client, config);
+		if (!inRun()) {
 			INSIDE.clear();
 			return;
 		}
+		int floor = floor();
 		List<Area> areas = config.positionAreas;
 		Set<String> now = new HashSet<>();
 		for (DungeonParty.Member member : DungeonParty.others()) {
@@ -142,7 +242,7 @@ public final class PositionAlerts {
 			Vec3 at = member.entity.position();
 			for (int i = 0; i < areas.size(); i++) {
 				Area area = areas.get(i);
-				if (!inside(area, at)) {
+				if (!area.alert || !area.on(floor) || !inside(area, at)) {
 					continue;
 				}
 				String key = member.name + "|" + i;
@@ -154,6 +254,39 @@ public final class PositionAlerts {
 		}
 		INSIDE.clear();
 		INSIDE.addAll(now);
+	}
+
+	/** The areas you walk into: their party message in a run, a preview of all they do outside one. */
+	private static void own(Minecraft client, StrayConfig config) {
+		DungeonParty.Member self = inRun() ? DungeonParty.self() : null;
+		boolean dead = self != null && self.dead;
+		Vec3 at = client.player.position();
+		int floor = floor();
+		MINE.retainAll(config.positionAreas);
+		for (Area area : config.positionAreas) {
+			boolean in = !dead && area.on(floor) && inside(area, at);
+			if (!in) {
+				MINE.remove(area);
+			} else if (MINE.add(area)) {
+				if (inRun()) {
+					send(client, area);
+				} else {
+					test(area);
+				}
+			}
+		}
+	}
+
+	private static void send(Minecraft client, Area area) {
+		String message = dev.stray.client.ui.TextKeys.singleLine(area.message).trim();
+		long now = System.currentTimeMillis();
+		Long last = SENT.get(area);
+		if (message.isEmpty() || !SkyblockLocation.onHypixel || now - lastMessage < MESSAGE_GAP_MS || last != null && now - last < MESSAGE_REPEAT_MS) {
+			return;
+		}
+		lastMessage = now;
+		SENT.put(area, now);
+		client.player.connection.sendCommand("pc " + message);
 	}
 
 	private static void alert(Minecraft client, StrayConfig config, DungeonParty.Member member, Area area) {
@@ -171,12 +304,15 @@ public final class PositionAlerts {
 		}
 	}
 
-	/** Test the alert for the menu button: you as Mage at the first named area. */
-	public static void test() {
+	/** Shows what an area does without sending anything: the alert (you as Mage) and the party message. */
+	public static void test(Area area) {
 		Minecraft client = Minecraft.getInstance();
-		StrayConfig config = StrayConfig.get();
-		Area area = config.positionAreas.isEmpty() ? new Area() : config.positionAreas.get(0);
-		String name = client.getUser() == null ? "Player" : client.getUser().getName();
-		alert(client, config, DungeonParty.testMember(name, DungeonParty.DungeonClass.MAGE, null), area);
+		if (area.alert) {
+			String name = client.getUser() == null ? "Player" : client.getUser().getName();
+			alert(client, StrayConfig.get(), DungeonParty.testMember(name, DungeonParty.DungeonClass.MAGE, null), area);
+		}
+		if (!area.message.isBlank() && client.player != null) {
+			client.player.sendSystemMessage(Chat.line("§7Would send to the party: §f" + area.message));
+		}
 	}
 }

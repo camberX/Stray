@@ -183,8 +183,8 @@ public class StrayScreen extends Screen {
 		PEST("Pest ESP", 6),
 		PEST_COOLDOWN("Pest cooldown", 3),
 		PEST_ALERT("Pest alert", 7),
-		POSITION_ALERTS("Position alerts", 9),
-		TERMINALS("Terminal GUI", 15),
+		POSITION_ALERTS("Positions", 8),
+		TERMINALS("Terminal GUI", 17),
 		LEAP_MENU("Leap menu", 10),
 		LAG_TRACKER("Lag tracker", 4),
 		P3_START("P3 start timer", 6),
@@ -4257,8 +4257,9 @@ public class StrayScreen extends Screen {
 				bindRow(graphics, font, ix, y, iw, mouseX, mouseY, "Pest plot", 15, OdinClicks.parseKey(config.pestPlotKey));
 			}
 			case POSITION_ALERTS -> {
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Title", config.positionAlertsTitle, v -> config.positionAlertsTitle = v);
-				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Chat message", config.positionAlertsChat, v -> config.positionAlertsChat = v);
+				y = clickRow(graphics, font, ix, y, iw, mouseX, mouseY, "Edit positions", () -> minecraft.gui.setScreen(new PositionsScreen(minecraft.gui.screen())));
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Alert as a title", config.positionAlertsTitle, v -> config.positionAlertsTitle = v);
+				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Alert in chat", config.positionAlertsChat, v -> config.positionAlertsChat = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Player name instead of class", config.positionAlertsName, v -> config.positionAlertsName = v);
 				y = toggle(graphics, font, ix, y, iw, mouseX, mouseY, "Show areas", config.positionAreasShow, v -> config.positionAreasShow = v);
 				y = cycle(graphics, font, ix, y, iw, mouseX, mouseY, "Style",

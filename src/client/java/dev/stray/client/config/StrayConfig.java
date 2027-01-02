@@ -2478,6 +2478,13 @@ public final class StrayConfig {
 					loaded.positionAreas = new java.util.ArrayList<>();
 				}
 				loaded.positionAreas.removeIf(java.util.Objects::isNull);
+				for (dev.stray.client.dungeon.PositionAlerts.Area area : loaded.positionAreas) {
+					area.name = area.name == null ? "" : area.name;
+					area.from = area.from == null ? "" : area.from;
+					area.to = area.to == null ? "" : area.to;
+					area.message = area.message == null ? "" : area.message;
+				}
+				loaded.pinnedFeatures.replaceAll(name -> "Position alerts".equals(name) ? "Positions" : name);
 				if (!json.has("miningHuds")) {
 					// Mining HUDs became one module: on if any of them was on.
 					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;

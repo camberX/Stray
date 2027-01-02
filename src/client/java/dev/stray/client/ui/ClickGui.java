@@ -585,7 +585,7 @@ public final class ClickGui {
 		java.util.Map.entry("Recent lobby", "Joining a server you were on in the last 10 minutes says so in chat, with its id and how long ago you last joined it."),
 		java.util.Map.entry("Hide lobby ID", "Hides the lobby id after the date on the SkyBlock scoreboard, with or without Stray's scoreboard."),
 		java.util.Map.entry("Hide boss bar", "Hides the boss bar at the top of the screen, except in a dungeon boss fight."),
-		java.util.Map.entry("Position alerts", "Named areas (from one corner to the other): when a teammate walks into one, a title and/or chat line says \"Mage is at <name>\". /posalert add in, add at, add here, remove, list and clear manage them from chat."),
+		java.util.Map.entry("Positions", "Position alerts and position messages: boxes you place in a boss room. A title and/or chat line says \"Mage is at <name>\" when a teammate gets to one, and your own party message is sent when you do. Open Edit positions, /posalert or /posmsg to place them, also outside a run."),
 		java.util.Map.entry("Break progress", "Shows on the block you're mining how far it's broken, in percent."),
 		java.util.Map.entry("Mining HUDs", "Every mining HUD in one place: commissions and ability cooldown, Scatha timer, Forge planner (/forgecraft), crystals, and the Crystal Hollows map. Pick which ones show in its settings."),
 		java.util.Map.entry("Commission ESP", "Highlights the titanium and gemstones your open commissions need."),
@@ -762,7 +762,7 @@ public final class ClickGui {
 		StrayConfig config = StrayConfig.get();
 		List<Mod> mods = new ArrayList<>();
 		mods.add(mod(LEAP, "Dungeons", StrayScreen.Feature.LEAP_MENU, null, () -> config.leapMenuEnabled, v -> config.leapMenuEnabled = v, true, false));
-		mods.add(mod("Position alerts", "Dungeons", StrayScreen.Feature.POSITION_ALERTS, null, () -> config.positionAlerts, v -> config.positionAlerts = v, true, false));
+		mods.add(mod("Positions", "Dungeons", StrayScreen.Feature.POSITION_ALERTS, null, () -> config.positionAlerts, v -> config.positionAlerts = v, true, false));
 		mods.add(mod("Lag tracker", "Dungeons", StrayScreen.Feature.LAG_TRACKER, null, () -> config.lagTracker, v -> config.lagTracker = v, true, false));
 		mods.add(mod(TERMINALS, "Dungeons", StrayScreen.Feature.TERMINALS, null, () -> config.terminalGuiEnabled, v -> config.terminalGuiEnabled = v, true, false));
 		mods.add(mod(MAP, "Dungeons", StrayScreen.Feature.DUNGEON_MAP, null, () -> config.dungeonMapEnabled, v -> config.dungeonMapEnabled = v, true, false));

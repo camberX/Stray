@@ -212,7 +212,7 @@ public final class SkyEditor {
 			shift = 0;
 			hudTicks = 0;
 		}
-		BlockHitResult hit = target(client);
+		BlockHitResult hit = aimed(client);
 		DungeonRooms.Room room = null;
 		int x = 0;
 		int z = 0;
@@ -371,7 +371,7 @@ public final class SkyEditor {
 	}
 
 	/** The block under the crosshair, from the freecam; passes through barriers and other invisible blocks. */
-	private static BlockHitResult target(Minecraft client) {
+	public static BlockHitResult aimed(Minecraft client) {
 		Vec3 look = Freecam.look();
 		Vec3 from = Freecam.position(1.0f);
 		Vec3 to = Freecam.position(1.0f).add(look.scale(REACH));
