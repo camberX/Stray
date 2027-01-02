@@ -1,123 +1,100 @@
 package dev.stray.client.visual.motionblur;
 
+import com.mojang.blaze3d.buffers.Std140Builder;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import dev.stray.client.mixin.PostPassAccessor;
 import net.minecraft.client.renderer.PostChain;
+import net.minecraft.client.renderer.PostPass;
+import org.lwjgl.system.MemoryStack;
 
 import java.util.Map;
+import java.util.function.Consumer;
 
-public final class ManagedUniformBuffer {
-	private final String debugName;
+/** Uniform buffers of ours in place of a post pass's own; with more than one, each frame takes the next. */
+final class ManagedUniformBuffer {
+	private final String name;
 	private final int sizeBytes;
+	private final GpuBuffer[] buffers;
 	private PostChain owner;
-	private GpuBuffer buffer;
+	private int index;
 
-	public ManagedUniformBuffer(String debugName, int sizeBytes) {
-		this.debugName = debugName;
+	ManagedUniformBuffer(String name, int sizeBytes, int count) {
+		this.name = name;
 		this.sizeBytes = sizeBytes;
+		this.buffers = new GpuBuffer[count];
 	}
 
-	public GpuBuffer put(PostChain chain, Map<String, GpuBuffer> uniformBuffers, String uniformName) {
-		GpuBuffer ubo = get(chain);
-		GpuBuffer old = uniformBuffers.get(uniformName);
-		if (old == ubo) {
-			return ubo;
+	/** Puts the next buffer into the pass's uniforms and returns it; null when there is no pass or it has no such uniform. */
+	GpuBuffer put(PostChain chain, PostPass pass) {
+		Map<String, GpuBuffer> uniforms = pass == null ? Map.of() : ((PostPassAccessor) pass).getCustomUniforms();
+		if (!uniforms.containsKey(name)) {
+			return null;
 		}
-		old = uniformBuffers.put(uniformName, ubo);
-		if (old != null && old != ubo) {
-			GpuBufferUtil.closeQuietly(old);
+		GpuBuffer ubo = next(chain);
+		GpuBuffer old = uniforms.put(name, ubo);
+		if (!owns(old)) {
+			closeQuietly(old);
 		}
 		return ubo;
 	}
 
-	public void reset() {
-		GpuBufferUtil.closeQuietly(buffer);
-		owner = null;
-		buffer = null;
+	void write(GpuBuffer buffer, Consumer<Std140Builder> writer) {
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			Std140Builder builder = Std140Builder.onStack(stack, sizeBytes);
+			writer.accept(builder);
+			RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), builder.get());
+		}
 	}
 
-	public boolean resetIfClosed(RuntimeException e) {
-		if (!GpuBufferUtil.isClosedBufferException(e)) {
+	void reset() {
+		for (int i = 0; i < buffers.length; i++) {
+			closeQuietly(buffers[i]);
+			buffers[i] = null;
+		}
+		owner = null;
+		index = 0;
+	}
+
+	boolean resetIfClosed(RuntimeException e) {
+		String message = e.getMessage();
+		if (message == null || !message.toLowerCase().contains("closed")) {
 			return false;
 		}
 		reset();
 		return true;
 	}
 
-	private GpuBuffer get(PostChain chain) {
+	private GpuBuffer next(PostChain chain) {
 		if (chain != owner) {
 			reset();
 			owner = chain;
 		}
-		if (buffer == null) {
-			buffer = GpuBufferUtil.createUBO(debugName, sizeBytes);
+		if (buffers[index] == null) {
+			int usage = GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST;
+			buffers[index] = RenderSystem.getDevice().createBuffer(() -> "stray motionblur:" + name, usage, sizeBytes);
 		}
-		return buffer;
+		GpuBuffer ubo = buffers[index];
+		index = (index + 1) % buffers.length;
+		return ubo;
 	}
 
-	public static final class Ring {
-		private final String debugName;
-		private final int sizeBytes;
-		private final GpuBuffer[] buffers;
-		private PostChain owner;
-		private int index;
-
-		public Ring(String debugName, int sizeBytes, int count) {
-			this.debugName = debugName;
-			this.sizeBytes = sizeBytes;
-			this.buffers = new GpuBuffer[count];
+	private boolean owns(GpuBuffer buffer) {
+		for (GpuBuffer owned : buffers) {
+			if (owned == buffer) {
+				return true;
+			}
 		}
+		return false;
+	}
 
-		public GpuBuffer putNext(PostChain chain, Map<String, GpuBuffer> uniformBuffers, String uniformName) {
-			GpuBuffer ubo = next(chain);
-			GpuBuffer old = uniformBuffers.get(uniformName);
-			if (old == ubo) {
-				return ubo;
-			}
-			old = uniformBuffers.put(uniformName, ubo);
-			if (old != null && old != ubo && !owns(old)) {
-				GpuBufferUtil.closeQuietly(old);
-			}
-			return ubo;
+	private static void closeQuietly(GpuBuffer buffer) {
+		if (buffer == null) {
+			return;
 		}
-
-		public void reset() {
-			for (int i = 0; i < buffers.length; i++) {
-				GpuBufferUtil.closeQuietly(buffers[i]);
-				buffers[i] = null;
-			}
-			owner = null;
-			index = 0;
-		}
-
-		public boolean resetIfClosed(RuntimeException e) {
-			if (!GpuBufferUtil.isClosedBufferException(e)) {
-				return false;
-			}
-			reset();
-			return true;
-		}
-
-		private GpuBuffer next(PostChain chain) {
-			if (chain != owner) {
-				reset();
-				owner = chain;
-			}
-			GpuBuffer ubo = buffers[index];
-			if (ubo == null) {
-				ubo = GpuBufferUtil.createUBO(debugName, sizeBytes);
-				buffers[index] = ubo;
-			}
-			index = (index + 1) % buffers.length;
-			return ubo;
-		}
-
-		private boolean owns(GpuBuffer buffer) {
-			for (GpuBuffer owned : buffers) {
-				if (owned == buffer) {
-					return true;
-				}
-			}
-			return false;
+		try {
+			buffer.close();
+		} catch (RuntimeException ignored) {
 		}
 	}
 }

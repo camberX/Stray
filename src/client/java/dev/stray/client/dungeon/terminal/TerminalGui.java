@@ -1,6 +1,7 @@
 package dev.stray.client.dungeon.terminal;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.terminal.Term.Click;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Anim;
 import dev.stray.client.ui.MenuFont;
@@ -12,7 +13,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -35,7 +38,7 @@ final class TerminalGui {
 			return;
 		}
 		int alpha = Math.round(Mth.clamp(strength, 0f, 1f) * 0x88);
-		dev.stray.client.ui.ShadowLook.glow(graphics, x, y, w, h, Math.min(w, h) * 0.25f, Math.max(4, Math.round(9f * s)), (alpha << 24) | (rgb & 0xFFFFFF));
+		ShadowLook.glow(graphics, x, y, w, h, Math.min(w, h) * 0.25f, Math.max(4, Math.round(9f * s)), (alpha << 24) | (rgb & 0xFFFFFF));
 	}
 
 	private static final float[] PRESENT = new float[54];
@@ -54,10 +57,10 @@ final class TerminalGui {
 
 	// Where the grid was last drawn, so a click is matched to the slot under the
 	// cursor at the moment of the click (not at the last frame).
-	private static float lastGx;
-	private static float lastGy;
-	private static float lastCell;
-	private static float lastGap;
+	private static float gx;
+	private static float gy;
+	private static float cell;
+	private static float gap;
 	private static Term lastTerm;
 	private static float lastGrow = 1f;
 	private static float lastCx;
@@ -71,12 +74,13 @@ final class TerminalGui {
 
 	private static void bounds(Term term) {
 		if (col0 < 0) {
+			// The grid starts in the chest's second row.
 			col0 = term.startCol();
-			row0 = term.startRow();
+			row0 = 1;
 			col1 = term.startCol() + term.gridW - 1;
-			row1 = term.startRow() + term.gridH - 1;
+			row1 = term.gridH;
 		}
-		for (Term.Click click : term.solution) {
+		for (Click click : term.solution) {
 			int c = click.slot() % 9;
 			int r = click.slot() / 9;
 			col0 = Math.min(col0, c);
@@ -89,16 +93,16 @@ final class TerminalGui {
 	/** The slot (Melody: button row) at this point, or -1. */
 	static int slotAt(double mx, double my) {
 		Term term = lastTerm;
-		if (term == null || lastCell <= 0f) {
+		if (term == null || cell <= 0f) {
 			return -1;
 		}
 		// The window is drawn slightly scaled while it opens: undo that first.
 		mx = lastCx + (mx - lastCx) / lastGrow;
 		my = lastCy + (my - lastCy) / lastGrow;
-		float step = lastCell + lastGap;
-		int col = (int) Math.floor((mx - lastGx) / step);
-		int row = (int) Math.floor((my - lastGy) / step);
-		if (mx < lastGx || my < lastGy || mx - lastGx - col * step >= lastCell || my - lastGy - row * step >= lastCell) {
+		float step = cell + gap;
+		int col = (int) Math.floor((mx - gx) / step);
+		int row = (int) Math.floor((my - gy) / step);
+		if (mx < gx || my < gy || mx - gx - col * step >= cell || my - gy - row * step >= cell) {
 			return -1;
 		}
 		if (term == Term.MELODY) {
@@ -119,9 +123,9 @@ final class TerminalGui {
 		col1 = -1;
 		row1 = -1;
 		lastGrow = 1f;
-		java.util.Arrays.fill(PRESENT, 0f);
-		java.util.Arrays.fill(PULSE, 0f);
-		java.util.Arrays.fill(HOVER, 0f);
+		Arrays.fill(PRESENT, 0f);
+		Arrays.fill(PULSE, 0f);
+		Arrays.fill(HOVER, 0f);
 		open = 0f;
 		melodyX = -1f;
 		melodyColumn = -1f;
@@ -136,10 +140,6 @@ final class TerminalGui {
 		if (slot >= 0 && slot < PULSE.length) {
 			PULSE[slot] = 1f;
 		}
-	}
-
-	private static float scale() {
-		return Mth.clamp(StrayConfig.get().terminalScale / 100f, 0.5f, 2f);
 	}
 
 	static void render(
@@ -164,9 +164,9 @@ final class TerminalGui {
 			PULSE[i] = Math.max(0f, PULSE[i] - dt * 3.2f);
 		}
 
-		float s = scale();
-		float cell = 18f * s;
-		float gap = Mth.clamp(StrayConfig.get().terminalGap, 0f, 8f) * s;
+		float s = Mth.clamp(StrayConfig.get().terminalScale / 100f, 0.5f, 2f);
+		cell = 18f * s;
+		gap = Mth.clamp(StrayConfig.get().terminalGap, 0f, 8f) * s;
 		float pad = Mth.clamp(StrayConfig.get().terminalPadding, 0f, 12f) * s;
 		boolean titled = !StrayConfig.get().terminalHideTitle;
 		// Stray look: the click GUI's window, an accent line, a top bar and a status bar.
@@ -174,51 +174,41 @@ final class TerminalGui {
 		float header = titled ? 18f * s : 0f;
 		// No name, no bars: the status bar alone would look like a chin.
 		float footer = titled ? 14f * s : 0f;
-		int cols;
-		int rows;
-		if (term == Term.MELODY) {
-			cols = term.gridW;
-			rows = ((Term.Melody) term).rows;
-		} else {
+		boolean melody = term == Term.MELODY;
+		if (!melody) {
 			bounds(term);
-			cols = col1 - col0 + 1;
-			rows = row1 - row0 + 1;
 		}
+		int cols = melody ? term.gridW : col1 - col0 + 1;
+		int rows = melody ? Term.MELODY.rows : row1 - row0 + 1;
 		float gridW = cols * cell + (cols - 1) * gap;
 		float gridH = rows * cell + (rows - 1) * gap;
 		float panelW = titled ? Math.max(gridW + pad * 2f, 128f * s) : gridW + pad * 2f;
 		float panelH = accentH + header + gridH + pad * 2f + footer;
 		float px = (width - panelW) * 0.5f;
 		float py = (height - panelH) * 0.5f;
-		float gx = px + (panelW - gridW) * 0.5f;
+		gx = px + (panelW - gridW) * 0.5f;
 		// uid?'s colour strip takes the top of the inside: half its height down keeps the grid centred.
-		float gy = py + accentH + header + pad;
+		gy = py + accentH + header + pad;
 
 		// Faint dim so the window stands out from the world.
 		GuiDraw.fill(graphics, 0, 0, width, height, Anim.fade(0x40000000, open));
 
 		graphics.pose().pushMatrix();
-		float grow = 0.94f + 0.06f * open;
-		lastGrow = grow;
+		lastGrow = 0.94f + 0.06f * open;
 		lastCx = px + panelW * 0.5f;
 		lastCy = py + panelH * 0.5f;
-		graphics.pose().translate(px + panelW * 0.5f, py + panelH * 0.5f);
-		graphics.pose().scale(grow, grow);
-		graphics.pose().translate(-(px + panelW * 0.5f), -(py + panelH * 0.5f));
+		graphics.pose().translate(lastCx, lastCy);
+		graphics.pose().scale(lastGrow, lastGrow);
+		graphics.pose().translate(-lastCx, -lastCy);
 
-		float radius = dev.stray.client.ui.ShadowLook.WINDOW_R * s;
-		window(graphics, px, py, panelW, panelH, radius, s);
+		window(graphics, px, py, panelW, panelH, s);
 
 		strayChrome(graphics, font, term, loaded, blocked, px, py, panelW, panelH, accentH, header, footer, s, dt, now);
-		lastGx = gx;
-		lastGy = gy;
-		lastCell = cell;
-		lastGap = gap;
 		lastTerm = term;
-		if (term == Term.MELODY) {
-			melody(graphics, font, (Term.Melody) term, gx, gy, cell, gap, s, dt, mouseX, mouseY, loaded);
+		if (melody) {
+			melody(graphics, Term.MELODY, s, dt, mouseX, mouseY, loaded);
 		} else {
-			grid(graphics, font, term, gx, gy, cell, gap, s, dt, mouseX, mouseY, loaded);
+			grid(graphics, font, term, s, dt, mouseX, mouseY, loaded);
 		}
 
 		if (doneFade > 0.01f && done != null) {
@@ -233,10 +223,6 @@ final class TerminalGui {
 		GuiGraphicsExtractor graphics,
 		Font font,
 		Term term,
-		float gx,
-		float gy,
-		float cell,
-		float gap,
 		float s,
 		float dt,
 		double mouseX,
@@ -253,9 +239,9 @@ final class TerminalGui {
 				int slot = (row0 + row) * 9 + col0 + col;
 				float x = gx + col * (cell + gap);
 				float y = gy + row * (cell + gap);
-				boolean over = mouseX >= x && mouseX < x + cell && mouseY >= y && mouseY < y + cell;
+				boolean over = over(mouseX, mouseY, x, y, cell);
 				Integer index = loaded ? order.get(slot) : null;
-				Term.Click click = index == null ? null : term.solution.get(index);
+				Click click = index == null ? null : term.solution.get(index);
 				int tint = click == null ? 0 : tint(term, click, index);
 				if (tint != 0) {
 					TINT[slot] = tint;
@@ -263,24 +249,25 @@ final class TerminalGui {
 				PRESENT[slot] = Anim.exp(PRESENT[slot], tint != 0 ? 1f : 0f, 16f, dt);
 				HOVER[slot] = Anim.exp(HOVER[slot], over && tint != 0 ? 1f : 0f, 22f, dt);
 
-				empty(graphics, x, y, cell, r, over, open);
+				empty(graphics, x, y, cell, r, over);
 				float p = PRESENT[slot];
 				if (p > 0.01f) {
 					float size = cell * (0.62f + 0.38f * p) * (1f + 0.05f * HOVER[slot]);
 					float ox = x + (cell - size) * 0.5f;
 					float oy = y + (cell - size) * 0.5f;
+					float corner = r * (size / cell);
 					int base = TINT[slot];
 					glow(graphics, ox, oy, size, size, s, base, p * open * (0.7f + 0.6f * HOVER[slot]));
 					int color = Anim.mix(base, base | 0xFF000000, 0.25f * HOVER[slot]);
-					shape(graphics, ox, oy, size, size, r * (size / cell), Anim.fade(color, p * open));
+					shape(graphics, ox, oy, size, size, corner, Anim.fade(color, p * open));
 					if (HOVER[slot] > 0.02f) {
-						outline(graphics, ox, oy, size, size, r * (size / cell), Anim.fade(0x80FFFFFF, HOVER[slot] * p * open));
+						outline(graphics, ox, oy, size, size, corner, Anim.fade(0x80FFFFFF, HOVER[slot] * p * open));
 					}
 					String label = label(term, click, index);
-					if (label != null && click != null) {
+					if (label != null) {
 						Component c = MenuFont.shadow(label);
 						float ts = s * 0.9f;
-						text(graphics, font, label, x + (cell - font.width(c) * ts) * 0.5f, y + (cell - 9f * ts) * 0.5f + 0.5f, ts, Anim.fade(ink(), p * open));
+						text(graphics, font, label, x + (cell - font.width(c) * ts) * 0.5f, y + (cell - 9f * ts) * 0.5f + 0.5f, ts, Anim.fade(ShadowLook.TEXT, p * open));
 					}
 				}
 				ring(graphics, slot, x, y, cell, r, s);
@@ -288,8 +275,12 @@ final class TerminalGui {
 		}
 	}
 
+	private static boolean over(double mouseX, double mouseY, float x, float y, float cell) {
+		return mouseX >= x && mouseX < x + cell && mouseY >= y && mouseY < y + cell;
+	}
+
 	/** Colour of a slot still to click (with its alpha), or 0 for "not highlighted". */
-	private static int tint(Term term, Term.Click click, int index) {
+	private static int tint(Term term, Click click, int index) {
 		if (term == Term.NUMBERS) {
 			return switch (index) {
 				case 0 -> 0xC0000000 | color("first");
@@ -299,7 +290,7 @@ final class TerminalGui {
 			};
 		}
 		if (term == Term.RUBIX) {
-			return click.btn() > 0 ? 0x90000000 | color("plus") : 0x90000000 | color("minus");
+			return 0x90000000 | color(click.btn() > 0 ? "plus" : "minus");
 		}
 		return 0x96000000 | solution();
 	}
@@ -332,21 +323,17 @@ final class TerminalGui {
 		int band = Anim.fade(SignatureLook.glassFill(SignatureLook.RAISED), open);
 		int line = Anim.fade(SignatureLook.LINE, open);
 		float ink = 9f * s;
+		float pad = 8f * s;
 		if (header > 0f) {
 			float by = y + accentH;
-			boolean clip = GuiDraw.scissor(graphics, x, by, w, header);
-			GuiDraw.roundedFine(graphics, x, y, w, accentH + header + r, r, band);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
+			band(graphics, x, y, w, accentH + header + r, r, by, header, band);
 			GuiDraw.fillSmooth(graphics, x, by + header - s, w, s, line);
 			float ty = by + (header - ink) * 0.5f;
-			float pad = 8f * s;
-			text(graphics, font, term.name, x + pad, ty, s, Anim.fade(blocked ? muted() : ink(), open));
+			text(graphics, font, term.name, x + pad, ty, s, Anim.fade(blocked ? ShadowLook.MUTED : ShadowLook.TEXT, open));
 			if (!melody && total > 0) {
 				String count = (total - left) + " / " + total;
 				float cw = font.width(MenuFont.shadow(count)) * s;
-				text(graphics, font, count, x + w - pad - cw, ty, s, Anim.fade(muted(), open));
+				text(graphics, font, count, x + w - pad - cw, ty, s, Anim.fade(ShadowLook.MUTED, open));
 				float want = (total - left) / (float) total;
 				shownProgress = Anim.exp(shownProgress, want, 16f, dt);
 				GuiDraw.fillSmooth(graphics, x, by + header - s, w * shownProgress, s, Anim.fade(SignatureLook.accent(), open));
@@ -354,32 +341,36 @@ final class TerminalGui {
 		}
 		if (footer > 0f) {
 			float fy = y + h - footer;
-			boolean clip = GuiDraw.scissor(graphics, x, fy, w, footer);
-			GuiDraw.roundedFine(graphics, x, fy - r, w, footer + r, r, band);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
+			band(graphics, x, fy - r, w, footer + r, r, fy, footer, band);
 			GuiDraw.fillSmooth(graphics, x, fy, w, s, line);
-			float pad = 8f * s;
 			float ts = s * 0.85f;
 			float ty = fy + (footer - 9f * ts) * 0.5f;
 			float dot = 4f * s;
 			GuiDraw.roundedFine(graphics, x + pad, fy + (footer - dot) * 0.5f, dot, dot, dot * 0.5f, Anim.fade(SignatureLook.accent(), open));
 			String state = !loaded ? "Loading" : blocked ? "Wait" : melody ? "Melody" : left + " left";
-			text(graphics, font, state, x + pad + dot + 4f * s, ty, ts, Anim.fade(muted(), open));
-			String time = String.format(java.util.Locale.ROOT, "%.1fs", (now - openedNs) / 1e9);
+			text(graphics, font, state, x + pad + dot + 4f * s, ty, ts, Anim.fade(ShadowLook.MUTED, open));
+			String time = String.format(Locale.ROOT, "%.1fs", (now - openedNs) / 1e9);
 			float tw = font.width(MenuFont.shadow(time)) * ts;
 			text(graphics, font, time, x + w - pad - tw, ty, ts, Anim.fade(SignatureLook.FAINT, open));
 		}
 		GuiDraw.hairline(graphics, x, y, w, h, r, line);
 	}
 
-	private static String label(Term term, Term.Click click, Integer index) {
-		if (click == null || index == null) {
+	/** A rounded bar, of which only the part from {@code clipY} on, {@code clipH} high, is drawn. */
+	private static void band(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float clipY, float clipH, int color) {
+		boolean clip = GuiDraw.scissor(graphics, x, clipY, w, clipH);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, color);
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
+		}
+	}
+
+	private static String label(Term term, Click click, Integer index) {
+		if (click == null) {
 			return null;
 		}
 		if (term == Term.NUMBERS && index < 3 && StrayConfig.get().terminalShowNumbers) {
-			Integer count = ((Term.Numbers) term).counts.get(click.slot());
+			Integer count = Term.NUMBERS.counts.get(click.slot());
 			return count == null ? null : String.valueOf(count);
 		}
 		if (term == Term.RUBIX) {
@@ -390,21 +381,15 @@ final class TerminalGui {
 
 	private static void ring(GuiGraphicsExtractor graphics, int slot, float x, float y, float cell, float r, float s) {
 		float k = PULSE[slot];
-		if (k <= 0.01f) {
-			return;
+		if (k > 0.01f) {
+			float grow = (1f - k) * 4f * s;
+			outline(graphics, x - grow, y - grow, cell + grow * 2f, cell + grow * 2f, r + grow, Anim.fade(0xC0FFFFFF, k * open));
 		}
-		float grow = (1f - k) * 4f * s;
-		outline(graphics, x - grow, y - grow, cell + grow * 2f, cell + grow * 2f, r + grow, Anim.fade(0xC0FFFFFF, k * open));
 	}
 
 	private static void melody(
 		GuiGraphicsExtractor graphics,
-		Font font,
 		Term.Melody term,
-		float gx,
-		float gy,
-		float cell,
-		float gap,
 		float s,
 		float dt,
 		double mouseX,
@@ -418,28 +403,33 @@ final class TerminalGui {
 		// Lanes (5 columns x 3 or 4 rows) and the button column on the right.
 		for (int row = 0; row < rows; row++) {
 			for (int col = 0; col < 5; col++) {
-				empty(graphics, gx + col * step, gy + row * step, cell, r, row == term.buttonRow, open);
+				empty(graphics, gx + col * step, gy + row * step, cell, r, row == term.buttonRow);
 			}
 		}
 		if (loaded && term.correct >= 0) {
 			melodyColumn = melodyColumn < 0f ? term.correct : Anim.exp(melodyColumn, term.correct, 18f, dt);
 			int column = color("column");
-			glow(graphics, gx + melodyColumn * step - 1.5f * s, gy - 1.5f * s, cell + 3f * s, lanesH + 3f * s, s, column, 0.45f * open);
-			shape(graphics, gx + melodyColumn * step - 1.5f * s, gy - 1.5f * s, cell + 3f * s, lanesH + 3f * s, r + 1f, Anim.fade(0x40000000 | column, open));
-			outline(graphics, gx + melodyColumn * step - 1.5f * s, gy - 1.5f * s, cell + 3f * s, lanesH + 3f * s, r + 1f, Anim.fade(0x70000000 | column, open));
+			float x = gx + melodyColumn * step - 1.5f * s;
+			float y = gy - 1.5f * s;
+			float w = cell + 3f * s;
+			float h = lanesH + 3f * s;
+			glow(graphics, x, y, w, h, s, column, 0.45f * open);
+			shape(graphics, x, y, w, h, r + 1f, Anim.fade(0x40000000 | column, open));
+			outline(graphics, x, y, w, h, r + 1f, Anim.fade(0x70000000 | column, open));
 		}
 		if (loaded && term.current >= 0 && term.buttonRow >= 0 && term.buttonRow < rows) {
 			melodyX = melodyX < 0f ? term.current : Anim.exp(melodyX, term.current, 26f, dt);
 			boolean onTime = term.current == term.correct;
-			int rgb = onTime ? color("button") : color("marker");
-			int color = (onTime ? 0xE0000000 : 0xC8000000) | rgb;
-			glow(graphics, gx + melodyX * step, gy + term.buttonRow * step, cell, cell, s, rgb, open);
-			shape(graphics, gx + melodyX * step, gy + term.buttonRow * step, cell, cell, r, Anim.fade(color, open));
+			int rgb = color(onTime ? "button" : "marker");
+			float x = gx + melodyX * step;
+			float y = gy + term.buttonRow * step;
+			glow(graphics, x, y, cell, cell, s, rgb, open);
+			shape(graphics, x, y, cell, cell, r, Anim.fade((onTime ? 0xE0000000 : 0xC8000000) | rgb, open));
 		}
 		float bx = gx + 5 * step;
 		for (int row = 0; row < rows; row++) {
 			float y = gy + row * step;
-			boolean over = mouseX >= bx && mouseX < bx + cell && mouseY >= y && mouseY < y + cell;
+			boolean over = over(mouseX, mouseY, bx, y, cell);
 			int slot = Term.Melody.CLAY[row];
 			HOVER[slot] = Anim.exp(HOVER[slot], over ? 1f : 0f, 22f, dt);
 			boolean live = loaded && row == term.buttonRow;
@@ -458,9 +448,8 @@ final class TerminalGui {
 		}
 	}
 
-	/** The window in the click GUI's style. */
-	private static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float s) {
-		// The click GUI's window (glass included), at the terminal's scale.
+	/** The window in the click GUI's style, at the terminal's scale. */
+	private static void window(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float s) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().scale(s, s);
@@ -473,32 +462,28 @@ final class TerminalGui {
 
 	/** A filled cell or highlight: square in Skeet and Minecraft, small corners in Modern. */
 	private static void shape(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		GuiDraw.roundedFine(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.5f), color);
+		GuiDraw.roundedFine(graphics, x, y, w, h, corner(w, h, r), color);
+	}
+
+	/** At most half the shorter side. */
+	private static float corner(float w, float h, float r) {
+		return Math.min(r, Math.min(w, h) * 0.5f);
 	}
 
 	private static void outline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int color) {
-		GuiDraw.hairline(graphics, x, y, w, h, Math.min(r, Math.min(w, h) * 0.5f), color);
+		GuiDraw.hairline(graphics, x, y, w, h, corner(w, h, r), color);
 	}
 
 	/** An empty slot: uid?'s sunken control, an Expressive container tone, Shadow's card. */
-	private static void empty(GuiGraphicsExtractor graphics, float x, float y, float cell, float r, boolean over, float open) {
+	private static void empty(GuiGraphicsExtractor graphics, float x, float y, float cell, float r, boolean over) {
 		// Sunk into the window: the theme's picked tone, a hairline that lights on hover.
 		GuiDraw.roundedFine(graphics, x, y, cell, cell, r, Anim.fade(SignatureLook.glassFill(SignatureLook.PICKED), open));
 		GuiDraw.hairline(graphics, x, y, cell, cell, r, Anim.fade(over ? SignatureLook.LINE_HOT : SignatureLook.LINE, open));
 	}
 
-	private static int ink() {
-		return ShadowLook.TEXT;
-	}
-
-	private static int muted() {
-		return ShadowLook.MUTED;
-	}
-
 	private static void text(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, float scale, int color) {
-		if (((color >>> 24) & 0xFF) < 6) {
-			return;
+		if (color >>> 24 >= 6) {
+			GuiDraw.text(graphics, font, MenuFont.shadow(value), x, y, scale, color, true);
 		}
-		GuiDraw.text(graphics, font, MenuFont.shadow(value), x, y, scale, color, true);
 	}
 }

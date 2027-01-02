@@ -13,9 +13,9 @@
  */
 package dev.stray.client.cs2.s2.zstd;
 
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getInt;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getLong;
 import static java.lang.Long.rotateLeft;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.ARRAY_BYTE_BASE_OFFSET;
 
 // Forked from https://github.com/airlift/slice
 // This Unsafe-based implementation exists only to serve the Zstd Java implementation,
@@ -28,88 +28,46 @@ final class XxHash64
     private static final long PRIME64_4 = 0x85EBCA77C2b2AE63L;
     private static final long PRIME64_5 = 0x27D4EB2F165667C5L;
 
-    private static final long DEFAULT_SEED = 0;
-
-    private final long seed;
-
-    private static final long BUFFER_ADDRESS = ARRAY_BYTE_BASE_OFFSET;
-
-    private long v1;
-    private long v2;
-    private long v3;
-    private long v4;
-
-    public XxHash64()
+    /** The hash with seed 0. */
+    public static long hash(byte[] data, int address, int length)
     {
-        this(DEFAULT_SEED);
-    }
-
-    private XxHash64(long seed)
-    {
-        this.seed = seed;
-        this.v1 = seed + PRIME64_1 + PRIME64_2;
-        this.v2 = seed + PRIME64_2;
-        this.v3 = seed;
-        this.v4 = seed - PRIME64_1;
-    }
-
-    public static long hash(long seed, Object base, long address, int length)
-    {
-        long hash;
-        if (length >= 32) {
-            hash = updateBody(seed, base, address, length);
-        }
-        else {
-            hash = seed + PRIME64_5;
-        }
+        int end = address + length;
+        // updateBody() processes up to the closest 32 byte boundary
+        long hash = length >= 32 ? updateBody(data, address, length) : PRIME64_5;
+        address += length & 0xFFFFFFE0;
 
         hash += length;
 
-        // round to the closest 32 byte boundary
-        // this is the point up to which updateBody() processed
-        int index = length & 0xFFFFFFE0;
+        while (address <= end - 8) {
+            hash = updateTail(hash, getLong(data, address));
+            address += 8;
+        }
 
-        return updateTail(hash, base, address, index, length);
+        if (address <= end - 4) {
+            hash = updateTail(hash, getInt(data, address));
+            address += 4;
+        }
+
+        while (address < end) {
+            hash = updateTail(hash, data[address++]);
+        }
+
+        return finalShuffle(hash);
     }
 
-    private static long updateTail(long hash, Object base, long address, int index, int length)
+    private static long updateBody(byte[] data, int address, int length)
     {
-        while (index <= length - 8) {
-            hash = updateTail(hash, UNSAFE.getLong(base, address + index));
-            index += 8;
-        }
+        long v1 = PRIME64_1 + PRIME64_2;
+        long v2 = PRIME64_2;
+        long v3 = 0;
+        long v4 = -PRIME64_1;
 
-        if (index <= length - 4) {
-            hash = updateTail(hash, UNSAFE.getInt(base, address + index));
-            index += 4;
-        }
-
-        while (index < length) {
-            hash = updateTail(hash, UNSAFE.getByte(base, address + index));
-            index++;
-        }
-
-        hash = finalShuffle(hash);
-
-        return hash;
-    }
-
-    private static long updateBody(long seed, Object base, long address, int length)
-    {
-        long v1 = seed + PRIME64_1 + PRIME64_2;
-        long v2 = seed + PRIME64_2;
-        long v3 = seed;
-        long v4 = seed - PRIME64_1;
-
-        int remaining = length;
-        while (remaining >= 32) {
-            v1 = mix(v1, UNSAFE.getLong(base, address));
-            v2 = mix(v2, UNSAFE.getLong(base, address + 8));
-            v3 = mix(v3, UNSAFE.getLong(base, address + 16));
-            v4 = mix(v4, UNSAFE.getLong(base, address + 24));
-
+        for (int remaining = length; remaining >= 32; remaining -= 32) {
+            v1 = mix(v1, getLong(data, address));
+            v2 = mix(v2, getLong(data, address + 8));
+            v3 = mix(v3, getLong(data, address + 16));
+            v4 = mix(v4, getLong(data, address + 24));
             address += 32;
-            remaining -= 32;
         }
 
         long hash = rotateLeft(v1, 1) + rotateLeft(v2, 7) + rotateLeft(v3, 12) + rotateLeft(v4, 18);

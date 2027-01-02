@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.item.SkyblockItems;
-import dev.stray.client.render.GuiDraw;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.item.ItemStack;
@@ -27,7 +26,7 @@ public class ItemEditScreen extends SubScreen {
 		super("Item", null, 300);
 		Minecraft client = Minecraft.getInstance();
 		ItemStack held = client.player == null ? ItemStack.EMPTY : ItemIds.held(client.player);
-		this.original = held.isEmpty() ? ItemStack.EMPTY : held.copy();
+		this.original = held.copy();
 		this.originalId = ItemIds.idOf(this.original);
 		String shown = ItemAppearance.displayId(held);
 		query.set(shown == null || shown.isBlank() ? originalId : shown);
@@ -36,20 +35,19 @@ public class ItemEditScreen extends SubScreen {
 	@Override
 	protected void init() {
 		super.init();
-		if (minecraft != null && minecraft.player != null) {
+		if (minecraft.player != null) {
 			ItemIds.rememberInventory(minecraft.player);
 		}
 		refresh();
 	}
 
-
 	@Override
 	protected float body(float x, float y, float w) {
 		refresh();
 		// The look, big, with its name and where it comes from beside it.
-		GuiDraw.roundedFine(graphics, x, y, PREVIEW, PREVIEW, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, PREVIEW, PREVIEW, SignatureLook.CONTROL_R, SignatureLook.LINE);
-		ItemStack stack = previewStack();
+		panel(x, y, PREVIEW, PREVIEW);
+		boolean unknown = preview.kind() == ItemIds.Kind.UNKNOWN;
+		ItemStack stack = !original.isEmpty() && query.get().trim().equalsIgnoreCase(originalId) ? original : preview.stack();
 		if (!stack.isEmpty()) {
 			float scale = 2.5f;
 			float size = 16f * scale;
@@ -59,12 +57,11 @@ public class ItemEditScreen extends SubScreen {
 			graphics.item(stack, 0, 0);
 			graphics.pose().popMatrix();
 		} else {
-			String mark = preview.kind() == ItemIds.Kind.UNKNOWN ? "?" : "—";
+			String mark = unknown ? "?" : "—";
 			text(mark, x + (PREVIEW - textWidth(mark)) * 0.5f, y, PREVIEW, FAINT);
 		}
 		float tx = x + PREVIEW + 12f;
 		float tw = x + w - tx;
-		boolean unknown = preview.kind() == ItemIds.Kind.UNKNOWN;
 		String title = preview.title() == null || preview.title().isBlank() ? (unknown ? "Unknown item" : "Nothing") : preview.title();
 		text(fit(title, tw), tx, y + 10f, 14f, unknown ? DANGER : TEXT);
 		String kind = switch (preview.kind()) {
@@ -88,35 +85,24 @@ public class ItemEditScreen extends SubScreen {
 					text(fit(name, w * 0.55f), nx, y, 18f, hot ? TEXT : MUTED);
 					nx += Math.min(textWidth(name), w * 0.55f) + 8f;
 				}
-				GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, id, (int) (x + w - 8f - nx)), nx, smallMiddle(y, 18f), ink(FAINT));
+				smallFit(id, x + w - 8f - nx, nx, smallMiddle(y, 18f), ink(FAINT));
 				hit(x, y, w, 18f, () -> apply(id));
 				y += 21f;
 			}
 			y -= 3f;
 		}
 		y += GAP + 8f;
-		return buttons(x, y, w,
-			new Object[][] {{"Reset", Style.SECONDARY, (Runnable) () -> {
-				apply(originalId);
-			}}},
-			new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
+		return buttons(x, y, w, List.of(secondary("Reset", () -> apply(originalId))), primary("Done", this::onClose));
 	}
 
 	private static String suggestionName(String id) {
-		if (id != null && id.toLowerCase(Locale.ROOT).startsWith("sb:")) {
+		if (id.toLowerCase(Locale.ROOT).startsWith("sb:")) {
 			SkyblockItems.Entry entry = SkyblockItems.get(id.substring(3));
 			if (entry != null && entry.name() != null && !entry.name().isBlank()) {
 				return entry.name();
 			}
 		}
 		return null;
-	}
-
-	private ItemStack previewStack() {
-		if (!original.isEmpty() && query.get().trim().equalsIgnoreCase(originalId)) {
-			return original;
-		}
-		return preview.stack();
 	}
 
 	private void refresh() {
@@ -133,26 +119,18 @@ public class ItemEditScreen extends SubScreen {
 	}
 
 	private void syncHand() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
+		if (minecraft.player == null) {
 			return;
 		}
-		ItemStack live = ItemIds.held(client.player);
+		ItemStack live = ItemIds.held(minecraft.player);
 		if (live.isEmpty() || preview.kind() == ItemIds.Kind.UNKNOWN) {
 			return;
 		}
-		if (preview.kind() == ItemIds.Kind.EMPTY) {
-			ItemAppearance.revertModel(client.player, live);
-			return;
-		}
-		boolean sameItem = preview.canonical().equalsIgnoreCase(originalId)
-			|| query.get().trim().equalsIgnoreCase(originalId);
-		if (sameItem) {
-			ItemAppearance.revertModel(client.player, live);
-			return;
-		}
-		if (preview.kind() == ItemIds.Kind.VANILLA || preview.kind() == ItemIds.Kind.SKYBLOCK) {
-			ItemAppearance.set(client.player, live, preview.stack(), preview.canonical());
+		if (preview.kind() == ItemIds.Kind.EMPTY || preview.canonical().equalsIgnoreCase(originalId)
+			|| query.get().trim().equalsIgnoreCase(originalId)) {
+			ItemAppearance.revertModel(minecraft.player, live);
+		} else {
+			ItemAppearance.set(minecraft.player, live, preview.stack(), preview.canonical());
 		}
 	}
 

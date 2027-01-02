@@ -1,11 +1,13 @@
 package dev.stray.client.slayer;
 
+import dev.stray.client.farming.PestCooldown;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
@@ -13,6 +15,8 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,7 +57,14 @@ public final class SlayerBosses {
 		Dagger other() {
 			return this == TWILIGHT ? FIREDUST : TWILIGHT;
 		}
+
+		/** The shield the dagger does not have now. */
+		Shield inactive() {
+			return active == shields[0] ? shields[1] : shields[0];
+		}
 	}
+
+	static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
 	/** One line of the boss phase readout. */
 	public record Phase(String text, int rgb) {
@@ -97,11 +108,7 @@ public final class SlayerBosses {
 		lastHealth = -1;
 	}
 
-	public static void onBossSpawn(LivingEntity boss) {
-		stuck = false;
-	}
-
-	public static void onBossGone(SlayerType type, int tier, long aliveMs, SlayerApi.State state) {
+	public static void onBossSpawn() {
 		stuck = false;
 	}
 
@@ -118,7 +125,7 @@ public final class SlayerBosses {
 		if (!s.alerts || (!s.timeToKill && !s.timePb)) {
 			return;
 		}
-		String name = type.displayName + " " + roman(tier);
+		String name = type.displayName + " " + (tier > 0 ? SlayerData.ROMAN.get(tier - 1) : "0");
 		String key = type.name() + " " + tier;
 		Long pb = s.personalBests.get(key);
 		boolean newPb = pb == null || took < pb;
@@ -154,10 +161,7 @@ public final class SlayerBosses {
 			stuckX = SlayerApi.boss().getX();
 			stuckZ = SlayerApi.boss().getZ();
 		}
-		if (s.inferno && s.hideDaggerChat && (ATTUNEMENT.matcher(text).find() || text.startsWith(HELLION_REDUCED))) {
-			return false;
-		}
-		return true;
+		return !s.inferno || !s.hideDaggerChat || !ATTUNEMENT.matcher(text).find() && !text.startsWith(HELLION_REDUCED);
 	}
 
 	/** Titles from the server; returns false to hide them. */
@@ -185,7 +189,7 @@ public final class SlayerBosses {
 	public static void onUse(ItemStack held) {
 		Dagger dagger = dagger(held);
 		if (dagger != null) {
-			dagger.active = dagger.active == dagger.shields[0] ? dagger.shields[1] : dagger.shields[0];
+			dagger.active = dagger.inactive();
 		}
 	}
 
@@ -206,28 +210,16 @@ public final class SlayerBosses {
 	private static void gummy(Minecraft client) {
 		SlayerSettings s = settings();
 		SlayerType type = SlayerApi.type();
-		if (!s.alerts || !s.gummyWarning || type == null || client.player == null) {
+		if (!s.alerts || !s.gummyWarning || type == null
+			|| SlayerData.weaponWisdom(type, ItemIds.skyblockId(client.player.getMainHandItem())) < 0) {
 			return;
 		}
-		if (SlayerData.weaponWisdom(type, ItemIds.skyblockId(client.player.getMainHandItem())) < 0) {
-			return;
-		}
-		boolean habanero = false;
-		for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-			if (NeuIds.enchant(client.player.getItemBySlot(slot), "ultimate_habanero_tactics") > 0) {
-				habanero = true;
-			}
-		}
-		String poi = SkyblockLocation.poi;
-		boolean smolderingArea = "Smoldering Tomb".equals(poi) || "The Wasteland".equals(poi);
-		if (!habanero && !smolderingArea) {
-			return;
-		}
-		if (smoldering(client)) {
-			return;
+		boolean needed = "Smoldering Tomb".equals(SkyblockLocation.poi) || "The Wasteland".equals(SkyblockLocation.poi);
+		for (EquipmentSlot slot : ARMOR) {
+			needed |= NeuIds.enchant(client.player.getItemBySlot(slot), "ultimate_habanero_tactics") > 0;
 		}
 		long now = System.currentTimeMillis();
-		if (now - lastGummy < 10_000) {
+		if (!needed || smoldering(client) || now - lastGummy < 10_000) {
 			return;
 		}
 		lastGummy = now;
@@ -238,18 +230,9 @@ public final class SlayerBosses {
 
 	/** Smoldering Polarization (Re-heated Gummy Polar Bear) is active: tab footer, tab list or eaten this hour. */
 	private static boolean smoldering(Minecraft client) {
-		if (System.currentTimeMillis() - gummyAte < 3_600_000L) {
-			return true;
-		}
-		if (tabFooter.contains("Smoldering Polarization")) {
-			return true;
-		}
-		for (String line : dev.stray.client.farming.PestCooldown.tabLines(client)) {
-			if (line.contains("Smoldering Polarization")) {
-				return true;
-			}
-		}
-		return false;
+		return System.currentTimeMillis() - gummyAte < 3_600_000L
+			|| tabFooter.contains("Smoldering Polarization")
+			|| SlayerTags.has(PestCooldown.tabLines(client), "Smoldering Polarization");
 	}
 
 	public static void onTabFooter(Component footer) {
@@ -262,10 +245,7 @@ public final class SlayerBosses {
 		tick++;
 		SlayerSettings s = settings();
 		LivingEntity boss = SlayerApi.boss();
-		if (stuck && boss != null && (Math.abs(boss.getX() - stuckX) > 0.3 || Math.abs(boss.getZ() - stuckZ) > 0.3)) {
-			stuck = false;
-		}
-		if (boss == null) {
+		if (boss == null || Math.abs(boss.getX() - stuckX) > 0.3 || Math.abs(boss.getZ() - stuckZ) > 0.3) {
 			stuck = false;
 		}
 		// Fire pits: Inferno III/IV dropping below a third of its health.
@@ -283,30 +263,22 @@ public final class SlayerBosses {
 			SlayerAlerts.sound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.8f, 0.8f);
 		}
 		if (s.inferno && s.pillar && client.level != null && client.player != null && tick % 2 == 0) {
-			scanPillar(client);
+			scanPillar();
 		}
 	}
 
-	private static void scanPillar(Minecraft client) {
-		String found = null;
-		int foundId = -1;
+	private static void scanPillar() {
 		for (SlayerTags.Tag tag : SlayerTags.all()) {
 			for (String line : tag.lines()) {
 				Matcher m = PILLAR.matcher(line);
 				if (m.find()) {
-					found = m.group(1);
-					foundId = tag.entity().getId();
-					break;
+					pillar = m.group(1);
+					pillarSeen = System.currentTimeMillis();
+					return;
 				}
 			}
-			if (found != null) {
-				break;
-			}
 		}
-		if (found != null) {
-			pillar = found;
-			pillarSeen = System.currentTimeMillis();
-		} else if (System.currentTimeMillis() - pillarSeen > 500) {
+		if (System.currentTimeMillis() - pillarSeen > 500) {
 			pillar = null;
 		}
 	}
@@ -324,7 +296,7 @@ public final class SlayerBosses {
 	}
 
 	/** The hellion shield named in a mob's tags ("ASHEN ♨3"), or null. */
-	public static Shield shieldOf(java.util.List<String> tags) {
+	public static Shield shieldOf(List<String> tags) {
 		for (String tag : tags) {
 			for (Shield shield : Shield.values()) {
 				if (tag.contains(shield.name()) && tag.contains("♨")) {
@@ -335,7 +307,7 @@ public final class SlayerBosses {
 		return null;
 	}
 
-	public static String shieldNumber() {
+	private static String shieldNumber() {
 		for (String tag : SlayerApi.bossTags()) {
 			int at = tag.indexOf('♨');
 			if (at >= 0 && at + 1 < tag.length()) {
@@ -346,8 +318,8 @@ public final class SlayerBosses {
 	}
 
 	/** Phase lines for the own boss (empty when there is nothing to say). */
-	public static java.util.List<Phase> phases() {
-		java.util.List<Phase> out = new java.util.ArrayList<>();
+	public static List<Phase> phases() {
+		List<Phase> out = new ArrayList<>();
 		LivingEntity boss = SlayerApi.boss();
 		SlayerType type = SlayerApi.type();
 		if (boss == null || type == null) {
@@ -358,19 +330,17 @@ public final class SlayerBosses {
 		int tier = SlayerApi.tier();
 		switch (type) {
 			case INFERNO -> {
-				int steps = tier >= 3 ? 3 : 2;
-				out.add(healthPhase(health, max, steps));
+				out.add(healthPhase(health, max, tier >= 3 ? 3 : 2));
 				Shield shield = bossShield();
 				if (shield != null) {
 					out.add(new Phase(shield.name() + " " + shieldNumber(), shield.rgb));
 				}
 			}
 			case VOID -> {
-				int steps = tier >= 4 ? 6 : 3;
-				out.add(healthPhase(health, max, steps));
+				out.add(healthPhase(health, max, tier >= 4 ? 6 : 3));
 				for (String tag : SlayerApi.bossTags()) {
 					Matcher m = HITS.matcher(tag);
-					if (tag.contains("Hit") && m.find()) {
+					if (m.find()) {
 						int maxHits = switch (tier) {
 							case 1 -> 15;
 							case 2 -> 30;
@@ -384,18 +354,12 @@ public final class SlayerBosses {
 				}
 				Entity vehicle = boss.getVehicle();
 				if (vehicle != null) {
-					double left = Math.max(0, 8.2 - vehicle.tickCount / 20.0);
-					out.add(new Phase(String.format(Locale.ROOT, "Laser %.1fs", left), 0xFF55FF));
+					out.add(new Phase(String.format(Locale.ROOT, "Laser %.1fs", Math.max(0, 8.2 - vehicle.tickCount / 20.0)), 0xFF55FF));
 				}
 			}
 			case TARANTULA -> {
 				if (tier >= 5) {
-					boolean second = boss.getName().getString().contains("Conjoined");
-					for (String tag : SlayerApi.bossTags()) {
-						if (tag.contains("Conjoined")) {
-							second = true;
-						}
-					}
+					boolean second = boss.getName().getString().contains("Conjoined") || SlayerTags.has(SlayerApi.bossTags(), "Conjoined");
 					out.add(new Phase(second ? "Phase 2/2" : "Phase 1/2", 0xFFFF55));
 				}
 				if (stuck) {
@@ -403,12 +367,12 @@ public final class SlayerBosses {
 				}
 			}
 			case REVENANT -> {
-				if (SlayerApi.bossTag("Boom!") != null) {
+				if (SlayerTags.has(SlayerApi.bossTags(), "Boom!")) {
 					out.add(new Phase("BOOM!", 0xFFFFFF));
 				}
 			}
 			case SVEN -> {
-				if (SlayerApi.bossTag("Calling the pups") != null) {
+				if (SlayerTags.has(SlayerApi.bossTags(), "Calling the pups")) {
 					out.add(new Phase("Pups!", 0xFFAA00));
 				}
 			}
@@ -427,8 +391,7 @@ public final class SlayerBosses {
 					double left = (20 * 26 - vehicle.tickCount) / 20.0;
 					out.add(new Phase(String.format(Locale.ROOT, "Mania circles %.1fs", left), 0x55FFFF));
 				}
-				String claws = SlayerApi.bossTag("TWINCLAWS");
-				if (claws != null) {
+				if (SlayerTags.has(SlayerApi.bossTags(), "TWINCLAWS")) {
 					out.add(new Phase("TWINCLAWS", 0xFFAA00));
 				}
 			}
@@ -481,15 +444,14 @@ public final class SlayerBosses {
 	}
 
 	private static String format(Dagger holding, boolean active, Dagger column, Shield nearest) {
-		boolean inHand = holding == column;
-		Shield shield = active ? column.active : (column.active == column.shields[0] ? column.shields[1] : column.shields[0]);
+		Shield shield = active ? column.active : column.inactive();
 		String color = switch (shield) {
 			case AURIC -> "§e";
 			case ASHEN -> "§8";
 			case SPIRIT -> "§f";
 			case CRYSTAL -> "§b";
 		};
-		if (inHand && active) {
+		if (holding == column && active) {
 			if (nearest == null) {
 				return "§7[" + color + shield.label + "§7]";
 			}
@@ -519,20 +481,14 @@ public final class SlayerBosses {
 				continue;
 			}
 			for (ItemStack stack : client.player.getInventory().getNonEquipmentItems()) {
-				if (dagger(stack) != dagger) {
-					continue;
-				}
-				var lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+				var lore = dagger(stack) == dagger ? stack.get(DataComponents.LORE) : null;
 				if (lore == null) {
 					continue;
 				}
 				for (Component line : lore.lines()) {
 					String text = line.getString();
-					if (!text.contains("Attuned: ")) {
-						continue;
-					}
 					for (Shield shield : dagger.shields) {
-						if (text.contains(shield.label)) {
+						if (text.contains("Attuned: ") && text.contains(shield.label)) {
 							dagger.active = shield;
 							dagger.known = true;
 						}
@@ -545,25 +501,8 @@ public final class SlayerBosses {
 	// ---------------------------------------------------------------- helpers
 
 	public static String formatTime(long ms) {
-		long totalSeconds = ms / 1000;
-		long minutes = totalSeconds / 60;
-		long seconds = totalSeconds % 60;
-		long millis = ms % 1000;
-		if (minutes > 0) {
-			return String.format(Locale.ROOT, "%dm %d.%03ds", minutes, seconds, millis);
-		}
-		return String.format(Locale.ROOT, "%d.%03ds", seconds, millis);
-	}
-
-	public static String roman(int n) {
-		return switch (n) {
-			case 1 -> "I";
-			case 2 -> "II";
-			case 3 -> "III";
-			case 4 -> "IV";
-			case 5 -> "V";
-			default -> String.valueOf(n);
-		};
+		long minutes = ms / 60_000;
+		return (minutes > 0 ? minutes + "m " : "") + String.format(Locale.ROOT, "%d.%03ds", ms / 1000 % 60, ms % 1000);
 	}
 
 	public static boolean stuck() {

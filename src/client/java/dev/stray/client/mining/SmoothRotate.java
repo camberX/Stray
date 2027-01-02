@@ -34,35 +34,21 @@ public final class SmoothRotate {
 		return new Rotation(normalizeYaw(yaw), normalizePitch(pitch));
 	}
 
-	public static Rotation fixRot(Rotation next, Rotation last) {
-		double sensitivity = 0.5;
-		Minecraft client = Minecraft.getInstance();
-		if (client.options != null && client.options.sensitivity() != null) {
-			sensitivity = client.options.sensitivity().get();
-		}
-		double factor = sensitivity * 0.6 + 0.2;
-		double gcd = factor * factor * factor * 1.2;
-		if (gcd < 1.0E-4) {
-			gcd = 1.0E-4;
-		}
-		float dyaw = normalizeYaw(next.yaw - last.yaw);
-		float dpitch = next.pitch - last.pitch;
+	public static void apply(LocalPlayer player, float yaw, float pitch) {
+		float lastYaw = player.getYRot();
+		float lastPitch = player.getXRot();
+		double factor = Minecraft.getInstance().options.sensitivity().get() * 0.6 + 0.2;
+		double gcd = Math.max(1.0E-4, factor * factor * factor * 1.2);
+		float dyaw = normalizeYaw(lastYaw + normalizeYaw(yaw - lastYaw) - lastYaw);
+		float dpitch = lastPitch + normalizePitch(pitch - lastPitch) - lastPitch;
 		dyaw -= (float) (dyaw % gcd);
 		dpitch -= (float) (dpitch % gcd);
-		return new Rotation(last.yaw + dyaw, normalizePitch(last.pitch + dpitch));
-	}
-
-	public static void apply(LocalPlayer player, float yaw, float pitch) {
-		yaw = player.getYRot() + normalizeYaw(yaw - player.getYRot());
-		pitch = player.getXRot() + normalizePitch(pitch - player.getXRot());
-		Rotation fixed = fixRot(new Rotation(yaw, pitch), new Rotation(player.getYRot(), player.getXRot()));
-		yaw = fixed.yaw();
-		pitch = normalizePitch(fixed.pitch());
+		yaw = lastYaw + dyaw;
+		pitch = normalizePitch(lastPitch + dpitch);
 		player.setYRot(yaw);
 		player.setXRot(pitch);
 		player.setYHeadRot(yaw);
 		player.setYBodyRot(yaw);
 		player.forceSetRotation(yaw, false, pitch, false);
 	}
-
 }

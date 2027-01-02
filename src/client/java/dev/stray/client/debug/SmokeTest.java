@@ -6,6 +6,13 @@ import dev.stray.client.ui.StrayScreen;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.spongepowered.asm.mixin.MixinEnvironment;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -62,23 +69,21 @@ public final class SmokeTest {
 			try {
 				// Loads every class a mixin targets, so a hook into a class that only loads in a
 				// world (and would crash there) fails here instead.
-				org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+				MixinEnvironment.getCurrentEnvironment().audit();
 			} catch (Throwable e) {
 				fail("mixin audit", e);
 			}
 			Stray.LOGGER.info("[Smoke test] initializing every Stray class");
 			initializeClasses();
 			client.gui.setScreen(new StrayScreen());
-			stage = 1;
-			ticks = 0;
+			next();
 		} else if (stage == 1) {
 			if (++ticks < SCREEN_TICKS) {
 				return;
 			}
 			Stray.LOGGER.info("[Smoke test] Stray menu drawn, opening the HUD editor");
 			client.gui.setScreen(new HudEditorScreen());
-			stage = 2;
-			ticks = 0;
+			next();
 		} else if (stage == 2) {
 			if (++ticks < SCREEN_TICKS) {
 				return;
@@ -86,43 +91,41 @@ public final class SmokeTest {
 			Stray.LOGGER.info("[Smoke test] HUD editor drawn, creating a test world");
 			client.gui.setScreen(null);
 			createWorld(client);
-			stage = 3;
-			ticks = 0;
+			next();
 		} else if (stage == 3) {
 			// Wait for the world, then let it run (ticks, HUDs, world rendering) for a while.
-			if (client.level == null || client.player == null) {
-				if (++ticks > WORLD_TIMEOUT_TICKS) {
-					fail("joining the test world", new IllegalStateException("no world after " + ticks + " ticks"));
-					finish(client);
-					stage = 5;
-				}
-				return;
+			if (client.level != null && client.player != null) {
+				Stray.LOGGER.info("[Smoke test] in the test world");
+				next();
+			} else if (++ticks > WORLD_TIMEOUT_TICKS) {
+				fail("joining the test world", new IllegalStateException("no world after " + ticks + " ticks"));
+				finish(client);
 			}
-			Stray.LOGGER.info("[Smoke test] in the test world");
-			stage = 4;
-			ticks = 0;
 		} else if (stage == 4) {
 			ticks++;
 			if (ticks == WORLD_TICKS / 2) {
-				client.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(client.player));
+				client.gui.setScreen(new InventoryScreen(client.player));
 			}
-			if (ticks < WORLD_TICKS) {
-				return;
+			if (ticks >= WORLD_TICKS) {
+				client.gui.setScreen(null);
+				finish(client);
 			}
-			client.gui.setScreen(null);
-			finish(client);
-			stage = 5;
 		}
+	}
+
+	private static void next() {
+		stage++;
+		ticks = 0;
 	}
 
 	private static void createWorld(Minecraft client) {
 		String name = "stray-smoke-" + System.currentTimeMillis();
-		net.minecraft.world.level.LevelSettings settings = new net.minecraft.world.level.LevelSettings(name,
-			net.minecraft.world.level.GameType.CREATIVE, net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT,
-			true, net.minecraft.world.level.WorldDataConfiguration.DEFAULT);
+		LevelSettings settings = new LevelSettings(name,
+			GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT,
+			true, WorldDataConfiguration.DEFAULT);
 		client.createWorldOpenFlows().createFreshLevel(name, settings,
-			net.minecraft.world.level.levelgen.WorldOptions.testWorldWithRandomSeed(),
-			net.minecraft.world.level.levelgen.presets.WorldPresets::createTestWorldDimensions, null);
+			WorldOptions.testWorldWithRandomSeed(),
+			WorldPresets::createTestWorldDimensions, null);
 	}
 
 	/** Loads and initializes every class in the Stray jar except mixins (which can't be loaded directly). */
@@ -189,5 +192,6 @@ public final class SmokeTest {
 		}
 		Stray.LOGGER.info("[Smoke test] finished: {}", failures.isEmpty() ? "OK" : failures.size() + " failure(s)");
 		client.stop();
+		stage = 5;
 	}
 }

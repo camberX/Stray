@@ -7,17 +7,17 @@ import java.nio.ByteOrder;
 public final class Vtex {
 	public final int width;
 	public final int height;
-	public final int depth;
+	private final int depth;
 	public final int format;
-	public final int mips;
-	public final int flags;
+	private final int mips;
+	private final int flags;
 	private final byte[] data;
 	private final int dataOffset;
 	private int[] compressedMips;
 	private int mipCompression;
 
 	public static final int DXT1 = 1, DXT5 = 2, I8 = 3, RGBA8888 = 4, BC6H = 19, BC7 = 20, ATI2N = 21, IA88 = 22,
-		ATI1N = 27, BGRA8888 = 28, R16F = 8, RGBA16161616F = 10, PNG_RGBA = 16, PNG_DXT5 = 18, R8 = 33, A8 = 32;
+		ATI1N = 27, BGRA8888 = 28, R16F = 8, RGBA16161616F = 10, RGBA32323232F = 14, R8 = 33, A8 = 32;
 
 	public Vtex(Resource res) {
 		Resource.Block block = res.block("DATA");
@@ -45,11 +45,8 @@ public final class Vtex {
 			for (int i = 0; i < extraCount; i++) {
 				int type = b.getInt();
 				int entryPos = b.position();
-				int off = b.getInt();
-				int size = b.getInt();
-				int next = b.position();
 				if (type == 4) { // COMPRESSED_MIP_SIZE
-					b.position(entryPos + off);
+					b.position(entryPos + b.getInt());
 					mipCompression = b.getInt();
 					int mipsPos = b.position();
 					int mipsOffset = b.getInt();
@@ -60,7 +57,7 @@ public final class Vtex {
 						compressedMips[m] = b.getInt();
 					}
 				}
-				b.position(next);
+				b.position(entryPos + 8);
 			}
 		}
 	}
@@ -71,59 +68,58 @@ public final class Vtex {
 
 	private int blockBytes() {
 		return switch (format) {
-			case DXT1, ATI1N -> 8;
+			case DXT1, ATI1N, RGBA16161616F -> 8;
 			case DXT5, BC6H, BC7, ATI2N -> 16;
 			case RGBA8888, BGRA8888 -> 4;
-			case IA88 -> 2;
-			case RGBA16161616F -> 8;
-			case R16F -> 2;
+			case IA88, R16F -> 2;
 			default -> 1;
 		};
 	}
 
-	private int faces() {
-		return (flags & (1 << 4)) != 0 ? 6 : 1;
-	}
-
-	private int mipDepth(int mip) {
-		return (flags & (1 << 5)) == 0 ? depth : Math.max(1, depth >> mip);
-	}
-
-	public int mipSize(int mip) {
-		int w = Math.max(1, width >> mip);
-		int h = Math.max(1, height >> mip);
-		int d = mipDepth(mip) * faces();
+	private int mipSize(int mip) {
+		int w = mipWidth(mip);
+		int h = mipHeight(mip);
+		int d = (flags & (1 << 5)) == 0 ? depth : Math.max(1, depth >> mip);
+		if ((flags & (1 << 4)) != 0) {
+			d *= 6; // cube faces
+		}
 		if (blockCompressed()) {
-			w = Math.max(4, (w + 3) & ~3);
-			h = Math.max(4, (h + 3) & ~3);
 			if (d < 4 && d > 1) {
 				d = 4;
 			}
-			return (w * h >> 4) * d * blockBytes();
+			return (w + 3) / 4 * ((h + 3) / 4) * d * blockBytes();
 		}
 		return w * h * d * blockBytes();
+	}
+
+	/** Bytes a mip level takes in the file. */
+	private int storedSize(int mip) {
+		return compressedMips == null ? mipSize(mip) : Math.min(mipSize(mip), compressedMips[mip]);
 	}
 
 	/** Raw (uncompressed from LZ4) bytes of a mip level. Mips are stored smallest first. */
 	public byte[] mipBytes(int mip) {
 		int pos = dataOffset;
 		for (int m = mips - 1; m > mip; m--) {
-			int size = mipSize(m);
-			if (compressedMips != null && compressedMips[m] < size) {
-				size = compressedMips[m];
-			}
-			pos += size;
+			pos += storedSize(m);
 		}
 		int size = mipSize(mip);
-		if (compressedMips != null && compressedMips[mip] < size) {
-			if (mipCompression == 2) {
-				return Zstd.decompress(data, pos, compressedMips[mip], size);
-			}
-			return Lz4.decode(data, pos, compressedMips[mip], size);
+		int stored = storedSize(mip);
+		if (stored < size) {
+			return mipCompression == 2 ? Zstd.decompress(data, pos, stored, size) : Lz4.decode(data, pos, stored, size);
 		}
 		byte[] out = new byte[size];
 		System.arraycopy(data, pos, out, 0, size);
 		return out;
+	}
+
+	/** The first mip whose width is at most {@code maxWidth}, or the last one. */
+	public int mip(int maxWidth) {
+		int mip = 0;
+		while (mip < mips - 1 && mipWidth(mip) > maxWidth) {
+			mip++;
+		}
+		return mip;
 	}
 
 	public int mipWidth(int mip) {
@@ -136,62 +132,36 @@ public final class Vtex {
 
 	/** Decodes raw mip bytes of a given vtex format to RGBA8. */
 	public static byte[] decode(int format, byte[] raw, int w, int h) {
+		byte[] out = new byte[w * h * 4];
 		switch (format) {
-			case DXT1:
-				return Bcn.decode(raw, 0, w, h, 8, Bcn.BC1);
-			case DXT5:
-				return Bcn.decode(raw, 0, w, h, 16, Bcn.BC3);
-			case ATI1N:
-				return Bcn.decode(raw, 0, w, h, 8, Bcn.BC4);
-			case ATI2N:
-				return Bcn.decode(raw, 0, w, h, 16, Bcn.BC5);
-			case BC7:
-				return Bcn.decode(raw, 0, w, h, 16, Bcn.BC7);
-			case RGBA8888: {
-				byte[] out = new byte[w * h * 4];
-				System.arraycopy(raw, 0, out, 0, out.length);
-				return out;
-			}
-			case BGRA8888: {
-				byte[] out = new byte[w * h * 4];
-				for (int i = 0; i < w * h; i++) {
-					out[i * 4] = raw[i * 4 + 2];
-					out[i * 4 + 1] = raw[i * 4 + 1];
-					out[i * 4 + 2] = raw[i * 4];
-					out[i * 4 + 3] = raw[i * 4 + 3];
+			case DXT1 -> out = Bcn.decode(raw, w, h, 8, Bcn.BC1);
+			case DXT5 -> out = Bcn.decode(raw, w, h, 16, Bcn.BC3);
+			case ATI1N -> out = Bcn.decode(raw, w, h, 8, Bcn.BC4);
+			case ATI2N -> out = Bcn.decode(raw, w, h, 16, Bcn.BC5);
+			case BC7 -> out = Bcn.decode(raw, w, h, 16, Bcn.BC7);
+			case RGBA8888 -> System.arraycopy(raw, 0, out, 0, out.length);
+			case BGRA8888 -> {
+				for (int i = 0; i < out.length; i++) {
+					out[i] = raw[(i & 1) == 0 ? i ^ 2 : i];
 				}
-				return out;
 			}
-			case I8:
-			case R8:
-			case A8: {
-				byte[] out = new byte[w * h * 4];
+			case I8, R8, A8, IA88 -> {
+				int size = format == IA88 ? 2 : 1;
 				for (int i = 0; i < w * h; i++) {
-					out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = raw[i];
-					out[i * 4 + 3] = format == A8 ? raw[i] : (byte) 255;
+					out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = raw[i * size];
+					out[i * 4 + 3] = format == A8 || format == IA88 ? raw[i * size + size - 1] : (byte) 255;
 				}
-				return out;
 			}
-			case IA88: {
-				byte[] out = new byte[w * h * 4];
-				for (int i = 0; i < w * h; i++) {
-					out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = raw[i * 2];
-					out[i * 4 + 3] = raw[i * 2 + 1];
-				}
-				return out;
-			}
-			case RGBA16161616F: {
-				byte[] out = new byte[w * h * 4];
+			case RGBA16161616F -> {
 				ByteBuffer b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-				for (int i = 0; i < w * h * 4; i++) {
+				for (int i = 0; i < out.length; i++) {
 					float f = Float.float16ToFloat(b.getShort());
 					out[i] = (byte) Math.max(0, Math.min(255, Math.round(f * 255f)));
 				}
-				return out;
 			}
-			default:
-				throw new IllegalStateException("unsupported vtex format " + format);
+			default -> throw new IllegalStateException("unsupported vtex format " + format);
 		}
+		return out;
 	}
 
 	/** Float RGBA of a 16-bit float texture (position maps are pfm / RGBA16F). */
@@ -206,7 +176,7 @@ public final class Vtex {
 			for (int i = 0; i < out.length; i++) {
 				out[i] = Float.float16ToFloat(b.getShort());
 			}
-		} else if (format == 14) { // RGBA32323232F
+		} else if (format == RGBA32323232F) {
 			for (int i = 0; i < out.length; i++) {
 				out[i] = b.getFloat();
 			}

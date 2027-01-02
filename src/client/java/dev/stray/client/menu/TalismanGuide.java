@@ -103,15 +103,11 @@ public final class TalismanGuide {
 	}
 
 	private static Matcher title(AbstractContainerScreen<?> screen) {
-		return TITLE.matcher(plain(screen.getTitle().getString()));
+		return TITLE.matcher(ContainerValue.plain(screen.getTitle().getString()));
 	}
 
 	private static boolean applies(AbstractContainerScreen<?> screen) {
 		return StrayConfig.get().talismanGuide && SkyblockLocation.inSkyblock && screen instanceof ContainerScreen && title(screen).matches();
-	}
-
-	private static String plain(String text) {
-		return text.replaceAll("\u00A7.", "").trim();
 	}
 
 	/** Hypixel says the profile's id on every join: another profile has another bag. */
@@ -222,15 +218,15 @@ public final class TalismanGuide {
 			return null;
 		}
 		CompoundTag extra = data.copyTag();
-		String id = extra.getString("id").orElse("");
+		String id = extra.getStringOr("id", "");
 		if (id.isEmpty()) {
 			return null;
 		}
 		List<Component> lines = lore.lines();
 		for (int i = lines.size() - 1; i >= 0; i--) {
-			String line = plain(lines.get(i).getString());
+			String line = ContainerValue.plain(lines.get(i).getString());
 			if (line.contains("ACCESSORY") || line.contains("HATCESSORY")) {
-				return new Owned(id, tier(line), extra.getInt("rarity_upgrades").orElse(0) > 0);
+				return new Owned(id, tier(line), extra.getIntOr("rarity_upgrades", 0) > 0);
 			}
 		}
 		return null;
@@ -244,10 +240,6 @@ public final class TalismanGuide {
 			}
 		}
 		return 0;
-	}
-
-	private static boolean complete() {
-		return pageCount > 0 && pages.size() >= pageCount;
 	}
 
 	// ------------------------------------------------------------------ what to get
@@ -348,7 +340,7 @@ public final class TalismanGuide {
 		if (note != null) {
 			listH = 0;
 			h = 31;
-			GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+			GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 			GuiDraw.small(graphics, font, "Talisman guide", x + PAD, y + 5, Theme.ACCENT);
 			GuiDraw.small(graphics, font, ContainerValue.fit(font, note, inner), x + PAD, y + 18, Theme.MUTED);
 			return;
@@ -360,20 +352,16 @@ public final class TalismanGuide {
 		listH = Math.max(ROW, Math.min(content, maxH - HEAD - FOOT));
 		h = HEAD + listH + FOOT;
 		float max = Math.max(0, content - listH);
-		scrollTarget = Math.max(0, Math.min(max, scrollTarget));
-		scroll += (scrollTarget - scroll) * 0.35f;
-		if (Math.abs(scrollTarget - scroll) < 0.5f) {
-			scroll = scrollTarget;
-		}
+		scrollTarget = Math.clamp(scrollTarget, 0, max);
+		scroll = ContainerValue.ease(scroll, scrollTarget);
 
-		GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		GuiDraw.small(graphics, font, "Talisman guide", x + PAD, y + 5, Theme.ACCENT);
-		String power = "+" + visible.stream().mapToInt(Row::gain).sum() + " MP";
-		GuiDraw.small(graphics, font, power, x + PAD + inner - GuiDraw.smallWidth(font, power), y + 5, Theme.MUTED);
+		ContainerValue.endingAt(graphics, font, "+" + visible.stream().mapToInt(Row::gain).sum() + " MP", x + PAD + inner, y + 5, Theme.MUTED);
 		tabs(graphics, font, mouseX, mouseY);
 		boolean only = StrayConfig.get().talismanGuideMaxTiers;
-		boolean overToggle = mouseX >= x && mouseX < x + w && mouseY >= y + 30 && mouseY < y + 42;
-		GuiDraw.panel(graphics, x + PAD, y + 33, 7, 7, 2, only ? Theme.ACCENT : Theme.HUD_TRACK, only || overToggle ? Theme.ACCENT : Theme.HUD_LINE);
+		boolean overToggle = StorageOverlay.in(mouseX, mouseY, x, y + 30, w, 12);
+		GuiDraw.roundedFine(graphics, x + PAD, y + 33, 7, 7, 2, only ? Theme.ACCENT : Theme.HUD_TRACK);
 		GuiDraw.small(graphics, font, "Max tiers only", x + PAD + 11, y + 32, only || overToggle ? Theme.TEXT : Theme.MUTED);
 
 		int listW = inner - (max > 0 ? BAR + 3 : 0);
@@ -381,7 +369,7 @@ public final class TalismanGuide {
 		if (visible.isEmpty()) {
 			GuiDraw.small(graphics, font, ContainerValue.fit(font, "Nothing left here", inner), x + PAD, listY + 2, Theme.MUTED);
 		} else if (GuiDraw.scissor(graphics, x, listY, w, listH)) {
-			boolean inList = mouseX >= x && mouseX < x + w && mouseY >= listY && mouseY < listY + listH;
+			boolean inList = StorageOverlay.in(mouseX, mouseY, x, listY, w, listH);
 			for (int i = 0; i < visible.size(); i++) {
 				float rowY = listY + i * ROW - scroll;
 				if (rowY + ROW <= listY || rowY >= listY + listH) {
@@ -392,28 +380,20 @@ public final class TalismanGuide {
 					hovered = row;
 					GuiDraw.fill(graphics, x + PAD - 3, rowY, listW + 6, ROW, Theme.HUD_CARD_HOVER);
 				}
-				String price = cost(row);
-				float priceX = x + PAD + listW - GuiDraw.smallWidth(font, price);
 				String gain = "+" + row.gain;
 				float gainX = x + PAD + listW - 38 - GuiDraw.smallWidth(font, gain);
 				String name = row.kind == Kind.RECOMB && tab == 0 ? "Recomb " + row.item.name() : row.item.name();
 				GuiDraw.small(graphics, font, ContainerValue.fit(font, name, (int) (gainX - x - PAD - 4)), x + PAD, rowY + 2, TIER_COLORS[row.item.tier()]);
 				GuiDraw.small(graphics, font, gain, gainX, rowY + 2, Theme.ACCENT);
-				GuiDraw.small(graphics, font, price, priceX, rowY + 2, row.price > 0 && !row.recent ? Theme.TEXT : Theme.MUTED);
+				ContainerValue.endingAt(graphics, font, cost(row), x + PAD + listW, rowY + 2, row.price > 0 && !row.recent ? Theme.TEXT : Theme.MUTED);
 			}
 			GuiDraw.disableScissor(graphics);
 		}
-		if (max > 0) {
-			int barX = x + w - PAD - BAR + 2;
-			float knob = Math.max(10, listH * listH / (float) content);
-			GuiDraw.fill(graphics, barX, listY, BAR, listH, Theme.HUD_TRACK);
-			GuiDraw.fill(graphics, barX, listY + (listH - knob) * (scroll / max), BAR, knob, Theme.ACCENT);
-		}
+		ContainerValue.bar(graphics, x + w - PAD - BAR + 2, listY, listH, content, scroll);
 		int footY = listY + listH;
 		GuiDraw.fill(graphics, x + PAD, footY + 2, inner, 0.5f, Theme.HUD_LINE);
-		String all = ContainerValue.coins(visible.stream().mapToDouble(Row::price).sum());
 		GuiDraw.small(graphics, font, visible.size() + " left", x + PAD, footY + 6, Theme.MUTED);
-		GuiDraw.small(graphics, font, all, x + PAD + inner - GuiDraw.smallWidth(font, all), footY + 6, Theme.ACCENT);
+		ContainerValue.endingAt(graphics, font, ContainerValue.coins(visible.stream().mapToDouble(Row::price).sum()), x + PAD + inner, footY + 6, Theme.ACCENT);
 		if (hovered != null) {
 			tooltip(graphics, font, screen, hovered, mouseX, mouseY);
 		}
@@ -421,7 +401,7 @@ public final class TalismanGuide {
 
 	/** What stands in place of the list while it can't be complete. */
 	private static String note() {
-		if (!complete()) {
+		if (pageCount == 0 || pages.size() < pageCount) {
 			return pageCount == 0 ? "Reading your bag" : "Flip through your bag: " + pages.size() + " of " + pageCount + " pages";
 		}
 		return usedFamilies == null ? "Loading prices" : null;
@@ -443,7 +423,11 @@ public final class TalismanGuide {
 	}
 
 	private static String cost(Row row) {
-		return row.price > 0 ? (row.recent ? "~" : "") + ContainerValue.coins(row.price) : row.item.sold() ? "no BIN" : "not sold";
+		return cost(row.price, row.recent, row.item);
+	}
+
+	private static String cost(double price, boolean recent, Accessory item) {
+		return price > 0 ? (recent ? "~" : "") + ContainerValue.coins(price) : item.sold() ? "no BIN" : "not sold";
 	}
 
 	private static void tooltip(GuiGraphicsExtractor graphics, Font font, AbstractContainerScreen<?> screen, Row row, int mouseX, int mouseY) {
@@ -464,8 +448,7 @@ public final class TalismanGuide {
 		if (row.family.size() > 1 && row.family.size() < 11) {
 			for (Accessory item : row.family) {
 				Price price = price(item, usedPrices, usedBins == null ? Map.of() : usedBins);
-				lines.add(new String[]{item.name(), price.coins > 0 ? (price.recent ? "~" : "") + ContainerValue.coins(price.coins) : item.sold() ? "no BIN" : "not sold",
-					String.valueOf(item.tier())});
+				lines.add(new String[]{item.name(), cost(price.coins, price.recent, item), String.valueOf(item.tier())});
 			}
 		}
 		if (row.kind != Kind.RECOMB) {
@@ -478,15 +461,12 @@ public final class TalismanGuide {
 		int boxX = Math.max(2, Math.min(mouseX + 10, screen.width - TIP_WIDTH - 2));
 		int boxY = Math.max(2, Math.min(mouseY + 8, screen.height - boxH - 2));
 		int inner = TIP_WIDTH - PAD * 2;
-		GuiDraw.panel(graphics, boxX, boxY, TIP_WIDTH, boxH, 5, Theme.withAlpha(Theme.HUD_WINDOW, 0xF8), Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, boxX, boxY, TIP_WIDTH, boxH, 5, Theme.withAlpha(Theme.HUD_WINDOW, 0xF8));
 		GuiDraw.small(graphics, font, ContainerValue.fit(font, row.item.name(), inner), boxX + PAD, boxY + 5, TIER_COLORS[row.item.tier()]);
 		float lineY = boxY + 17;
 		for (String[] line : lines) {
-			String value = ContainerValue.fit(font, line[1], inner * 2 / 3);
-			int valueW = GuiDraw.smallWidth(font, value);
 			int color = line.length > 2 ? TIER_COLORS[Integer.parseInt(line[2])] : Theme.MUTED;
-			GuiDraw.small(graphics, font, ContainerValue.fit(font, line[0], inner - valueW - 4), boxX + PAD, lineY, color);
-			GuiDraw.small(graphics, font, value, boxX + PAD + inner - valueW, lineY, Theme.TEXT);
+			ContainerValue.line(graphics, font, line[0], color, ContainerValue.fit(font, line[1], inner * 2 / 3), Theme.TEXT, boxX + PAD, lineY, inner);
 			lineY += 10;
 		}
 		lineY += 3;
@@ -517,7 +497,7 @@ public final class TalismanGuide {
 	// ------------------------------------------------------------------ mouse
 
 	private static boolean over(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
-		return w > 0 && screen == shown && applies(screen) && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+		return w > 0 && screen == shown && applies(screen) && StorageOverlay.in(mouseX, mouseY, x, y, w, h);
 	}
 
 	private static boolean searchable(Row row) {

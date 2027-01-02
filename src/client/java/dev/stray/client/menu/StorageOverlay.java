@@ -1,13 +1,18 @@
 package dev.stray.client.menu;
 
+import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.input.MouseButtons;
 import dev.stray.client.item.StoragePreview;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.RoundRect;
 import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.TextKeys;
 import dev.stray.client.ui.Theme;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -73,20 +78,12 @@ public final class StorageOverlay {
 
 	/** Debug line in the game log, for working out why the overlay misbehaves on someone's setup. */
 	public static void debug(String message, Object... args) {
-		StringBuilder out = new StringBuilder("[Storage overlay] ");
-		int from = 0;
-		int arg = 0;
-		for (int at = message.indexOf("{}"); at >= 0; at = message.indexOf("{}", from)) {
-			out.append(message, from, at).append(arg < args.length ? String.valueOf(args[arg++]) : "{}");
-			from = at + 2;
-		}
-		out.append(message.substring(from));
-		dev.stray.Stray.LOGGER.info(out.toString());
+		Stray.LOGGER.info("[Storage overlay] " + message, args);
 	}
 
 	/** Whether a title looks like a storage menu at all (for logging why one was not taken over). */
 	private static boolean storageLike(String title) {
-		String lower = title.toLowerCase(java.util.Locale.ROOT);
+		String lower = title.toLowerCase(Locale.ROOT);
 		return lower.contains("ender chest") || lower.contains("backpack") || lower.contains("storage");
 	}
 
@@ -132,8 +129,7 @@ public final class StorageOverlay {
 	private static List<Integer> pages(int active) {
 		List<Integer> list = new ArrayList<>();
 		for (int i = 0; i < PAGES; i++) {
-			boolean known = unlocked != null ? unlocked[i] : false;
-			if (known || i == active || StoragePreview.contents(i) != null) {
+			if (unlocked != null && unlocked[i] || i == active || StoragePreview.contents(i) != null) {
 				list.add(i);
 			}
 		}
@@ -165,7 +161,7 @@ public final class StorageOverlay {
 	private static boolean lockedMarker(ItemStack stack) {
 		return stack.is(Blocks.STAINED_GLASS_PANE.pick(DyeColor.RED).asItem())
 			|| stack.is(Blocks.STAINED_GLASS_PANE.pick(DyeColor.BROWN).asItem())
-			|| stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).matches(".*\\b(locked|empty)\\b.*");
+			|| stack.getHoverName().getString().toLowerCase(Locale.ROOT).matches(".*\\b(locked|empty)\\b.*");
 	}
 
 	private static String defaultName(int page) {
@@ -180,13 +176,13 @@ public final class StorageOverlay {
 	/** Page whose name is being edited, or -1. */
 	private static int renaming = -1;
 	private static String draft = "";
-	private static final dev.stray.client.ui.TextKeys.Field NAME_FIELD = new dev.stray.client.ui.TextKeys.Field(
+	private static final TextKeys.Field NAME_FIELD = new TextKeys.Field(
 		"storage-name", () -> draft, value -> draft = value, 32);
 
 	private static void startRename(int page) {
 		renaming = page;
 		draft = name(page);
-		dev.stray.client.ui.TextKeys.clear();
+		TextKeys.clear();
 		//? if >=26.3 {
 		// SDL only sends typed characters while text input is started.
 		Minecraft.getInstance().textInputManager().startTextInput(NAME_FIELD);
@@ -208,7 +204,7 @@ public final class StorageOverlay {
 		}
 		renaming = -1;
 		draft = "";
-		dev.stray.client.ui.TextKeys.clear();
+		TextKeys.clear();
 		//? if >=26.3 {
 		Minecraft.getInstance().textInputManager().stopTextInput(NAME_FIELD);
 		//?}
@@ -219,7 +215,7 @@ public final class StorageOverlay {
 		if (renaming < 0) {
 			return false;
 		}
-		dev.stray.client.ui.TextKeys.type(typed, NAME_FIELD);
+		TextKeys.type(typed, NAME_FIELD);
 		return true;
 	}
 
@@ -255,10 +251,9 @@ public final class StorageOverlay {
 		columns = cols;
 		viewW = cols * PAGE_W + (cols - 1) * GAP;
 		winW = viewW + PAD * 2 + SCROLLBAR + 4;
-		int invH = 4 * SLOT + 4 + PAD * 2;
-		winH = Math.max(80, Math.min(height - invH - 24, 340));
+		winH = Math.clamp(height - INV_H - 24, 80, 340);
 		winX = (width - winW) / 2;
-		winY = Math.max(6, (height - winH - invH - 6) / 2);
+		winY = Math.max(6, (height - winH - INV_H - 6) / 2);
 		viewX = winX + PAD;
 		viewY = winY + PAD;
 		viewH = winH - PAD * 2;
@@ -351,23 +346,22 @@ public final class StorageOverlay {
 			GuiDraw.hairline(graphics, x, y, PAGE_W, h, 0f, edge);
 		} else {
 			float[] box = GuiDraw.snap(graphics, x, y, PAGE_W, h);
-			dev.stray.client.render.RoundRect.outline(graphics, box[0], box[1], box[2], box[3], SignatureLook.CONTROL_R, edge, edge);
+			RoundRect.outline(graphics, box[0], box[1], box[2], box[3], SignatureLook.CONTROL_R, edge, edge);
 		}
 		if (page == renaming && canRename) {
 			SignatureLook.field(graphics, x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1, false, true);
-			dev.stray.client.ui.TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
-			String shown = dev.stray.client.ui.TextKeys.shown(NAME_FIELD.key(), draft, true);
+			TextKeys.mark(graphics, NAME_FIELD.key(), x + PAD - 3, y + 1, PAGE_W - PAD * 2 + 6, HEAD - 1);
+			String shown = TextKeys.shown(NAME_FIELD.key(), draft, true);
 			int room = PAGE_W - PAD * 2;
 			while (shown.length() > 1 && GuiDraw.smallWidth(font, shown) > room) {
 				shown = shown.substring(1); // keep the end (where typing happens) in view
 			}
 			GuiDraw.small(graphics, font, shown, x + PAD, y + 3, SignatureLook.TEXT);
 		} else {
-			boolean overName = in(mx, my, x, y, PAGE_W, HEAD);
 			// The game's font, like the title of a themed chest.
 			GuiDraw.text(graphics, font, fit(font, name(page), PAGE_W - PAD * 2 - 10), x + PAD, y + 4,
 				isActive ? SignatureLook.accent() : over ? SignatureLook.TEXT : SignatureLook.MUTED, false);
-			if (overName) {
+			if (in(mx, my, x, y, PAGE_W, HEAD)) {
 				GuiDraw.small(graphics, font, "\u270E", x + PAGE_W - PAD - 6, y + 3, SignatureLook.MUTED);
 			}
 		}
@@ -375,7 +369,6 @@ public final class StorageOverlay {
 			GuiDraw.text(graphics, font, "Click to load", x + PAD, y + HEAD + 1, SignatureLook.MUTED, false);
 			return null;
 		}
-		ItemStack hovered = null;
 		List<ItemStack> saved = isActive ? null : StoragePreview.contents(page);
 		// Rows scrolled out of the list are left out (the big page has its own place, so all of it shows).
 		int from = 0;
@@ -396,25 +389,16 @@ public final class StorageOverlay {
 		Stacks stacks = stacks(slots);
 		for (int i = from * 9; i < to * 9; i++) {
 			int cell = i - from * 9;
-			int sx = slots[cell * 2];
-			int sy = slots[cell * 2 + 1];
-			ItemStack stack;
 			if (isActive) {
-				int index = 9 + i;
-				stack = index < chestEnd(menu) ? menu.slots.get(index).getItem() : ItemStack.EMPTY;
+				stacks.items[cell] = 9 + i < chestEnd(menu) ? menu.slots.get(9 + i).getItem() : ItemStack.EMPTY;
 			} else {
-				stack = saved != null && i < saved.size() ? saved.get(i) : ItemStack.EMPTY;
+				stacks.items[cell] = saved != null && i < saved.size() ? saved.get(i) : ItemStack.EMPTY;
 			}
-			boolean slotOver = in(mx, my, sx, sy, SLOT, SLOT);
-			stacks.items[cell] = stack;
-			if (slotOver) {
+			if (in(mx, my, slots[cell * 2], slots[cell * 2 + 1], SLOT, SLOT)) {
 				stacks.over = cell;
-				if (!stack.isEmpty()) {
-					hovered = stack;
-				}
 			}
 		}
-		return hovered;
+		return stacks.hovered();
 	}
 
 	public static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
@@ -467,11 +451,8 @@ public final class StorageOverlay {
 			}
 		}
 		float max = Math.max(0, contentHeight - viewH);
-		scrollTarget = Math.max(0, Math.min(max, scrollTarget));
-		scroll += (scrollTarget - scroll) * 0.35f;
-		if (Math.abs(scrollTarget - scroll) < 0.5f) {
-			scroll = scrollTarget;
-		}
+		scrollTarget = Math.clamp(scrollTarget, 0, max);
+		scroll = ContainerValue.ease(scroll, scrollTarget);
 
 		layoutBig(screen, list, active);
 		boolean overBig = inBig(mouseX, mouseY);
@@ -520,16 +501,13 @@ public final class StorageOverlay {
 			drawSlots(graphics, slots);
 			Stacks stacks = stacks(slots);
 			for (int i = 0; i < 36; i++) {
-				int[] pos = invSlot(i);
-				ItemStack stack = inventory.getItem(i);
-				boolean over = !overBig && in(mouseX, mouseY, pos[0], pos[1], SLOT, SLOT);
-				stacks.items[i] = stack;
-				if (over) {
+				stacks.items[i] = inventory.getItem(i);
+				if (!overBig && in(mouseX, mouseY, slots[i * 2], slots[i * 2 + 1], SLOT, SLOT)) {
 					stacks.over = i;
-					if (!stack.isEmpty()) {
-						hover[0] = stack;
-					}
 				}
+			}
+			if (stacks.hovered() != null) {
+				hover[0] = stacks.hovered();
 			}
 		}
 
@@ -601,7 +579,6 @@ public final class StorageOverlay {
 		}
 		int over = menuPageAt(mx, my);
 		GuiDraw.text(graphics, font, over < 0 ? "Storage" : fit(font, name(over), INV_W - PAD * 2), slotsX + PAD, invY + 5, over < 0 ? SignatureLook.MUTED : SignatureLook.accent(), false);
-		ItemStack hovered = null;
 		int[] slots = new int[PAGES * 2];
 		for (int page = 0; page < PAGES; page++) {
 			System.arraycopy(menuSlotPos(page), 0, slots, page * 2, 2);
@@ -609,24 +586,20 @@ public final class StorageOverlay {
 		drawSlots(graphics, slots);
 		Stacks stacks = stacks(slots);
 		for (int page = 0; page < PAGES; page++) {
-			int[] pos = menuSlotPos(page);
+			int sx = slots[page * 2];
+			int sy = slots[page * 2 + 1];
 			if (page == active) {
-				GuiDraw.hairline(graphics, pos[0] + 1, pos[1] + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
+				GuiDraw.hairline(graphics, sx + 1, sy + 1, SLOT - 2, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.accent());
 			}
 			ItemStack stack = menuItem(menu, active, page);
 			if (stack.isEmpty()) {
 				String number = Integer.toString(page < 9 ? page + 1 : page - 8);
-				GuiDraw.small(graphics, font, number, pos[0] + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, pos[1] + 5, SignatureLook.MUTED);
+				GuiDraw.small(graphics, font, number, sx + (SLOT - GuiDraw.smallWidth(font, number)) / 2f, sy + 5, SignatureLook.MUTED);
 			}
 			stacks.items[page] = stack;
-			if (page == over) {
-				stacks.over = page;
-				if (!stack.isEmpty()) {
-					hovered = stack;
-				}
-			}
 		}
-		return hovered;
+		stacks.over = over;
+		return stacks.hovered();
 	}
 
 	/** A page's item in the storage menu: the real one while that is open, else as last seen. */
@@ -679,7 +652,7 @@ public final class StorageOverlay {
 		for (int i = 0; i < slots.length; i++) {
 			cards[i] = slots[i] + 1;
 		}
-		dev.stray.client.render.RoundRect.cards(graphics, cards, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.RAISED, SignatureLook.LINE);
+		RoundRect.cards(graphics, cards, SLOT - 2, SignatureLook.CONTROL_R, SignatureLook.RAISED, SignatureLook.LINE);
 	}
 
 	/** Items waiting for {@link #drawStacks}: one group per page, with the x and y of each slot. */
@@ -692,6 +665,11 @@ public final class StorageOverlay {
 		private Stacks(int[] slots) {
 			this.slots = slots;
 			this.items = new ItemStack[slots.length / 2];
+		}
+
+		/** The item under the mouse, or null. */
+		private ItemStack hovered() {
+			return over < 0 || items[over].isEmpty() ? null : items[over];
 		}
 	}
 
@@ -713,7 +691,7 @@ public final class StorageOverlay {
 			graphics.nextStratum();
 			for (int i = 0; i < group.items.length; i++) {
 				ItemStack stack = group.items[i];
-				if (stack != null && !stack.isEmpty()) {
+				if (!stack.isEmpty()) {
 					graphics.item(stack, group.slots[i * 2] + 1, group.slots[i * 2 + 1] + 1);
 				}
 			}
@@ -724,7 +702,7 @@ public final class StorageOverlay {
 				int sx = group.slots[i * 2] + 1;
 				int sy = group.slots[i * 2 + 1] + 1;
 				ItemStack stack = group.items[i];
-				if (stack != null && !stack.isEmpty()) {
+				if (!stack.isEmpty()) {
 					graphics.itemDecorations(font, stack, sx, sy);
 				}
 				if (i == group.over) {
@@ -743,7 +721,7 @@ public final class StorageOverlay {
 		return new int[] {x, y};
 	}
 
-	private static boolean in(double mx, double my, int x, int y, int w, int h) {
+	static boolean in(double mx, double my, int x, int y, int w, int h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
 	}
 
@@ -773,10 +751,8 @@ public final class StorageOverlay {
 				if (page != active) {
 					return;
 				}
-				for (int i = 0; i < rows * 9; i++) {
-					int sx = x + PAD + (i % 9) * SLOT;
-					int sy = y + HEAD + (i / 9) * SLOT;
-					if (in(mx, my, sx, sy, SLOT, SLOT) && 9 + i < chestEnd(menu)) {
+				for (int i = 0; i < rows * 9 && 9 + i < chestEnd(menu); i++) {
+					if (in(mx, my, x + PAD + (i % 9) * SLOT, y + HEAD + (i / 9) * SLOT, SLOT, SLOT)) {
 						hit[0] = menu.slots.get(9 + i);
 					}
 				}
@@ -826,7 +802,7 @@ public final class StorageOverlay {
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event, boolean doubled) {
 		double mx = event.x();
 		double my = event.y();
-		int button = dev.stray.client.input.MouseButtons.containerButton(event);
+		int button = MouseButtons.containerButton(event);
 		if (button < 0 || button > 2) {
 			debug("press at {},{} ignored: button {}", mx, my, button);
 			return true;
@@ -838,15 +814,15 @@ public final class StorageOverlay {
 		if (inBig(mx, my) && System.currentTimeMillis() - bigSince < BIG_MS) {
 			return true; // still growing: a double click on a page shouldn't grab an item from it
 		}
+		int active = activePage(screen);
 		if (button == 1 && inBig(mx, my) && (my - bigY) / bigScale < HEAD) {
-			startRename(activePage(screen));
+			startRename(active);
 			return true;
 		}
 		if (button == 1 && !inBig(mx, my) && inView(mx, my)) {
-			int active0 = activePage(screen);
 			int[] header = {-1};
-			eachPage(pages(active0), active0, screen.getMenu(), (page, x, y, rows) -> {
-				if (in(mx, my, x, y, PAGE_W, HEAD) && !(bigShown && page == active0)) {
+			eachPage(pages(active), active, screen.getMenu(), (page, x, y, rows) -> {
+				if (in(mx, my, x, y, PAGE_W, HEAD) && !(bigShown && page == active)) {
 					header[0] = page;
 				}
 			});
@@ -865,28 +841,24 @@ public final class StorageOverlay {
 			slot == null ? "none" : slot.index + (slot.container instanceof Inventory ? " (inventory " + slot.getContainerSlot() + ")" : ""),
 			viewX, viewY, viewW, viewH, Math.round(scroll));
 		if (slot != null) {
-			if (button == 2) {
-				click(screen, slot, 2, ContainerInput.CLONE);
-			} else if (doubled && button == 0 && !screen.getMenu().getCarried().isEmpty()) {
-				click(screen, slot, 0, ContainerInput.PICKUP_ALL);
-			} else {
-				click(screen, slot, button, shift ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
-			}
+			click(screen, slot, button, button == 2 ? ContainerInput.CLONE
+				: doubled && button == 0 && !screen.getMenu().getCarried().isEmpty() ? ContainerInput.PICKUP_ALL
+				: shift ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
 			return true;
 		}
 		if (inBig(mx, my)) {
 			return true; // its name or border
 		}
-		int active = activePage(screen);
 		if (button == 0 && inView(mx, my)) {
 			int[] target = {-1};
 			boolean[] onActive = {false};
 			eachPage(pages(active), active, screen.getMenu(), (page, x, y, rows) -> {
-				if (page != active && in(mx, my, x, y, PAGE_W, pageHeight(rows))) {
-					target[0] = page;
-				}
-				if (page == active && in(mx, my, x, y, PAGE_W, pageHeight(rows))) {
-					onActive[0] = true;
+				if (in(mx, my, x, y, PAGE_W, pageHeight(rows))) {
+					if (page == active) {
+						onActive[0] = true;
+					} else {
+						target[0] = page;
+					}
 				}
 			});
 			if (target[0] >= 0) {
@@ -924,7 +896,7 @@ public final class StorageOverlay {
 			} else if (event.isConfirmation()) {
 				finishRename(true);
 			} else {
-				dev.stray.client.ui.TextKeys.key(event, NAME_FIELD);
+				TextKeys.key(event, NAME_FIELD);
 			}
 			return true; // nothing else (closing, hotbar keys) while typing a name
 		}

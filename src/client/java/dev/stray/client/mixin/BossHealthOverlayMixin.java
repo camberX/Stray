@@ -2,6 +2,7 @@ package dev.stray.client.mixin;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.render.ThemedBossBar;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.BossHealthOverlay;
 import java.util.Map;
@@ -28,10 +29,8 @@ public class BossHealthOverlayMixin {
 	private void stray$hideBossBar(GuiGraphicsExtractor graphics, CallbackInfo ci) {
 		if (StrayConfig.get().hideBossBar && !(SkyblockLocation.inDungeon && SkyblockLocation.inBoss)) {
 			ci.cancel();
-			return;
-		}
-		if (StrayConfig.get().themedBossBar) {
-			dev.stray.client.render.ThemedBossBar.render(graphics, events.values());
+		} else if (StrayConfig.get().themedBossBar) {
+			ThemedBossBar.render(graphics, events.values());
 			ci.cancel();
 		}
 	}

@@ -15,9 +15,7 @@ package dev.stray.client.cs2.s2.zstd;
 
 import java.util.Arrays;
 
-import static dev.stray.client.cs2.s2.zstd.BitInputStream.peekBits;
 import static dev.stray.client.cs2.s2.zstd.Constants.COMPRESSED_BLOCK;
-import static dev.stray.client.cs2.s2.zstd.Constants.COMPRESSED_LITERALS_BLOCK;
 import static dev.stray.client.cs2.s2.zstd.Constants.DEFAULT_MAX_OFFSET_CODE_SYMBOL;
 import static dev.stray.client.cs2.s2.zstd.Constants.LITERALS_LENGTH_BITS;
 import static dev.stray.client.cs2.s2.zstd.Constants.LITERAL_LENGTH_TABLE_LOG;
@@ -29,7 +27,6 @@ import static dev.stray.client.cs2.s2.zstd.Constants.MAX_BLOCK_SIZE;
 import static dev.stray.client.cs2.s2.zstd.Constants.MAX_LITERALS_LENGTH_SYMBOL;
 import static dev.stray.client.cs2.s2.zstd.Constants.MAX_MATCH_LENGTH_SYMBOL;
 import static dev.stray.client.cs2.s2.zstd.Constants.MIN_BLOCK_SIZE;
-import static dev.stray.client.cs2.s2.zstd.Constants.MIN_SEQUENCES_SIZE;
 import static dev.stray.client.cs2.s2.zstd.Constants.MIN_WINDOW_LOG;
 import static dev.stray.client.cs2.s2.zstd.Constants.OFFSET_TABLE_LOG;
 import static dev.stray.client.cs2.s2.zstd.Constants.RAW_BLOCK;
@@ -41,18 +38,19 @@ import static dev.stray.client.cs2.s2.zstd.Constants.SEQUENCE_ENCODING_COMPRESSE
 import static dev.stray.client.cs2.s2.zstd.Constants.SEQUENCE_ENCODING_REPEAT;
 import static dev.stray.client.cs2.s2.zstd.Constants.SEQUENCE_ENCODING_RLE;
 import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_BLOCK_HEADER;
-import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_BYTE;
 import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_INT;
 import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_LONG;
 import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_SHORT;
 import static dev.stray.client.cs2.s2.zstd.Constants.TREELESS_LITERALS_BLOCK;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
-import static dev.stray.client.cs2.s2.zstd.Util.fail;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.copyInt;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.copyLong;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getInt;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getLong;
+import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.getShort;
 import static dev.stray.client.cs2.s2.zstd.Util.get24BitLittleEndian;
 import static dev.stray.client.cs2.s2.zstd.Util.mask;
 import static dev.stray.client.cs2.s2.zstd.Util.verify;
 import static java.lang.String.format;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.ARRAY_BYTE_BASE_OFFSET;
 
 public class ZstdFrameDecompressor
 {
@@ -113,769 +111,497 @@ public class ZstdFrameDecompressor
     private final byte[] literals = new byte[MAX_BLOCK_SIZE + SIZE_OF_LONG]; // extra space to allow for long-at-a-time copy
 
     // current buffer containing literals
-    private Object literalsBase;
-    private long literalsAddress;
-    private long literalsLimit;
+    private byte[] literalsBase;
+    private int literalsAddress;
+    private int literalsLimit;
 
     private final int[] previousOffsets = new int[3];
 
-    private final FiniteStateEntropy.Table literalsLengthTable = new FiniteStateEntropy.Table(LITERAL_LENGTH_TABLE_LOG);
-    private final FiniteStateEntropy.Table offsetCodesTable = new FiniteStateEntropy.Table(OFFSET_TABLE_LOG);
-    private final FiniteStateEntropy.Table matchLengthTable = new FiniteStateEntropy.Table(MATCH_LENGTH_TABLE_LOG);
-
-    private FiniteStateEntropy.Table currentLiteralsLengthTable;
-    private FiniteStateEntropy.Table currentOffsetCodesTable;
-    private FiniteStateEntropy.Table currentMatchLengthTable;
+    private final CodeTable literalsLengthTable = new CodeTable(DEFAULT_LITERALS_LENGTH_TABLE, MAX_LITERALS_LENGTH_SYMBOL, LITERAL_LENGTH_TABLE_LOG);
+    private final CodeTable offsetCodesTable = new CodeTable(DEFAULT_OFFSET_CODES_TABLE, DEFAULT_MAX_OFFSET_CODE_SYMBOL, OFFSET_TABLE_LOG);
+    private final CodeTable matchLengthTable = new CodeTable(DEFAULT_MATCH_LENGTH_TABLE, MAX_MATCH_LENGTH_SYMBOL, MATCH_LENGTH_TABLE_LOG);
 
     private final Huffman huffman = new Huffman();
     private final FseTableReader fse = new FseTableReader();
 
-    public int decompress(
-            final Object inputBase,
-            final long inputAddress,
-            final long inputLimit,
-            final Object outputBase,
-            final long outputAddress,
-            final long outputLimit)
+    /**
+     * Decompresses the frames in [input, inputLimit) of data to the start of output.
+     *
+     * @return the decompressed size
+     */
+    public int decompress(byte[] data, int input, int inputLimit, byte[] output)
     {
-        if (outputAddress == outputLimit) {
+        int position = 0;
+        if (output.length == 0) {
             return 0;
         }
 
-        long input = inputAddress;
-        long output = outputAddress;
-
         while (input < inputLimit) {
             reset();
-            long outputStart = output;
-            input += verifyMagic(inputBase, input, inputLimit);
+            int frameStart = position;
+            verifyMagic(data, input, inputLimit);
+            input += SIZE_OF_INT;
 
-            FrameHeader frameHeader = readFrameHeader(inputBase, input, inputLimit);
-            input += frameHeader.headerSize;
+            FrameHeader frameHeader = readFrameHeader(data, input, inputLimit);
+            input += frameHeader.headerSize();
 
             boolean lastBlock;
             do {
                 verify(input + SIZE_OF_BLOCK_HEADER <= inputLimit, input, "Not enough input bytes");
 
                 // read block header
-                int header = get24BitLittleEndian(inputBase, input);
+                int header = get24BitLittleEndian(data, input);
                 input += SIZE_OF_BLOCK_HEADER;
 
                 lastBlock = (header & 1) != 0;
                 int blockType = (header >>> 1) & 0b11;
                 int blockSize = (header >>> 3) & 0x1F_FFFF; // 21 bits
+                int storedSize = blockType == RLE_BLOCK ? 1 : blockSize;
 
-                int decodedSize;
-                switch (blockType) {
-                    case RAW_BLOCK -> {
-                        verify(input + blockSize <= inputLimit, input, "Not enough input bytes");
-                        decodedSize = decodeRawBlock(inputBase, input, blockSize, outputBase, output, outputLimit);
-                        input += blockSize;
-                    }
-                    case RLE_BLOCK -> {
-                        verify(input + 1 <= inputLimit, input, "Not enough input bytes");
-                        decodedSize = decodeRleBlock(blockSize, inputBase, input, outputBase, output, outputLimit);
-                        input += 1;
-                    }
-                    case COMPRESSED_BLOCK -> {
-                        verify(input + blockSize <= inputLimit, input, "Not enough input bytes");
-                        decodedSize = decodeCompressedBlock(inputBase, input, blockSize, outputBase, output, outputLimit, frameHeader.windowSize, outputAddress);
-                        input += blockSize;
-                    }
-                    default -> throw fail(input, "Invalid block type");
+                verify(blockType <= COMPRESSED_BLOCK, input, "Invalid block type");
+                verify(input + storedSize <= inputLimit, input, "Not enough input bytes");
+                if (blockType == COMPRESSED_BLOCK) {
+                    position = decodeCompressedBlock(data, input, blockSize, output, position, frameHeader.windowSize());
                 }
-
-                output += decodedSize;
+                else {
+                    verify(position + blockSize <= output.length, input, "Output buffer too small");
+                    if (blockType == RAW_BLOCK) {
+                        System.arraycopy(data, input, output, position, blockSize);
+                    }
+                    else {
+                        Arrays.fill(output, position, position + blockSize, data[input]);
+                    }
+                    position += blockSize;
+                }
+                input += storedSize;
             }
             while (!lastBlock);
 
-            if (frameHeader.hasChecksum) {
-                int decodedFrameSize = (int) (output - outputStart);
-
-                long hash = XxHash64.hash(0, outputBase, outputStart, decodedFrameSize);
+            if (frameHeader.hasChecksum()) {
+                int hash = (int) XxHash64.hash(output, frameStart, position - frameStart);
 
                 verify(input + SIZE_OF_INT <= inputLimit, input, "Not enough input bytes");
-                int checksum = UNSAFE.getInt(inputBase, input);
-                if (checksum != (int) hash) {
-                    throw new MalformedInputException(input, format("Bad checksum. Expected: %s, actual: %s", Integer.toHexString(checksum), Integer.toHexString((int) hash)));
+                int checksum = getInt(data, input);
+                if (checksum != hash) {
+                    throw new MalformedInputException(input, format("Bad checksum. Expected: %s, actual: %s", Integer.toHexString(checksum), Integer.toHexString(hash)));
                 }
 
                 input += SIZE_OF_INT;
             }
         }
 
-        return (int) (output - outputAddress);
+        return position;
     }
 
-    void reset()
+    private void reset()
     {
         previousOffsets[0] = 1;
         previousOffsets[1] = 4;
         previousOffsets[2] = 8;
 
-        currentLiteralsLengthTable = null;
-        currentOffsetCodesTable = null;
-        currentMatchLengthTable = null;
+        literalsLengthTable.current = null;
+        offsetCodesTable.current = null;
+        matchLengthTable.current = null;
     }
 
-    static int decodeRawBlock(Object inputBase, long inputAddress, int blockSize, Object outputBase, long outputAddress, long outputLimit)
+    /**
+     * @return the output position after the block
+     */
+    private int decodeCompressedBlock(byte[] data, int input, int blockSize, byte[] output, int position, int windowSize)
     {
-        verify(outputAddress + blockSize <= outputLimit, inputAddress, "Output buffer too small");
-
-        UNSAFE.copyMemory(inputBase, inputAddress, outputBase, outputAddress, blockSize);
-        return blockSize;
-    }
-
-    static int decodeRleBlock(int size, Object inputBase, long inputAddress, Object outputBase, long outputAddress, long outputLimit)
-    {
-        verify(outputAddress + size <= outputLimit, inputAddress, "Output buffer too small");
-
-        long output = outputAddress;
-        long value = UNSAFE.getByte(inputBase, inputAddress) & 0xFFL;
-
-        int remaining = size;
-        if (remaining >= SIZE_OF_LONG) {
-            long packed = value
-                    | (value << 8)
-                    | (value << 16)
-                    | (value << 24)
-                    | (value << 32)
-                    | (value << 40)
-                    | (value << 48)
-                    | (value << 56);
-
-            do {
-                UNSAFE.putLong(outputBase, output, packed);
-                output += SIZE_OF_LONG;
-                remaining -= SIZE_OF_LONG;
-            }
-            while (remaining >= SIZE_OF_LONG);
-        }
-
-        for (int i = 0; i < remaining; i++) {
-            UNSAFE.putByte(outputBase, output, (byte) value);
-            output++;
-        }
-
-        return size;
-    }
-
-    int decodeCompressedBlock(
-            Object inputBase,
-            final long inputAddress,
-            int blockSize,
-            Object outputBase,
-            long outputAddress,
-            long outputLimit,
-            int windowSize,
-            long outputAbsoluteBaseAddress)
-    {
-        long inputLimit = inputAddress + blockSize;
-        long input = inputAddress;
+        int inputLimit = input + blockSize;
 
         verify(blockSize <= MAX_BLOCK_SIZE, input, "Expected match length table to be present");
         verify(blockSize >= MIN_BLOCK_SIZE, input, "Compressed block size too small");
 
         // decode literals
-        int literalsBlockType = UNSAFE.getByte(inputBase, input) & 0b11;
-
-        switch (literalsBlockType) {
-            case RAW_LITERALS_BLOCK: {
-                input += decodeRawLiterals(inputBase, input, inputLimit);
-                break;
-            }
-            case RLE_LITERALS_BLOCK: {
-                input += decodeRleLiterals(inputBase, input, blockSize);
-                break;
-            }
-            case TREELESS_LITERALS_BLOCK:
-                verify(huffman.isLoaded(), input, "Dictionary is corrupted");
-            case COMPRESSED_LITERALS_BLOCK: {
-                input += decodeCompressedLiterals(inputBase, input, blockSize, literalsBlockType);
-                break;
-            }
-            default:
-                throw fail(input, "Invalid literals block encoding type");
+        int literalsBlockType = data[input] & 0b11;
+        if (literalsBlockType == RAW_LITERALS_BLOCK) {
+            input = decodeRawLiterals(data, input, inputLimit);
+        }
+        else if (literalsBlockType == RLE_LITERALS_BLOCK) {
+            input = decodeRleLiterals(data, input, blockSize);
+        }
+        else {
+            boolean treeless = literalsBlockType == TREELESS_LITERALS_BLOCK;
+            verify(!treeless || huffman.isLoaded(), input, "Dictionary is corrupted");
+            input = decodeCompressedLiterals(data, input, blockSize, treeless);
         }
 
         verify(windowSize <= MAX_WINDOW_SIZE, input, "Window size too large (not yet supported)");
 
-        return decompressSequences(
-                inputBase, input, inputAddress + blockSize,
-                outputBase, outputAddress, outputLimit,
-                literalsBase, literalsAddress, literalsLimit,
-                outputAbsoluteBaseAddress);
+        return decompressSequences(data, input, inputLimit, output, position);
     }
 
-    private int decompressSequences(
-            final Object inputBase, final long inputAddress, final long inputLimit,
-            final Object outputBase, final long outputAddress, final long outputLimit,
-            final Object literalsBase, final long literalsAddress, final long literalsLimit,
-            long outputAbsoluteBaseAddress)
+    private int decompressSequences(byte[] data, int input, int inputLimit, byte[] output, int position)
     {
-        final long fastOutputLimit = outputLimit - SIZE_OF_LONG;
-        final long fastMatchOutputLimit = fastOutputLimit - SIZE_OF_LONG;
+        final int fastOutputLimit = output.length - SIZE_OF_LONG;
 
-        long input = inputAddress;
-        long output = outputAddress;
+        final byte[] literalsBase = this.literalsBase;
+        final int literalsLimit = this.literalsLimit;
+        int literalsInput = literalsAddress;
 
-        long literalsInput = literalsAddress;
-
-        int size = (int) (inputLimit - inputAddress);
-        verify(size >= MIN_SEQUENCES_SIZE, input, "Not enough input bytes");
+        verify(input < inputLimit, input, "Not enough input bytes");
 
         // decode header
-        int sequenceCount = UNSAFE.getByte(inputBase, input++) & 0xFF;
+        int sequenceCount = data[input++] & 0xFF;
         if (sequenceCount != 0) {
             if (sequenceCount == 255) {
                 verify(input + SIZE_OF_SHORT <= inputLimit, input, "Not enough input bytes");
-                sequenceCount = (UNSAFE.getShort(inputBase, input) & 0xFFFF) + LONG_NUMBER_OF_SEQUENCES;
+                sequenceCount = (getShort(data, input) & 0xFFFF) + LONG_NUMBER_OF_SEQUENCES;
                 input += SIZE_OF_SHORT;
             }
             else if (sequenceCount > 127) {
                 verify(input < inputLimit, input, "Not enough input bytes");
-                sequenceCount = ((sequenceCount - 128) << 8) + (UNSAFE.getByte(inputBase, input++) & 0xFF);
+                sequenceCount = ((sequenceCount - 128) << 8) + (data[input++] & 0xFF);
             }
 
             verify(input + SIZE_OF_INT <= inputLimit, input, "Not enough input bytes");
 
-            byte type = UNSAFE.getByte(inputBase, input++);
+            byte type = data[input++];
 
-            int literalsLengthType = (type & 0xFF) >>> 6;
-            int offsetCodesType = (type >>> 4) & 0b11;
-            int matchLengthType = (type >>> 2) & 0b11;
-
-            input = computeLiteralsTable(literalsLengthType, inputBase, input, inputLimit);
-            input = computeOffsetsTable(offsetCodesType, inputBase, input, inputLimit);
-            input = computeMatchLengthTable(matchLengthType, inputBase, input, inputLimit);
+            input = literalsLengthTable.read((type >>> 6) & 0b11, data, input, inputLimit);
+            input = offsetCodesTable.read((type >>> 4) & 0b11, data, input, inputLimit);
+            input = matchLengthTable.read((type >>> 2) & 0b11, data, input, inputLimit);
 
             // decompress sequences
-            BitInputStream.Initializer initializer = new BitInputStream.Initializer(inputBase, input, inputLimit);
-            initializer.initialize();
-            int bitsConsumed = initializer.getBitsConsumed();
-            long bits = initializer.getBits();
-            long currentAddress = initializer.getCurrentAddress();
+            BitInputStream bits = new BitInputStream(data, input, inputLimit);
 
-            FiniteStateEntropy.Table currentLiteralsLengthTable = this.currentLiteralsLengthTable;
-            FiniteStateEntropy.Table currentOffsetCodesTable = this.currentOffsetCodesTable;
-            FiniteStateEntropy.Table currentMatchLengthTable = this.currentMatchLengthTable;
+            FiniteStateEntropy.Table literalsLengths = literalsLengthTable.current;
+            FiniteStateEntropy.Table offsetCodes = offsetCodesTable.current;
+            FiniteStateEntropy.Table matchLengths = matchLengthTable.current;
 
-            int literalsLengthState = (int) peekBits(bitsConsumed, bits, currentLiteralsLengthTable.log2Size);
-            bitsConsumed += currentLiteralsLengthTable.log2Size;
-
-            int offsetCodesState = (int) peekBits(bitsConsumed, bits, currentOffsetCodesTable.log2Size);
-            bitsConsumed += currentOffsetCodesTable.log2Size;
-
-            int matchLengthState = (int) peekBits(bitsConsumed, bits, currentMatchLengthTable.log2Size);
-            bitsConsumed += currentMatchLengthTable.log2Size;
-
-            int[] previousOffsets = this.previousOffsets;
-
-            byte[] literalsLengthNumbersOfBits = currentLiteralsLengthTable.numberOfBits;
-            int[] literalsLengthNewStates = currentLiteralsLengthTable.newState;
-            byte[] literalsLengthSymbols = currentLiteralsLengthTable.symbol;
-
-            byte[] matchLengthNumbersOfBits = currentMatchLengthTable.numberOfBits;
-            int[] matchLengthNewStates = currentMatchLengthTable.newState;
-            byte[] matchLengthSymbols = currentMatchLengthTable.symbol;
-
-            byte[] offsetCodesNumbersOfBits = currentOffsetCodesTable.numberOfBits;
-            int[] offsetCodesNewStates = currentOffsetCodesTable.newState;
-            byte[] offsetCodesSymbols = currentOffsetCodesTable.symbol;
+            int literalsLengthState = bits.read(literalsLengths.log2Size);
+            int offsetCodesState = bits.read(offsetCodes.log2Size);
+            int matchLengthState = bits.read(matchLengths.log2Size);
 
             while (sequenceCount > 0) {
                 sequenceCount--;
 
-                BitInputStream.Loader loader = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-                loader.load();
-                bitsConsumed = loader.getBitsConsumed();
-                bits = loader.getBits();
-                currentAddress = loader.getCurrentAddress();
-                if (loader.isOverflow()) {
+                bits.load();
+                if (bits.isOverflow()) {
                     verify(sequenceCount == 0, input, "Not all sequences were consumed");
                     break;
                 }
 
                 // decode sequence
-                int literalsLengthCode = literalsLengthSymbols[literalsLengthState];
-                int matchLengthCode = matchLengthSymbols[matchLengthState];
-                int offsetCode = offsetCodesSymbols[offsetCodesState];
+                int literalsLengthCode = literalsLengths.symbol[literalsLengthState];
+                int matchLengthCode = matchLengths.symbol[matchLengthState];
+                int offsetCode = offsetCodes.symbol[offsetCodesState];
 
                 int literalsLengthBits = LITERALS_LENGTH_BITS[literalsLengthCode];
                 int matchLengthBits = MATCH_LENGTH_BITS[matchLengthCode];
-                int offsetBits = offsetCode;
 
-                int offset = OFFSET_CODES_BASE[offsetCode];
-                if (offsetCode > 0) {
-                    offset += peekBits(bitsConsumed, bits, offsetBits);
-                    bitsConsumed += offsetBits;
-                }
+                int offset = OFFSET_CODES_BASE[offsetCode] + bits.read(offsetCode);
+                offset = offsetCode > 1 ? pushOffset(offset, 2) : repeatedOffset(literalsLengthCode == 0 ? offset + 1 : offset);
 
-                if (offsetCode <= 1) {
-                    if (literalsLengthCode == 0) {
-                        offset++;
-                    }
+                int matchLength = MATCH_LENGTH_BASE[matchLengthCode] + bits.read(matchLengthBits);
+                int literalsLength = LITERALS_LENGTH_BASE[literalsLengthCode] + bits.read(literalsLengthBits);
 
-                    if (offset != 0) {
-                        int temp;
-                        if (offset == 3) {
-                            temp = previousOffsets[0] - 1;
-                        }
-                        else {
-                            temp = previousOffsets[offset];
-                        }
-
-                        if (temp == 0) {
-                            temp = 1;
-                        }
-
-                        if (offset != 1) {
-                            previousOffsets[2] = previousOffsets[1];
-                        }
-                        previousOffsets[1] = previousOffsets[0];
-                        previousOffsets[0] = temp;
-
-                        offset = temp;
-                    }
-                    else {
-                        offset = previousOffsets[0];
-                    }
-                }
-                else {
-                    previousOffsets[2] = previousOffsets[1];
-                    previousOffsets[1] = previousOffsets[0];
-                    previousOffsets[0] = offset;
-                }
-
-                int matchLength = MATCH_LENGTH_BASE[matchLengthCode];
-                if (matchLengthCode > 31) {
-                    matchLength += peekBits(bitsConsumed, bits, matchLengthBits);
-                    bitsConsumed += matchLengthBits;
-                }
-
-                int literalsLength = LITERALS_LENGTH_BASE[literalsLengthCode];
-                if (literalsLengthCode > 15) {
-                    literalsLength += peekBits(bitsConsumed, bits, literalsLengthBits);
-                    bitsConsumed += literalsLengthBits;
-                }
-
-                int totalBits = literalsLengthBits + matchLengthBits + offsetBits;
+                int totalBits = literalsLengthBits + matchLengthBits + offsetCode;
                 if (totalBits > 64 - 7 - (LITERAL_LENGTH_TABLE_LOG + MATCH_LENGTH_TABLE_LOG + OFFSET_TABLE_LOG)) {
-                    BitInputStream.Loader loader1 = new BitInputStream.Loader(inputBase, input, currentAddress, bits, bitsConsumed);
-                    loader1.load();
-
-                    bitsConsumed = loader1.getBitsConsumed();
-                    bits = loader1.getBits();
-                    currentAddress = loader1.getCurrentAddress();
+                    bits.load();
                 }
 
-                int numberOfBits;
+                literalsLengthState = literalsLengths.next(literalsLengthState, bits); // <= 9 bits
+                matchLengthState = matchLengths.next(matchLengthState, bits); // <= 9 bits
+                offsetCodesState = offsetCodes.next(offsetCodesState, bits); // <= 8 bits
 
-                numberOfBits = literalsLengthNumbersOfBits[literalsLengthState];
-                literalsLengthState = (int) (literalsLengthNewStates[literalsLengthState] + peekBits(bitsConsumed, bits, numberOfBits)); // <= 9 bits
-                bitsConsumed += numberOfBits;
+                final int literalOutputLimit = position + literalsLength;
+                final int matchOutputLimit = literalOutputLimit + matchLength;
 
-                numberOfBits = matchLengthNumbersOfBits[matchLengthState];
-                matchLengthState = (int) (matchLengthNewStates[matchLengthState] + peekBits(bitsConsumed, bits, numberOfBits)); // <= 9 bits
-                bitsConsumed += numberOfBits;
-
-                numberOfBits = offsetCodesNumbersOfBits[offsetCodesState];
-                offsetCodesState = (int) (offsetCodesNewStates[offsetCodesState] + peekBits(bitsConsumed, bits, numberOfBits)); // <= 8 bits
-                bitsConsumed += numberOfBits;
-
-                final long literalOutputLimit = output + literalsLength;
-                final long matchOutputLimit = literalOutputLimit + matchLength;
-
-                verify(matchOutputLimit <= outputLimit, input, "Output buffer too small");
-                long literalEnd = literalsInput + literalsLength;
+                verify(matchOutputLimit <= output.length, input, "Output buffer too small");
+                int literalEnd = literalsInput + literalsLength;
                 verify(literalEnd <= literalsLimit, input, "Input is corrupted");
 
-                long matchAddress = literalOutputLimit - offset;
-                verify(matchAddress >= outputAbsoluteBaseAddress, input, "Input is corrupted");
+                int matchAddress = literalOutputLimit - offset;
+                verify(matchAddress >= 0, input, "Input is corrupted");
 
                 if (literalOutputLimit > fastOutputLimit) {
-                    executeLastSequence(outputBase, output, literalOutputLimit, matchOutputLimit, fastOutputLimit, literalsInput, matchAddress);
+                    executeLastSequence(output, position, literalOutputLimit, matchOutputLimit, fastOutputLimit, literalsInput, matchAddress);
                 }
                 else {
                     // copy literals. literalOutputLimit <= fastOutputLimit, so we can copy
                     // long at a time with over-copy
-                    output = copyLiterals(outputBase, literalsBase, output, literalsInput, literalOutputLimit);
-                    copyMatch(outputBase, fastOutputLimit, output, offset, matchOutputLimit, matchAddress, matchLength, fastMatchOutputLimit);
+                    do {
+                        copyLong(literalsBase, literalsInput, output, position);
+                        position += SIZE_OF_LONG;
+                        literalsInput += SIZE_OF_LONG;
+                    }
+                    while (position < literalOutputLimit);
+                    copyMatch(output, literalOutputLimit, matchOutputLimit, fastOutputLimit, offset);
                 }
-                output = matchOutputLimit;
+                position = matchOutputLimit;
                 literalsInput = literalEnd;
             }
         }
 
         // last literal segment
-        output = copyLastLiteral(input, literalsBase, literalsInput, literalsLimit, outputBase, output, outputLimit);
-
-        return (int) (output - outputAddress);
+        int lastLiteralsSize = literalsLimit - literalsInput;
+        verify(position + lastLiteralsSize <= output.length, input, "Output buffer too small");
+        System.arraycopy(literalsBase, literalsInput, output, position, lastLiteralsSize);
+        return position + lastLiteralsSize;
     }
 
-    private static long copyLastLiteral(long input, Object literalsBase, long literalsInput, long literalsLimit, Object outputBase, long output, long outputLimit)
+    /** Puts an offset first in the previous ones, dropping the one at {@code last}. */
+    private int pushOffset(int offset, int last)
     {
-        long lastLiteralsSize = literalsLimit - literalsInput;
-        verify(output + lastLiteralsSize <= outputLimit, input, "Output buffer too small");
-        UNSAFE.copyMemory(literalsBase, literalsInput, outputBase, output, lastLiteralsSize);
-        output += lastLiteralsSize;
-        return output;
-    }
-
-    private static void copyMatch(Object outputBase,
-            long fastOutputLimit,
-            long output,
-            int offset,
-            long matchOutputLimit,
-            long matchAddress,
-            int matchLength,
-            long fastMatchOutputLimit)
-    {
-        matchAddress = copyMatchHead(outputBase, output, offset, matchAddress);
-        output += SIZE_OF_LONG;
-        matchLength -= SIZE_OF_LONG; // first 8 bytes copied above
-
-        copyMatchTail(outputBase, fastOutputLimit, output, matchOutputLimit, matchAddress, matchLength, fastMatchOutputLimit);
-    }
-
-    private static void copyMatchTail(Object outputBase, long fastOutputLimit, long output, long matchOutputLimit, long matchAddress, int matchLength, long fastMatchOutputLimit)
-    {
-        // fastMatchOutputLimit is just fastOutputLimit - SIZE_OF_LONG. It needs to be passed in so that it can be computed once for the
-        // whole invocation to decompressSequences. Otherwise, we'd just compute it here.
-        // If matchOutputLimit is < fastMatchOutputLimit, we know that even after the head (8 bytes) has been copied, the output pointer
-        // will be within fastOutputLimit, so it's safe to copy blindly before checking the limit condition
-        if (matchOutputLimit < fastMatchOutputLimit) {
-            int copied = 0;
-            do {
-                UNSAFE.putLong(outputBase, output, UNSAFE.getLong(outputBase, matchAddress));
-                output += SIZE_OF_LONG;
-                matchAddress += SIZE_OF_LONG;
-                copied += SIZE_OF_LONG;
-            }
-            while (copied < matchLength);
+        if (last == 2) {
+            previousOffsets[2] = previousOffsets[1];
         }
-        else {
-            while (output < fastOutputLimit) {
-                UNSAFE.putLong(outputBase, output, UNSAFE.getLong(outputBase, matchAddress));
-                matchAddress += SIZE_OF_LONG;
-                output += SIZE_OF_LONG;
-            }
-
-            while (output < matchOutputLimit) {
-                UNSAFE.putByte(outputBase, output++, UNSAFE.getByte(outputBase, matchAddress++));
-            }
-        }
+        previousOffsets[1] = previousOffsets[0];
+        previousOffsets[0] = offset;
+        return offset;
     }
 
-    private static long copyMatchHead(Object outputBase, long output, int offset, long matchAddress)
+    /** The previous offset with this index (3 is one less than the last one), which becomes the last one. */
+    private int repeatedOffset(int index)
     {
-        // copy match
+        if (index == 0) {
+            return previousOffsets[0];
+        }
+        int offset = index == 3 ? previousOffsets[0] - 1 : previousOffsets[index];
+        return pushOffset(offset == 0 ? 1 : offset, index == 1 ? 1 : 2);
+    }
+
+    private static void copyMatch(byte[] output, int position, int matchOutputLimit, int fastOutputLimit, int offset)
+    {
+        // the first 8 bytes
+        int match = position - offset;
         if (offset < 8) {
             // 8 bytes apart so that we can copy long-at-a-time below
-            int increment32 = DEC_32_TABLE[offset];
-            int decrement64 = DEC_64_TABLE[offset];
-
-            UNSAFE.putByte(outputBase, output, UNSAFE.getByte(outputBase, matchAddress));
-            UNSAFE.putByte(outputBase, output + 1, UNSAFE.getByte(outputBase, matchAddress + 1));
-            UNSAFE.putByte(outputBase, output + 2, UNSAFE.getByte(outputBase, matchAddress + 2));
-            UNSAFE.putByte(outputBase, output + 3, UNSAFE.getByte(outputBase, matchAddress + 3));
-            matchAddress += increment32;
-
-            UNSAFE.putInt(outputBase, output + 4, UNSAFE.getInt(outputBase, matchAddress));
-            matchAddress -= decrement64;
+            for (int i = 0; i < 4; i++) {
+                output[position + i] = output[match + i];
+            }
+            match += DEC_32_TABLE[offset];
+            copyInt(output, match, output, position + 4);
+            match -= DEC_64_TABLE[offset];
         }
         else {
-            UNSAFE.putLong(outputBase, output, UNSAFE.getLong(outputBase, matchAddress));
-            matchAddress += SIZE_OF_LONG;
+            copyLong(output, match, output, position);
+            match += SIZE_OF_LONG;
         }
-        return matchAddress;
+        position += SIZE_OF_LONG;
+
+        // If matchOutputLimit is < fastOutputLimit - SIZE_OF_LONG, we know that even after the head (8 bytes) has been copied, the
+        // position will be within fastOutputLimit, so it's safe to copy blindly before checking the limit condition
+        if (matchOutputLimit < fastOutputLimit - SIZE_OF_LONG) {
+            do {
+                copyLong(output, match, output, position);
+                position += SIZE_OF_LONG;
+                match += SIZE_OF_LONG;
+            }
+            while (position < matchOutputLimit);
+        }
+        else {
+            while (position < fastOutputLimit) {
+                copyLong(output, match, output, position);
+                position += SIZE_OF_LONG;
+                match += SIZE_OF_LONG;
+            }
+
+            while (position < matchOutputLimit) {
+                output[position++] = output[match++];
+            }
+        }
     }
 
-    private static long copyLiterals(Object outputBase, Object literalsBase, long output, long literalsInput, long literalOutputLimit)
+    /** The table for one kind of sequence code: a default one, or one read from the block. */
+    private final class CodeTable
     {
-        long literalInput = literalsInput;
-        do {
-            UNSAFE.putLong(outputBase, output, UNSAFE.getLong(literalsBase, literalInput));
-            output += SIZE_OF_LONG;
-            literalInput += SIZE_OF_LONG;
+        private final FiniteStateEntropy.Table basic;
+        private final FiniteStateEntropy.Table own;
+        private final int maxSymbol;
+        private final int maxTableLog;
+        private FiniteStateEntropy.Table current;
+
+        CodeTable(FiniteStateEntropy.Table basic, int maxSymbol, int maxTableLog)
+        {
+            this.basic = basic;
+            this.maxSymbol = maxSymbol;
+            this.maxTableLog = maxTableLog;
+            own = new FiniteStateEntropy.Table(maxTableLog);
         }
-        while (output < literalOutputLimit);
-        output = literalOutputLimit; // correction in case we over-copied
-        return output;
+
+        /**
+         * Sets the current table.
+         *
+         * @return the input position after it
+         */
+        int read(int encoding, byte[] data, int input, int inputLimit)
+        {
+            switch (encoding) {
+                case SEQUENCE_ENCODING_BASIC -> current = basic;
+                case SEQUENCE_ENCODING_RLE -> {
+                    verify(input < inputLimit, input, "Not enough input bytes");
+
+                    byte value = data[input++];
+                    verify(value <= maxSymbol, input, "Value exceeds expected maximum value");
+
+                    own.setRle(value);
+                    current = own;
+                }
+                case SEQUENCE_ENCODING_COMPRESSED -> {
+                    input += fse.readFseTable(own, data, input, inputLimit, maxSymbol, maxTableLog);
+                    current = own;
+                }
+                case SEQUENCE_ENCODING_REPEAT -> verify(current != null, input, "Expected match length table to be present");
+            }
+            return input;
+        }
     }
 
-    private long computeMatchLengthTable(int matchLengthType, Object inputBase, long input, long inputLimit)
-    {
-        switch (matchLengthType) {
-            case SEQUENCE_ENCODING_RLE -> {
-                verify(input < inputLimit, input, "Not enough input bytes");
-
-                byte value = UNSAFE.getByte(inputBase, input++);
-                verify(value <= MAX_MATCH_LENGTH_SYMBOL, input, "Value exceeds expected maximum value");
-
-                FseTableReader.initializeRleTable(matchLengthTable, value);
-                currentMatchLengthTable = matchLengthTable;
-            }
-            case SEQUENCE_ENCODING_BASIC -> currentMatchLengthTable = DEFAULT_MATCH_LENGTH_TABLE;
-            case SEQUENCE_ENCODING_REPEAT -> verify(currentMatchLengthTable != null, input, "Expected match length table to be present");
-            case SEQUENCE_ENCODING_COMPRESSED -> {
-                input += fse.readFseTable(matchLengthTable, inputBase, input, inputLimit, MAX_MATCH_LENGTH_SYMBOL, MATCH_LENGTH_TABLE_LOG);
-                currentMatchLengthTable = matchLengthTable;
-            }
-            default -> throw fail(input, "Invalid match length encoding type");
-        }
-        return input;
-    }
-
-    private long computeOffsetsTable(int offsetCodesType, Object inputBase, long input, long inputLimit)
-    {
-        switch (offsetCodesType) {
-            case SEQUENCE_ENCODING_RLE -> {
-                verify(input < inputLimit, input, "Not enough input bytes");
-
-                byte value = UNSAFE.getByte(inputBase, input++);
-                verify(value <= DEFAULT_MAX_OFFSET_CODE_SYMBOL, input, "Value exceeds expected maximum value");
-
-                FseTableReader.initializeRleTable(offsetCodesTable, value);
-                currentOffsetCodesTable = offsetCodesTable;
-            }
-            case SEQUENCE_ENCODING_BASIC -> currentOffsetCodesTable = DEFAULT_OFFSET_CODES_TABLE;
-            case SEQUENCE_ENCODING_REPEAT -> verify(currentOffsetCodesTable != null, input, "Expected match length table to be present");
-            case SEQUENCE_ENCODING_COMPRESSED -> {
-                input += fse.readFseTable(offsetCodesTable, inputBase, input, inputLimit, DEFAULT_MAX_OFFSET_CODE_SYMBOL, OFFSET_TABLE_LOG);
-                currentOffsetCodesTable = offsetCodesTable;
-            }
-            default -> throw fail(input, "Invalid offset code encoding type");
-        }
-        return input;
-    }
-
-    private long computeLiteralsTable(int literalsLengthType, Object inputBase, long input, long inputLimit)
-    {
-        switch (literalsLengthType) {
-            case SEQUENCE_ENCODING_RLE -> {
-                verify(input < inputLimit, input, "Not enough input bytes");
-
-                byte value = UNSAFE.getByte(inputBase, input++);
-                verify(value <= MAX_LITERALS_LENGTH_SYMBOL, input, "Value exceeds expected maximum value");
-
-                FseTableReader.initializeRleTable(literalsLengthTable, value);
-                currentLiteralsLengthTable = literalsLengthTable;
-            }
-            case SEQUENCE_ENCODING_BASIC -> currentLiteralsLengthTable = DEFAULT_LITERALS_LENGTH_TABLE;
-            case SEQUENCE_ENCODING_REPEAT -> verify(currentLiteralsLengthTable != null, input, "Expected match length table to be present");
-            case SEQUENCE_ENCODING_COMPRESSED -> {
-                input += fse.readFseTable(literalsLengthTable, inputBase, input, inputLimit, MAX_LITERALS_LENGTH_SYMBOL, LITERAL_LENGTH_TABLE_LOG);
-                currentLiteralsLengthTable = literalsLengthTable;
-            }
-            default -> throw fail(input, "Invalid literals length encoding type");
-        }
-        return input;
-    }
-
-    private void executeLastSequence(Object outputBase, long output, long literalOutputLimit, long matchOutputLimit, long fastOutputLimit, long literalInput, long matchAddress)
+    private void executeLastSequence(byte[] output, int position, int literalOutputLimit, int matchOutputLimit, int fastOutputLimit, int literalInput, int match)
     {
         // copy literals
-        if (output < fastOutputLimit) {
+        if (position < fastOutputLimit) {
             // wild copy
             do {
-                UNSAFE.putLong(outputBase, output, UNSAFE.getLong(literalsBase, literalInput));
-                output += SIZE_OF_LONG;
+                copyLong(literalsBase, literalInput, output, position);
+                position += SIZE_OF_LONG;
                 literalInput += SIZE_OF_LONG;
             }
-            while (output < fastOutputLimit);
+            while (position < fastOutputLimit);
 
-            literalInput -= output - fastOutputLimit;
-            output = fastOutputLimit;
+            literalInput -= position - fastOutputLimit;
+            position = fastOutputLimit;
         }
 
-        while (output < literalOutputLimit) {
-            UNSAFE.putByte(outputBase, output, UNSAFE.getByte(literalsBase, literalInput));
-            output++;
-            literalInput++;
+        while (position < literalOutputLimit) {
+            output[position++] = literalsBase[literalInput++];
         }
 
         // copy match
-        while (output < matchOutputLimit) {
-            UNSAFE.putByte(outputBase, output, UNSAFE.getByte(outputBase, matchAddress));
-            output++;
-            matchAddress++;
+        while (position < matchOutputLimit) {
+            output[position++] = output[match++];
         }
     }
 
-    private int decodeCompressedLiterals(Object inputBase, final long inputAddress, int blockSize, int literalsBlockType)
+    private void setLiterals(byte[] base, int address, int size)
     {
-        long input = inputAddress;
+        literalsBase = base;
+        literalsAddress = address;
+        literalsLimit = address + size;
+    }
+
+    /**
+     * @return the input position after the literals, like the two methods below
+     */
+    private int decodeCompressedLiterals(byte[] data, int input, int blockSize, boolean treeless)
+    {
         verify(blockSize >= 5, input, "Not enough input bytes");
 
         // compressed
-        int compressedSize;
-        int uncompressedSize;
-        boolean singleStream = false;
-        int headerSize;
-        int type = (UNSAFE.getByte(inputBase, input) >> 2) & 0b11;
-        switch (type) {
-            case 0:
-                singleStream = true;
-            case 1: {
-                int header = UNSAFE.getInt(inputBase, input);
+        int type = (data[input] >> 2) & 0b11;
+        int headerSize = type < 2 ? 3 : type + 2;
+        int sizeBits = type < 2 ? 10 : 4 * type + 6;
 
-                headerSize = 3;
-                uncompressedSize = (header >>> 4) & mask(10);
-                compressedSize = (header >>> 14) & mask(10);
-                break;
-            }
-            case 2: {
-                int header = UNSAFE.getInt(inputBase, input);
-
-                headerSize = 4;
-                uncompressedSize = (header >>> 4) & mask(14);
-                compressedSize = (header >>> 18) & mask(14);
-                break;
-            }
-            case 3: {
-                // read 5 little-endian bytes
-                long header = UNSAFE.getByte(inputBase, input) & 0xFF |
-                        (UNSAFE.getInt(inputBase, input + 1) & 0xFFFF_FFFFL) << 8;
-
-                headerSize = 5;
-                uncompressedSize = (int) ((header >>> 4) & mask(18));
-                compressedSize = (int) ((header >>> 22) & mask(18));
-                break;
-            }
-            default:
-                throw fail(input, "Invalid literals header size type");
-        }
+        // read 5 little-endian bytes
+        long header = data[input] & 0xFF | (getInt(data, input + 1) & 0xFFFF_FFFFL) << 8;
+        int uncompressedSize = (int) (header >>> 4) & mask(sizeBits);
+        int compressedSize = (int) (header >>> (4 + sizeBits)) & mask(sizeBits);
 
         verify(uncompressedSize <= MAX_BLOCK_SIZE, input, "Block exceeds maximum size");
         verify(headerSize + compressedSize <= blockSize, input, "Input is corrupted");
 
         input += headerSize;
 
-        long inputLimit = input + compressedSize;
-        if (literalsBlockType != TREELESS_LITERALS_BLOCK) {
-            input += huffman.readTable(inputBase, input, compressedSize);
+        int inputLimit = input + compressedSize;
+        if (!treeless) {
+            input += huffman.readTable(data, input, compressedSize);
         }
 
-        literalsBase = literals;
-        literalsAddress = ARRAY_BYTE_BASE_OFFSET;
-        literalsLimit = ARRAY_BYTE_BASE_OFFSET + uncompressedSize;
+        setLiterals(literals, 0, uncompressedSize);
 
-        if (singleStream) {
-            huffman.decodeSingleStream(inputBase, input, inputLimit, literals, literalsAddress, literalsLimit);
+        if (type == 0) {
+            huffman.decodeSingleStream(data, input, inputLimit, literals, uncompressedSize);
         }
         else {
-            huffman.decode4Streams(inputBase, input, inputLimit, literals, literalsAddress, literalsLimit);
+            huffman.decode4Streams(data, input, inputLimit, literals, uncompressedSize);
         }
 
-        return headerSize + compressedSize;
+        return inputLimit;
     }
 
-    private int decodeRleLiterals(Object inputBase, final long inputAddress, int blockSize)
+    private int decodeRleLiterals(byte[] data, int input, int blockSize)
     {
-        long input = inputAddress;
-        int outputSize;
+        int headerSize = literalsHeaderSize(data, input);
+        // we need at least 4 bytes (3 for the header, 1 for the payload)
+        verify(headerSize < 3 || blockSize >= SIZE_OF_INT, input, "Not enough input bytes");
+        int size = literalsSize(data, input);
+        input += headerSize;
 
-        int type = (UNSAFE.getByte(inputBase, input) >> 2) & 0b11;
-        switch (type) {
-            case 0, 2 -> {
-                outputSize = (UNSAFE.getByte(inputBase, input) & 0xFF) >>> 3;
-                input++;
-            }
-            case 1 -> {
-                outputSize = (UNSAFE.getShort(inputBase, input) & 0xFFFF) >>> 4;
-                input += 2;
-            }
-            case 3 -> {
-                // we need at least 4 bytes (3 for the header, 1 for the payload)
-                verify(blockSize >= SIZE_OF_INT, input, "Not enough input bytes");
-                outputSize = (UNSAFE.getInt(inputBase, input) & 0xFF_FFFF) >>> 4;
-                input += 3;
-            }
-            default -> throw fail(input, "Invalid RLE literals header encoding type");
-        }
+        verify(size <= MAX_BLOCK_SIZE, input, "Output exceeds maximum block size");
 
-        verify(outputSize <= MAX_BLOCK_SIZE, input, "Output exceeds maximum block size");
+        Arrays.fill(literals, 0, size + SIZE_OF_LONG, data[input++]);
+        setLiterals(literals, 0, size);
 
-        byte value = UNSAFE.getByte(inputBase, input++);
-        Arrays.fill(literals, 0, outputSize + SIZE_OF_LONG, value);
-
-        literalsBase = literals;
-        literalsAddress = ARRAY_BYTE_BASE_OFFSET;
-        literalsLimit = ARRAY_BYTE_BASE_OFFSET + outputSize;
-
-        return (int) (input - inputAddress);
+        return input;
     }
 
-    private int decodeRawLiterals(Object inputBase, final long inputAddress, long inputLimit)
+    private int decodeRawLiterals(byte[] data, int input, int inputLimit)
     {
-        long input = inputAddress;
-        int type = (UNSAFE.getByte(inputBase, input) >> 2) & 0b11;
+        int size = literalsSize(data, input);
+        input += literalsHeaderSize(data, input);
 
-        int literalSize;
-        switch (type) {
-            case 0, 2 -> {
-                literalSize = (UNSAFE.getByte(inputBase, input) & 0xFF) >>> 3;
-                input++;
-            }
-            case 1 -> {
-                literalSize = (UNSAFE.getShort(inputBase, input) & 0xFFFF) >>> 4;
-                input += 2;
-            }
-            case 3 -> {
-                // read 3 little-endian bytes
-                int header = ((UNSAFE.getByte(inputBase, input) & 0xFF) |
-                        ((UNSAFE.getShort(inputBase, input + 1) & 0xFFFF) << 8));
+        verify(input + size <= inputLimit, input, "Not enough input bytes");
 
-                literalSize = header >>> 4;
-                input += 3;
-            }
-            default -> throw fail(input, "Invalid raw literals header encoding type");
-        }
-
-        verify(input + literalSize <= inputLimit, input, "Not enough input bytes");
-
-        // Set literals pointer to [input, literalSize], but only if we can copy 8 bytes at a time during sequence decoding
+        // Set literals pointer to [input, size], but only if we can copy 8 bytes at a time during sequence decoding
         // Otherwise, copy literals into buffer that's big enough to guarantee that
-        if (literalSize > (inputLimit - input) - SIZE_OF_LONG) {
-            literalsBase = literals;
-            literalsAddress = ARRAY_BYTE_BASE_OFFSET;
-            literalsLimit = ARRAY_BYTE_BASE_OFFSET + literalSize;
-
-            UNSAFE.copyMemory(inputBase, input, literals, literalsAddress, literalSize);
-            Arrays.fill(literals, literalSize, literalSize + SIZE_OF_LONG, (byte) 0);
+        if (size > (inputLimit - input) - SIZE_OF_LONG) {
+            System.arraycopy(data, input, literals, 0, size);
+            Arrays.fill(literals, size, size + SIZE_OF_LONG, (byte) 0);
+            setLiterals(literals, 0, size);
         }
         else {
-            literalsBase = inputBase;
-            literalsAddress = input;
-            literalsLimit = literalsAddress + literalSize;
+            setLiterals(data, input, size);
         }
-        input += literalSize;
 
-        return (int) (input - inputAddress);
+        return input + size;
     }
 
-    static FrameHeader readFrameHeader(final Object inputBase, final long inputAddress, final long inputLimit)
+    /** The length of the header of raw or RLE literals. */
+    private static int literalsHeaderSize(byte[] data, int input)
     {
-        long input = inputAddress;
+        return switch ((data[input] >> 2) & 0b11) {
+            case 1 -> 2;
+            case 3 -> 3;
+            default -> 1;
+        };
+    }
+
+    /** The number of raw or RLE literals, from their header. */
+    private static int literalsSize(byte[] data, int input)
+    {
+        return switch (literalsHeaderSize(data, input)) {
+            case 1 -> (data[input] & 0xFF) >>> 3;
+            case 2 -> (getShort(data, input) & 0xFFFF) >>> 4;
+            default -> get24BitLittleEndian(data, input) >>> 4;
+        };
+    }
+
+    private static FrameHeader readFrameHeader(byte[] data, int input, int inputLimit)
+    {
         verify(input < inputLimit, input, "Not enough input bytes");
 
-        int frameHeaderDescriptor = UNSAFE.getByte(inputBase, input++) & 0xFF;
+        int available = inputLimit - input;
+        int frameHeaderDescriptor = data[input++] & 0xFF;
         boolean singleSegment = (frameHeaderDescriptor & 0b100000) != 0;
         int dictionaryDescriptor = frameHeaderDescriptor & 0b11;
         int contentSizeDescriptor = frameHeaderDescriptor >>> 6;
+        int dictionaryIdSize = dictionaryDescriptor == 0 ? 0 : (1 << (dictionaryDescriptor - 1));
 
         int headerSize = 1 +
                 (singleSegment ? 0 : 1) +
-                (dictionaryDescriptor == 0 ? 0 : (1 << (dictionaryDescriptor - 1))) +
+                dictionaryIdSize +
                 (contentSizeDescriptor == 0 ? (singleSegment ? 1 : 0) : (1 << contentSizeDescriptor));
 
-        verify(headerSize <= inputLimit - inputAddress, input, "Not enough input bytes");
+        verify(headerSize <= available, input, "Not enough input bytes");
 
         // decode window size
         int windowSize = -1;
         if (!singleSegment) {
-            int windowDescriptor = UNSAFE.getByte(inputBase, input++) & 0xFF;
+            int windowDescriptor = data[input++] & 0xFF;
             int exponent = windowDescriptor >>> 3;
             int mantissa = windowDescriptor & 0b111;
 
@@ -883,72 +609,27 @@ public class ZstdFrameDecompressor
             windowSize = base + (base / 8) * mantissa;
         }
 
-        // decode dictionary id
-        long dictionaryId = -1;
-        switch (dictionaryDescriptor) {
-            case 1 -> {
-                dictionaryId = UNSAFE.getByte(inputBase, input) & 0xFF;
-                input += SIZE_OF_BYTE;
-            }
-            case 2 -> {
-                dictionaryId = UNSAFE.getShort(inputBase, input) & 0xFFFF;
-                input += SIZE_OF_SHORT;
-            }
-            case 3 -> {
-                dictionaryId = UNSAFE.getInt(inputBase, input) & 0xFFFF_FFFFL;
-                input += SIZE_OF_INT;
-            }
-            default -> {}
-        }
-        verify(dictionaryId == -1, input, "Custom dictionaries not supported");
+        verify(dictionaryIdSize == 0, input + dictionaryIdSize, "Custom dictionaries not supported");
 
         // decode content size
-        long contentSize = -1;
-        switch (contentSizeDescriptor) {
-            case 0 -> {
-                if (singleSegment) {
-                    contentSize = UNSAFE.getByte(inputBase, input) & 0xFF;
-                    input += SIZE_OF_BYTE;
-                }
-            }
-            case 1 -> {
-                contentSize = UNSAFE.getShort(inputBase, input) & 0xFFFF;
-                contentSize += 256;
-                input += SIZE_OF_SHORT;
-            }
-            case 2 -> {
-                contentSize = UNSAFE.getInt(inputBase, input) & 0xFFFF_FFFFL;
-                input += SIZE_OF_INT;
-            }
-            case 3 -> {
-                contentSize = UNSAFE.getLong(inputBase, input);
-                input += SIZE_OF_LONG;
-            }
-            default -> throw new AssertionError();
-        }
+        long contentSize = switch (contentSizeDescriptor) {
+            case 0 -> singleSegment ? data[input] & 0xFF : -1;
+            case 1 -> (getShort(data, input) & 0xFFFF) + 256;
+            case 2 -> getInt(data, input) & 0xFFFF_FFFFL;
+            default -> getLong(data, input);
+        };
 
-        boolean hasChecksum = (frameHeaderDescriptor & 0b100) != 0;
-
-        return new FrameHeader(
-                input - inputAddress,
-                windowSize,
-                contentSize,
-                dictionaryId,
-                hasChecksum);
+        return new FrameHeader(headerSize, windowSize, contentSize, (frameHeaderDescriptor & 0b100) != 0);
     }
 
-    static int verifyMagic(Object inputBase, long inputAddress, long inputLimit)
+    private static void verifyMagic(byte[] data, int input, int inputLimit)
     {
-        verify(inputLimit - inputAddress >= 4, inputAddress, "Not enough input bytes");
+        verify(inputLimit - input >= 4, input, "Not enough input bytes");
 
-        int magic = UNSAFE.getInt(inputBase, inputAddress);
+        int magic = getInt(data, input);
+        verify(magic != V07_MAGIC_NUMBER, input, "Data encoded in unsupported ZSTD v0.7 format");
         if (magic != MAGIC_NUMBER) {
-            if (magic == V07_MAGIC_NUMBER) {
-                throw new MalformedInputException(inputAddress, "Data encoded in unsupported ZSTD v0.7 format");
-            }
-            throw new MalformedInputException(inputAddress, "Invalid magic prefix: " + Integer.toHexString(magic));
+            throw new MalformedInputException(input, "Invalid magic prefix: " + Integer.toHexString(magic));
         }
-
-        return SIZE_OF_INT;
     }
 }

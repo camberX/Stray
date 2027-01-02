@@ -7,8 +7,6 @@ import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -23,7 +21,6 @@ import net.minecraft.world.entity.player.Player;
  * whose they are, they stay visible.
  */
 public final class SlayerSeraph {
-	private static final Pattern SPAWNED_BY = Pattern.compile("Spawned by: (\\w+)");
 	/** The laser guardians sit in the boss (Skytils uses the same distance). */
 	private static final double LASER_RANGE = 3.5;
 	/** A skull keeps what it was judged as after this many ticks, however people move about. */
@@ -69,27 +66,25 @@ public final class SlayerSeraph {
 			if (!laser && !skull) {
 				continue;
 			}
+			int id = entity.getId();
 			if (mine == null) {
-				next.add(entity.getId()); // no boss of yours, so none of these are
+				next.add(id); // no boss of yours, so none of these are
+				continue;
+			}
+			if (laser) {
+				if (entity.distanceToSqr(mine) > LASER_RANGE * LASER_RANGE) {
+					next.add(id);
+				}
 				continue;
 			}
 			if (others == null) {
 				others = others(client, mine);
 			}
-			if (laser) {
-				double toMine = entity.distanceToSqr(mine);
-				if (toMine > LASER_RANGE * LASER_RANGE) {
-					next.add(entity.getId());
-				}
-				continue;
-			}
-			int id = entity.getId();
 			seen.add(id);
 			int state = SKULLS.getOrDefault(id, 0);
 			boolean theirs = state < 0;
 			if (state >= 0 && state < YOURS) {
 				double toMine = Math.min(entity.distanceToSqr(client.player), entity.distanceToSqr(mine));
-				theirs = false;
 				for (Entity other : others) {
 					theirs |= entity.distanceToSqr(other) < toMine;
 				}
@@ -109,13 +104,13 @@ public final class SlayerSeraph {
 		String me = SlayerApi.playerName();
 		for (SlayerTags.Tag tag : SlayerTags.all()) {
 			for (String line : tag.lines()) {
-				Matcher m = SPAWNED_BY.matcher(line);
-				if (!m.find() || m.group(1).equalsIgnoreCase(me)) {
+				String name = SlayerTags.spawnedBy(line);
+				if (name == null || name.equalsIgnoreCase(me)) {
 					continue;
 				}
 				out.add(tag.owner() != null && tag.owner() != mine ? tag.owner() : tag.entity());
 				for (Player player : client.level.players()) {
-					if (player != client.player && player.getGameProfile().name().equalsIgnoreCase(m.group(1))) {
+					if (player != client.player && player.getGameProfile().name().equalsIgnoreCase(name)) {
 						out.add(player);
 					}
 				}

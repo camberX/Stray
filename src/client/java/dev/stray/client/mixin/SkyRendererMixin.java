@@ -54,11 +54,8 @@ public class SkyRendererMixin {
 	private void stray$endDecor(RenderPass pass, CallbackInfo ci) {
 	//?} else {
 	/*private void stray$endDecor(CallbackInfo ci) {*///?}
-		if (!WorldTint.endSkyboxActive()) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null) {
+		if (!WorldTint.endSkyboxActive() || client.level == null) {
 			return;
 		}
 		float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);

@@ -10,8 +10,6 @@ import dev.stray.client.visual.WingsHolder;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -24,7 +22,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 //? if <26.3 {
 /*import net.minecraft.world.item.SwingAnimationType;*///?}
-import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.SkullBlock;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -66,69 +63,20 @@ public final class PlayerPreview {
 		}
 	}
 
-	public static Drawn drawEquipped(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear,
-		float maxSize
-	) {
-		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, maxSize, null);
+	public static Drawn drawEquipped(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float yaw, float pitch, View view, Gear gear, float maxSize) {
+		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, maxSize, null, null);
 	}
 
-	/** Your own model in that skin, with your own cosmetics. */
-	public static Drawn drawEquipped(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear,
-		float maxSize,
-		PlayerSkin skin
-	) {
-		return drawEquipped(graphics, x, y, w, h, yaw, pitch, view, gear, maxSize, skin, null);
-	}
-
-	/** The player {@code who}, wearing their cosmetics instead of yours. */
-
-	public static Drawn drawEquipped(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		Gear gear,
-		float maxSize,
-		PlayerSkin skin,
-		UUID who
-	) {
-		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
-		if (player == null || view == null) {
+	/**
+	 * Your own model wearing {@code gear}: in {@code skin} instead of yours unless that is null, and
+	 * with the cosmetics of the player {@code who} instead of yours unless that is null.
+	 */
+	public static Drawn drawEquipped(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float yaw, float pitch, View view, Gear gear, float maxSize,
+		PlayerSkin skin, UUID who) {
+		EntityRenderState state = model(w, h, yaw, pitch, view, gear == null ? Gear.none() : gear, false);
+		if (state == null) {
 			return null;
 		}
-		float scale = Math.max(0.35f, view.scale);
-		if (w < 24f || h < 40f) {
-			return null;
-		}
-		EntityRenderDispatcher dispatcher = client.getEntityRenderDispatcher();
-		EntityRenderState state = dispatcher.extractEntity(player, 1f);
-		state.shadowPieces.clear();
-		state.outlineColor = 0;
-		state.nameTag = null;
-		freeze(state, yaw, pitch, gear == null ? Gear.none() : gear, false);
 		if (state instanceof AvatarRenderState avatar) {
 			if (skin != null) {
 				avatar.skin = skin;
@@ -139,15 +87,28 @@ public final class PlayerPreview {
 			avatar.showRightPants = true;
 			avatar.showLeftSleeve = true;
 			avatar.showRightSleeve = true;
-			avatar.isSpectator = false;
 			if (who != null) {
-				dress(avatar, who, who.equals(player.getUUID()));
+				dress(avatar, who, who.equals(Minecraft.getInstance().player.getUUID()));
 				Fit fit = fit(who, w, maxSize);
 				avatar.boundingBoxHeight = fit.height;
-				return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, 0.3f, fit.size, 16f, 10f, w, 7f);
+				return paint(graphics, state, x, y, w, h, pitch, view, 0.3f, fit.size, 16f, 10f, w, 7f);
 			}
 		}
-		return paint(graphics, state, x, y, w, h, yaw, pitch, view, scale, BODY + HEAD, maxSize, 16f, 10f, 44f, 4.5f);
+		return paint(graphics, state, x, y, w, h, pitch, view, BODY + HEAD, maxSize, 16f, 10f, 44f, 4.5f);
+	}
+
+	/** Your own model standing still, or null when there is none or no room for it. */
+	private static EntityRenderState model(float w, float h, float yaw, float pitch, View view, Gear gear, boolean stripHands) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || view == null || w < 24f || h < 40f) {
+			return null;
+		}
+		EntityRenderState state = client.getEntityRenderDispatcher().extractEntity(client.player, 1f);
+		state.shadowPieces.clear();
+		state.outlineColor = 0;
+		state.nameTag = null;
+		freeze(state, yaw, pitch, gear, stripHands);
+		return state;
 	}
 
 	/** Swaps your cosmetics on the model for the ones {@code who} has. */
@@ -229,24 +190,8 @@ public final class PlayerPreview {
 		return boxY + boxH * 0.5f + visH * 0.5f;
 	}
 
-	private static Drawn paint(
-		GuiGraphicsExtractor graphics,
-		EntityRenderState state,
-		float x,
-		float y,
-		float w,
-		float h,
-		float yaw,
-		float pitch,
-		View view,
-		float scale,
-		float minBody,
-		float maxSize,
-		float namePad,
-		float hintPad,
-		float minBoxW,
-		float maxBody
-	) {
+	private static Drawn paint(GuiGraphicsExtractor graphics, EntityRenderState state, float x, float y, float w, float h, float pitch, View view,
+		float minBody, float maxSize, float namePad, float hintPad, float minBoxW, float maxBody) {
 		float body = Math.max(minBody, Math.min(maxBody, state.boundingBoxHeight));
 		float size = Math.min(maxSize, Math.max(16f, h * 0.34f));
 		float visH = size * body;
@@ -269,10 +214,8 @@ public final class PlayerPreview {
 		Quaternionf pose = new Quaternionf().rotateZ((float) Math.PI);
 		Quaternionf camera = new Quaternionf().rotateX(pitch * ((float) Math.PI / 180f) * 0.35f);
 		Vector3f translation = new Vector3f(0f, body * 0.5f, 0f);
-		graphics.entity(state, size * scale, translation, pose, camera, x0, y0, x1, y1);
-		float headX = boxX + boxW * 0.5f;
-		float headTop = boxY + boxH * 0.5f - visH * 0.5f;
-		return new Drawn(headX, headTop - 13f);
+		graphics.entity(state, size * Math.max(0.35f, view.scale), translation, pose, camera, x0, y0, x1, y1);
+		return new Drawn(boxX + boxW * 0.5f, boxY + boxH * 0.5f - visH * 0.5f - 13f);
 	}
 
 	/**
@@ -290,7 +233,7 @@ public final class PlayerPreview {
 			living.walkAnimationSpeed = 0f;
 			living.isAutoSpinAttack = false;
 			living.hasRedOverlay = false;
-			applyWornHead(living, gear, stripHands);
+			applyWornHead(living, gear);
 		}
 		if (state instanceof ArmedEntityRenderState armed && stripHands) {
 			clearHands(armed);
@@ -306,17 +249,10 @@ public final class PlayerPreview {
 			humanoid.elytraRotX = 0f;
 			humanoid.elytraRotY = 0f;
 			humanoid.elytraRotZ = 0f;
-			if (gear == null) {
-				humanoid.headEquipment = ItemStack.EMPTY;
-				humanoid.chestEquipment = ItemStack.EMPTY;
-				humanoid.legsEquipment = ItemStack.EMPTY;
-				humanoid.feetEquipment = ItemStack.EMPTY;
-			} else {
-				humanoid.headEquipment = skullHead(gear.head) ? ItemStack.EMPTY : empty(gear.head);
-				humanoid.chestEquipment = empty(gear.chest);
-				humanoid.legsEquipment = empty(gear.legs);
-				humanoid.feetEquipment = empty(gear.feet);
-			}
+			humanoid.headEquipment = skullHead(gear.head) ? ItemStack.EMPTY : empty(gear.head);
+			humanoid.chestEquipment = empty(gear.chest);
+			humanoid.legsEquipment = empty(gear.legs);
+			humanoid.feetEquipment = empty(gear.feet);
 		}
 		if (state instanceof AvatarRenderState avatar) {
 			avatar.shouldApplyFlyingYRot = false;
@@ -341,16 +277,11 @@ public final class PlayerPreview {
 		armed.swingAnimationType = SwingAnimationType.NONE;*///?}
 	}
 
-	private static void applyWornHead(LivingEntityRenderState living, Gear gear, boolean stripHands) {
+	private static void applyWornHead(LivingEntityRenderState living, Gear gear) {
 		living.headItem.clear();
-		if (stripHands || gear == null || !skullHead(gear.head)) {
-			living.wornHeadType = null;
-			living.wornHeadProfile = null;
-			return;
-		}
-		living.wornHeadType = SkullBlock.Types.PLAYER;
-		ResolvableProfile profile = gear.head.get(DataComponents.PROFILE);
-		living.wornHeadProfile = profile;
+		boolean skull = skullHead(gear.head);
+		living.wornHeadType = skull ? SkullBlock.Types.PLAYER : null;
+		living.wornHeadProfile = skull ? gear.head.get(DataComponents.PROFILE) : null;
 	}
 
 	private static boolean skullHead(ItemStack stack) {

@@ -10,7 +10,6 @@ import dev.stray.client.mixin.AbstractContainerScreenInvoker;
 import dev.stray.client.render.GuiDraw;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -22,6 +21,7 @@ import net.minecraft.client.renderer.entity.state.ItemEntityRenderState;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -94,6 +94,10 @@ public final class PetsScreen extends Screen {
 	private float scale = 1f;
 	private float cx;
 	private float cy;
+	/** This frame's drawing state; the mouse is in the window's coordinates. */
+	private GuiGraphicsExtractor graphics;
+	private float mx;
+	private float my;
 	private ItemEntityRenderState spin;
 	private ItemStack spinOf = ItemStack.EMPTY;
 
@@ -275,30 +279,27 @@ public final class PetsScreen extends Screen {
 
 	/** The rarity's colour: the one the pet's own name is written in, after its level. */
 	private static int color(Component name) {
-		int[] found = {0xFFFFFFFF};
-		boolean[] done = {false};
 		StringBuilder before = new StringBuilder();
-		name.visit((style, text) -> {
+		return name.<Integer>visit((style, text) -> {
 			Integer rgb = style.getColor() == null ? null : style.getColor().getValue();
-			for (int i = 0; i < text.length() && !done[0]; i++) {
+			for (int i = 0; i < text.length(); i++) {
 				char at = text.charAt(i);
 				if (at == '§' && i + 1 < text.length()) {
 					ChatFormatting code = ChatFormatting.getByCode(text.charAt(++i));
-					Integer legacy = code == null ? null : net.minecraft.network.chat.TextColor.fromLegacyFormat(code) == null ? null
-						: net.minecraft.network.chat.TextColor.fromLegacyFormat(code).getValue();
-					rgb = legacy == null ? rgb : legacy;
+					TextColor legacy = code == null ? null : TextColor.fromLegacyFormat(code);
+					if (legacy != null) {
+						rgb = legacy.getValue();
+					}
 					continue;
 				}
 				String so = before.append(at).toString();
 				int level = so.indexOf("[Lvl ");
 				if (level >= 0 && so.indexOf(']', level) >= 0 && so.lastIndexOf('[') < so.lastIndexOf(']') && Character.isLetter(at)) {
-					found[0] = rgb == null ? 0xFFFFFFFF : readable(0xFF000000 | rgb);
-					done[0] = true;
+					return Optional.of(rgb == null ? 0xFFFFFFFF : readable(0xFF000000 | rgb));
 				}
 			}
-			return done[0] ? Optional.of(true) : Optional.empty();
-		}, Style.EMPTY);
-		return found[0];
+			return Optional.empty();
+		}, Style.EMPTY).orElse(0xFFFFFFFF);
 	}
 
 	/** Epic and rare are too dark to read on a card. */
@@ -320,7 +321,7 @@ public final class PetsScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		read();
 		hits.clear();
-		Font font = minecraft.font;
+		this.graphics = graphics;
 		float w = PAD * 2 + COLUMNS * CARD_W + (COLUMNS - 1) * GAP;
 		float h = HEADER + rows * (CARD_H + GAP) + FOOTER + 4;
 		scale = MenuScale.view(w, h, width, height, 1f);
@@ -329,8 +330,8 @@ public final class PetsScreen extends Screen {
 		cy = Math.round(height * 0.5f - h * 0.5f * scale) + h * 0.5f * scale;
 		float x = cx - w * 0.5f;
 		float y = cy - h * 0.5f;
-		float mx = localX(mouseX);
-		float my = localY(mouseY);
+		mx = localX(mouseX);
+		my = localY(mouseY);
 
 		GuiDraw.fill(graphics, 0, 0, width, height, 0x66000000);
 		graphics.pose().pushMatrix();
@@ -338,7 +339,7 @@ public final class PetsScreen extends Screen {
 		graphics.pose().scale(scale, scale);
 		graphics.pose().translate(-cx, -cy);
 		SignatureLook.window(graphics, x, y, w, h, 1f);
-		header(graphics, font, x, y, w, mx, my);
+		header(x, y, w);
 		ItemStack tooltip = ItemStack.EMPTY;
 		if (pets.isEmpty()) {
 			String none = "No pets on this page";
@@ -348,14 +349,14 @@ public final class PetsScreen extends Screen {
 			Pet pet = pets.get(i);
 			float px = x + PAD + i % COLUMNS * (CARD_W + GAP);
 			float py = y + HEADER + i / COLUMNS * (CARD_H + GAP);
-			boolean hover = GuiDraw.hovered(mx, my, px, py, CARD_W, CARD_H);
-			card(graphics, font, pet, px, py, hover);
+			boolean hover = hovered(px, py, CARD_W, CARD_H);
+			card(pet, px, py, hover);
 			hits.add(new Hit(px, py, CARD_W, CARD_H, null, pet.slot));
 			if (hover) {
 				tooltip = pet.stack;
 			}
 		}
-		ItemStack button = footer(graphics, font, x, y + h - FOOTER, w, mx, my);
+		ItemStack button = footer(x, y + h - FOOTER, w);
 		graphics.pose().popMatrix();
 		tooltip = button.isEmpty() ? tooltip : button;
 		if (!tooltip.isEmpty()) {
@@ -363,7 +364,7 @@ public final class PetsScreen extends Screen {
 		}
 	}
 
-	private void header(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, float mx, float my) {
+	private void header(float x, float y, float w) {
 		float by = y + 8;
 		float bh = 16f;
 		float text = GuiDraw.middle(by, bh);
@@ -374,11 +375,10 @@ public final class PetsScreen extends Screen {
 			GuiDraw.menu(graphics, font, page, after, text, StageUi.MUTED);
 		}
 		float right = x + w - PAD;
-		right = chip(graphics, font, "Close", right, by, bh, mx, my, this::onClose);
-		right = chip(graphics, font, "Vanilla", right, by, bh, mx, my, this::openVanilla);
+		right = chip("Close", right, by, bh, this::onClose);
+		right = chip("Vanilla", right, by, bh, this::openVanilla);
 		float sx = right - SEARCH_W;
-		SignatureLook.field(graphics, sx, by, SEARCH_W, bh, GuiDraw.hovered(mx, my, sx, by, SEARCH_W, bh), typing);
-		boolean caret = typing && System.currentTimeMillis() / 500 % 2 == 0;
+		SignatureLook.field(graphics, sx, by, SEARCH_W, bh, hovered(sx, by, SEARCH_W, bh), typing);
 		String shown = query;
 		while (GuiDraw.menuWidth(font, shown) > SEARCH_W - 14) {
 			shown = shown.substring(shown.offsetByCodePoints(0, 1));
@@ -387,7 +387,7 @@ public final class PetsScreen extends Screen {
 			GuiDraw.menu(graphics, font, "Search this page", sx + 5, text, StageUi.FAINT);
 		} else {
 			GuiDraw.menu(graphics, font, shown, sx + 5, text, StageUi.TEXT);
-			if (caret) {
+			if (typing && System.currentTimeMillis() / 500 % 2 == 0) {
 				GuiDraw.fill(graphics, sx + 6 + GuiDraw.menuWidth(font, shown), by + 4, 1, bh - 8, SignatureLook.accent());
 			}
 		}
@@ -395,32 +395,27 @@ public final class PetsScreen extends Screen {
 	}
 
 	/** A text button ending at {@code right}; gives back where the next one to its left ends. */
-	private float chip(GuiGraphicsExtractor graphics, Font font, String label, float right, float y, float h, float mx, float my, Runnable click) {
+	private float chip(String label, float right, float y, float h, Runnable click) {
 		float w = GuiDraw.menuWidth(font, label) + 14;
 		float x = right - w;
-		OutfitBar.button(graphics, font, new float[] {x, y, w, h}, label, GuiDraw.hovered(mx, my, x, y, w, h));
+		OutfitBar.button(graphics, font, new float[] {x, y, w, h}, label, hovered(x, y, w, h));
 		hits.add(new Hit(x, y, w, h, click, -1));
 		return x - 5;
 	}
 
-	private void card(GuiGraphicsExtractor graphics, Font font, Pet pet, float x, float y, boolean hover) {
+	private void card(Pet pet, float x, float y, boolean hover) {
 		boolean match = query.isBlank() || pet.name.toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT));
 		y -= 2.5f * SignatureLook.spring("pet-card-" + pet.slot, hover);
 		SignatureLook.control(graphics, x, y, CARD_W, CARD_H, hover, false);
 		GuiDraw.roundedFine(graphics, x, y, CARD_W, CARD_H, StageUi.CONTROL_R, StageUi.fade(pet.color, hover ? 0.16f : 0.08f));
 		GuiDraw.hairline(graphics, x, y, CARD_W, CARD_H, StageUi.CONTROL_R, pet.active ? SignatureLook.accent() : StageUi.fade(pet.color, hover ? 0.8f : 0.4f));
-		float hx = x + (CARD_W - HEAD) * 0.5f;
 		float hy = y + 6;
 		if (pet.active) {
 			GuiDraw.hairline(graphics, x + 1, y + 1, CARD_W - 2, CARD_H - 2, StageUi.CONTROL_R, SignatureLook.accent());
 			StageUi.floor(graphics, x + CARD_W * 0.5f, hy + HEAD - 1, 18);
 		}
-		if (!pet.active || !match || !spinning(graphics, pet.stack, x + CARD_W * 0.5f, hy + HEAD * 0.5f)) {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(hx, hy);
-			graphics.pose().scale(HEAD / 16f, HEAD / 16f);
-			graphics.item(pet.stack, 0, 0);
-			graphics.pose().popMatrix();
+		if (!pet.active || !match || !spinning(pet.stack, x + CARD_W * 0.5f, hy + HEAD * 0.5f)) {
+			item(pet.stack, x + (CARD_W - HEAD) * 0.5f, hy, HEAD / 16f);
 		}
 		if (pet.favorite) {
 			GuiDraw.text(graphics, font, "★", x + 4, y + 4, 1f, 0xFFFFD75E, false);
@@ -428,7 +423,7 @@ public final class PetsScreen extends Screen {
 		float room = CARD_W - 6;
 		float size = Math.max(0.8f, Math.min(1f, room / Math.max(1f, GuiDraw.menuWidth(font, pet.name))));
 		String name = OutfitBar.clip(font, pet.name, room / size);
-		OutfitBar.ink(graphics, font, name, x + (CARD_W - GuiDraw.menuWidth(font, name) * size) * 0.5f, y + 42 + (1f - size) * 4, size, pet.color);
+		MenuLayouts.scaled(graphics, font, name, x + (CARD_W - GuiDraw.menuWidth(font, name) * size) * 0.5f, y + 42 + (1f - size) * 4, size, pet.color, false);
 		String level = "Level " + pet.level;
 		GuiDraw.menu(graphics, font, level, x + (CARD_W - GuiDraw.menuWidth(font, level)) * 0.5f, y + 53, SignatureLook.SOFT);
 		GuiDraw.roundedFine(graphics, x + 7, y + CARD_H - 6, CARD_W - 14, 2.5f, 1.2f, SignatureLook.TRACK);
@@ -441,7 +436,7 @@ public final class PetsScreen extends Screen {
 	}
 
 	/** Your summoned pet's head, turning. The entity pass ignores the 2D pose, so it gets screen coordinates. */
-	private boolean spinning(GuiGraphicsExtractor graphics, ItemStack stack, float x, float y) {
+	private boolean spinning(ItemStack stack, float x, float y) {
 		if (minecraft.level == null) {
 			return false;
 		}
@@ -476,7 +471,7 @@ public final class PetsScreen extends Screen {
 	}
 
 	/** Page arrows at the sides, the menu's other buttons in the middle. Gives back the hovered one. */
-	private ItemStack footer(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, float mx, float my) {
+	private ItemStack footer(float x, float y, float w) {
 		ItemStack hovered = ItemStack.EMPTY;
 		float size = 20f;
 		float bw = 34f;
@@ -486,7 +481,7 @@ public final class PetsScreen extends Screen {
 				continue;
 			}
 			float bx = side == 0 ? x + PAD : x + w - PAD - bw;
-			boolean hover = GuiDraw.hovered(mx, my, bx, y, bw, size);
+			boolean hover = hovered(bx, y, bw, size);
 			String glyph = side == 0 ? "‹" : "›";
 			SignatureLook.control(graphics, bx, y, bw, size, hover, false);
 			GuiDraw.text(graphics, font, glyph, bx + (bw - font.width(glyph) * 1.8f) * 0.5f, y + (size - 9f * 1.8f) * 0.5f + 1.5f, 1.8f, hover ? StageUi.TEXT : SignatureLook.SOFT, false);
@@ -494,12 +489,9 @@ public final class PetsScreen extends Screen {
 		}
 		float bx = cx - (buttons.size() * (size + GAP) - GAP) * 0.5f;
 		for (Button button : buttons) {
-			boolean hover = GuiDraw.hovered(mx, my, bx, y, size, size);
+			boolean hover = hovered(bx, y, size, size);
 			SignatureLook.control(graphics, bx, y, size, size, hover, false);
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(bx + 2, y + 2);
-			graphics.item(button.stack, 0, 0);
-			graphics.pose().popMatrix();
+			item(button.stack, bx + 2, y + 2, 1f);
 			hits.add(new Hit(bx, y, size, size, null, button.slot));
 			if (hover) {
 				hovered = button.stack;
@@ -507,6 +499,19 @@ public final class PetsScreen extends Screen {
 			bx += size + GAP;
 		}
 		return hovered;
+	}
+
+	private boolean hovered(float x, float y, float w, float h) {
+		return GuiDraw.hovered(mx, my, x, y, w, h);
+	}
+
+	/** An item, its top left at (x, y). */
+	private void item(ItemStack stack, float x, float y, float scale) {
+		graphics.pose().pushMatrix();
+		graphics.pose().translate(x, y);
+		graphics.pose().scale(scale, scale);
+		graphics.item(stack, 0, 0);
+		graphics.pose().popMatrix();
 	}
 
 	private float localX(double x) {
@@ -532,14 +537,12 @@ public final class PetsScreen extends Screen {
 			if (!GuiDraw.hovered(x, y, hit.x, hit.y, hit.w, hit.h)) {
 				continue;
 			}
-			if (hit.left != null) {
-				if (left) {
-					hit.left.run();
-				}
-			} else {
+			if (hit.left == null) {
 				click(hit.slot, MouseButtons.containerButton(event), event.hasShiftDown());
+			} else if (left) {
+				hit.left.run();
 			}
-			return true;
+			break;
 		}
 		return true;
 	}
@@ -582,10 +585,9 @@ public final class PetsScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		String typed = event.codepointAsString();
 		if (event.isAllowedChatCharacter() && query.length() < 30 && (typing || Character.isLetter(event.codepoint()))) {
 			typing = true;
-			query += typed;
+			query += event.codepointAsString();
 		}
 		return true;
 	}

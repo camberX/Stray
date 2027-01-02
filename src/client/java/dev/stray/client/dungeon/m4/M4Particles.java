@@ -39,11 +39,15 @@ public final class M4Particles {
 	}
 
 	static void reset() {
+		clearPrediction();
+		particles.clear();
+		candidatePairs.clear();
+	}
+
+	private static void clearPrediction() {
 		predictions = List.of();
 		predictionsRemaining = -1;
 		spawnPrediction = Vec3.ZERO;
-		particles.clear();
-		candidatePairs.clear();
 	}
 
 	static void serverTick() {
@@ -56,9 +60,7 @@ public final class M4Particles {
 		if (!M4.spawnTimes.isEmpty()
 			&& M4.timer >= M4.spawnTimes.getLast() + 3
 			&& M4.spawnStartTimes.size() == M4.spawnTimes.size()) {
-			predictions = List.of();
-			predictionsRemaining = -1;
-			spawnPrediction = Vec3.ZERO;
+			clearPrediction();
 		}
 	}
 
@@ -70,14 +72,8 @@ public final class M4Particles {
 				pair[1].linear = true;
 				added.linear = true;
 				particleAddedThisTick = true;
-				Timed lowest = pair[0];
-				if (pair[1].pos.y < lowest.pos.y) {
-					lowest = pair[1];
-				}
-				if (added.pos.y < lowest.pos.y) {
-					lowest = added;
-				}
-				int remaining = remaining(lowest.pos);
+				Timed lowest = pair[1].pos.y < pair[0].pos.y ? pair[1] : pair[0];
+				int remaining = remaining(added.pos.y < lowest.pos.y ? added.pos : lowest.pos);
 				// The bear timer never goes up once predictions are found.
 				if (predictionsRemaining < 0 || predictionsRemaining > remaining) {
 					predictionsRemaining = remaining;
@@ -99,11 +95,7 @@ public final class M4Particles {
 	private static boolean linearToMid(Vec3 a, Vec3 b) {
 		Vec3 line = b.subtract(a);
 		double lengthSq = line.lengthSqr();
-		if (lengthSq == 0.0) {
-			return false;
-		}
-		Vec3 toTarget = TARGET.subtract(a);
-		return line.cross(toTarget).lengthSqr() <= EPSILON_SQ * lengthSq;
+		return lengthSq != 0.0 && line.cross(TARGET.subtract(a)).lengthSqr() <= EPSILON_SQ * lengthSq;
 	}
 
 	/** Scales the step for particles that never arrived (particle cap, distance). */
@@ -115,12 +107,7 @@ public final class M4Particles {
 	}
 
 	private static List<Vec3> generate() {
-		List<Timed> linear = new ArrayList<>();
-		for (Timed p : particles) {
-			if (p.linear) {
-				linear.add(p);
-			}
-		}
+		List<Timed> linear = particles.stream().filter(p -> p.linear).toList();
 		if (linear.size() < 2) {
 			return List.of();
 		}

@@ -1,10 +1,9 @@
 package dev.stray.client.visual;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+
+import java.util.Random;
 
 /**
  * Space roof's noise as a small tiling texture, so the shaders read 3D value noise with one
@@ -29,20 +28,18 @@ final class NoiseCache {
 		made = true;
 		try {
 			int[] r = new int[SIZE * SIZE];
-			java.util.Random random = new java.util.Random(0x5EED_0153L);
+			Random random = new Random(0x5EED_0153L);
 			for (int i = 0; i < r.length; i++) {
 				r[i] = random.nextInt(256);
 			}
-			NativeImage image = new NativeImage(SIZE, SIZE, false);
+			int[] pixels = new int[SIZE * SIZE];
 			for (int y = 0; y < SIZE; y++) {
 				for (int x = 0; x < SIZE; x++) {
 					int g = r[((y + 17) & (SIZE - 1)) * SIZE + ((x + 37) & (SIZE - 1))];
-					image.setPixel(x, y, 0xFF000000 | r[y * SIZE + x] << 16 | g << 8);
+					pixels[y * SIZE + x] = 0xFF000000 | r[y * SIZE + x] << 16 | g << 8;
 				}
 			}
-			DynamicTexture texture = new DynamicTexture(() -> "stray-space-noise", image);
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, texture);
-			texture.upload();
+			SpaceTexture.upload(TEXTURE, "noise", SIZE, pixels);
 			ok = true;
 		} catch (RuntimeException e) {
 			Stray.LOGGER.warn("Space roof: noise texture failed", e);

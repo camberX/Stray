@@ -47,12 +47,8 @@ public final class MusicPartyShare {
 
 	/** The message to send now, or null. */
 	static String next(NowPlaying track, long now, boolean canSend) {
-		if (!track.present() || !track.playing()) {
-			candidate = "";
-			return null;
-		}
 		String title = track.title();
-		if (NowPlaying.titlesClose(shared, title)) {
+		if (!track.present() || !track.playing() || NowPlaying.titlesClose(shared, title)) {
 			candidate = "";
 			return null;
 		}

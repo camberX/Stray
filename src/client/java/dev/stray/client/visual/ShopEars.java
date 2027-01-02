@@ -11,7 +11,7 @@ public final class ShopEars {
 		CAT, FLUFFY, FLOPPY;
 
 		static Style parse(String raw) {
-			if (raw == null || raw.isBlank()) {
+			if (raw == null) {
 				return null;
 			}
 			try {

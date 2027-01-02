@@ -5,7 +5,11 @@ import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.HudChrome;
+import dev.stray.client.render.HudGlow;
 import dev.stray.client.render.HudLayout;
+import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.Theme;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -14,6 +18,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
@@ -23,9 +28,9 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Set;
+
 public final class CrystalHollowsMap {
-	public static final float WIDTH = 136;
-	public static final float HEIGHT = 136;
 	static final int WORLD_MIN = 202;
 	static final int WORLD_MAX = 823;
 	static final int WORLD_SPAN = WORLD_MAX - WORLD_MIN;
@@ -40,6 +45,23 @@ public final class CrystalHollowsMap {
 	private static final float MAP = 136;
 	private static final Identifier TEXTURE = Stray.id("dynamic/crystal_hollows_map");
 	private static final Identifier PLAYER = Identifier.withDefaultNamespace("textures/map/decorations/player.png");
+	/** What the cave roof is made of. */
+	private static final Set<Block> ROOF = Set.of(
+		Blocks.STONE,
+		Blocks.COBBLESTONE,
+		Blocks.MOSSY_COBBLESTONE,
+		Blocks.ANDESITE,
+		Blocks.GRANITE,
+		Blocks.DIORITE,
+		Blocks.GRAVEL,
+		Blocks.INFESTED_STONE,
+		Blocks.TUFF,
+		Blocks.DEEPSLATE,
+		Blocks.COBBLED_DEEPSLATE,
+		Blocks.SMOOTH_STONE,
+		Blocks.BEDROCK,
+		Blocks.BARRIER
+	);
 	private static final int JUNGLE = 0x3F8F4E;
 	private static final int GOBLIN = 0xC47B2C;
 	private static final int MITHRIL = 0x3FA8A4;
@@ -48,7 +70,6 @@ public final class CrystalHollowsMap {
 	private static final int MAGMA = 0xB44A2C;
 	private static NativeImage image;
 	private static DynamicTexture texture;
-	private static boolean registered;
 	private static boolean dirty;
 	private static final int[] raw = new int[TEX * TEX];
 	private static final short[] height = new short[TEX * TEX];
@@ -58,7 +79,7 @@ public final class CrystalHollowsMap {
 	private CrystalHollowsMap() {
 	}
 
-	public static boolean enabled() {
+	private static boolean enabled() {
 		return StrayConfig.get().chMapOn();
 	}
 
@@ -67,11 +88,11 @@ public final class CrystalHollowsMap {
 	}
 
 	public static float drawWidth() {
-		return WIDTH;
+		return MAP;
 	}
 
 	public static float drawHeight() {
-		return showing() || HudLayout.editorOpen() ? HEIGHT : 0;
+		return showing() || HudLayout.editorOpen() ? MAP : 0;
 	}
 
 	public static void tick(Minecraft client) {
@@ -107,20 +128,16 @@ public final class CrystalHollowsMap {
 		}
 		texture = null;
 		image = null;
-		registered = false;
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return;
-		}
-		if (!showing()) {
+		if (client.player == null || client.gui.hud.isHidden() || !showing()) {
 			return;
 		}
 		ensureTexture(client);
 		HudLayout.Box box = HudLayout.box(HudLayout.Id.CRYSTAL_MAP, client.font, graphics.guiWidth(), graphics.guiHeight());
-		dev.stray.client.render.HudChrome.element(graphics, box);
+		HudChrome.element(graphics, box);
 		draw(graphics, client.font, box.x(), box.y(), HudLayout.scale(HudLayout.Id.CRYSTAL_MAP), client);
 	}
 
@@ -130,26 +147,25 @@ public final class CrystalHollowsMap {
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
-		dev.stray.client.render.HudGlow.around(graphics, 0, 0, MAP, MAP, 0f, 1f);
+		HudGlow.around(graphics, 0, 0, MAP, MAP, 0f, 1f);
 		GuiDraw.blit(graphics, TEXTURE, 0, 0, MAP, MAP, 0f, 0f, TEX, TEX, TEX, TEX);
-		drawWalls(graphics, 0, 0);
+		drawWalls(graphics);
 		for (CrystalHollows.Mark mark : CrystalHollows.mapMarks()) {
 			drawMapMark(graphics, font, mark);
 		}
 		if (client.player != null && SkyblockLocation.inCrystalHollows()) {
-			drawPlayer(graphics, 0, 0, client.player);
+			drawPlayer(graphics, client.player);
 		}
 		graphics.pose().popMatrix();
 	}
 
 	private static void ensureTexture(Minecraft client) {
-		if (registered && texture != null && image != null) {
+		if (texture != null) {
 			return;
 		}
 		image = new NativeImage(TEX, TEX, false);
 		texture = new DynamicTexture(() -> "stray-ch-map", image);
 		client.getTextureManager().register(TEXTURE, texture);
-		registered = true;
 		fillIsland();
 		shade();
 		texture.upload();
@@ -162,8 +178,8 @@ public final class CrystalHollowsMap {
 		for (int pz = 0; pz < TEX; pz++) {
 			for (int px = 0; px < TEX; px++) {
 				int i = pz * TEX + px;
-				int worldX = pixelWorldX(px);
-				int worldZ = pixelWorldZ(pz);
+				int worldX = pixelWorld(px);
+				int worldZ = pixelWorld(pz);
 				float hills = fbm(worldX * 0.028f, worldZ * 0.028f);
 				float ridge = fbm(worldX * 0.08f + 18f, worldZ * 0.08f - 9f);
 				float h01 = 0.28f + 0.50f * hills + 0.22f * ridge;
@@ -172,16 +188,16 @@ public final class CrystalHollowsMap {
 				}
 				int y = 38 + Math.round(h01 * 118f);
 				int biome = zoneTint(worldX, worldZ);
-				int ground = mix(0x6A675C, biome, 0.42f);
+				int ground = Theme.mix(0x6A675C, biome, 0.42f);
 				if (hills > 0.58f) {
-					ground = mix(ground, biome, 0.28f);
+					ground = Theme.mix(ground, biome, 0.28f);
 				}
 				if (ridge < 0.32f) {
-					ground = mix(ground, 0x4A4840, 0.35f);
+					ground = Theme.mix(ground, 0x4A4840, 0.35f);
 					y -= 12;
 				}
 				if (y < MAGMA_Y) {
-					ground = mix(ground, MAGMA, 0.24f);
+					ground = Theme.mix(ground, MAGMA, 0.24f);
 				}
 				raw[i] = ground;
 				height[i] = (short) Mth.clamp(y, SCAN_FLOOR, SCAN_TOP);
@@ -198,14 +214,14 @@ public final class CrystalHollowsMap {
 		int radius = 28;
 		for (int r = 0; r <= radius && spent < BUDGET; r++) {
 			for (int dx = -r; dx <= r && spent < BUDGET; dx++) {
-				spent += sample(level, playerPx + dx, playerPz - r) ? 1 : 0;
+				spent += sample(level, playerPx + dx, playerPz - r);
 				if (r > 0) {
-					spent += sample(level, playerPx + dx, playerPz + r) ? 1 : 0;
+					spent += sample(level, playerPx + dx, playerPz + r);
 				}
 			}
 			for (int dz = -r + 1; dz <= r - 1 && spent < BUDGET; dz++) {
-				spent += sample(level, playerPx - r, playerPz + dz) ? 1 : 0;
-				spent += sample(level, playerPx + r, playerPz + dz) ? 1 : 0;
+				spent += sample(level, playerPx - r, playerPz + dz);
+				spent += sample(level, playerPx + r, playerPz + dz);
 			}
 		}
 		int minChunk = WORLD_MIN >> 4;
@@ -221,12 +237,8 @@ public final class CrystalHollowsMap {
 				int pz1 = worldToPixel((chunkZ << 4) + 15);
 				for (int pz = pz0; pz <= pz1 && spent < BUDGET; pz++) {
 					for (int px = px0; px <= px1 && spent < BUDGET; px++) {
-						int i = pz * TEX + px;
-						if (i < 0 || i >= seen.length || seen[i] == 1) {
-							continue;
-						}
-						if (sample(level, px, pz)) {
-							spent++;
+						if (seen[pz * TEX + px] != 1) {
+							spent += sample(level, px, pz);
 						}
 					}
 				}
@@ -234,56 +246,45 @@ public final class CrystalHollowsMap {
 		}
 	}
 
-	private static boolean sample(ClientLevel level, int px, int pz) {
+	/** Reads one pixel's column, 1 when it could be read. */
+	private static int sample(ClientLevel level, int px, int pz) {
 		if (px < 0 || pz < 0 || px >= TEX || pz >= TEX) {
-			return false;
+			return 0;
 		}
-		int worldX = pixelWorldX(px);
-		int worldZ = pixelWorldZ(pz);
+		int worldX = pixelWorld(px);
+		int worldZ = pixelWorld(pz);
 		if (!level.hasChunk(worldX >> 4, worldZ >> 4)) {
-			return false;
+			return 0;
 		}
-		LevelChunk chunk = level.getChunk(worldX >> 4, worldZ >> 4);
-		Surface surface = surface(level, chunk, worldX, worldZ);
+		Surface surface = surface(level, level.getChunk(worldX >> 4, worldZ >> 4), worldX, worldZ);
 		int i = pz * TEX + px;
 		int color = surface.missing()
 			? zonePaper(worldX, worldZ)
 			: terrainColor(surface.rgb(), surface.y(), worldX, worldZ);
-		if (seen[i] != 0 && raw[i] == color && height[i] == (short) surface.y()) {
-			return true;
+		if (raw[i] != color || height[i] != (short) surface.y()) {
+			raw[i] = color;
+			height[i] = (short) surface.y();
+			seen[i] = 1;
+			dirty = true;
 		}
-		raw[i] = color;
-		height[i] = (short) surface.y();
-		seen[i] = 1;
-		dirty = true;
-		return true;
+		return 1;
 	}
 
 	private static Surface surface(ClientLevel level, LevelChunk chunk, int x, int z) {
 		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, SCAN_TOP, z);
 		int y = SCAN_TOP;
-		while (y >= ROOF_Y) {
-			pos.setY(y);
-			BlockState state = chunk.getBlockState(pos);
-			if (state.isAir() || isRoof(state.getBlock())) {
-				y--;
-				continue;
+		for (; y >= ROOF_Y; y--) {
+			BlockState state = chunk.getBlockState(pos.setY(y));
+			if (!state.isAir() && !ROOF.contains(state.getBlock())) {
+				break;
 			}
-			break;
 		}
-		while (y >= SCAN_FLOOR) {
-			pos.setY(y);
-			BlockState state = chunk.getBlockState(pos);
-			if (state.isAir()) {
-				y--;
-				continue;
+		for (; y >= SCAN_FLOOR; y--) {
+			BlockState state = chunk.getBlockState(pos.setY(y));
+			int rgb = state.isAir() ? 0 : mapRgb(state, level, pos);
+			if (rgb != 0) {
+				return new Surface(y, rgb);
 			}
-			int rgb = mapRgb(state, level, pos);
-			if (rgb == 0) {
-				y--;
-				continue;
-			}
-			return new Surface(y, rgb);
 		}
 		return Surface.NONE;
 	}
@@ -299,44 +300,25 @@ public final class CrystalHollowsMap {
 		return color == MapColor.NONE ? 0 : color.col;
 	}
 
-	private static boolean isRoof(Block block) {
-		return block == Blocks.STONE
-			|| block == Blocks.COBBLESTONE
-			|| block == Blocks.MOSSY_COBBLESTONE
-			|| block == Blocks.ANDESITE
-			|| block == Blocks.GRANITE
-			|| block == Blocks.DIORITE
-			|| block == Blocks.GRAVEL
-			|| block == Blocks.INFESTED_STONE
-			|| block == Blocks.TUFF
-			|| block == Blocks.DEEPSLATE
-			|| block == Blocks.COBBLED_DEEPSLATE
-			|| block == Blocks.SMOOTH_STONE
-			|| block == Blocks.BEDROCK
-			|| block == Blocks.BARRIER;
-	}
-
 	private static int terrainColor(int rgb, int y, int worldX, int worldZ) {
-		int mixed = mix(rgb, zoneTint(worldX, worldZ), 0.10f);
+		int mixed = Theme.mix(rgb, zoneTint(worldX, worldZ), 0.10f);
 		if (y > 0 && y < MAGMA_Y) {
-			mixed = mix(mixed, MAGMA, 0.16f);
+			mixed = Theme.mix(mixed, MAGMA, 0.16f);
 		}
 		return mixed;
 	}
 
 	private static int zonePaper(int worldX, int worldZ) {
-		return mix(0x6A675C, zoneTint(worldX, worldZ), 0.40f);
+		return Theme.mix(0x6A675C, zoneTint(worldX, worldZ), 0.40f);
 	}
 
 	private static float fbm(float x, float z) {
 		float value = 0f;
 		float amp = 0.5f;
-		float fx = x;
-		float fz = z;
 		for (int i = 0; i < 4; i++) {
-			value += valueNoise(fx, fz) * amp;
-			fx *= 2f;
-			fz *= 2f;
+			value += valueNoise(x, z) * amp;
+			x *= 2f;
+			z *= 2f;
 			amp *= 0.5f;
 		}
 		return value;
@@ -365,25 +347,14 @@ public final class CrystalHollowsMap {
 	}
 
 	private static int zoneTint(int worldX, int worldZ) {
-		if (inNucleus(worldX, worldZ)) {
-			return NUCLEUS;
-		}
-		return zoneOf(worldX, worldZ);
+		return inNucleus(worldX, worldZ) ? NUCLEUS : zoneOf(worldX, worldZ);
 	}
 
 	private static int zoneOf(int worldX, int worldZ) {
-		boolean east = worldX >= MID_WORLD;
-		boolean south = worldZ >= MID_WORLD;
-		if (!east && !south) {
-			return JUNGLE;
+		if (worldZ < MID_WORLD) {
+			return worldX < MID_WORLD ? JUNGLE : MITHRIL;
 		}
-		if (!east) {
-			return GOBLIN;
-		}
-		if (!south) {
-			return MITHRIL;
-		}
-		return PRECURSOR;
+		return worldX < MID_WORLD ? GOBLIN : PRECURSOR;
 	}
 
 	private static boolean inNucleus(double worldX, double worldZ) {
@@ -393,9 +364,6 @@ public final class CrystalHollowsMap {
 	}
 
 	private static void shade() {
-		if (image == null) {
-			return;
-		}
 		for (int pz = 0; pz < TEX; pz++) {
 			for (int px = 0; px < TEX; px++) {
 				int i = pz * TEX + px;
@@ -420,25 +388,14 @@ public final class CrystalHollowsMap {
 	private static void stampWalls() {
 		int mid = worldToPixel(MID_WORLD);
 		for (int i = 0; i < TEX; i++) {
-			int x = pixelWorldX(i);
-			int z = pixelWorldZ(i);
-			if (!inNucleus(MID_WORLD, z)) {
-				if (z < MID_WORLD) {
-					stamp(mid - 1, i, JUNGLE);
-					stamp(mid, i, MITHRIL);
-				} else {
-					stamp(mid - 1, i, GOBLIN);
-					stamp(mid, i, PRECURSOR);
-				}
+			int at = pixelWorld(i);
+			if (!inNucleus(MID_WORLD, at)) {
+				stamp(mid - 1, i, zoneOf(MID_WORLD - 1, at));
+				stamp(mid, i, zoneOf(MID_WORLD, at));
 			}
-			if (!inNucleus(x, MID_WORLD)) {
-				if (x < MID_WORLD) {
-					stamp(i, mid - 1, JUNGLE);
-					stamp(i, mid, GOBLIN);
-				} else {
-					stamp(i, mid - 1, MITHRIL);
-					stamp(i, mid, PRECURSOR);
-				}
+			if (!inNucleus(at, MID_WORLD)) {
+				stamp(i, mid - 1, zoneOf(at, MID_WORLD - 1));
+				stamp(i, mid, zoneOf(at, MID_WORLD));
 			}
 		}
 		int cr = Math.max(4, Math.round(NUCLEUS_R * (TEX - 1) / (float) WORLD_SPAN));
@@ -457,88 +414,60 @@ public final class CrystalHollowsMap {
 	}
 
 	private static void stamp(int px, int pz, int rgb) {
-		if (px < 0 || pz < 0 || px >= TEX || pz >= TEX || image == null) {
-			return;
-		}
 		int old = image.getPixel(px, pz) & 0xFFFFFF;
-		image.setPixel(px, pz, 0xFF000000 | mix(old, rgb, 0.62f));
+		image.setPixel(px, pz, 0xFF000000 | Theme.mix(old, rgb, 0.62f));
 	}
 
-	private static void drawWalls(GuiGraphicsExtractor graphics, float mapX, float mapY) {
-		float mid = mapX + worldToView(MID_WORLD);
-		float midY = mapY + worldToView(MID_WORLD);
+	private static void drawWalls(GuiGraphicsExtractor graphics) {
+		float mid = worldToView(MID_WORLD);
 		float nuc = NUCLEUS_R / (float) WORLD_SPAN * (MAP - 1f);
-		float north = midY - mapY - nuc;
-		float south = mapY + MAP - midY - nuc;
-		float west = mid - mapX - nuc;
-		float east = mapX + MAP - mid - nuc;
-		wall(graphics, mid - 1, mapY, 1, north, 0x993F8F4E);
-		wall(graphics, mid, mapY, 1, north, 0x993FA8A4);
-		wall(graphics, mid - 1, midY + nuc, 1, south, 0x99C47B2C);
-		wall(graphics, mid, midY + nuc, 1, south, 0x993A8FD4);
-		wall(graphics, mapX, midY - 1, west, 1, 0x993F8F4E);
-		wall(graphics, mapX, midY, west, 1, 0x99C47B2C);
-		wall(graphics, mid + nuc, midY - 1, east, 1, 0x993FA8A4);
-		wall(graphics, mid + nuc, midY, east, 1, 0x993A8FD4);
+		float before = mid - nuc;
+		float after = MAP - mid - nuc;
+		wall(graphics, mid - 1, 0, 1, before, 0x993F8F4E);
+		wall(graphics, mid, 0, 1, before, 0x993FA8A4);
+		wall(graphics, mid - 1, mid + nuc, 1, after, 0x99C47B2C);
+		wall(graphics, mid, mid + nuc, 1, after, 0x993A8FD4);
+		wall(graphics, 0, mid - 1, before, 1, 0x993F8F4E);
+		wall(graphics, 0, mid, before, 1, 0x99C47B2C);
+		wall(graphics, mid + nuc, mid - 1, after, 1, 0x993FA8A4);
+		wall(graphics, mid + nuc, mid, after, 1, 0x993A8FD4);
 		int steps = 96;
 		for (int i = 0; i < steps; i++) {
 			double a = i * (Math.PI * 2 / steps);
 			float x = mid + (float) Math.cos(a) * nuc;
-			float y = midY + (float) Math.sin(a) * nuc;
+			float y = mid + (float) Math.sin(a) * nuc;
 			wall(graphics, x, y, 1, 1, 0x99B24A4A);
 		}
 	}
 
 	private static void wall(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int color) {
-		if (w <= 0 || h <= 0) {
-			return;
-		}
-		GuiDraw.fill(graphics, Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)), color);
+		GuiDraw.fill(graphics, Math.round(x), Math.round(y), Math.round(w), Math.round(h), color);
 	}
 
 	private static void drawMapMark(GuiGraphicsExtractor graphics, Font font, CrystalHollows.Mark mark) {
-		if (mark.nucleus()) {
-			drawDot(graphics, 0, 0, mark.pos(), mark.rgb(), 1.6f);
-			return;
+		float viewX = worldToView(mark.pos().getX());
+		float viewY = worldToView(mark.pos().getZ());
+		int dotX = Math.round(viewX);
+		int dotY = Math.round(viewY);
+		int color = 0xFF000000 | (mark.rgb() & 0xFFFFFF);
+		GuiDraw.fill(graphics, dotX - 3, dotY - 3, 6, 6, 0xEE000000);
+		GuiDraw.fill(graphics, dotX - 2, dotY - 2, 4, 4, color);
+		if (!mark.nucleus() && StrayConfig.get().crystalHollowsMapLabels) {
+			Component name = MenuFont.hudText(shortName(mark.label()));
+			int x = Math.round(viewX + 4f);
+			int y = Math.round(viewY - 4f);
+			GuiDraw.fill(graphics, x - 1, y - 1, font.width(name) + 2, 10, 0xAA101010);
+			graphics.text(font, name, x, y, color, false);
 		}
-		if (StrayConfig.get().crystalHollowsMapLabels) {
-			drawMark(graphics, font, 0, 0, mark);
-		} else {
-			drawDot(graphics, 0, 0, mark.pos(), mark.rgb(), 2.2f);
-		}
 	}
 
-	private static void drawMark(GuiGraphicsExtractor graphics, Font font, float mapX, float mapY, CrystalHollows.Mark mark) {
-		drawDot(graphics, mapX, mapY, mark.pos(), mark.rgb(), 2.2f);
-		String name = shortName(mark.label());
-		int x = Math.round(mapX + worldToView(mark.pos().getX()) + 4f);
-		int y = Math.round(mapY + worldToView(mark.pos().getZ()) - 4f);
-		int w = font.width(dev.stray.client.ui.MenuFont.hudText(name));
-		GuiDraw.fill(graphics, x - 1, y - 1, w + 2, 10, 0xAA101010);
-		plain(graphics, font, name, x, y, 0xFF000000 | (mark.rgb() & 0xFFFFFF));
-	}
-
-	private static void drawDot(GuiGraphicsExtractor graphics, float mapX, float mapY, BlockPos pos, int rgb, float size) {
-		int x = Math.round(mapX + worldToView(pos.getX()));
-		int y = Math.round(mapY + worldToView(pos.getZ()));
-		int s = Math.max(2, Math.round(size));
-		GuiDraw.fill(graphics, x - s - 1, y - s - 1, s * 2 + 2, s * 2 + 2, 0xEE000000);
-		GuiDraw.fill(graphics, x - s, y - s, s * 2, s * 2, 0xFF000000 | (rgb & 0xFFFFFF));
-	}
-
-	private static void drawPlayer(GuiGraphicsExtractor graphics, float mapX, float mapY, LocalPlayer player) {
-		float x = mapX + worldToView(player.getX());
-		float y = mapY + worldToView(player.getZ());
+	private static void drawPlayer(GuiGraphicsExtractor graphics, LocalPlayer player) {
 		float size = 8f;
 		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
+		graphics.pose().translate(worldToView(player.getX()), worldToView(player.getZ()));
 		graphics.pose().rotate((player.getYRot() + 180f) * Mth.DEG_TO_RAD);
 		GuiDraw.blit(graphics, PLAYER, -size * 0.5f, -size * 0.5f, size, size, 0f, 0f, 8, 8, 8, 8);
 		graphics.pose().popMatrix();
-	}
-
-	private static void plain(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, int color) {
-		graphics.text(font, dev.stray.client.ui.MenuFont.hudText(text), Math.round(x), Math.round(y), color, false);
 	}
 
 	private static String shortName(String label) {
@@ -564,25 +493,8 @@ public final class CrystalHollowsMap {
 		return Mth.clamp((int) Math.round((world - WORLD_MIN) / WORLD_SPAN * (TEX - 1)), 0, TEX - 1);
 	}
 
-	private static int pixelWorldX(int px) {
+	private static int pixelWorld(int px) {
 		return WORLD_MIN + Math.round(px * WORLD_SPAN / (float) (TEX - 1));
-	}
-
-	private static int pixelWorldZ(int pz) {
-		return WORLD_MIN + Math.round(pz * WORLD_SPAN / (float) (TEX - 1));
-	}
-
-	private static int mix(int a, int b, float t) {
-		int ar = a >> 16 & 255;
-		int ag = a >> 8 & 255;
-		int ab = a & 255;
-		int br = b >> 16 & 255;
-		int bg = b >> 8 & 255;
-		int bb = b & 255;
-		int r = Math.round(ar + (br - ar) * t);
-		int g = Math.round(ag + (bg - ag) * t);
-		int bl = Math.round(ab + (bb - ab) * t);
-		return r << 16 | g << 8 | bl;
 	}
 
 	private static int scale(int rgb, int bright) {

@@ -32,7 +32,6 @@ public final class SlayerWolf {
 	private static final Pattern MINION = Pattern.compile("(Warrior|Ranger|Howling|Explosive) Wolf");
 	/** The boss's timer tag; a number right before the time is the Bloodfrenzy count. */
 	private static final Pattern TIMER = Pattern.compile(".*?(?:(\\d+) )?\\d+:\\d+");
-	private static final Pattern SPAWNED_BY = Pattern.compile("Spawned by: (\\w+)");
 	/** Ticks after the boss vanished before wolves are judged by what they do. */
 	private static final int SETTLE = 7;
 	/** Score from which a wolf may be picked, and from which it is shown. */
@@ -182,8 +181,7 @@ public final class SlayerWolf {
 					kind = wolf.group(1);
 				}
 				soul |= line.contains(BOSS);
-				Matcher spawned = SPAWNED_BY.matcher(line);
-				mine |= spawned.find() && spawned.group(1).equalsIgnoreCase(me);
+				mine |= me.equalsIgnoreCase(SlayerTags.spawnedBy(line));
 			}
 			if (!mine) {
 				continue;
@@ -214,7 +212,7 @@ public final class SlayerWolf {
 			for (SlayerTags.Tag tag : SlayerTags.all()) {
 				if (tag.entity() == nameTag) {
 					out.addAll(0, tag.lines());
-				} else if (tag.entity().distanceToSqr(nameTag) <= 1 && !MINION.matcher(tag.first()).find()) {
+				} else if (tag.entity().distanceToSqr(nameTag) <= 1 && !MINION.matcher(tag.lines().get(0)).find()) {
 					out.addAll(tag.lines());
 				}
 			}
@@ -233,7 +231,7 @@ public final class SlayerWolf {
 	}
 
 	/** "Vulnerable (2s) 1 03:18" is 1, "03:58" is 0, anything but a timer is -1. */
-	static int stacks(String line) {
+	private static int stacks(String line) {
 		Matcher timer = TIMER.matcher(line);
 		return !timer.matches() ? -1 : timer.group(1) == null ? 0 : Integer.parseInt(timer.group(1));
 	}
@@ -244,13 +242,12 @@ public final class SlayerWolf {
 			alerted = false;
 			return;
 		}
-		if (alerted) {
-			return;
+		if (!alerted) {
+			alerted = true;
+			SlayerAlerts.title("RIGHT CLICK! " + frenzy + " Bloodfrenzy", 0xFF5555, 40);
+			SlayerAlerts.chat("Your boss has §c" + frenzy + " §eBloodfrenzy stacks, right click to remove them!");
+			SlayerAlerts.sound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.8f);
 		}
-		alerted = true;
-		SlayerAlerts.title("RIGHT CLICK! " + frenzy + " Bloodfrenzy", 0xFF5555, 40);
-		SlayerAlerts.chat("Your boss has §c" + frenzy + " §eBloodfrenzy stacks, right click to remove them!");
-		SlayerAlerts.sound(SoundEvents.NOTE_BLOCK_PLING.value(), 1.6f, 0.8f);
 	}
 
 	// ---------------------------------------------------------------- which wolf

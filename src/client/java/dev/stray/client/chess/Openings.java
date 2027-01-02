@@ -69,10 +69,6 @@ final class Openings {
 	/** A sound move from the book, or 0. The first moves stick to the common ones. */
 	static int reply(Position p, RandomGenerator random) {
 		List<Integer> replies = REPLIES.get(p.hash);
-		if (replies == null) {
-			return 0;
-		}
-		int common = p.ply == 0 ? 4 : replies.size();
-		return replies.get(random.nextInt(Math.min(common, replies.size())));
+		return replies == null ? 0 : replies.get(random.nextInt(p.ply == 0 ? Math.min(4, replies.size()) : replies.size()));
 	}
 }

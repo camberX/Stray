@@ -38,29 +38,25 @@ public final class CommandShortcuts {
 
 	public static void sync() {
 		CommandDispatcher<FabricClientCommandSource> dispatcher = ClientCommands.getActiveDispatcher();
-		if (dispatcher == null) {
-			return;
+		if (dispatcher != null) {
+			apply(dispatcher, true);
 		}
-		apply(dispatcher, true);
 	}
 
 	private static void apply(CommandDispatcher<FabricClientCommandSource> dispatcher, boolean refresh) {
 		Set<String> desired = desiredAliases();
-		for (String name : new ArrayList<>(REGISTERED)) {
+		REGISTERED.removeIf(name -> {
 			if (desired.contains(name)) {
-				continue;
+				return false;
 			}
 			removeChild(dispatcher.getRoot(), name);
-			REGISTERED.remove(name);
-		}
+			return true;
+		});
 		for (String name : desired) {
-			if (!REGISTERED.add(name)) {
+			if (REGISTERED.contains(name) || dispatcher.getRoot().getChild(name) != null) {
 				continue;
 			}
-			if (dispatcher.getRoot().getChild(name) != null) {
-				REGISTERED.remove(name);
-				continue;
-			}
+			REGISTERED.add(name);
 			dispatcher.register(
 				ClientCommands.literal(name)
 					.executes(context -> runAlias(name, ""))
@@ -78,19 +74,10 @@ public final class CommandShortcuts {
 
 	private static Set<String> desiredAliases() {
 		Set<String> names = new HashSet<>();
-		StrayConfig config = StrayConfig.get();
-		if (config.commandShortcuts == null) {
-			return names;
+		for (StrayConfig.CommandShortcut row : StrayConfig.get().commandShortcuts) {
+			names.add(registrationName(row.alias));
 		}
-		for (StrayConfig.CommandShortcut row : config.commandShortcuts) {
-			if (row == null) {
-				continue;
-			}
-			String name = registrationName(row.alias);
-			if (!name.isEmpty()) {
-				names.add(name);
-			}
-		}
+		names.remove("");
 		return names;
 	}
 
@@ -98,7 +85,6 @@ public final class CommandShortcuts {
 		if (sending) {
 			return false;
 		}
-		StrayConfig config = StrayConfig.get();
 		String message = raw == null ? "" : raw.trim();
 		if (message.startsWith("/")) {
 			message = message.substring(1).trim();
@@ -106,37 +92,35 @@ public final class CommandShortcuts {
 		if (message.isEmpty()) {
 			return false;
 		}
-		int split = -1;
-		for (int i = 0; i < message.length(); i++) {
-			if (Character.isWhitespace(message.charAt(i))) {
-				split = i;
-				break;
+		String alias = firstWord(message);
+		return runAlias(alias.toLowerCase(Locale.ROOT), message.substring(alias.length()).trim()) == Command.SINGLE_SUCCESS;
+	}
+
+	private static String firstWord(String value) {
+		for (int i = 0; i < value.length(); i++) {
+			if (Character.isWhitespace(value.charAt(i))) {
+				return value.substring(0, i);
 			}
 		}
-		String alias = (split < 0 ? message : message.substring(0, split)).toLowerCase(Locale.ROOT);
-		String rest = split < 0 ? "" : message.substring(split).trim();
-		return runAlias(alias, rest) == Command.SINGLE_SUCCESS;
+		return value;
 	}
 
 	public static int open() {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> {
-			if (client.gui.screen() instanceof CommandShortcutScreen) {
-				client.gui.screen().onClose();
-				return;
+			if (client.gui.screen() instanceof CommandShortcutScreen screen) {
+				screen.onClose();
+			} else {
+				client.gui.setScreen(new CommandShortcutScreen(client.gui.screen()));
 			}
-			client.gui.setScreen(new CommandShortcutScreen(client.gui.screen()));
 		});
 		return Command.SINGLE_SUCCESS;
 	}
 
-	public static StrayConfig.CommandShortcut find(StrayConfig config, String alias) {
+	private static StrayConfig.CommandShortcut find(StrayConfig config, String alias) {
 		String key = normalizeAlias(alias).toLowerCase(Locale.ROOT);
-		if (key.isEmpty() || config.commandShortcuts == null) {
-			return null;
-		}
 		for (StrayConfig.CommandShortcut row : config.commandShortcuts) {
-			if (row != null && key.equals(normalizeAlias(row.alias).toLowerCase(Locale.ROOT))) {
+			if (key.equals(normalizeAlias(row.alias).toLowerCase(Locale.ROOT))) {
 				return row;
 			}
 		}
@@ -151,37 +135,29 @@ public final class CommandShortcuts {
 		}
 		StrayConfig config = StrayConfig.get();
 		normalize(config);
-		String key = alias.toLowerCase(Locale.ROOT);
-		for (StrayConfig.CommandShortcut row : config.commandShortcuts) {
-			if (key.equals(row.alias.toLowerCase(Locale.ROOT))) {
-				row.command = command;
-				config.save();
-				sync();
-				return true;
+		StrayConfig.CommandShortcut row = find(config, alias);
+		if (row == null) {
+			if (config.commandShortcuts.size() >= MAX) {
+				return false;
 			}
+			row = new StrayConfig.CommandShortcut();
+			row.alias = alias;
+			config.commandShortcuts.add(row);
 		}
-		if (config.commandShortcuts.size() >= MAX) {
-			return false;
-		}
-		StrayConfig.CommandShortcut row = new StrayConfig.CommandShortcut();
-		row.alias = alias;
 		row.command = command;
-		config.commandShortcuts.add(row);
 		config.save();
 		sync();
 		return true;
 	}
 
-	public static boolean remove(int index) {
+	public static void remove(int index) {
 		StrayConfig config = StrayConfig.get();
 		normalize(config);
-		if (index < 0 || index >= config.commandShortcuts.size()) {
-			return false;
+		if (index < config.commandShortcuts.size()) {
+			config.commandShortcuts.remove(index);
+			config.save();
+			sync();
 		}
-		config.commandShortcuts.remove(index);
-		config.save();
-		sync();
-		return true;
 	}
 
 	public static void normalize(StrayConfig config) {
@@ -194,51 +170,25 @@ public final class CommandShortcuts {
 				}
 				String alias = normalizeAlias(row.alias);
 				String command = normalizeCommand(row.command);
-				if (alias.isEmpty() || command.isEmpty()) {
-					continue;
-				}
-				String key = alias.toLowerCase(Locale.ROOT);
-				if (!seen.add(key)) {
+				if (alias.isEmpty() || command.isEmpty() || next.size() >= MAX || !seen.add(alias.toLowerCase(Locale.ROOT))) {
 					continue;
 				}
 				row.alias = alias;
 				row.command = command;
 				next.add(row);
-				if (next.size() >= MAX) {
-					break;
-				}
 			}
 		}
 		config.commandShortcuts = next;
 	}
 
 	public static String normalizeAlias(String raw) {
-		String value = stripSlash(raw);
-		if (value.isEmpty()) {
-			return "";
-		}
-		int split = -1;
-		for (int i = 0; i < value.length(); i++) {
-			if (Character.isWhitespace(value.charAt(i))) {
-				split = i;
-				break;
-			}
-		}
-		if (split >= 0) {
-			value = value.substring(0, split);
-		}
-		if (value.length() > MAX_ALIAS) {
-			value = value.substring(0, MAX_ALIAS);
-		}
-		return value;
+		String value = firstWord(stripSlash(raw));
+		return value.length() > MAX_ALIAS ? value.substring(0, MAX_ALIAS) : value;
 	}
 
 	public static String normalizeCommand(String raw) {
 		String value = stripSlash(raw);
-		if (value.length() > MAX_COMMAND) {
-			value = value.substring(0, MAX_COMMAND);
-		}
-		return value;
+		return value.length() > MAX_COMMAND ? value.substring(0, MAX_COMMAND) : value;
 	}
 
 	private static int runAlias(String alias, String args) {
@@ -254,7 +204,7 @@ public final class CommandShortcuts {
 		if (expanded.isEmpty()) {
 			return 0;
 		}
-		if (config.commandShortcutsPassArgs && args != null && !args.isBlank()) {
+		if (config.commandShortcutsPassArgs && !args.isBlank()) {
 			expanded = expanded + " " + args.trim();
 		}
 		return send(expanded) ? Command.SINGLE_SUCCESS : 0;
@@ -262,17 +212,7 @@ public final class CommandShortcuts {
 
 	private static String registrationName(String alias) {
 		String name = normalizeAlias(alias).toLowerCase(Locale.ROOT);
-		if (name.isEmpty()) {
-			return "";
-		}
-		for (int i = 0; i < name.length(); i++) {
-			char c = name.charAt(i);
-			if (c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == '+') {
-				continue;
-			}
-			return "";
-		}
-		return name;
+		return name.matches("[a-z0-9_.+-]+") ? name : "";
 	}
 
 	@SuppressWarnings("unchecked")

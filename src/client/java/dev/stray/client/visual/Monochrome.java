@@ -9,7 +9,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -88,13 +91,11 @@ public final class Monochrome {
 	/** Shader values: the accent, on or off, the splash hue and its width. */
 	public static void bind() {
 		StrayConfig config = StrayConfig.get();
-		boolean on = active;
-		int rgb = config.monochromeRgb & 0xFFFFFF;
-		float hue = splashHue(config);
+		int rgb = config.monochromeRgb;
 		float width = StrayConfig.clamp(config.monochromeSplashWidth, 5f, 90f) / 360f;
 		StrayUniforms.monochrome(
-			((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, on ? 1f : 0f,
-			hue / 360f, width, config.monochromeSplash ? 1f : 0f,
+			WorldTint.channel(rgb, 16), WorldTint.channel(rgb, 8), WorldTint.channel(rgb, 0), active ? 1f : 0f,
+			splashHueDegrees(config) / 360f, width, config.monochromeSplash ? 1f : 0f,
 			// With Whole screen on, the screen pass applies the contrast once to everything.
 			MonochromeScreen.wanted(Minecraft.getInstance()) ? 1f : StrayConfig.clamp(config.monochromeContrast, 0.5f, 1.5f)
 		);
@@ -102,15 +103,8 @@ public final class Monochrome {
 
 	/** The splash hue in degrees: the picked one, or the accent's own. */
 	static float splashHueDegrees(StrayConfig config) {
-		return splashHue(config);
-	}
-
-	private static float splashHue(StrayConfig config) {
 		int pick = Math.floorMod(config.monochromeSplashHue, SPLASH_HUES.length);
-		if (SPLASH_HUES[pick] >= 0f) {
-			return SPLASH_HUES[pick];
-		}
-		return WorldTint.rgbToHsv(config.monochromeRgb & 0xFFFFFF)[0];
+		return SPLASH_HUES[pick] >= 0f ? SPLASH_HUES[pick] : WorldTint.rgbToHsv(config.monochromeRgb)[0];
 	}
 
 	// ------------------------------------------------------------------ your list
@@ -148,8 +142,8 @@ public final class Monochrome {
 	/** The block under the crosshair, or null. */
 	public static Block lookedAt() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || !(client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit)
-			|| hit.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK) {
+		if (client.level == null || !(client.hitResult instanceof BlockHitResult hit)
+			|| hit.getType() != HitResult.Type.BLOCK) {
 			return null;
 		}
 		BlockState state = client.level.getBlockState(hit.getBlockPos());
@@ -162,7 +156,7 @@ public final class Monochrome {
 
 	private static List<String> listOf(StrayConfig config) {
 		if (config.monochromeBlocks == null) {
-			config.monochromeBlocks = new java.util.ArrayList<>();
+			config.monochromeBlocks = new ArrayList<>();
 		}
 		return config.monochromeBlocks;
 	}

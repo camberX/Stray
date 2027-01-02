@@ -3,18 +3,18 @@ package dev.stray.client.farming;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.debug.StrayDebug;
+import dev.stray.client.hud.StrayTitle;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.TabList;
 import dev.stray.client.visual.NickSteal;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.scores.PlayerTeam;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -52,10 +52,7 @@ public final class PestCooldown {
 	private static final Comparator<PlayerInfo> TAB_ORDER = Comparator
 		.comparingInt((PlayerInfo info) -> -info.getTabListOrder())
 		.thenComparingInt(info -> info.getGameMode() == GameType.SPECTATOR ? 1 : 0)
-		.thenComparing(info -> {
-			PlayerTeam team = info.getTeam();
-			return team == null ? "" : team.getName();
-		})
+		.thenComparing(info -> info.getTeam() == null ? "" : info.getTeam().getName())
 		.thenComparing(info -> info.getProfile().name(), String.CASE_INSENSITIVE_ORDER);
 
 	private static Snap snap = Snap.missing();
@@ -70,23 +67,19 @@ public final class PestCooldown {
 	private static int parseTick = Integer.MIN_VALUE;
 	private static int alive = -1;
 	private static boolean infested;
-	/** Seconds cut off the 5:00 cooldown, learned from a widget drop. Kept for the next cycle. */
-	private static int reductionSeconds;
 	private static boolean previousShowsSeconds;
 	private static final Pattern ALIVE = Pattern.compile("(?i)alive:\\s*(\\d+)");
 	/** Infested-plot line on the pests widget. Present only while pests are up. */
 	private static final Pattern PLOTS = Pattern.compile("(?i)^plots:\\s*\\d");
 	/** {@code GROSS! A Pest has appeared} and {@code YUCK! 4 Pests have spawned}. */
-	private static final Pattern SPAWN_CHAT = Pattern.compile(
+	static final Pattern SPAWN_CHAT = Pattern.compile(
 		"(?i)^\\w+!\\s+(?:a\\s+)?(?:[\\uE018\\uE07F]\\s*)?(?:(\\d+)\\s+)?(?:[\\uE018\\uE07F]\\s*)?pests?\\s+(?:has appeared|have spawned|has spawned)\\b"
 	);
 	/** Counting up from Ready until the spawn chat. */
 	private static boolean countingUp;
 	/** Spawn chat arrived. The displayed time stays on that chat timestamp. */
 	private static boolean frozen;
-	private static boolean announced;
 	private static long readyAtMs;
-	private static long frozenMs;
 	/** Time the tool was held during this Ready window. */
 	private static long farmedMs;
 	/** When the current farming slice started, or {@code 0} while the tool is away. */
@@ -118,9 +111,8 @@ public final class PestCooldown {
 
 	public static void tick(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		boolean hud = config.pestCooldownHudEnabled;
-		if (client == null || client.player == null || client.level == null || !wherePestsLive()) {
-			if (snap.present() || cycle || titled || countingUp || frozen) {
+		if (client.player == null || client.level == null || !wherePestsLive()) {
+			if (snap.present() || cycle || countingUp || frozen) {
 				reset();
 			}
 			if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.tick(client); }
@@ -133,23 +125,19 @@ public final class PestCooldown {
 			accrue(client, now);
 		}
 		int tick = client.player.tickCount;
-		boolean due = parseTick == Integer.MIN_VALUE || tick < parseTick || tick - parseTick >= 5;
-		if (due) {
+		if (parseTick == Integer.MIN_VALUE || tick < parseTick || tick - parseTick >= 5) {
 			parseTick = tick;
 			List<String> lines = tabLines(client);
 			alive = findAlive(lines);
-			infested = findInfested(lines);
+			infested = lines.stream().anyMatch(line -> PLOTS.matcher(line).find());
 			Snap read = read(lines);
 			if (read.present()) {
-				int board = PestScoreboard.count(client);
-				boolean spawned = alive > 0 || infested || board > 0 || PestEsp.nearby(client);
+				boolean spawned = alive > 0 || infested || PestScoreboard.count(client) > 0 || PestEsp.nearby(client);
 				track(read, now, client, spawned);
 				seenAt = now;
 			} else if (!countingUp && !frozen && (seenAt == 0L || now - seenAt > HOLD_MS)) {
 				snap = Snap.missing();
-				clearCycle();
-				previousKind = Kind.MISSING;
-				previousSeconds = -1;
+				endCycle(Kind.MISSING);
 				alive = -1;
 				infested = false;
 			}
@@ -157,7 +145,7 @@ public final class PestCooldown {
 		if ((countingUp || frozen) && !cycle) {
 			paintWait(now);
 		}
-		if (hud && cycle) {
+		if (config.pestCooldownHudEnabled && cycle) {
 			refresh(client, config, now);
 		}
 		if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.tick(client); }
@@ -165,21 +153,26 @@ public final class PestCooldown {
 
 	/** Garden pest spawn chat. Offline spawns are not a timed ready window. */
 	public static void onMessage(Component message, boolean overlay) {
-		if (overlay || message == null) {
+		if (overlay || message == null || !SPAWN_CHAT.matcher(plain(message)).find()) {
 			return;
 		}
-		String plain = ChatFormatting.stripFormatting(message.getString());
-		if (plain == null || plain.isEmpty()) {
-			return;
+		chatSpawnAt = System.currentTimeMillis();
+		if (countingUp && chatSinceReady(chatSpawnAt)) {
+			commitChat(Minecraft.getInstance(), chatSpawnAt);
 		}
-		plain = plain.replace('\n', ' ').trim();
-		if (SPAWN_CHAT.matcher(plain).find()) {
-			long at = System.currentTimeMillis();
-			chatSpawnAt = at;
-			Minecraft client = Minecraft.getInstance();
-			if (countingUp && chatSinceReady(at)) {
-				commitChat(client, at);
-			}
+	}
+
+	/** A chat message without formatting codes, on one line. */
+	static String plain(Component message) {
+		return ChatFormatting.stripFormatting(message.getString()).replace('\n', ' ').trim();
+	}
+
+	/** The number, {@code fallback} when it is missing or too long. */
+	static int digits(String raw, int fallback) {
+		try {
+			return Integer.parseInt(raw);
+		} catch (NumberFormatException ignored) {
+			return fallback;
 		}
 	}
 
@@ -204,10 +197,7 @@ public final class PestCooldown {
 
 	/** Absolute cooldown end, or {@code 0} when the widget is not counting. */
 	public static long endsAt() {
-		if (!cycle || cooldownEndMs <= 0L) {
-			return 0L;
-		}
-		return cooldownEndMs;
+		return cycle ? cooldownEndMs : 0L;
 	}
 
 	public static Snap snap() {
@@ -217,10 +207,7 @@ public final class PestCooldown {
 	public static void reset() {
 		snap = Snap.missing();
 		seenAt = 0L;
-		previousSeconds = -1;
-		previousKind = Kind.MISSING;
-		previousShowsSeconds = false;
-		clearCycle();
+		endCycle(Kind.MISSING);
 		parseTick = Integer.MIN_VALUE;
 		alive = -1;
 		infested = false;
@@ -231,20 +218,21 @@ public final class PestCooldown {
 	private static void clearWait() {
 		countingUp = false;
 		frozen = false;
-		announced = false;
 		readyAtMs = 0L;
-		frozenMs = 0L;
 		farmedMs = 0L;
 		farmSliceAt = 0L;
 		chatSpawnAt = 0L;
 	}
 
-	private static void clearCycle() {
+	private static void endCycle(Kind kind) {
 		cycle = false;
 		anchorMs = 0L;
 		elapsedAtAnchor = 0;
 		cooldownEndMs = 0L;
 		titled = false;
+		previousKind = kind;
+		previousSeconds = -1;
+		previousShowsSeconds = false;
 	}
 
 	private static void track(Snap read, long now, Minecraft client, boolean spawned) {
@@ -254,31 +242,20 @@ public final class PestCooldown {
 		}
 		if (read.kind() == Kind.MAX) {
 			clearWait();
-			clearCycle();
-			previousKind = Kind.MAX;
-			previousSeconds = -1;
-			previousShowsSeconds = false;
+			endCycle(Kind.MAX);
 			snap = read;
 			return;
 		}
-		if (read.kind() != Kind.COUNTING) {
-			clearCycle();
-			previousKind = read.kind();
-			previousSeconds = -1;
-			previousShowsSeconds = false;
-			snap = Snap.missing();
-			return;
-		}
 		int seconds = read.seconds();
-		if (readyAtMs > 0L && (countingUp || frozen)) {
+		if (readyAtMs > 0L) {
 			clearWait();
 		}
-		boolean secondsShown = showsSeconds(read);
+		boolean secondsShown = read.label().endsWith("s");
+		int diff = seconds - previousSeconds;
 		if (StrayDebug.enabled("pest")
 			&& previousKind == Kind.COUNTING
 			&& previousSeconds >= 0
-			&& Math.abs(seconds - previousSeconds) > 10) {
-			int diff = seconds - previousSeconds;
+			&& Math.abs(diff) > 10) {
 			String sign = diff > 0 ? "+" : "";
 			StrayDebug.tell(
 				"Pest cooldown " + format(previousSeconds) + " -> " + format(seconds) + " (" + sign + diff + "s)"
@@ -287,23 +264,18 @@ public final class PestCooldown {
 		boolean drop = previousKind == Kind.COUNTING
 			&& previousShowsSeconds
 			&& secondsShown
-			&& previousSeconds - seconds > 30;
-		boolean jumped = cycle && previousSeconds >= 0 && seconds > previousSeconds + 15;
-		boolean opened = previousKind == Kind.READY || previousKind == Kind.MAX;
-		if (!cycle || jumped || opened) {
+			&& diff < -30;
+		boolean restarted = cycle && previousSeconds >= 0 && diff > 15
+			|| previousKind == Kind.READY || previousKind == Kind.MAX;
+		if (!cycle || restarted) {
 			cycle = true;
 			anchorMs = now;
-			elapsedAtAnchor = jumped || opened ? 0 : Math.max(0, BASE_SECONDS - seconds);
-			titled = !jumped && !opened && elapsedAtAnchor >= SWAP_SECONDS;
+			elapsedAtAnchor = restarted ? 0 : Math.max(0, BASE_SECONDS - seconds);
+			titled = elapsedAtAnchor >= SWAP_SECONDS;
 		}
-		if (drop) {
-			reductionSeconds = previousSeconds - seconds;
-			if (StrayDebug.enabled("pest")) {
-				int at = StrayConfig.get().spawnSwapSeconds();
-				StrayDebug.tell(
-					"Pest reduction " + reductionSeconds + "s off 5:00, swap at " + StrayConfig.formatPestClock(at)
-				);
-			}
+		if (drop && StrayDebug.enabled("pest")) {
+			int at = StrayConfig.get().spawnSwapSeconds();
+			StrayDebug.tell("Pest reduction " + -diff + "s off 5:00, swap at " + StrayConfig.formatPestClock(at));
 		}
 		long tabEnd = now + seconds * 1000L;
 		if (takeTabEnd(tabEnd, secondsShown)) {
@@ -320,81 +292,46 @@ public final class PestCooldown {
 	 * a reduction set cut the timer.
 	 */
 	private static boolean takeTabEnd(long tabEnd, boolean secondsShown) {
-		if (cooldownEndMs <= 0L) {
-			return true;
-		}
-		if (tabEnd > cooldownEndMs + 6_000L) {
-			return true;
-		}
-		if (!secondsShown && tabEnd + 60_000L < cooldownEndMs) {
-			return true;
-		}
-		return secondsShown && tabEnd + 1_000L < cooldownEndMs;
+		return cooldownEndMs <= 0L
+			|| tabEnd > cooldownEndMs + 6_000L
+			|| tabEnd + (secondsShown ? 1_000L : 60_000L) < cooldownEndMs;
 	}
 
 	/** First Ready sample arms the timer. It climbs only while a farming tool is held. */
 	private static void noteReady(long now, Minecraft client, boolean spawned) {
-		if (!countingUp && !frozen && readyAtMs == 0L && !spawned && !chatSinceReady(now)) {
+		if (readyAtMs == 0L && !spawned) {
 			countingUp = true;
 			readyAtMs = now;
-			farmedMs = 0L;
-			farmSliceAt = 0L;
 			accrue(client, now);
 		}
-		finishReadySample();
-		if (!cycle) {
-			paintWait(now);
-		}
-	}
-
-	private static void finishReadySample() {
-		clearCycle();
-		previousKind = Kind.READY;
-		previousSeconds = -1;
-		previousShowsSeconds = false;
+		endCycle(Kind.READY);
+		paintWait(now);
 	}
 
 	/** Add the time the farming tool has been held since the last slice. */
 	private static void accrue(Minecraft client, long now) {
-		if (!countingUp) {
-			return;
-		}
-		boolean farming = client != null && client.player != null && FarmingHud.holdingTool(client.player);
-		if (farming) {
-			if (farmSliceAt > 0L) {
-				farmedMs += Math.max(0L, now - farmSliceAt);
-			}
-			farmSliceAt = now;
-			return;
-		}
 		if (farmSliceAt > 0L) {
 			farmedMs += Math.max(0L, now - farmSliceAt);
-			farmSliceAt = 0L;
 		}
+		farmSliceAt = FarmingHud.holdingTool(client.player) ? now : 0L;
 	}
 
 	/** The spawn chat is the end of the timer. The tab widget does not move it. */
 	private static void commitChat(Minecraft client, long at) {
-		if (announced || !countingUp || readyAtMs <= 0L) {
-			return;
-		}
-		boolean farming = client != null && client.player != null && FarmingHud.holdingTool(client.player);
-		if (farming && farmSliceAt > 0L) {
+		if (FarmingHud.holdingTool(client.player) && farmSliceAt > 0L) {
 			farmedMs += Math.max(0L, at - farmSliceAt);
 		}
 		farmSliceAt = 0L;
 		countingUp = false;
 		frozen = true;
-		frozenMs = Math.max(0L, farmedMs);
-		announced = true;
-		if (frozenMs <= 0L || client == null || client.player == null) {
+		if (farmedMs <= 0L || client.player == null) {
 			return;
 		}
-		spawnDelayTotalMs += frozenMs;
+		spawnDelayTotalMs += farmedMs;
 		spawnDelaySamples++;
 		long average = spawnDelayTotalMs / spawnDelaySamples;
 		client.player.sendSystemMessage(
-			Chat.line("Pests took §f" + formatDelay(frozenMs) + "§7 to spawn (avg " + formatDelay(average) + ")")
+			Chat.line("Pests took §f" + formatDelay(farmedMs) + "§7 to spawn (avg " + formatDelay(average) + ")")
 		);
 	}
 
@@ -405,14 +342,12 @@ public final class PestCooldown {
 	}
 
 	private static void paintWait(long now) {
-		long extra = countingUp && farmSliceAt > 0L ? Math.max(0L, now - farmSliceAt) : 0L;
-		long elapsed = countingUp ? farmedMs + extra : Math.max(0L, frozenMs);
-		int seconds = (int) (elapsed / 1000L);
-		snap = new Snap(true, Kind.READY, seconds, formatDelay(elapsed));
+		long elapsed = farmedMs + (farmSliceAt > 0L ? Math.max(0L, now - farmSliceAt) : 0L);
+		snap = new Snap(true, Kind.READY, (int) (elapsed / 1000L), formatDelay(elapsed));
 	}
 
 	private static String formatDelay(long ms) {
-		double seconds = Math.max(0L, ms) / 1000.0;
+		double seconds = ms / 1000.0;
 		if (seconds >= 60.0) {
 			int minutes = (int) (seconds / 60.0);
 			return String.format(Locale.ROOT, "%dm %.1fs", minutes, seconds - minutes * 60.0);
@@ -420,18 +355,11 @@ public final class PestCooldown {
 		return String.format(Locale.ROOT, "%.1fs", seconds);
 	}
 
-	private static boolean showsSeconds(Snap read) {
-		String label = read.label();
-		return label != null && !label.matches("\\d+m");
-	}
-
 	private static void refresh(Minecraft client, StrayConfig config, long now) {
-		if (cycle && !titled) {
-			int elapsed = elapsedAtAnchor + (int) Math.max(0L, (now - anchorMs) / 1000L);
-			if (elapsed >= SWAP_SECONDS && config.pestCooldownTitle) {
-				titled = true;
-				title(client);
-			}
+		int elapsed = elapsedAtAnchor + (int) Math.max(0L, (now - anchorMs) / 1000L);
+		if (!titled && elapsed >= SWAP_SECONDS && config.pestCooldownTitle) {
+			titled = true;
+			title(client, config);
 		}
 		if (cooldownEndMs <= 0L) {
 			return;
@@ -452,18 +380,16 @@ public final class PestCooldown {
 		return seconds + "s";
 	}
 
-	private static void title(Minecraft client) {
-		if (client.gui != null) {
-			StrayConfig config = StrayConfig.get();
-			String title = config.pestCooldownAlert == null || config.pestCooldownAlert.isBlank() ? "Swap armor" : config.pestCooldownAlert;
-			String subtitle = config.pestCooldownAlertSub == null || config.pestCooldownAlertSub.isBlank() ? "5s left" : config.pestCooldownAlertSub;
-			dev.stray.client.hud.StrayTitle.show(Component.literal(title).withColor(0xFF5A4A), Component.literal(subtitle), 70 * 50);
-		}
+	private static void title(Minecraft client, StrayConfig config) {
+		StrayTitle.show(
+			Component.literal(Text.firstNonBlank(config.pestCooldownAlert, "Swap armor")).withColor(0xFF5A4A),
+			Component.literal(Text.firstNonBlank(config.pestCooldownAlertSub, "5s left")),
+			70 * 50
+		);
 		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 0.7f, 0.9f));
 	}
 
 	private static Snap read(List<String> lines) {
-		Snap inSection = null;
 		Snap anywhere = null;
 		boolean inPests = false;
 		for (String line : lines) {
@@ -476,18 +402,14 @@ public final class PestCooldown {
 				continue;
 			}
 			Snap parsed = parse(line);
-			if (parsed == null) {
-				continue;
+			if (inPests && parsed != null) {
+				return parsed;
 			}
 			if (anywhere == null) {
 				anywhere = parsed;
 			}
-			if (inPests) {
-				inSection = parsed;
-				break;
-			}
 		}
-		return inSection != null ? inSection : anywhere != null ? anywhere : Snap.missing();
+		return anywhere != null ? anywhere : Snap.missing();
 	}
 
 	private static Snap parse(String line) {
@@ -501,58 +423,38 @@ public final class PestCooldown {
 		if (matcher.group(2) != null) {
 			return new Snap(true, Kind.MAX, -1, "Max pests");
 		}
-		if (matcher.group(3) != null) {
-			int minutes = Integer.parseInt(matcher.group(3));
-			int seconds = matcher.group(4) == null ? 0 : Integer.parseInt(matcher.group(4));
-			return new Snap(true, Kind.COUNTING, minutes * 60 + seconds, clock(minutes, seconds, matcher.group(4) != null));
+		if (matcher.group(5) != null) {
+			int seconds = Integer.parseInt(matcher.group(5));
+			return new Snap(true, Kind.COUNTING, seconds, seconds + "s");
 		}
-		int seconds = Integer.parseInt(matcher.group(5));
-		return new Snap(true, Kind.COUNTING, seconds, seconds + "s");
-	}
-
-	private static String clock(int minutes, int seconds, boolean hadSeconds) {
-		if (!hadSeconds) {
-			return minutes + "m";
+		int minutes = Integer.parseInt(matcher.group(3));
+		if (matcher.group(4) == null) {
+			return new Snap(true, Kind.COUNTING, minutes * 60, minutes + "m");
 		}
-		return minutes + "m " + seconds + "s";
+		int seconds = Integer.parseInt(matcher.group(4));
+		return new Snap(true, Kind.COUNTING, minutes * 60 + seconds, minutes + "m " + seconds + "s");
 	}
 
 	private static int findAlive(List<String> lines) {
 		for (String line : lines) {
 			Matcher matcher = ALIVE.matcher(line);
 			if (matcher.find()) {
-				try {
-					return Integer.parseInt(matcher.group(1));
-				} catch (NumberFormatException ignored) {
-					return -1;
-				}
+				return digits(matcher.group(1), -1);
 			}
 		}
 		return -1;
 	}
 
-	private static boolean findInfested(List<String> lines) {
-		for (String line : lines) {
-			if (PLOTS.matcher(line).find()) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	private static boolean pestsHeader(String line) {
-		if (line.length() > 24 || line.toLowerCase(Locale.ROOT).contains("cooldown")) {
-			return false;
-		}
-		return PESTS_HEADER.matcher(line).matches();
+		return line.length() <= 24
+			&& !line.toLowerCase(Locale.ROOT).contains("cooldown")
+			&& PESTS_HEADER.matcher(line).matches();
 	}
 
 	private static boolean otherHeader(String line) {
 		String key = line.toLowerCase(Locale.ROOT);
-		if (!key.endsWith(":")) {
-			return false;
-		}
-		return !key.startsWith("alive")
+		return key.endsWith(":")
+			&& !key.startsWith("alive")
 			&& !key.startsWith("cooldown")
 			&& !key.startsWith("infested")
 			&& !key.startsWith("bonus")
@@ -560,20 +462,9 @@ public final class PestCooldown {
 	}
 
 	public static List<String> tabLines(Minecraft client) {
-		ClientPacketListener connection = client.player.connection;
-		if (connection == null) {
-			return List.of();
-		}
-		List<PlayerInfo> infos = new ArrayList<>(connection.getListedOnlinePlayers());
-		infos.sort(TAB_ORDER);
-		List<String> lines = new ArrayList<>(infos.size());
-		for (PlayerInfo info : infos) {
-			Component display = info.getTabListDisplayName();
-			Component component = display != null
-				? display
-				: PlayerTeam.formatNameForTeam(info.getTeam(), Component.literal(info.getProfile().name()));
-			String colored = component == null ? "" : NickSteal.toLegacy(component);
-			String line = clean(colored);
+		List<String> lines = new ArrayList<>();
+		for (PlayerInfo info : tabEntries(client)) {
+			String line = clean(NickSteal.toLegacy(TabList.displayName(info)));
 			if (!line.isEmpty()) {
 				lines.add(line);
 			}
@@ -581,24 +472,23 @@ public final class PestCooldown {
 		return lines;
 	}
 
-	private static String clean(String text) {
-		if (text == null) {
-			return "";
-		}
-		return Text.collapse(Text.strip(text)
-			.replace('\u00A0', ' '))
-			.trim();
+	/** The tab list's entries in the order vanilla shows them. */
+	public static List<PlayerInfo> tabEntries(Minecraft client) {
+		List<PlayerInfo> infos = new ArrayList<>(client.player.connection.getListedOnlinePlayers());
+		infos.sort(TAB_ORDER);
+		return infos;
 	}
 
-	private static boolean wherePestsLive() {
-		if (SkyblockLocation.inGarden()) {
-			return true;
-		}
-		if (!SkyblockLocation.inSkyblock) {
-			return false;
-		}
-		String area = SkyblockLocation.area == null ? "" : SkyblockLocation.area.toLowerCase(Locale.ROOT);
-		String poi = SkyblockLocation.poi == null ? "" : SkyblockLocation.poi.toLowerCase(Locale.ROOT);
-		return area.contains("greenhouse") || poi.contains("greenhouse");
+	static String clean(String text) {
+		return Text.collapse(Text.strip(text).replace('\u00A0', ' ')).trim();
+	}
+
+	static boolean wherePestsLive() {
+		return SkyblockLocation.inGarden()
+			|| SkyblockLocation.inSkyblock && (greenhouse(SkyblockLocation.area) || greenhouse(SkyblockLocation.poi));
+	}
+
+	private static boolean greenhouse(String place) {
+		return place != null && place.toLowerCase(Locale.ROOT).contains("greenhouse");
 	}
 }

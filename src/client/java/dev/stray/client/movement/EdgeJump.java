@@ -19,12 +19,10 @@ public final class EdgeJump {
 	}
 
 	public static void applyInput(ClientInput input) {
-		if (!StrayConfig.get().edgeJump || input == null) {
-			return;
-		}
+		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
-		if (player == null || client.level == null || client.gui.screen() != null) {
+		if (!config.edgeJump || player == null || client.level == null || client.gui.screen() != null) {
 			return;
 		}
 		Input keys = input.keyPresses;
@@ -38,10 +36,9 @@ public final class EdgeJump {
 		if (client.level.noCollision(player, below)) {
 			input.keyPresses = new Input(keys.forward(), keys.backward(), keys.left(), keys.right(), true, keys.shift(), keys.sprint());
 			// One jump per /stray edge.
-			StrayConfig config = StrayConfig.get();
 			config.edgeJump = false;
 			config.save();
-			client.gui.hud.getChat().addClientSystemMessage(Chat.line("Edge jump used, now §coff"));
+			Chat.tell(Chat.line("Edge jump used, now §coff"));
 		}
 	}
 }

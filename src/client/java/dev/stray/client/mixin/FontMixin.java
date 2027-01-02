@@ -4,6 +4,7 @@ import dev.stray.client.visual.NickHider;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.FormattedCharSequence;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -21,10 +22,7 @@ public class FontMixin {
 	 */
 	@ModifyVariable(method = "width(Lnet/minecraft/network/chat/FormattedText;)I", at = @At("HEAD"), argsOnly = true, ordinal = 0)
 	private FormattedText stray$nickWidthText(FormattedText text) {
-		if (text instanceof Component component) {
-			return NickHider.rewrite(component);
-		}
-		return text;
+		return text instanceof Component component ? NickHider.rewrite(component) : text;
 	}
 
 	/**
@@ -33,14 +31,11 @@ public class FontMixin {
 	 */
 	@ModifyVariable(method = "split(Lnet/minecraft/network/chat/FormattedText;I)Ljava/util/List;", at = @At("HEAD"), argsOnly = true, ordinal = 0, require = 0)
 	private FormattedText stray$nickSplit(FormattedText text) {
-		if (text instanceof Component component) {
-			return NickHider.rewrite(component);
-		}
-		return text;
+		return text instanceof Component component ? NickHider.rewrite(component) : text;
 	}
 
 	@ModifyVariable(method = "width(Lnet/minecraft/util/FormattedCharSequence;)I", at = @At("HEAD"), argsOnly = true, ordinal = 0)
-	private net.minecraft.util.FormattedCharSequence stray$nickWidthSequence(net.minecraft.util.FormattedCharSequence text) {
+	private FormattedCharSequence stray$nickWidthSequence(FormattedCharSequence text) {
 		return NickHider.rewrite(text);
 	}
 

@@ -1,5 +1,6 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.mining.fx.MiningFx;
 import dev.stray.client.visual.combat.HitSounds;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundEngine;
@@ -14,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class HitSoundsMixin {
 	@Inject(method = "play", at = @At("HEAD"), cancellable = true)
 	private void stray$hitSound(SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
-		if (HitSounds.replace(sound) || dev.stray.client.mining.fx.MiningFx.replaces(sound)) {
+		if (HitSounds.replace(sound) || MiningFx.replaces(sound)) {
 			cir.setReturnValue(SoundEngine.PlayResult.NOT_STARTED);
 		}
 	}

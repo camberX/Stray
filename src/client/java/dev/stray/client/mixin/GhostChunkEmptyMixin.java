@@ -16,9 +16,6 @@ public class GhostChunkEmptyMixin {
 		at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/LevelChunkSection;hasOnlyAir()Z")
 	)
 	private boolean stray$realEmpty(LevelChunkSection section, Operation<Boolean> original) {
-		if (section instanceof GhostBlocks.GhostSection ghost && ghost.stray$ghost()) {
-			return ghost.stray$reallyEmpty();
-		}
-		return original.call(section);
+		return section instanceof GhostBlocks.GhostSection ghost && ghost.stray$ghost() ? ghost.stray$reallyEmpty() : original.call(section);
 	}
 }

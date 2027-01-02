@@ -15,7 +15,6 @@ import java.util.Map;
 public final class DebugScreen extends SubScreen {
 	private static final float AREA_H = 250f;
 	private static final float LINE = 10f;
-	private static final float CHIP = 18f;
 	private static final float FIELD_W = 130f;
 	private static final long CONFIRM_MS = 3_000L;
 	private static String tab = DebugTools.LOGS;
@@ -23,7 +22,6 @@ public final class DebugScreen extends SubScreen {
 	private final Input search = input("debug-search", 40, "Search");
 	private final Map<String, Input> fields = new HashMap<>();
 	private final Map<String, String> picked = new HashMap<>();
-	private String status = "";
 	private DebugTools.Act confirming;
 	private long confirmAt;
 
@@ -58,7 +56,7 @@ public final class DebugScreen extends SubScreen {
 				search.focus();
 			}) + 3f;
 		}
-		field(search, null, 0f, cx + GAP, y, x + w - cx - GAP);
+		field(search, cx + GAP, y, x + w - cx - GAP);
 		y += FIELD + GAP;
 
 		List<DebugTools.Tool> shown = new ArrayList<>();
@@ -111,7 +109,7 @@ public final class DebugScreen extends SubScreen {
 		}
 		float ly = top + 14f;
 		for (String line : wrap(tool.about, textW)) {
-			GuiDraw.small(graphics, font, line, x, ly, ink(MUTED));
+			small(line, x, ly, ink(MUTED));
 			ly += LINE;
 		}
 		float bottom = ly + 5f;
@@ -139,38 +137,24 @@ public final class DebugScreen extends SubScreen {
 
 	/** The options, the field and the buttons, on as many lines as they need; returns the bottom. */
 	private float controls(DebugTools.Tool tool, float x, float y, float w) {
-		float cx = x;
+		startChips(x, y, w);
 		if (tool.options != null) {
 			String chosen = picked.computeIfAbsent(tool.id, id -> tool.options.getFirst());
 			for (String option : tool.options) {
-				float cw = chipWidth(option);
-				if (cx > x && cx + cw > x + w) {
-					cx = x;
-					y += CHIP + 3f;
-				}
-				chip(option, cx, y, option.equals(chosen), () -> picked.put(tool.id, option));
-				cx += cw + 3f;
+				flowChip(option, option.equals(chosen), () -> picked.put(tool.id, option));
 			}
-			cx = x;
-			y += CHIP + GAP;
+			startChips(x, chipY + CHIP + GAP, w);
 		}
 		Input field = fields.get(tool.id);
 		if (field != null) {
-			field(field, null, 0f, cx, y - 2f, FIELD_W);
-			cx += FIELD_W + 3f;
+			field(field, chipX, chipY - 2f, FIELD_W);
+			chipX += FIELD_W + 3f;
 		}
 		for (DebugTools.Act act : tool.acts) {
 			boolean sure = confirming == act && System.currentTimeMillis() - confirmAt < CONFIRM_MS;
-			String label = sure ? "Sure?" : act.label();
-			float cw = Math.max(chipWidth(label), chipWidth(act.label()));
-			if (cx > x && cx + cw > x + w) {
-				cx = x;
-				y += CHIP + 3f;
-			}
-			chip(label, cx, y, sure || act.picked() != null && act.picked().getAsBoolean(), () -> run(tool, act, sure));
-			cx += cw + 3f;
+			flowChip(sure ? "Sure?" : act.label(), chipWidth(act.label()), sure || act.picked() != null && act.picked().getAsBoolean(), () -> run(tool, act, sure));
 		}
-		return y + CHIP;
+		return chipY + CHIP;
 	}
 
 	private List<String> wrap(String value, float w) {

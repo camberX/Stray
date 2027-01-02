@@ -1,5 +1,6 @@
 package dev.stray.client.editor;
 
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.input.MouseButtons;
@@ -12,6 +13,7 @@ import dev.stray.client.ui.PanelLook;
 import dev.stray.client.ui.ShadowLook;
 import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.TextKeys;
+import dev.stray.client.util.FilePicker;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -29,6 +31,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Vector3fc;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -71,7 +76,6 @@ public class EditorScreen extends Screen {
 	private static final List<BlockState> RECENT = new ArrayList<>();
 
 	private final List<Hit> hits = new ArrayList<>();
-	private boolean interactive;
 	private String search = "";
 	private boolean searchFocused;
 	private int category;
@@ -85,26 +89,15 @@ public class EditorScreen extends Screen {
 	/** Set by the header's Configs button: the panel scrolls there and its title lights up. */
 	private boolean findConfigs;
 	private long configsLitAt;
-	private List<java.nio.file.Path> sharedFiles = List.of();
+	private List<Path> sharedFiles = List.of();
 	private long sharedAt;
 	// Last layout, for input.
-	private float viewX;
-	private float viewY;
-	private float viewW;
-	private float viewH;
-	private float gridX;
-	private float gridY;
-	private float gridW;
-	private float gridH;
-	private float rulesX;
-	private float rulesY;
-	private float rulesW;
-	private float rulesH;
-	/** Clicks and hovers only count inside this (x, y, w, h) while a scrolled part is drawn. */
-	private float[] window;
-	private float panelX;
-	private float panelY;
-	private float panelH;
+	private Rect viewport = Rect.NONE;
+	private Rect grid = Rect.NONE;
+	private Rect rules = Rect.NONE;
+	private Rect panel = Rect.NONE;
+	/** Clicks and hovers only count inside this while a scrolled part is drawn. */
+	private Rect window;
 	private float panelScroll;
 	private float panelContent;
 
@@ -143,14 +136,14 @@ public class EditorScreen extends Screen {
 		TextKeys.clear();
 		searchFocused = false;
 		WorldEditor.disable();
-		if (minecraft != null && minecraft.gui.screen() == this) {
+		if (minecraft.gui.screen() == this) {
 			minecraft.gui.setScreen(null);
 		}
 	}
 
 	@Override
 	public void removed() {
-		WorldEditor.cursor(Double.NaN, Double.NaN);
+		WorldEditor.overViewport(false);
 		WorldEditor.viewportPause();
 	}
 
@@ -158,25 +151,19 @@ public class EditorScreen extends Screen {
 	public void drawStatic(GuiGraphicsExtractor graphics) {
 		width = graphics.guiWidth();
 		height = graphics.guiHeight();
-		interactive = false;
-		hits.clear();
 		draw(graphics, -1000, -1000);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-		interactive = true;
-		hits.clear();
 		draw(graphics, mouseX, mouseY);
-		boolean inView = GuiDraw.hovered(mouseX, mouseY, viewX, viewY, viewW, viewH);
-		WorldEditor.cursor(inView ? mouseX / (double) Math.max(1, width) : Double.NaN, inView ? mouseY / (double) Math.max(1, height) : Double.NaN);
+		WorldEditor.overViewport(viewport.contains(mouseX, mouseY));
 	}
 
 	// ------------------------------------------------------------------ text and controls
 
 	/** This frame's drawing state, so the parts below need no long argument lists. */
 	private GuiGraphicsExtractor g;
-	private Font face;
 	private int mx;
 	private int my;
 
@@ -210,50 +197,46 @@ public class EditorScreen extends Screen {
 	}
 
 	private void txt(String value, float x, float y, float h, int color) {
-		line(g, face, MenuFont.shadow(value), x, y, h, color);
+		line(g, font, MenuFont.shadow(value), x, y, h, color);
 	}
 
 	private void small(String value, float x, float y, float h, int color) {
-		line(g, face, MenuFont.shadowSmall(value), x, y, h, color);
+		line(g, font, MenuFont.shadowSmall(value), x, y, h, color);
 	}
 
 	private float tw(String value) {
-		return GuiDraw.width(face, MenuFont.shadow(value));
+		return GuiDraw.width(font, MenuFont.shadow(value));
 	}
 
 	private float sw(String value) {
-		return GuiDraw.width(face, MenuFont.shadowSmall(value));
+		return GuiDraw.width(font, MenuFont.shadowSmall(value));
 	}
 
 	private String clip(String value, float max, boolean small) {
 		if ((small ? sw(value) : tw(value)) <= max) {
 			return value;
 		}
-		String cut = value;
-		while (cut.length() > 1 && (small ? sw(cut + "...") : tw(cut + "...")) > max) {
-			cut = cut.substring(0, cut.length() - 1);
+		int end = value.length();
+		while (end > 1 && (small ? sw(value.substring(0, end) + "...") : tw(value.substring(0, end) + "...")) > max) {
+			end--;
 		}
-		return cut.stripTrailing() + "...";
+		return value.substring(0, end).stripTrailing() + "...";
 	}
 
 	private boolean hot(float x, float y, float w, float h) {
-		return GuiDraw.hovered(mx, my, x, y, w, h) && (window == null || GuiDraw.hovered(mx, my, window[0], window[1], window[2], window[3]));
+		return GuiDraw.hovered(mx, my, x, y, w, h) && (window == null || window.contains(mx, my));
 	}
 
 	/** A click area, cut to the scrolled part it is in. */
 	private void addHit(float x, float y, float w, float h, Runnable click) {
+		Rect area = new Rect(x, y, w, h);
 		if (window != null) {
-			float right = Math.min(x + w, window[0] + window[2]);
-			float bottom = Math.min(y + h, window[1] + window[3]);
-			x = Math.max(x, window[0]);
-			y = Math.max(y, window[1]);
-			w = right - x;
-			h = bottom - y;
-			if (w <= 0 || h <= 0) {
+			area = area.cut(window);
+			if (area.w <= 0 || area.h <= 0) {
 				return;
 			}
 		}
-		hits.add(new Hit(x, y, w, h, click));
+		hits.add(new Hit(area, click));
 	}
 
 	/** A window in the menus' look: shadow, glass, hairline. */
@@ -281,6 +264,19 @@ public class EditorScreen extends Screen {
 		if (click != null) {
 			addHit(x, y, w, h, click);
 		}
+	}
+
+	/** A plain button of the panel; returns where the next row starts. */
+	private float button(float x, float y, float w, String label, Runnable click) {
+		button(x, y, w, BUTTON, label, TEXT, false, click);
+		return y + BUTTON + 3;
+	}
+
+	/** Two of them side by side. */
+	private float buttons(float x, float y, float w, String left, Runnable onLeft, String right, Runnable onRight) {
+		float half = (w - 3) / 2f;
+		button(x, y, half, left, onLeft);
+		return button(x + half + 3, y, half, right, onRight);
 	}
 
 	/** An arrow: 0 right, 1 down, 2 left. */
@@ -319,9 +315,6 @@ public class EditorScreen extends Screen {
 	}
 
 	private void tooltip(String text, float x, float y) {
-		if (!interactive) {
-			return;
-		}
 		float w = sw(text) + 12;
 		float tx = Math.min(x, width - w - 4);
 		ShadowLook.shadow(g, tx, y, w, 15, SignatureLook.CONTROL_R, 8, 0x80);
@@ -334,21 +327,20 @@ public class EditorScreen extends Screen {
 
 	private void draw(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
 		g = graphics;
-		face = Minecraft.getInstance().font;
 		mx = mouseX;
 		my = mouseY;
-		window = null;
+		hits.clear();
 		SignatureLook.sync();
 		// The editor lies over the world like the HUD, so it takes the HUD's font; Stray's own is
 		// drawn at the exact pixel size, as in the menus.
-		boolean font = HudChrome.measure(true);
+		boolean measured = HudChrome.measure(true);
 		float units = GuiDraw.exactUnits;
 		GuiDraw.exactUnits = 1f;
 		try {
 			drawAll();
 		} finally {
 			GuiDraw.exactUnits = units;
-			HudChrome.measure(font);
+			HudChrome.measure(measured);
 			window = null;
 		}
 	}
@@ -360,16 +352,14 @@ public class EditorScreen extends Screen {
 		float browserY = statusY - GAP - browserH;
 		float bodyTop = OUT + TOP_H + GAP;
 		float bodyH = browserY - GAP - bodyTop;
-		viewX = OUT + SHELF_W + GAP;
-		viewY = bodyTop;
-		viewW = (panelOpen ? width - OUT - PANEL_W - GAP : width - OUT) - viewX;
-		viewH = bodyH;
+		float viewX = OUT + SHELF_W + GAP;
+		float viewW = (panelOpen ? width - OUT - PANEL_W - GAP : width - OUT) - viewX;
+		viewport = new Rect(viewX, bodyTop, viewW, bodyH);
 
 		// The viewport is a window too: just its border, with the world inside.
-		boolean overView = interactive && GuiDraw.hovered(mx, my, viewX, viewY, viewW, viewH);
-		int edge = SignatureLook.accent() & 0xFFFFFF | (overView || WorldEditor.looking() ? 0xFF000000 : 0x50000000);
-		GuiDraw.hairline(g, viewX, viewY, viewW, viewH, SignatureLook.WINDOW_R, edge);
-		drawViewportOverlay();
+		int edge = SignatureLook.accent() & 0xFFFFFF | (viewport.contains(mx, my) || WorldEditor.looking() ? 0xFF000000 : 0x50000000);
+		GuiDraw.hairline(g, viewX, bodyTop, viewW, bodyH, SignatureLook.WINDOW_R, edge);
+		drawViewportOverlay(viewX, bodyTop, viewW, bodyH);
 
 		SignatureLook.window(g, OUT, OUT, headW, TOP_H, 1f);
 		drawHeader(OUT, OUT + ACCENT_H, headW, TOP_H - ACCENT_H);
@@ -391,10 +381,10 @@ public class EditorScreen extends Screen {
 	private void drawHeader(float left, float y, float w, float h) {
 		float x = left + PAD;
 		Component brand = MenuFont.shadowTitle("stray");
-		line(g, face, brand, x, y, h, TEXT);
-		x += GuiDraw.width(face, brand);
-		line(g, face, MenuFont.shadowTitle("."), x, y, h, SignatureLook.accent());
-		x += GuiDraw.width(face, MenuFont.shadowTitle(".")) + 7;
+		line(g, font, brand, x, y, h, TEXT);
+		x += GuiDraw.width(font, brand);
+		line(g, font, MenuFont.shadowTitle("."), x, y, h, SignatureLook.accent());
+		x += GuiDraw.width(font, MenuFont.shadowTitle(".")) + 7;
 		if (w > 640) {
 			txt("/", x, y, h, faint());
 			x += tw("/") + 5;
@@ -416,7 +406,7 @@ public class EditorScreen extends Screen {
 		float speedW = tw("Fly 0.00") + BUTTON * 2 + 10;
 		if (rx - 4 - speedW > x + 4) {
 			rx -= speedW + 4;
-			stepper(rx, by, speedW, BUTTON, speed, () -> speed(-1), () -> speed(1));
+			stepper(rx, by, speedW, BUTTON, speed, () -> scaleSpeed(0.8), () -> scaleSpeed(1.25));
 		}
 
 		String area = EditArea.label(GhostBlocks.areaKey());
@@ -433,10 +423,9 @@ public class EditorScreen extends Screen {
 		return x + w + 4;
 	}
 
-	private static void speed(int dir) {
-		StrayConfig config = StrayConfig.get();
-		config.freecamSpeed = (float) Mth.clamp(Freecam.speed() * (dir > 0 ? 1.25 : 0.8), 0.05, 8.0);
-		config.save();
+	private static void scaleSpeed(double factor) {
+		Freecam.scaleSpeed(factor);
+		StrayConfig.get().save();
 	}
 
 	private void showConfigs() {
@@ -522,25 +511,25 @@ public class EditorScreen extends Screen {
 
 	// ------------------------------------------------------------------ viewport overlay
 
-	private void drawViewportOverlay() {
+	private void drawViewportOverlay(float x, float y, float w, float h) {
 		String state = WorldEditor.tool().label;
 		if (!StrayConfig.get().editorShowEdits) {
 			state += " · edits hidden";
 		} else if (!GhostBlocks.ready()) {
 			state += " · finding out where you are";
 		}
-		chip(state, viewX + 6, viewY + 6);
+		chip(state, x + 6, y + 6);
 		var hover = WorldEditor.hover();
 		if (hover != null && !WorldEditor.looking()) {
 			var pos = hover.getBlockPos();
-			chip(WorldEditor.name(GhostBlocks.shown(pos)) + "  " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), viewX + 6, viewY + viewH - 20);
+			chip(WorldEditor.name(GhostBlocks.shown(pos)) + "  " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), x + 6, y + h - 20);
 		}
 		String message = WorldEditor.status();
 		if (!message.isEmpty()) {
-			String fit = clip(message, viewW - 24, true);
-			chip(fit, viewX + (viewW - sw(fit) - 12) / 2f, viewY + viewH - 38);
+			String fit = clip(message, w - 24, true);
+			chip(fit, x + (w - sw(fit) - 12) / 2f, y + h - 38);
 		}
-		drawAxes(viewX + viewW - 24, viewY + 24, 12);
+		drawAxes(x + w - 24, y + 24, 12);
 	}
 
 	/** The navigation gizmo in the corner: world axes as seen from the camera. */
@@ -579,54 +568,19 @@ public class EditorScreen extends Screen {
 
 	private void drawPanel(float x, float y, float w, float h) {
 		boolean clipped = GuiDraw.scissor(g, x, y, w, h);
-		window = new float[] {x, y, w, h};
-		panelX = x;
-		panelY = y;
-		panelH = h;
+		window = panel = new Rect(x, y, w, h);
 		panelScroll = Mth.clamp(panelScroll, 0, Math.max(0, panelContent - h));
-		rulesH = 0;
-		float ix = x + PAD;
-		float iw = w - PAD * 2;
+		rules = Rect.NONE;
 		float cy = y - panelScroll;
 		WorldEditor.Tool tool = WorldEditor.tool();
-		cy = section(S_TOOL, tool.label, "", x, cy, w);
-		if (!collapsed[S_TOOL]) {
-			cy = toolOptions(tool, ix, cy, iw) + 6;
-		}
+		cy = section(S_TOOL, tool.label, "", x, cy, w, this::toolOptions);
 		if (tool == WorldEditor.Tool.SELECT || tool == WorldEditor.Tool.WAND || WorldEditor.hasSelection()) {
-			cy = section(S_SELECTION, "Selection", WorldEditor.hasSelection() ? WorldEditor.selectionText() : "none", x, cy, w);
-			if (!collapsed[S_SELECTION]) {
-				cy = selectionOptions(ix, cy, iw) + 8;
-			}
+			cy = section(S_SELECTION, "Selection", WorldEditor.hasSelection() ? WorldEditor.selectionText() : "none", x, cy, w, this::selectionOptions);
 		}
 		float configsAt = cy + panelScroll - y;
-		cy = section(S_CONFIGS, "Configs", "", x, cy, w);
-		if (!collapsed[S_CONFIGS]) {
-			cy = configs(ix, cy, iw) + 8;
-		}
-		cy = section(S_RULES, "Replace rules", String.valueOf(GhostBlocks.rules().size()), x, cy, w);
-		if (!collapsed[S_RULES]) {
-			cy = rules(ix, cy, iw) + 8;
-		}
-		cy = section(S_PLACE, "This place", GhostBlocks.placedCount() + " blocks", x, cy, w);
-		if (!collapsed[S_PLACE]) {
-			boolean shown = StrayConfig.get().editorShowEdits;
-			txt("Show edits", ix, cy, BUTTON, TEXT);
-			SignatureLook.toggle(g, ix + iw - 22, cy + (BUTTON - 11) / 2f, 22, 11, SignatureLook.spring("editor:shown", shown));
-			addHit(ix, cy, iw, BUTTON, () -> GhostBlocks.setShown(!shown));
-			cy += BUTTON + 3;
-			button(ix, cy, iw, BUTTON, confirmClear ? "Click again to clear" : "Clear all edits here", RED, false, () -> {
-				if (confirmClear) {
-					GhostBlocks.clearArea();
-					WorldEditor.forgetHistory();
-					WorldEditor.say("Cleared every edit here");
-					confirmClear = false;
-				} else {
-					confirmClear = true;
-				}
-			});
-			cy += BUTTON + 8;
-		}
+		cy = section(S_CONFIGS, "Configs", "", x, cy, w, this::configs);
+		cy = section(S_RULES, "Replace rules", String.valueOf(GhostBlocks.rules().size()), x, cy, w, this::rules);
+		cy = section(S_PLACE, "This place", GhostBlocks.placedCount() + " blocks", x, cy, w, this::place);
 		panelContent = cy + panelScroll - y;
 		if (findConfigs) {
 			findConfigs = false;
@@ -643,10 +597,27 @@ public class EditorScreen extends Screen {
 		}
 	}
 
+	private float place(float x, float y, float w) {
+		boolean shown = StrayConfig.get().editorShowEdits;
+		txt("Show edits", x, y, BUTTON, TEXT);
+		SignatureLook.toggle(g, x + w - 22, y + (BUTTON - 11) / 2f, 22, 11, SignatureLook.spring("editor:shown", shown));
+		addHit(x, y, w, BUTTON, () -> GhostBlocks.setShown(!shown));
+		y += BUTTON + 3;
+		button(x, y, w, BUTTON, confirmClear ? "Click again to clear" : "Clear all edits here", RED, false, () -> {
+			if (confirmClear) {
+				GhostBlocks.clearArea();
+				WorldEditor.forgetHistory();
+				WorldEditor.say("Cleared every edit here");
+			}
+			confirmClear = !confirmClear;
+		});
+		return y + BUTTON;
+	}
+
 	/** CB block configs and Stray builds: bring one in, share yours, the ones in the folder. */
 	private float configs(float x, float y, float w) {
 		button(x, y, w, BUTTON, "Import config file", TEXT, true, () ->
-			dev.stray.client.util.FilePicker.open("Import a cb config or Stray build", "Config", "json",
+			FilePicker.open("Import a cb config or Stray build", "Config", "json",
 				path -> {
 					if (path != null) {
 						WorldEditor.importBuild(() -> GhostBlocks.readBuild(path), path.getFileName().toString());
@@ -655,24 +626,20 @@ public class EditorScreen extends Screen {
 				WorldEditor::say)
 		);
 		y += BUTTON + 3;
-		float half = (w - 3) / 2f;
-		button(x, y, half, BUTTON, "Paste code", TEXT, false, () -> {
+		y = buttons(x, y, w, "Paste code", () -> {
 			String clip = minecraft.keyboardHandler.getClipboard();
 			WorldEditor.importBuild(() -> GhostBlocks.readBuild(clip), "clipboard");
-		});
-		button(x + half + 3, y, half, BUTTON, "Open folder", TEXT, false, () -> {
+		}, "Open folder", () -> {
 			try {
-				java.nio.file.Files.createDirectories(GhostBlocks.sharedDir());
-			} catch (java.io.IOException ignored) {
+				Files.createDirectories(GhostBlocks.sharedDir());
+			} catch (IOException ignored) {
 			}
 			//? if >=26.3 {
-			com.mojang.blaze3d.Blaze3D.openPath(GhostBlocks.sharedDir());
+			Blaze3D.openPath(GhostBlocks.sharedDir());
 			//?} else {
 			/*net.minecraft.util.Util.getPlatform().openPath(GhostBlocks.sharedDir());*///?}
 		});
-		y += BUTTON + 3;
-		button(x, y, w, BUTTON, "Export and copy code", TEXT, false, WorldEditor::exportBuild);
-		y += BUTTON + 5;
+		y = button(x, y, w, "Export and copy code", WorldEditor::exportBuild) + 2;
 		if (System.currentTimeMillis() - sharedAt > 2000) {
 			sharedAt = System.currentTimeMillis();
 			sharedFiles = GhostBlocks.sharedFiles();
@@ -681,7 +648,7 @@ public class EditorScreen extends Screen {
 			return wrapText("Takes cb configs (.json) and Stray builds. Files you put in the folder show up here.", x, y, w, dim());
 		}
 		for (int i = 0; i < Math.min(6, sharedFiles.size()); i++) {
-			java.nio.file.Path file = sharedFiles.get(i);
+			Path file = sharedFiles.get(i);
 			String name = file.getFileName().toString().replaceFirst("\\.json$", "");
 			boolean hover = hot(x, y, w, 14);
 			if (hover) {
@@ -695,8 +662,13 @@ public class EditorScreen extends Screen {
 		return y;
 	}
 
-	/** A section's title row: folds it, with a short value on the right. */
-	private float section(int index, String title, String value, float x, float y, float w) {
+	private interface Content {
+		/** Draws from {@code y} down and returns where it ends. */
+		float draw(float x, float y, float w);
+	}
+
+	/** A part of the panel: its title row folds it, with a short value on the right. */
+	private float section(int index, String title, String value, float x, float y, float w, Content content) {
 		float h = 20;
 		boolean hover = hot(x, y, w, h);
 		if (index != S_TOOL) {
@@ -707,60 +679,29 @@ public class EditorScreen extends Screen {
 		txt(title, x + PAD + 9, y, h, lit ? SignatureLook.accent() : TEXT);
 		small(value, x + w - PAD - sw(value), y, h, dim());
 		addHit(x, y, w, h, () -> collapsed[index] = !collapsed[index]);
-		return y + h;
+		return collapsed[index] ? y + h : content.draw(x + PAD, y + h, w - PAD * 2) + (index == S_TOOL ? 6 : 8);
 	}
 
-	private float toolOptions(WorldEditor.Tool tool, float x, float y, float w) {
-		switch (tool) {
-			case BUILD -> {
-				y = keyLine("Place", "LMB", x, y, w);
-				y = keyLine("Remove", "Ctrl LMB", x, y, w);
-				y = keyLine("Delete hovered", "X", x, y, w);
-				y = keyLine("Pick block", "MMB", x, y, w);
-			}
-			case SWAP -> {
-				y = keyLine("Replace block", "LMB", x, y, w);
-				y = keyLine("Show real block", "Ctrl LMB", x, y, w);
-				y = keyLine("Pick block", "MMB", x, y, w);
-				y = wrapText("The block under the cursor becomes the palette block. Hold to drag across blocks.", x, y + 2, w, dim());
-			}
-			case SELECT -> {
-				y = keyLine("Drag a box", "LMB", x, y, w);
-				y = keyLine("Extend", "Shift LMB", x, y, w);
-				y = keyLine("Deselect", "C", x, y, w);
-			}
-			case WAND -> {
-				y = keyLine("Connected", "LMB", x, y, w);
-				y = keyLine("Every one", "Ctrl LMB", x, y, w);
-				y = keyLine("Add to it", "Shift LMB", x, y, w);
-				y = wrapText("Selects blocks of the clicked type. Then Fill, Replace or Delete them.", x, y + 2, w, dim());
-			}
-			case PAINT -> {
-				txt("Brush", x, y, BUTTON, TEXT);
-				float sw = 74;
-				stepper(x + w - sw, y, sw, BUTTON, String.valueOf(WorldEditor.brushSize() * 2 + 1), () -> WorldEditor.brush(-1), () -> WorldEditor.brush(1));
-				y += BUTTON + 3;
-				y = keyLine("Paint", "LMB", x, y, w);
-				y = keyLine("Erase", "Ctrl LMB", x, y, w);
-				y = keyLine("Size", "[ ]", x, y, w);
-			}
-			case REPLACE -> {
-				y = keyLine("Replace type", "LMB", x, y, w);
-				y = keyLine("Undo a rule", "Ctrl LMB", x, y, w);
-				y = wrapText("Every block of the clicked type becomes the palette block, also in chunks that load later.", x, y + 2, w, dim());
-			}
+	private float toolOptions(float x, float y, float w) {
+		WorldEditor.Tool tool = WorldEditor.tool();
+		if (tool == WorldEditor.Tool.PAINT) {
+			txt("Brush", x, y, BUTTON, TEXT);
+			stepper(x + w - 74, y, 74, BUTTON, String.valueOf(WorldEditor.brushSize() * 2 + 1), () -> WorldEditor.brush(-1), () -> WorldEditor.brush(1));
+			y += BUTTON + 3;
 		}
-		return y;
+		for (int i = 0; i < tool.keys.length; i += 2) {
+			y = keyLine(tool.keys[i], tool.keys[i + 1], x, y, w);
+		}
+		return tool.help == null ? y : wrapText(tool.help, x, y + 2, w, dim());
 	}
 
 	private float selectionOptions(float x, float y, float w) {
-		float half = (w - 3) / 2f;
-		button(x, y, half, BUTTON, "Fill  F", TEXT, false, () -> WorldEditor.fillSelection(WorldEditor.palette()));
-		button(x + half + 3, y, half, BUTTON, "Replace  R", TEXT, false, WorldEditor::replaceInSelection);
-		y += BUTTON + 3;
-		button(x, y, half, BUTTON, "Delete  X", TEXT, false, () -> WorldEditor.fillSelection(Blocks.AIR.defaultBlockState()));
-		button(x + half + 3, y, half, BUTTON, "Restore", TEXT, false, WorldEditor::restoreSelection);
-		return y + BUTTON;
+		y = buttons(x, y, w,
+			"Fill  F", () -> WorldEditor.fillSelection(WorldEditor.palette()),
+			"Replace  R", WorldEditor::replaceInSelection);
+		return buttons(x, y, w,
+			"Delete  X", () -> WorldEditor.fillSelection(Blocks.AIR.defaultBlockState()),
+			"Restore", () -> WorldEditor.fillSelection(null)) - 3;
 	}
 
 	private float rules(float x, float y, float w) {
@@ -770,14 +711,10 @@ public class EditorScreen extends Screen {
 		}
 		float h = Math.min(rules.size(), 5) * RULE_ROW + 4;
 		SignatureLook.control(g, x, y, w, h, false, false);
-		rulesX = x;
-		rulesY = y;
-		rulesW = w;
-		rulesH = h;
+		this.rules = new Rect(x, y, w, h);
 		rulesScroll = Mth.clamp(rulesScroll, 0, Math.max(0, rules.size() * RULE_ROW + 4 - h));
-		float[] outer = window;
-		float top = Math.max(y + 1, outer[1]);
-		window = new float[] {x, top, w, Math.max(0, Math.min(y + h - 1, outer[1] + outer[3]) - top)};
+		Rect outer = window;
+		window = new Rect(x, y + 1, w, h - 2).cut(outer);
 		boolean clipped = GuiDraw.scissor(g, x, y + 1, w, h - 2);
 		for (int i = 0; i < rules.size(); i++) {
 			GhostBlocks.Rule rule = rules.get(i);
@@ -799,8 +736,7 @@ public class EditorScreen extends Screen {
 			float cy = ry + RULE_ROW / 2f;
 			GuiDraw.stroke(g, cx - 2.2f, cy - 2.2f, cx + 2.2f, cy + 2.2f, 1f, color);
 			GuiDraw.stroke(g, cx - 2.2f, cy + 2.2f, cx + 2.2f, cy - 2.2f, 1f, color);
-			Block from = rule.from;
-			addHit(bx, ry, RULE_ROW - 2, RULE_ROW, () -> WorldEditor.removeRule(from));
+			addHit(bx, ry, RULE_ROW - 2, RULE_ROW, () -> WorldEditor.removeRule(rule.from));
 		}
 		window = outer;
 		if (clipped) {
@@ -818,22 +754,19 @@ public class EditorScreen extends Screen {
 	}
 
 	private float wrapText(String text, float x, float y, float w, int color) {
-		StringBuilder row = new StringBuilder();
+		String row = "";
 		for (String word : text.split(" ")) {
 			String next = row.isEmpty() ? word : row + " " + word;
-			if (sw(next) > w && !row.isEmpty()) {
-				small(row.toString(), x, y, 10, color);
+			if (!row.isEmpty() && sw(next) > w) {
+				small(row, x, y, 10, color);
 				y += 10;
-				row = new StringBuilder(word);
+				row = word;
 			} else {
-				row = new StringBuilder(next);
+				row = next;
 			}
 		}
-		if (!row.isEmpty()) {
-			small(row.toString(), x, y, 10, color);
-			y += 10;
-		}
-		return y;
+		small(row, x, y, 10, color);
+		return y + 10;
 	}
 
 	// ------------------------------------------------------------------ block browser
@@ -887,11 +820,7 @@ public class EditorScreen extends Screen {
 			cy += catRow;
 		}
 		GuiDraw.fillSmooth(g, x + catW, bodyY, GuiDraw.pixel(), bodyH, SignatureLook.LINE);
-		gridX = x + catW + 4;
-		gridY = bodyY;
-		gridW = w - catW - 8;
-		gridH = bodyH;
-		drawGrid();
+		drawGrid(x + catW + 4, bodyY, w - catW - 8, bodyH);
 		if (tip != null) {
 			tooltip(tip, tipX, y - 12);
 		}
@@ -915,47 +844,41 @@ public class EditorScreen extends Screen {
 		addHit(x, y, w, h, () -> searchFocused = true);
 	}
 
-	private void drawGrid() {
+	private void drawGrid(float x, float y, float w, float h) {
+		grid = new Rect(x, y, w, h);
 		List<BlockState> blocks = filtered();
-		int cols = Math.max(1, (int) ((gridW - 2) / (CELL + 1)));
+		int cols = Math.max(1, (int) ((w - 2) / (CELL + 1)));
 		int rows = (blocks.size() + cols - 1) / cols;
-		float maxScroll = Math.max(0, rows * (CELL + 1) + 5 - gridH);
-		scroll = Mth.clamp(scroll, 0, maxScroll);
+		scroll = Mth.clamp(scroll, 0, Math.max(0, rows * (CELL + 1) + 5 - h));
 		if (blocks.isEmpty()) {
-			String none = clip(category == 5 && search.isBlank() ? "Blocks you choose show up here" : "Nothing matches \"" + search + "\"", gridW - 8, false);
-			txt(none, gridX + (gridW - tw(none)) / 2f, gridY, gridH, dim());
+			String none = clip(category == 5 && search.isBlank() ? "Blocks you choose show up here" : "Nothing matches \"" + search + "\"", w - 8, false);
+			txt(none, x + (w - tw(none)) / 2f, y, h, dim());
 			return;
 		}
-		boolean clipped = GuiDraw.scissor(g, gridX, gridY, gridW, gridH);
-		window = new float[] {gridX, gridY, gridW, gridH};
+		boolean clipped = GuiDraw.scissor(g, x, y, w, h);
+		window = grid;
 		int first = (int) (scroll / (CELL + 1));
-		int last = Math.min(rows - 1, (int) ((scroll + gridH) / (CELL + 1)) + 1);
+		int last = Math.min(rows - 1, (int) ((scroll + h) / (CELL + 1)) + 1);
 		Block current = WorldEditor.palette().getBlock();
 		BlockState hovered = null;
 		float hoverX = 0;
 		float hoverY = 0;
-		for (int row = first; row <= last; row++) {
-			for (int col = 0; col < cols; col++) {
-				int index = row * cols + col;
-				if (index >= blocks.size()) {
-					break;
-				}
-				BlockState state = blocks.get(index);
-				float bx = gridX + 1 + col * (CELL + 1);
-				float by = Math.round(gridY + 3 + row * (CELL + 1) - scroll);
-				boolean hover = hot(bx, by, CELL, CELL);
-				boolean on = state.getBlock() == current;
-				if (on || hover) {
-					SignatureLook.control(g, bx, by, CELL, CELL, hover, on);
-				}
-				if (hover) {
-					hovered = state;
-					hoverX = bx;
-					hoverY = by;
-				}
-				g.item(EditorHud.icon(state), (int) bx + 1, (int) by + 1);
-				addHit(bx, by, CELL, CELL, () -> choose(state));
+		for (int index = first * cols; index < Math.min(blocks.size(), (last + 1) * cols); index++) {
+			BlockState state = blocks.get(index);
+			float bx = x + 1 + index % cols * (CELL + 1);
+			float by = Math.round(y + 3 + index / cols * (CELL + 1) - scroll);
+			boolean hover = hot(bx, by, CELL, CELL);
+			boolean on = state.getBlock() == current;
+			if (on || hover) {
+				SignatureLook.control(g, bx, by, CELL, CELL, hover, on);
 			}
+			if (hover) {
+				hovered = state;
+				hoverX = bx;
+				hoverY = by;
+			}
+			g.item(EditorHud.icon(state), (int) bx + 1, (int) by + 1);
+			addHit(bx, by, CELL, CELL, () -> choose(state));
 		}
 		window = null;
 		if (clipped) {
@@ -969,9 +892,9 @@ public class EditorScreen extends Screen {
 	private void choose(BlockState state) {
 		WorldEditor.setPalette(WorldEditor.slot(), state);
 		RECENT.remove(state);
-		RECENT.add(0, state);
-		while (RECENT.size() > 40) {
-			RECENT.remove(RECENT.size() - 1);
+		RECENT.addFirst(state);
+		if (RECENT.size() > 40) {
+			RECENT.removeLast();
 		}
 		if (category == 5) {
 			shownFor = null;
@@ -985,35 +908,27 @@ public class EditorScreen extends Screen {
 			return shown;
 		}
 		shownFor = key;
-		List<BlockState> out = new ArrayList<>();
+		shown = new ArrayList<>();
 		for (BlockState state : category == 5 ? RECENT : blocks()) {
 			String id = WorldEditor.id(state.getBlock());
-			if (!query.isEmpty() && !id.replace('_', ' ').contains(query) && !id.contains(query)
-				&& !WorldEditor.name(state).toLowerCase(Locale.ROOT).contains(query)) {
-				continue;
+			boolean matches = id.replace('_', ' ').contains(query) || id.contains(query)
+				|| WorldEditor.name(state).toLowerCase(Locale.ROOT).contains(query);
+			if (matches && (category == 0 || category == 5 || category(id) == category)) {
+				shown.add(state);
 			}
-			if (category != 0 && category != 5 && category(id) != category) {
-				continue;
-			}
-			out.add(state);
 		}
-		shown = out;
-		return out;
+		return shown;
 	}
 
 	private static List<BlockState> blocks() {
 		if (allBlocks == null) {
-			List<BlockState> out = new ArrayList<>();
-			out.add(Blocks.AIR.defaultBlockState());
-			out.add(Blocks.WATER.defaultBlockState());
-			out.add(Blocks.LAVA.defaultBlockState());
+			allBlocks = new ArrayList<>(List.of(
+				Blocks.AIR.defaultBlockState(), Blocks.WATER.defaultBlockState(), Blocks.LAVA.defaultBlockState()));
 			for (Block block : BuiltInRegistries.BLOCK) {
-				if (block == Blocks.AIR || block == Blocks.WATER || block == Blocks.LAVA || block.asItem() == Items.AIR) {
-					continue;
+				if (block.asItem() != Items.AIR) {
+					allBlocks.add(block.defaultBlockState());
 				}
-				out.add(block.defaultBlockState());
 			}
-			allBlocks = out;
 		}
 		return allBlocks;
 	}
@@ -1026,6 +941,9 @@ public class EditorScreen extends Screen {
 	private static final String[] LIGHT = {"lantern", "glowstone", "torch", "lamp", "froglight", "shroomlight", "campfire", "beacon", "end_rod",
 		"sea_pickle", "glow_lichen", "light"};
 
+	/** Made of a natural material, but a building block all the same. */
+	private static final String[] WORKED = {"brick", "polished", "stairs", "slab", "wall", "planks", "tiles"};
+
 	private static int category(String id) {
 		if (has(id, LIGHT)) {
 			return 4;
@@ -1033,11 +951,7 @@ public class EditorScreen extends Screen {
 		if (has(id, COLOR)) {
 			return 3;
 		}
-		if (has(id, NATURE) && !id.contains("brick") && !id.contains("polished") && !id.contains("stairs") && !id.contains("slab")
-			&& !id.contains("wall") && !id.contains("planks") && !id.contains("tiles")) {
-			return 2;
-		}
-		return 1;
+		return has(id, NATURE) && !has(id, WORKED) ? 2 : 1;
 	}
 
 	private static boolean has(String id, String[] parts) {
@@ -1052,17 +966,9 @@ public class EditorScreen extends Screen {
 	// ------------------------------------------------------------------ status bar
 
 	private void drawStatus(float x, float y, float w) {
-		String hint = switch (WorldEditor.tool()) {
-			case BUILD -> "LMB place · Ctrl LMB remove · MMB pick · RMB look · WASD fly · Ctrl Z undo";
-			case SELECT -> "LMB drag select · F fill · R replace · X delete · Alt X restore · C deselect";
-			case SWAP -> "LMB replace hovered block · Ctrl LMB show the real block · hold to drag · MMB pick";
-			case WAND -> "LMB connected blocks · Ctrl LMB every block of that type · Shift adds · F fill · R replace · X delete";
-			case PAINT -> "LMB paint · Ctrl LMB erase · [ ] brush · RMB look · WASD fly";
-			case REPLACE -> "LMB replace every block of that type · Ctrl LMB undo it · RMB look";
-		};
-		if (WorldEditor.looking()) {
-			hint = "Looking around · WASD fly · Space/Shift up/down · let go of RMB to return";
-		}
+		String hint = WorldEditor.looking()
+			? "Looking around · WASD fly · Space/Shift up/down · let go of RMB to return"
+			: WorldEditor.tool().hint;
 		String right = "N panel · Esc exits";
 		small(clip(hint, w - sw(right) - 16, true), x, y, STATUS_H, dim());
 		small(right, x + w - sw(right), y, STATUS_H, dim());
@@ -1075,20 +981,16 @@ public class EditorScreen extends Screen {
 		scroll = 0;
 	}, 40);
 
-	private boolean inViewport(double x, double y) {
-		return GuiDraw.hovered(x, y, viewX, viewY, viewW, viewH);
-	}
-
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
 		double mx = event.x();
 		double my = event.y();
-		if (inViewport(mx, my)) {
+		if (viewport.contains(mx, my)) {
 			searchFocused = false;
 			confirmClear = false;
 			int which = MouseButtons.left(event) ? 0 : MouseButtons.right(event) ? 1 : MouseButtons.middle(event) ? 2 : -1;
 			if (which >= 0) {
-				WorldEditor.cursor(mx / Math.max(1, width), my / Math.max(1, height));
+				WorldEditor.overViewport(true);
 				WorldEditor.viewportPress(which, event.hasControlDownWithQuirk(), event.hasShiftDown());
 			}
 			return true;
@@ -1101,11 +1003,9 @@ public class EditorScreen extends Screen {
 		searchFocused = false;
 		for (int i = hits.size() - 1; i >= 0; i--) {
 			Hit hit = hits.get(i);
-			if (hit.contains(mx, my)) {
+			if (hit.area.contains(mx, my)) {
 				hit.click.run();
-				if (wasConfirm && confirmClear) {
-					confirmClear = false;
-				}
+				confirmClear &= !wasConfirm;
 				if (!searchFocused && wasSearch) {
 					TextKeys.clear();
 				}
@@ -1129,19 +1029,19 @@ public class EditorScreen extends Screen {
 		if (scrollY == 0) {
 			return true;
 		}
-		if (GuiDraw.hovered(mouseX, mouseY, gridX, gridY, gridW, gridH)) {
+		if (grid.contains(mouseX, mouseY)) {
 			scroll -= (float) scrollY * (CELL + 1) * 2;
 			return true;
 		}
-		if (GuiDraw.hovered(mouseX, mouseY, rulesX, rulesY, rulesW, rulesH) && GhostBlocks.rules().size() * RULE_ROW + 4 > rulesH) {
+		if (rules.contains(mouseX, mouseY) && GhostBlocks.rules().size() * RULE_ROW + 4 > rules.h) {
 			rulesScroll -= (float) scrollY * RULE_ROW;
 			return true;
 		}
-		if (panelOpen && GuiDraw.hovered(mouseX, mouseY, panelX, panelY, PANEL_W, panelH)) {
+		if (panelOpen && panel.contains(mouseX, mouseY)) {
 			panelScroll -= (float) scrollY * 16;
 			return true;
 		}
-		if (inViewport(mouseX, mouseY)) {
+		if (viewport.contains(mouseX, mouseY)) {
 			WorldEditor.viewportScroll(scrollY, ctrlDown());
 			return true;
 		}
@@ -1179,20 +1079,28 @@ public class EditorScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		if (!searchFocused || !event.isAllowedChatCharacter()) {
-			return true;
-		}
 		String typed = event.codepointAsString();
-		if (typed.isEmpty() || typed.charAt(0) < 32) {
-			return true;
+		if (searchFocused && event.isAllowedChatCharacter() && !typed.isEmpty() && typed.charAt(0) >= 32) {
+			TextKeys.type(typed, searchField);
 		}
-		TextKeys.type(typed, searchField);
 		return true;
 	}
 
-	private record Hit(float x, float y, float w, float h, Runnable click) {
+	private record Rect(float x, float y, float w, float h) {
+		static final Rect NONE = new Rect(0, 0, 0, 0);
+
 		boolean contains(double mx, double my) {
-			return mx >= x && mx <= x + w && my >= y && my <= y + h;
+			return GuiDraw.hovered(mx, my, x, y, w, h);
 		}
+
+		/** The part of it inside {@code other}; empty (no size) when there is none. */
+		Rect cut(Rect other) {
+			float left = Math.max(x, other.x);
+			float top = Math.max(y, other.y);
+			return new Rect(left, top, Math.min(x + w, other.x + other.w) - left, Math.max(0, Math.min(y + h, other.y + other.h) - top));
+		}
+	}
+
+	private record Hit(Rect area, Runnable click) {
 	}
 }

@@ -5,8 +5,10 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+import dev.stray.client.dungeon.PositionAlerts.Area;
 import dev.stray.client.util.MathArgument;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -17,6 +19,7 @@ import net.minecraft.core.BlockPos;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
 /**
@@ -44,7 +47,7 @@ public final class PositionAlertCommands {
 		var here = ClientCommands.literal("here").then(radiusArg().then(nameArg().executes(c -> say(c.getSource(),
 			() -> addHere(message, name(c), block(c, "radius"))))));
 		var remove = ClientCommands.literal("remove").then(ClientCommands.argument("which", StringArgumentType.greedyString())
-			.suggests(suggest(PositionAlertCommands::removeSuggestions))
+			.suggests(PositionAlertCommands::suggestAreas)
 			.executes(c -> say(c.getSource(), () -> remove(StringArgumentType.getString(c, "which")))));
 		return ClientCommands.literal(name)
 			.executes(c -> open())
@@ -93,13 +96,11 @@ public final class PositionAlertCommands {
 		if (name.isEmpty()) {
 			return message ? "§cType the message." : "§cGive the position a name.";
 		}
-		List<PositionAlerts.Area> areas = StrayConfig.get().positionAreas;
-		for (PositionAlerts.Area area : areas) {
-			if (area.name.trim().equalsIgnoreCase(name)) {
-				return "§cThere's already a position called \"" + name + "\". Remove it first.";
-			}
+		List<Area> areas = StrayConfig.get().positionAreas;
+		if (indexOf(name) >= 0) {
+			return "§cThere's already a position called \"" + name + "\". Remove it first.";
 		}
-		PositionAlerts.Area area = new PositionAlerts.Area();
+		Area area = new Area();
 		area.name = name;
 		if (message) {
 			area.message = name;
@@ -128,13 +129,13 @@ public final class PositionAlertCommands {
 	}
 
 	private static String list() {
-		List<PositionAlerts.Area> areas = StrayConfig.get().positionAreas;
+		List<Area> areas = StrayConfig.get().positionAreas;
 		if (areas.isEmpty()) {
 			return "No positions yet. §7/posalert opens the menu to place one.";
 		}
 		StringBuilder out = new StringBuilder("Positions:");
 		for (int i = 0; i < areas.size(); i++) {
-			PositionAlerts.Area area = areas.get(i);
+			Area area = areas.get(i);
 			out.append("\n§7").append(i + 1).append(". §f").append(area.name.isBlank() ? "(no name)" : area.name)
 				.append(" §7").append(area.from).append(" to ").append(area.to);
 		}
@@ -148,11 +149,21 @@ public final class PositionAlertCommands {
 		return "Removed all " + count + " position" + (count == 1 ? "" : "s") + ".";
 	}
 
+	private static int indexOf(String name) {
+		List<Area> areas = StrayConfig.get().positionAreas;
+		for (int i = 0; i < areas.size(); i++) {
+			if (areas.get(i).label().trim().equalsIgnoreCase(name)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
 	/** "#2", "#2-Name", "2" or the name. */
 	private static String remove(String raw) {
-		List<PositionAlerts.Area> areas = StrayConfig.get().positionAreas;
+		List<Area> areas = StrayConfig.get().positionAreas;
 		String input = raw.trim();
-		int index = -1;
+		int index;
 		String number = input.startsWith("#") ? input.substring(1) : input;
 		int dash = number.indexOf('-');
 		if (dash > 0) {
@@ -161,40 +172,26 @@ public final class PositionAlertCommands {
 		try {
 			index = Integer.parseInt(number.trim()) - 1;
 		} catch (NumberFormatException ignored) {
-			for (int i = 0; i < areas.size(); i++) {
-				if (areas.get(i).label().trim().equalsIgnoreCase(input)) {
-					index = i;
-					break;
-				}
-			}
+			index = indexOf(input);
 		}
 		if (index < 0 || index >= areas.size()) {
 			return "§cNo position \"" + input + "\". §7/posalert list";
 		}
-		PositionAlerts.Area removed = areas.remove(index);
+		Area removed = areas.remove(index);
 		StrayConfig.get().save();
 		return "Removed position #" + (index + 1) + " \"" + removed.name + "\".";
 	}
 
-	private static List<String> removeSuggestions() {
-		List<PositionAlerts.Area> areas = StrayConfig.get().positionAreas;
-		List<String> out = new java.util.ArrayList<>();
+	private static CompletableFuture<Suggestions> suggestAreas(CommandContext<FabricClientCommandSource> context, SuggestionsBuilder builder) {
+		String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
+		List<Area> areas = StrayConfig.get().positionAreas;
 		for (int i = 0; i < areas.size(); i++) {
-			out.add("#" + (i + 1) + "-" + areas.get(i).name.trim());
-		}
-		return out;
-	}
-
-	private static SuggestionProvider<FabricClientCommandSource> suggest(Supplier<List<String>> names) {
-		return (context, builder) -> {
-			String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
-			for (String name : names.get()) {
-				if (name.toLowerCase(Locale.ROOT).contains(typed)) {
-					builder.suggest(name);
-				}
+			String name = "#" + (i + 1) + "-" + areas.get(i).name.trim();
+			if (name.toLowerCase(Locale.ROOT).contains(typed)) {
+				builder.suggest(name);
 			}
-			return builder.buildFuture();
-		};
+		}
+		return builder.buildFuture();
 	}
 
 	private static int say(FabricClientCommandSource source, Supplier<String> action) {

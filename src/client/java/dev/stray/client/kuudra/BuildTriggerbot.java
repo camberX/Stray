@@ -1,14 +1,13 @@
 package dev.stray.client.kuudra;
 
 import dev.stray.client.combat.OdinClicks;
+import dev.stray.client.dungeon.AlignTriggerbot;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.decoration.ArmorStand;
 
-import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,34 +28,22 @@ public final class BuildTriggerbot {
 	public static void beforeKeybinds(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
 		LocalPlayer player = client.player;
-		if (!config.kuudraBuildTriggerbot || player == null || client.level == null) {
-			return;
-		}
-		if (client.gui.screen() != null || player.isSpectator() || !player.isShiftKeyDown()) {
-			return;
-		}
-		if (Kuudra.phase != Kuudra.Phase.BUILD || !Kuudra.inKuudra() || !nearUnfinishedPile(client, player)) {
-			return;
-		}
 		long now = System.currentTimeMillis();
-		if (now < nextClickMs) {
+		if (!config.kuudraBuildTriggerbot || player == null || client.level == null
+			|| client.gui.screen() != null || player.isSpectator() || !player.isShiftKeyDown()
+			|| Kuudra.phase != Kuudra.Phase.BUILD || now < nextClickMs || !Kuudra.inKuudra()
+			|| client.level.getEntitiesOfClass(ArmorStand.class, player.getBoundingBox().inflate(RANGE, 4.0, RANGE), BuildTriggerbot::unfinishedPile).isEmpty()) {
 			return;
 		}
-		long delay = Math.max(50, config.kuudraBuildDelay);
-		long spread = Math.max(2, delay / 4);
-		nextClickMs = now + delay + ThreadLocalRandom.current().nextLong(-spread / 2, spread + 1);
+		nextClickMs = now + AlignTriggerbot.vary(Math.max(50, config.kuudraBuildDelay));
 		OdinClicks.leftClick();
 	}
 
-	private static boolean nearUnfinishedPile(Minecraft client, LocalPlayer player) {
-		List<ArmorStand> stands = client.level.getEntitiesOfClass(ArmorStand.class, player.getBoundingBox().inflate(RANGE, 4.0, RANGE),
-			stand -> stand.hasCustomName() && stand.getCustomName() != null);
-		for (ArmorStand stand : stands) {
-			Matcher matcher = PROGRESS.matcher(Text.strip(stand.getCustomName().getString()));
-			if (matcher.find() && Integer.parseInt(matcher.group(1)) < 100) {
-				return true;
-			}
+	private static boolean unfinishedPile(ArmorStand stand) {
+		if (!stand.hasCustomName()) {
+			return false;
 		}
-		return false;
+		Matcher matcher = PROGRESS.matcher(Text.strip(stand.getCustomName().getString()));
+		return matcher.find() && Integer.parseInt(matcher.group(1)) < 100;
 	}
 }

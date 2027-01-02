@@ -3,6 +3,7 @@ package dev.stray.client.dungeon;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.MenuLayouts;
@@ -31,7 +32,6 @@ public final class P3StartTimer {
 	private static final float NUMBER_H = 8f * SIZE;
 	private static final int LABEL = 0xFFC9CED4;
 	private static final String P2_START = "[BOSS] Storm: Pathetic Maxor, just like expected.";
-	private static final String P3_START = "[BOSS] Goldor: Who dares trespass into my domain?";
 
 	private static boolean inP2;
 	private static boolean stormDead;
@@ -44,7 +44,7 @@ public final class P3StartTimer {
 		if (P2_START.equals(plain)) {
 			reset();
 			inP2 = true;
-		} else if (P3_START.equals(plain)) {
+		} else if (TerminalHighlight.GOLDOR.equals(plain)) {
 			inP2 = false;
 		}
 	}
@@ -52,7 +52,6 @@ public final class P3StartTimer {
 	public static void onSound(SoundEvent sound, float volume, float pitch) {
 		if (inP2 && !stormDead && sound == SoundEvents.WITHER_HURT && volume == 15.0f && pitch == 1.0f) {
 			stormDead = true;
-			ticks = TOTAL_TICKS;
 		}
 	}
 
@@ -76,11 +75,7 @@ public final class P3StartTimer {
 	}
 
 	private static String text(int left) {
-		return switch (format()) {
-			case 1 -> String.format(Locale.ROOT, "%.1fs", left * 0.05);
-			case 2 -> Integer.toString(left);
-			default -> String.format(Locale.ROOT, "%.2fs", left * 0.05);
-		};
+		return format() == 2 ? Integer.toString(left) : String.format(Locale.ROOT, format() == 1 ? "%.1fs" : "%.2fs", left * 0.05);
 	}
 
 	private static int format() {
@@ -93,12 +88,8 @@ public final class P3StartTimer {
 
 	/** As wide as the widest time, so the number stays in place while it counts. */
 	public static float width(Font font) {
-		float digit = digit(font);
-		float number = switch (format()) {
-			case 1 -> digit * 2 + big(font, ".") + big(font, "s");
-			case 2 -> digit * 2;
-			default -> digit * 3 + big(font, ".") + big(font, "s");
-		};
+		float digits = digit(font) * (format() == 0 ? 3 : 2);
+		float number = format() == 2 ? digits : digits + big(font, ".") + big(font, "s");
 		return Math.max(number, font.width(MenuFont.hudText(label())));
 	}
 
@@ -140,7 +131,7 @@ public final class P3StartTimer {
 		}
 		int left = example ? 37 : ticks;
 		Font font = client.font;
-		HudLayout.apply(graphics, font, HudLayout.Id.P3_START, () -> draw(graphics, font, left));
+		HudLayout.apply(graphics, font, Id.P3_START, () -> draw(graphics, font, left));
 	}
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, int left) {

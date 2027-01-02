@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import dev.stray.client.ui.ChatChrome;
 import dev.stray.client.ui.MenuChrome;
+import dev.stray.client.ui.MenuLayouts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -33,14 +34,13 @@ public abstract class EditBoxMixin {
 				return;
 			}
 		}
-		if (!MenuChrome.enabled() || !self.isBordered()) {
-			return;
+		if (MenuChrome.enabled() && self.isBordered()) {
+			if (MenuLayouts.active()) {
+				MenuLayouts.field(graphics, self);
+			} else {
+				MenuChrome.field(graphics, self);
+			}
 		}
-		if (dev.stray.client.ui.MenuLayouts.active()) {
-			dev.stray.client.ui.MenuLayouts.field(graphics, self);
-			return;
-		}
-		MenuChrome.field(graphics, self);
 	}
 
 	@WrapOperation(

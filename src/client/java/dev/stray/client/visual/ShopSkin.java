@@ -3,14 +3,11 @@ package dev.stray.client.visual;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
-import net.minecraft.world.entity.player.PlayerModelType;
 import net.minecraft.world.entity.player.PlayerSkin;
 
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -38,10 +35,7 @@ public final class ShopSkin {
 		volatile boolean slim;
 		volatile ClientAsset.Texture asset;
 		volatile boolean loading;
-		PlayerSkin patched;
-		PlayerSkin patchedFrom;
-		ClientAsset.Texture patchedAsset;
-		boolean patchedSlim;
+		final CustomSkin.Patched patched = new CustomSkin.Patched();
 	}
 
 	/** From the cosmetic status: an empty hash means no Stray skin. */
@@ -89,33 +83,23 @@ public final class ShopSkin {
 			return skin;
 		}
 		synchronized (entry) {
-			if (entry.patched == null || entry.patchedFrom != skin || entry.patchedAsset != entry.asset || entry.patchedSlim != entry.slim) {
-				entry.patched = new PlayerSkin(entry.asset, skin.cape(), skin.elytra(), entry.slim ? PlayerModelType.SLIM : PlayerModelType.WIDE, skin.secure());
-				entry.patchedFrom = skin;
-				entry.patchedAsset = entry.asset;
-				entry.patchedSlim = entry.slim;
-			}
-			return entry.patched;
+			return entry.patched.with(skin, entry.asset, entry.slim);
 		}
 	}
 
 	private static void download(UUID uuid, Entry entry, String hash) {
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + "/skins/" + uuid + ".png?h=" + hash))
-				.timeout(Duration.ofSeconds(12))
-				.header("User-Agent", "Stray")
-				.GET()
-				.build();
+			HttpRequest request = Images.request(BASE + "/skins/" + uuid + ".png?h=" + hash, 12).build();
 			HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
 			byte[] body = response.body();
-			if (response.statusCode() != 200 || body == null || body.length > MAX_BYTES) {
-				entry.loading = false;
+			if (response.statusCode() == 200 && body != null && body.length <= MAX_BYTES) {
+				install(uuid, entry, body, hash);
 				return;
 			}
-			install(uuid, entry, body, hash);
-		} catch (Exception exception) {
-			entry.loading = false;
+		} catch (Exception ignored) {
+			// Tried again with the next status.
 		}
+		entry.loading = false;
 	}
 
 	private static void install(UUID uuid, Entry entry, byte[] png, String hash) {
@@ -138,10 +122,7 @@ public final class ShopSkin {
 				return;
 			}
 			try {
-				// One id per player: registering again frees the previous skin's texture.
-				Identifier id = textureId(uuid);
-				Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "stray-shop-skin-" + uuid, ready));
-				entry.asset = new ClientAsset.ResourceTexture(id, id);
+				entry.asset = Images.register(textureId(uuid), "stray-shop-skin-" + uuid, ready);
 			} catch (Exception exception) {
 				ready.close();
 			}
@@ -150,6 +131,6 @@ public final class ShopSkin {
 	}
 
 	private static Identifier textureId(UUID uuid) {
-		return Stray.id("shop_skin/" + uuid.toString().replace("-", ""));
+		return Images.playerTexture("shop_skin", uuid);
 	}
 }

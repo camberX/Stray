@@ -2,21 +2,18 @@ package dev.stray.client.ui;
 
 import dev.stray.client.item.AutoPet;
 import dev.stray.client.item.ChatTrigger;
-import dev.stray.client.render.GuiDraw;
-import dev.stray.client.util.TextFit;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /** Auto pet setup: chat messages, and the pet each one swaps to. */
 public class AutoPetScreen extends ChatTriggerScreen {
 	private String hoveredPet = "";
 
 	public AutoPetScreen(Screen parent) {
-		super("Auto pet", "auto-pet", parent);
+		super("pet", parent);
 	}
 
 	@Override
@@ -25,18 +22,13 @@ public class AutoPetScreen extends ChatTriggerScreen {
 	}
 
 	@Override
-	protected List<ChatTrigger> triggers() {
+	protected List<ChatTrigger> setup() {
 		return AutoPet.setup().triggers;
 	}
 
 	@Override
 	protected ItemStack icon(String pick) {
 		return AutoPet.icon(pick);
-	}
-
-	@Override
-	protected String nothingPicked() {
-		return "No pet picked";
 	}
 
 	@Override
@@ -50,34 +42,19 @@ public class AutoPetScreen extends ChatTriggerScreen {
 			button("Open pets menu", x, y, w, Style.PRIMARY, AutoPet::openPetsMenu);
 			return y + BUTTON;
 		}
-		List<Map.Entry<String, AutoPet.Pet>> all = new ArrayList<>(setup.pets.entrySet());
-		float step = CELL + CELL_GAP;
-		int lines = (all.size() + COLS - 1) / COLS;
-		float after = 8f + 12f + 12f + 4f + BUTTON;
-		int fits = Math.max(2, (int) ((room(y, after) + CELL_GAP) / step));
-		float h = Math.min(lines, Math.min(rows, fits)) * step - CELL_GAP;
-		float top = y;
-		scrollArea("pets", x, y, lines * step - CELL_GAP > h ? w + 6f : w, h, (ax, ay, aw) -> {
-			for (int i = 0; i < all.size(); i++) {
-				String key = all.get(i).getKey();
-				float cx = ax + (i % COLS) * step;
-				float cy = ay + (i / COLS) * step;
-				if (cy + CELL < top || cy > top + h) {
-					continue;
-				}
-				slot(AutoPet.icon(key), cx, cy, CELL, key.equals(pick), null, () -> pick(key));
-				if (mouseY >= top && mouseY < top + h && hovered(cx, cy, CELL, CELL)) {
-					hoveredPet = key;
-				}
+		List<String> keys = new ArrayList<>(setup.pets.keySet());
+		y = grid("pets", keys.size(), COLS, CELL, CELL, rows, x, y, w, (i, cx, cy, hot) -> {
+			String key = keys.get(i);
+			slot(AutoPet.icon(key), cx, cy, CELL, key.equals(pick), null, () -> pick(key));
+			if (hot) {
+				hoveredPet = key;
 			}
-			return ay + lines * step - CELL_GAP;
 		});
-		y += h + 8f;
 		AutoPet.Pet shown = setup.pets.get(hoveredPet.isEmpty() ? pick : hoveredPet);
 		if (shown == null) {
 			hint("Click the pet to swap to.", x, y, w, false);
 		} else {
-			GuiDraw.small(graphics, font, TextFit.small(font, shown.name, (int) w), x, y, AutoPet.color(shown));
+			smallFit(shown.name, w, x, y, AutoPet.color(shown));
 		}
 		y += 12f;
 		int seen = AutoPet.pagesSeen();

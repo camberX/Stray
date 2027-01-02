@@ -67,13 +67,11 @@ public final class HotmRecorder {
 
 	public static void tick(Minecraft client) {
 		if (!on()) {
-			if (out != null) {
-				close();
-			}
+			close();
 			return;
 		}
 		String title = client.gui.screen() instanceof AbstractContainerScreen<?> screen
-			? Text.strip(screen.getTitle().getString()).trim() : "";
+			? plain(screen.getTitle()) : "";
 		if (!title.equals(lastTitle)) {
 			if (title.equals(TITLE) || lastTitle.equals(TITLE)) {
 				write(title.isEmpty() ? "MENU closed (was \"" + lastTitle + "\")" : "MENU open \"" + title + "\"");
@@ -95,10 +93,7 @@ public final class HotmRecorder {
 		for (int i = 0; i < end; i++) {
 			String now = describe(menu.slots.get(i).getItem());
 			String before = slots.put(i, now);
-			if (before == null && now.isEmpty()) {
-				continue;
-			}
-			if (before == null ? !now.isEmpty() : !before.equals(now)) {
+			if (!now.equals(before == null ? "" : before)) {
 				write((fresh || before == null ? "  slot " : "CHANGE slot ") + i + ": " + (now.isEmpty() ? "(empty)" : now));
 			}
 		}
@@ -111,7 +106,7 @@ public final class HotmRecorder {
 		}
 		Minecraft client = Minecraft.getInstance();
 		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)
-			|| !Text.strip(screen.getTitle().getString()).trim().equals(TITLE)) {
+			|| !plain(screen.getTitle()).equals(TITLE)) {
 			return;
 		}
 		AbstractContainerMenu menu = screen.getMenu();
@@ -127,29 +122,25 @@ public final class HotmRecorder {
 	}
 
 	private static String name(ItemStack stack) {
-		return stack.isEmpty() ? "" : Text.strip(stack.getHoverName().getString()).trim();
+		return stack.isEmpty() ? "" : plain(stack.getHoverName());
+	}
+
+	private static String plain(Component text) {
+		return Text.strip(text.getString()).trim();
 	}
 
 	private static String describe(ItemStack stack) {
 		if (stack.isEmpty()) {
 			return "";
 		}
-		StringBuilder text = new StringBuilder(name(stack));
-		text.append(" x").append(stack.getCount());
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore != null) {
-			List<String> lines = new ArrayList<>();
-			for (Component line : lore.lines()) {
-				String plain = Text.strip(line.getString()).trim();
-				if (!plain.isEmpty()) {
-					lines.add(plain);
-				}
-			}
-			if (!lines.isEmpty()) {
-				text.append(" | ").append(String.join(" / ", lines));
+		List<String> lines = new ArrayList<>();
+		for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
+			String plain = plain(line);
+			if (!plain.isEmpty()) {
+				lines.add(plain);
 			}
 		}
-		return text.toString();
+		return name(stack) + " x" + stack.getCount() + (lines.isEmpty() ? "" : " | " + String.join(" / ", lines));
 	}
 
 	private static void write(String line) {

@@ -2,13 +2,16 @@ package dev.stray.client.dungeon.autoleap;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.dungeon.autoleap.F7Phase.Phase;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.mixin.MultiPlayerGameModeInvoker;
 import dev.stray.client.net.SlotGuard;
-import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 
 import java.util.Set;
 
@@ -47,12 +50,14 @@ public final class AutoCrit {
 			reset();
 			return;
 		}
-		boolean nowDrawing = player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem()));
+		boolean nowDrawing = drawsBow(player);
 		// Drawn last tick, not now, still holding it: the use key was let go last tick (the shot).
 		if (armorNext) {
 			armor(client);
 		} else if (drawing && !nowDrawing && DEATH_BOW.equals(ItemIds.skyblockId(player.getMainHandItem()))) {
-			released(client, player);
+			// The blade now, the armor command at the next tick start.
+			startSwap(client, player);
+			armorNext = true;
 		}
 		drawing = nowDrawing;
 		if (swapIn == 0) {
@@ -60,17 +65,21 @@ public final class AutoCrit {
 		}
 	}
 
+	private static boolean drawsBow(Player player) {
+		return player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem()));
+	}
+
 	/** releaseUsingItem HEAD: still drawing here. */
-	public static void beforeRelease(net.minecraft.world.entity.player.Player player) {
+	public static void beforeRelease(Player player) {
 		releasing = StrayConfig.get().autoCrit && StrayConfig.get().autoCritNoDelay && player == Minecraft.getInstance().player
-			&& player.isUsingItem() && DEATH_BOW.equals(ItemIds.skyblockId(player.getUseItem())) && active();
+			&& drawsBow(player) && active();
 	}
 
 	/**
 	 * releaseUsingItem RETURN (no-delay mode): the release just went out. The blade slot goes
 	 * out right behind it, then the armor command, all before anything else this tick.
 	 */
-	public static void afterRelease(net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode) {
+	public static void afterRelease(MultiPlayerGameMode gameMode) {
 		if (!releasing) {
 			return;
 		}
@@ -82,23 +91,19 @@ public final class AutoCrit {
 		}
 		// Seen here: the tick-start check must not fire again for this shot.
 		drawing = false;
-		swapIn = 0;
-		waited = 0;
-		swapBlade(client, player);
-		((dev.stray.client.mixin.MultiPlayerGameModeInvoker) gameMode).stray$ensureHasSentCarriedItem();
+		startSwap(client, player);
+		((MultiPlayerGameModeInvoker) gameMode).stray$ensureHasSentCarriedItem();
 		armor(client);
 	}
 
 	private static boolean active() {
-		return DevMode.on() || StrayConfig.get().autoCritAnywhere || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(F7Phase.Phase.P2);
+		return DevMode.on() || StrayConfig.get().autoCritAnywhere || F7Phase.inF7Boss() && SkyblockLocation.dungeonMaster && F7Phase.inPhase(Phase.P2);
 	}
 
-	private static void released(Minecraft client, LocalPlayer player) {
-		// The blade now, the armor command at the next tick start.
+	private static void startSwap(Minecraft client, LocalPlayer player) {
 		swapIn = 0;
 		waited = 0;
 		swapBlade(client, player);
-		armorNext = true;
 	}
 
 	/** One tick after the blade: queue the armor job and send its command right away. */
@@ -116,13 +121,14 @@ public final class AutoCrit {
 	}
 
 	private static void swapBlade(Minecraft client, LocalPlayer player) {
-		int slot = bladeSlot(player);
+		int slot = LeapRunner.hotbarSlot(player, stack -> {
+			String id = ItemIds.skyblockId(stack);
+			return id != null && WITHER_BLADES.contains(id);
+		});
 		if (slot < 0) {
-			message("§cAuto Crit: no wither blade in your hotbar.");
-			swapIn = -1;
-			return;
+			LeapRunner.tell("§cAuto Crit: no wither blade in your hotbar.");
 		}
-		if (player.getInventory().getSelectedSlot() == slot) {
+		if (slot < 0 || player.getInventory().getSelectedSlot() == slot) {
 			swapIn = -1;
 			return;
 		}
@@ -133,19 +139,8 @@ public final class AutoCrit {
 			}
 			return;
 		}
-		player.getInventory().setSelectedSlot(slot);
-		SlotGuard.markSwapped();
+		LeapRunner.select(player, slot);
 		swapIn = -1;
-	}
-
-	private static int bladeSlot(LocalPlayer player) {
-		for (int i = 0; i < 9; i++) {
-			String id = ItemIds.skyblockId(player.getInventory().getItem(i));
-			if (id != null && WITHER_BLADES.contains(id)) {
-				return i;
-			}
-		}
-		return -1;
 	}
 
 	private static void reset() {
@@ -154,12 +149,5 @@ public final class AutoCrit {
 		waited = 0;
 		armorNext = false;
 		releasing = false;
-	}
-
-	private static void message(String text) {
-		LocalPlayer player = Minecraft.getInstance().player;
-		if (player != null) {
-			player.sendSystemMessage(Chat.line(text));
-		}
 	}
 }

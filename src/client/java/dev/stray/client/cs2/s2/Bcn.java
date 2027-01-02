@@ -1,5 +1,7 @@
 package dev.stray.client.cs2.s2;
 
+import java.util.Arrays;
+
 /** CPU block-compression decoders (BC1, BC3, BC4, BC5, BC7) into RGBA8 (r,g,b,a byte order). */
 public final class Bcn {
 	private Bcn() {
@@ -10,26 +12,17 @@ public final class Bcn {
 		void decode(byte[] src, int off, byte[] out);
 	}
 
-	public static byte[] decode(byte[] src, int off, int w, int h, int blockBytes, BlockDecoder dec) {
+	public static byte[] decode(byte[] src, int w, int h, int blockBytes, BlockDecoder dec) {
 		byte[] rgba = new byte[w * h * 4];
 		byte[] block = new byte[64];
 		int bw = (w + 3) / 4;
 		int bh = (h + 3) / 4;
 		for (int by = 0; by < bh; by++) {
 			for (int bx = 0; bx < bw; bx++) {
-				dec.decode(src, off + (by * bw + bx) * blockBytes, block);
-				for (int py = 0; py < 4; py++) {
-					int y = by * 4 + py;
-					if (y >= h) {
-						break;
-					}
-					for (int px = 0; px < 4; px++) {
-						int x = bx * 4 + px;
-						if (x >= w) {
-							break;
-						}
-						System.arraycopy(block, (py * 4 + px) * 4, rgba, (y * w + x) * 4, 4);
-					}
+				dec.decode(src, (by * bw + bx) * blockBytes, block);
+				int x = bx * 4;
+				for (int py = 0; py < Math.min(4, h - by * 4); py++) {
+					System.arraycopy(block, py * 16, rgba, ((by * 4 + py) * w + x) * 4, Math.min(4, w - x) * 4);
 				}
 			}
 		}
@@ -40,37 +33,28 @@ public final class Bcn {
 		return (b[o] & 0xFF) | ((b[o + 1] & 0xFF) << 8);
 	}
 
+	/** A 565 color as 8-bit r, g, b and an opaque alpha. */
+	private static int[] rgb(int c) {
+		return new int[]{((c >> 11) & 31) * 255 / 31, ((c >> 5) & 63) * 255 / 63, (c & 31) * 255 / 31, 255};
+	}
+
 	/** BC1 color part; writes rgb and alpha (alpha=0 for punch-through when allowed). */
 	private static void color(byte[] s, int o, byte[] out, boolean bc1) {
 		int c0 = u16(s, o);
 		int c1 = u16(s, o + 2);
-		int[] r = new int[4], g = new int[4], b = new int[4], a = {255, 255, 255, 255};
-		r[0] = ((c0 >> 11) & 31) * 255 / 31;
-		g[0] = ((c0 >> 5) & 63) * 255 / 63;
-		b[0] = (c0 & 31) * 255 / 31;
-		r[1] = ((c1 >> 11) & 31) * 255 / 31;
-		g[1] = ((c1 >> 5) & 63) * 255 / 63;
-		b[1] = (c1 & 31) * 255 / 31;
-		if (c0 > c1 || !bc1) {
-			r[2] = (2 * r[0] + r[1]) / 3;
-			g[2] = (2 * g[0] + g[1]) / 3;
-			b[2] = (2 * b[0] + b[1]) / 3;
-			r[3] = (r[0] + 2 * r[1]) / 3;
-			g[3] = (g[0] + 2 * g[1]) / 3;
-			b[3] = (b[0] + 2 * b[1]) / 3;
-		} else {
-			r[2] = (r[0] + r[1]) / 2;
-			g[2] = (g[0] + g[1]) / 2;
-			b[2] = (b[0] + b[1]) / 2;
-			a[3] = 0;
+		int[][] c = {rgb(c0), rgb(c1), rgb(0), rgb(0)};
+		for (int k = 0; k < 3; k++) {
+			if (c0 > c1 || !bc1) {
+				c[2][k] = (2 * c[0][k] + c[1][k]) / 3;
+				c[3][k] = (c[0][k] + 2 * c[1][k]) / 3;
+			} else {
+				c[2][k] = (c[0][k] + c[1][k]) / 2;
+				c[3][3] = 0;
+			}
 		}
-		int bits = (s[o + 4] & 0xFF) | ((s[o + 5] & 0xFF) << 8) | ((s[o + 6] & 0xFF) << 16) | ((s[o + 7] & 0xFF) << 24);
-		for (int i = 0; i < 16; i++) {
-			int idx = (bits >>> (i * 2)) & 3;
-			out[i * 4] = (byte) r[idx];
-			out[i * 4 + 1] = (byte) g[idx];
-			out[i * 4 + 2] = (byte) b[idx];
-			out[i * 4 + 3] = (byte) a[idx];
+		int bits = u16(s, o + 4) | (u16(s, o + 6) << 16);
+		for (int i = 0; i < 64; i++) {
+			out[i] = (byte) c[(bits >>> (i / 4 * 2)) & 3][i & 3];
 		}
 	}
 
@@ -110,11 +94,9 @@ public final class Bcn {
 
 	public static final BlockDecoder BC4 = (s, o, out) -> {
 		single(s, o, out, 0);
-		for (int i = 0; i < 16; i++) {
-			out[i * 4 + 1] = out[i * 4];
-			out[i * 4 + 2] = out[i * 4];
-			out[i * 4 + 3] = (byte) 255;
-		}
+		single(s, o, out, 1);
+		single(s, o, out, 2);
+		opaque(out);
 	};
 
 	public static final BlockDecoder BC5 = (s, o, out) -> {
@@ -122,9 +104,15 @@ public final class Bcn {
 		single(s, o + 8, out, 1);
 		for (int i = 0; i < 16; i++) {
 			out[i * 4 + 2] = 0;
-			out[i * 4 + 3] = (byte) 255;
 		}
+		opaque(out);
 	};
+
+	private static void opaque(byte[] out) {
+		for (int i = 3; i < 64; i += 4) {
+			out[i] = (byte) 255;
+		}
+	}
 
 	// ---- BC7
 
@@ -160,106 +148,72 @@ public final class Bcn {
 		}
 	}
 
-	private static int subset(int mode, int ns, int part, int i) {
-		if (ns == 1) {
-			return 0;
-		}
-		if (ns == 2) {
-			return (P2[part] >> i) & 1;
-		}
-		return P3S.charAt(part * 16 + i) - '0';
+	private static int subset(int ns, int part, int i) {
+		return switch (ns) {
+			case 1 -> 0;
+			case 2 -> (P2[part] >> i) & 1;
+			default -> P3S.charAt(part * 16 + i) - '0';
+		};
 	}
 
 	private static boolean anchor(int ns, int part, int s, int i) {
-		if (i == 0) {
-			return true;
-		}
-		if (ns == 2) {
-			return s == 1 && i == A2[part];
-		}
-		if (ns == 3) {
-			return (s == 1 && i == A3A[part]) || (s == 2 && i == A3B[part]);
-		}
-		return false;
+		return i == 0
+			|| ns == 2 && s == 1 && i == A2[part]
+			|| ns == 3 && (s == 1 && i == A3A[part] || s == 2 && i == A3B[part]);
 	}
 
 	private static int interp(int a, int b, int w) {
 		return (a * (64 - w) + b * w + 32) >> 6;
 	}
 
+	// Per mode: subsets, partition bits, colour and alpha bits, index bits and the second index's bits.
+	private static final int[] NS = {3, 2, 3, 2, 1, 1, 1, 2};
+	private static final int[] PB = {4, 6, 6, 6, 0, 0, 0, 6};
+	private static final int[] CB = {4, 6, 5, 7, 5, 7, 7, 5};
+	private static final int[] AB = {0, 0, 0, 0, 6, 8, 7, 5};
+	private static final int[] IB = {3, 3, 2, 2, 2, 2, 4, 2};
+	private static final int[] IB2 = {0, 0, 0, 0, 3, 2, 0, 0};
+	/** How many endpoints share one extra low bit (0: there is none). */
+	private static final int[] SHARED_BIT = {1, 2, 0, 1, 0, 0, 1, 1};
+
 	public static final BlockDecoder BC7 = (s, o, out) -> {
-		int first = s[o] & 0xFF;
-		int mode = 0;
-		while (mode < 8 && (first & (1 << mode)) == 0) {
-			mode++;
-		}
-		if (mode == 8) {
-			for (int i = 0; i < 64; i++) {
-				out[i] = 0;
-			}
+		int mode = Integer.numberOfTrailingZeros(s[o] & 0xFF);
+		if (mode >= 8) {
+			Arrays.fill(out, (byte) 0);
 			return;
 		}
 		Bits b = new Bits(s, o);
 		b.get(mode + 1);
-		int[] NS = {3, 2, 3, 2, 1, 1, 1, 2};
-		int[] PB = {4, 6, 6, 6, 0, 0, 0, 6};
-		int[] CB = {4, 6, 5, 7, 5, 7, 7, 5};
-		int[] AB = {0, 0, 0, 0, 6, 8, 7, 5};
-		int[] EPB = {1, 0, 0, 1, 0, 0, 1, 1};
-		int[] SPB = {0, 1, 0, 0, 0, 0, 0, 0};
-		int[] IB = {3, 3, 2, 2, 2, 2, 4, 2};
-		int[] IB2 = {0, 0, 0, 0, 3, 2, 0, 0};
 		int ns = NS[mode];
 		int part = b.get(PB[mode]);
 		int rot = mode == 4 || mode == 5 ? b.get(2) : 0;
 		int isel = mode == 4 ? b.get(1) : 0;
 		int ne = ns * 2;
+		int[] bits = {CB[mode], CB[mode], CB[mode], AB[mode]};
 		int[][] ep = new int[ne][4];
-		for (int c = 0; c < 3; c++) {
+		for (int c = 0; c < 4; c++) {
 			for (int e = 0; e < ne; e++) {
-				ep[e][c] = b.get(CB[mode]);
+				ep[e][c] = b.get(bits[c]);
 			}
 		}
-		if (AB[mode] > 0) {
-			for (int e = 0; e < ne; e++) {
-				ep[e][3] = b.get(AB[mode]);
-			}
-		}
-		int cb = CB[mode];
-		int ab = AB[mode];
-		if (EPB[mode] == 1) {
-			for (int e = 0; e < ne; e++) {
-				int pbit = b.get(1);
-				for (int c = 0; c < 4; c++) {
-					ep[e][c] = (ep[e][c] << 1) | pbit;
-				}
-			}
-			cb++;
-			if (ab > 0) {
-				ab++;
-			}
-		} else if (SPB[mode] == 1) {
-			for (int sub = 0; sub < ns; sub++) {
-				int pbit = b.get(1);
-				for (int e = sub * 2; e < sub * 2 + 2; e++) {
-					for (int c = 0; c < 4; c++) {
-						ep[e][c] = (ep[e][c] << 1) | pbit;
-					}
-				}
-			}
-			cb++;
-			if (ab > 0) {
-				ab++;
-			}
-		}
+		int shared = SHARED_BIT[mode];
+		int pbit = 0;
 		for (int e = 0; e < ne; e++) {
-			for (int c = 0; c < 3; c++) {
-				ep[e][c] = (ep[e][c] << (8 - cb)) | (ep[e][c] >> (2 * cb - 8));
+			if (shared > 0 && e % shared == 0) {
+				pbit = b.get(1);
 			}
-			if (ab > 0) {
-				ep[e][3] = (ep[e][3] << (8 - ab)) | (ep[e][3] >> (2 * ab - 8));
-			} else {
-				ep[e][3] = 255;
+			for (int c = 0; c < 4; c++) {
+				if (bits[c] == 0) {
+					ep[e][c] = 255;
+					continue;
+				}
+				int n = bits[c];
+				int v = ep[e][c];
+				if (shared > 0) {
+					n++;
+					v = (v << 1) | pbit;
+				}
+				ep[e][c] = (v << (8 - n)) | (v >> (2 * n - 8));
 			}
 		}
 		int ib = IB[mode];
@@ -267,8 +221,7 @@ public final class Bcn {
 		int[] idx = new int[16];
 		int[] idx2 = new int[16];
 		for (int i = 0; i < 16; i++) {
-			int sub = subset(mode, ns, part, i);
-			idx[i] = b.get(anchor(ns, part, sub, i) ? ib - 1 : ib);
+			idx[i] = b.get(anchor(ns, part, subset(ns, part, i), i) ? ib - 1 : ib);
 		}
 		if (ib2 > 0) {
 			for (int i = 0; i < 16; i++) {
@@ -276,47 +229,15 @@ public final class Bcn {
 			}
 		}
 		for (int i = 0; i < 16; i++) {
-			int sub = subset(mode, ns, part, i);
-			int[] e0 = ep[sub * 2];
-			int[] e1 = ep[sub * 2 + 1];
-			int r, g, bl, a;
-			if (ib2 == 0) {
-				int w = W[ib][idx[i]];
-				r = interp(e0[0], e1[0], w);
-				g = interp(e0[1], e1[1], w);
-				bl = interp(e0[2], e1[2], w);
-				a = interp(e0[3], e1[3], w);
-			} else {
-				int cw = isel == 0 ? W[ib][idx[i]] : W[ib2][idx2[i]];
-				int aw = isel == 0 ? W[ib2][idx2[i]] : W[ib][idx[i]];
-				r = interp(e0[0], e1[0], cw);
-				g = interp(e0[1], e1[1], cw);
-				bl = interp(e0[2], e1[2], cw);
-				a = interp(e0[3], e1[3], aw);
+			int sub = subset(ns, part, i);
+			int first = W[ib][idx[i]];
+			int second = ib2 == 0 ? first : W[ib2][idx2[i]];
+			for (int c = 0; c < 4; c++) {
+				int w = (c == 3) == (isel == 0) ? second : first;
+				// The rotation swaps alpha with one of the colours.
+				int to = rot == 0 ? c : c == 3 ? rot - 1 : c == rot - 1 ? 3 : c;
+				out[i * 4 + to] = (byte) interp(ep[sub * 2][c], ep[sub * 2 + 1][c], w);
 			}
-			switch (rot) {
-				case 1 -> {
-					int t = a;
-					a = r;
-					r = t;
-				}
-				case 2 -> {
-					int t = a;
-					a = g;
-					g = t;
-				}
-				case 3 -> {
-					int t = a;
-					a = bl;
-					bl = t;
-				}
-				default -> {
-				}
-			}
-			out[i * 4] = (byte) r;
-			out[i * 4 + 1] = (byte) g;
-			out[i * 4 + 2] = (byte) bl;
-			out[i * 4 + 3] = (byte) a;
 		}
 	};
 }

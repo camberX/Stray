@@ -1,7 +1,11 @@
 package dev.stray.client.dungeon;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Quickest warps from where you stand to a route, without skipping anything on it. Works on a copy of the room, so it can run off the game thread. */
 final class Shortcut {
@@ -12,6 +16,9 @@ final class Shortcut {
 
 	/** Extra landings to use before route point number join; none when join is already in view. */
 	record Way(List<int[]> landings, int join) {}
+
+	/** A landing that sees route point number to. */
+	private record Join(int[] at, int to) {}
 
 	private final int x0, z0, sx, sz, h;
 	private final byte[] cells;
@@ -59,47 +66,42 @@ final class Shortcut {
 		List<int[]> spots = spots(points, keepOff), near = new ArrayList<>();
 		for (int[] a : spots) if (sees(from, a, 5)) near.add(a);
 		// every landing that sees the route, with the best place to join
-		List<int[]> joins = new ArrayList<>();
-		List<Integer> joinAt = new ArrayList<>();
+		List<Join> joins = new ArrayList<>();
 		for (int[] a : spots) {
 			for (int j = last; j >= first; j--) {
 				if (!sees(feet(a), points.get(j), 4)) continue;
-				joins.add(a);
-				joinAt.add(j);
+				joins.add(new Join(a, j));
 				break;
 			}
 		}
-		java.util.Set<int[]> reachable = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-		reachable.addAll(near);
-		for (int i = 0; i < joins.size(); i++) {
-			int[] a = joins.get(i);
-			if (!reachable.contains(a)) continue;
-			int j = joinAt.get(i);
-			double cost = WARP * (2 + last - j) + TURN * turn(from, a, points.get(j));
+		Set<int[]> reachable = new HashSet<>(near); // arrays only equal themselves
+		for (Join join : joins) {
+			if (!reachable.contains(join.at)) continue;
+			double cost = WARP * (2 + last - join.to) + TURN * turn(from, join.at, points.get(join.to));
 			if (cost < best) {
 				best = cost;
-				way = new Way(List.of(a), j);
+				way = new Way(List.of(join.at), join.to);
 			}
 		}
-		for (int i = 0; i < joins.size() && best > WARP * 3; i++) {
-			int[] b = joins.get(i);
-			int j = joinAt.get(i);
-			double least = WARP * (3 + last - j);
+		for (Join join : joins) {
+			if (best <= WARP * 3) break;
+			int[] b = join.at;
+			double least = WARP * (3 + last - join.to);
 			if (least >= best) continue;
 			if (System.nanoTime() > until) return way;
 			for (int[] a : near) {
 				if (a == b) continue;
-				double cost = least + TURN * (turn(from, a, b) + turn(feet(a), b, points.get(j)));
+				double cost = least + TURN * (turn(from, a, b) + turn(feet(a), b, points.get(join.to)));
 				if (cost >= best || !sees(feet(a), b, 5)) continue;
 				best = cost;
-				way = new Way(List.of(a, b), j);
+				way = new Way(List.of(a, b), join.to);
 			}
 		}
-		return way != null ? way : three(from, points, near, spots, joins, joinAt, last);
+		return way != null ? way : three(near, spots, joins, last);
 	}
 
 	/** Only when two extra landings are not enough: the first way found, not the best one. */
-	private Way three(double[] from, List<int[]> points, List<int[]> near, List<int[]> spots, List<int[]> joins, List<Integer> joinAt, int last) {
+	private Way three(List<int[]> near, List<int[]> spots, List<Join> joins, int last) {
 		List<int[]> middle = new ArrayList<>(), via = new ArrayList<>();
 		for (int[] m : spots) {
 			if (System.nanoTime() > until) break;
@@ -111,9 +113,9 @@ final class Shortcut {
 			}
 		}
 		for (int j = last; j >= 0; j--) {
-			for (int i = 0; i < joins.size(); i++) {
-				if (joinAt.get(i) != j) continue;
-				int[] b = joins.get(i);
+			for (Join join : joins) {
+				if (join.to != j) continue;
+				int[] b = join.at;
 				for (int k = 0; k < middle.size(); k++) {
 					if (System.nanoTime() > until) return null;
 					int[] m = middle.get(k);
@@ -131,21 +133,18 @@ final class Shortcut {
 	 */
 	Exit out(double fx, double fy, double fz, int[] target, long budgetMs) {
 		until = System.nanoTime() + budgetMs * 1_000_000;
-		List<double[]> starts = new ArrayList<>();
-		List<Integer> steps = new ArrayList<>();
-		walk(fx, fy, fz, starts, steps);
-		List<int[]> left = new ArrayList<>();
-		for (int[] a : spots(List.of(target), List.of())) left.add(a);
-		List<Hop> layer = List.of(new Hop(target, null, 1));
+		List<Start> starts = walk(fx, fy, fz);
+		List<int[]> left = spots(List.of(target), List.of());
+		List<Hop> layer = List.of(new Hop(target, null));
 		Hop best = null;
 		List<int[]> mine = List.of();
 		double least = Double.MAX_VALUE;
 		for (int warps = 1; !layer.isEmpty() && warps <= HOPS && WARP * warps < least; warps++) {
-			for (int s = 0; s < starts.size(); s++) {
-				double cost = WARP * warps + STEP * steps.get(s);
+			for (Start start : starts) {
+				double cost = WARP * warps + STEP * start.steps;
 				if (cost >= least) break; // starts come nearest first
 				for (Hop hop : layer) {
-					if (!sees(starts.get(s), hop.at, 4)) continue;
+					if (!sees(start.feet, hop.at, 4)) continue;
 					least = cost;
 					best = hop;
 					mine = List.of();
@@ -154,7 +153,7 @@ final class Shortcut {
 			}
 			for (Hop hop : layer) {
 				if (WARP * warps + SWAP + BLOCK >= least) break;
-				List<int[]> hole = hole(starts.get(0), hop.at);
+				List<int[]> hole = hole(starts.get(0).feet, hop.at);
 				if (hole == null) continue;
 				double cost = WARP * warps + SWAP + BLOCK * hole.size();
 				if (cost >= least) continue;
@@ -170,7 +169,7 @@ final class Shortcut {
 				Hop to = null;
 				for (int i = next.size() % skip; i < layer.size() && to == null; i += skip) if (sees(feet(a), layer.get(i).at, 4)) to = layer.get(i);
 				if (to == null) rest.add(a);
-				else next.add(new Hop(a, to, warps + 1));
+				else next.add(new Hop(a, to));
 			}
 			layer = next;
 			left = rest;
@@ -194,9 +193,8 @@ final class Shortcut {
 				boolean good = true;
 				for (int i = 0; i < 2 && good; i++) {
 					double[] eye = {feet[0], feet[1] + EYES[i], feet[2]}, to = {b[0] + 0.5, b[1] + 0.5, b[2] + 0.5};
-					if ((eye[axis] - b[axis] - side) * (side == 1 ? 1 : -1) <= 0.05) good = false;
 					to[axis] = b[axis] + side + (side == 1 ? -0.002 : 0.002);
-					good = good && dig(feet, eye, to, b, hole);
+					good = (eye[axis] - b[axis] - side) * (side == 1 ? 1 : -1) > 0.05 && dig(feet, eye, to, hole);
 				}
 				if (!good || hole.isEmpty()) continue;
 				for (int[] c : hole) cells[index(c[0] - x0, c[1], c[2] - z0, sz, h)] |= 4;
@@ -212,7 +210,7 @@ final class Shortcut {
 
 	private boolean open; // cells marked 4 count as mined
 
-	private boolean dig(double[] feet, double[] eye, double[] to, int[] b, List<int[]> hole) {
+	private boolean dig(double[] feet, double[] eye, double[] to, List<int[]> hole) {
 		double dx = to[0] - eye[0], dy = to[1] - eye[1], dz = to[2] - eye[2], far = Math.sqrt(dx * dx + dy * dy + dz * dz);
 		int[] last = {Integer.MIN_VALUE, 0, 0};
 		for (double t = 0; t < REACH; t += 0.02) {
@@ -225,13 +223,13 @@ final class Shortcut {
 			if (c == HARD || u * u + v * v + w * w > REACH * REACH) return false;
 			if (x == (int) Math.floor(feet[0]) && z == (int) Math.floor(feet[2]) && y < feet[1]) return false;
 			int[] mined = last;
-			if (hole.stream().noneMatch(m -> java.util.Arrays.equals(m, mined))) hole.add(last);
+			if (hole.stream().noneMatch(m -> Arrays.equals(m, mined))) hole.add(last);
 			if (hole.size() > 4) return false;
 		}
 		return true;
 	}
 
-	private record Hop(int[] at, Hop then, int warps) {
+	private record Hop(int[] at, Hop then) {
 		List<int[]> path() {
 			List<int[]> all = new ArrayList<>();
 			for (Hop h = this; h != null; h = h.then) all.add(h.at);
@@ -239,21 +237,21 @@ final class Shortcut {
 		}
 	}
 
+	/** Somewhere to warp from, and how many blocks to walk there. */
+	private record Start(double[] feet, int steps) {}
+
 	/** Where a short walk can take these feet, nearest first. */
-	private void walk(double fx, double fy, double fz, List<double[]> starts, List<Integer> steps) {
-		starts.add(new double[] {fx, fy, fz});
-		steps.add(0);
-		java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
-		java.util.Set<Integer> seen = new java.util.HashSet<>();
+	private List<Start> walk(double fx, double fy, double fz) {
+		List<Start> starts = new ArrayList<>();
+		starts.add(new Start(new double[] {fx, fy, fz}, 0));
+		ArrayDeque<int[]> queue = new ArrayDeque<>();
+		Set<Integer> seen = new HashSet<>();
 		int[] first = {(int) Math.floor(fx), (int) Math.floor(fy + 0.1), (int) Math.floor(fz), 0};
 		queue.add(first);
 		seen.add(index(first[0] - x0, first[1], first[2] - z0, sz, h));
 		while (!queue.isEmpty()) {
 			int[] c = queue.poll();
-			if (c[3] > 0) {
-				starts.add(new double[] {c[0] + 0.5, c[1], c[2] + 0.5});
-				steps.add(c[3]);
-			}
+			if (c[3] > 0) starts.add(new Start(new double[] {c[0] + 0.5, c[1], c[2] + 0.5}, c[3]));
 			if (c[3] == WALK) continue;
 			for (int way = 0; way < 4; way++) {
 				int x = c[0] + (way == 0 ? 1 : way == 1 ? -1 : 0), z = c[2] + (way == 2 ? 1 : way == 3 ? -1 : 0);
@@ -266,6 +264,7 @@ final class Shortcut {
 				}
 			}
 		}
+		return starts;
 	}
 
 	private List<int[]> spots(List<int[]> points, List<double[]> keepOff) {

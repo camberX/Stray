@@ -2,9 +2,13 @@ package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.farming.PestCooldown;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,14 +54,14 @@ public final class MiningInfo {
 			fuel = -1;
 			return;
 		}
+		StrayConfig config = StrayConfig.get();
 		if (client.player.tickCount % 5 == 0) {
-			if (StrayConfig.get().fuelOn()) {
+			fuel = -1;
+			if (config.fuelOn()) {
 				readFuel(client.player.getMainHandItem());
-			} else {
-				fuel = -1;
 			}
 		}
-		if (client.player.tickCount % 20 == 0 && readsTab(StrayConfig.get()) && MiningTracker.inMiningIsland()) {
+		if (client.player.tickCount % 20 == 0 && (config.miningHudOn() || config.powdersOn() || config.powderHudOn()) && MiningTracker.inMiningIsland()) {
 			readTab(PestCooldown.tabLines(client), System.currentTimeMillis());
 		}
 		if (client.player.tickCount % 5 == 0) {
@@ -65,31 +69,16 @@ public final class MiningInfo {
 		}
 	}
 
-	private static boolean readsTab(StrayConfig config) {
-		return config.miningHudOn() || config.powdersOn() || config.powderHudOn();
-	}
-
 	/** A drill's lore has "Fuel: 2,980/3,000" (the max is sometimes written as "3k"). */
-	private static void readFuel(net.minecraft.world.item.ItemStack stack) {
-		fuel = -1;
-		if (stack.isEmpty()) {
-			return;
-		}
-		net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
-		if (lore == null) {
-			return;
-		}
-		for (net.minecraft.network.chat.Component line : lore.lines()) {
-			Matcher m = FUEL.matcher(dev.stray.client.util.Text.strip(line.getString()).trim());
+	private static void readFuel(ItemStack stack) {
+		for (String line : Commissions.lore(stack)) {
+			Matcher m = FUEL.matcher(line);
 			if (!m.find()) {
 				continue;
 			}
 			try {
 				long have = Long.parseLong(m.group(1).replace(",", ""));
-				double max = Double.parseDouble(m.group(2).replace(",", ""));
-				if (m.group(3) != null) {
-					max *= 1000;
-				}
+				double max = Double.parseDouble(m.group(2).replace(",", "")) * (m.group(3) != null ? 1000 : 1);
 				if (max > 0) {
 					fuel = have;
 					fuelMax = Math.round(max);
@@ -114,7 +103,6 @@ public final class MiningInfo {
 		List<Forge> foundForges = new ArrayList<>();
 		boolean inForges = false;
 		for (String line : lines) {
-			String lower = line.toLowerCase(Locale.ROOT);
 			Matcher powder = POWDER.matcher(line);
 			if (powder.find()) {
 				try {
@@ -122,7 +110,7 @@ public final class MiningInfo {
 				} catch (NumberFormatException ignored) {
 				}
 			}
-			if (lower.startsWith("forges")) {
+			if (line.toLowerCase(Locale.ROOT).startsWith("forges")) {
 				inForges = true;
 				continue;
 			}
@@ -131,18 +119,15 @@ public final class MiningInfo {
 			}
 			Matcher forge = FORGE.matcher(line);
 			if (!forge.matches()) {
-				if (!line.isBlank()) {
-					inForges = false;
-				}
+				inForges = line.isBlank();
 				continue;
 			}
 			int slot = Integer.parseInt(forge.group(1));
 			String rest = forge.group(2).trim();
 			String upper = rest.toUpperCase(Locale.ROOT);
-			if (upper.contains("LOCKED")) {
-				foundForges.add(new Forge(slot, "", 0L, false, "", false, false, true));
-			} else if (upper.contains("EMPTY")) {
-				foundForges.add(new Forge(slot, "", 0L, false, "", false, true, false));
+			boolean locked = upper.contains("LOCKED");
+			if (locked || upper.contains("EMPTY")) {
+				foundForges.add(new Forge(slot, "", 0L, false, "", false, !locked, locked));
 			} else {
 				int colon = rest.lastIndexOf(':');
 				// Gemstones have their icon in front, which only the resource pack's font can draw.
@@ -172,9 +157,7 @@ public final class MiningInfo {
 	/** "13h 51m 40s" in millis, 0 when it isn't a time. */
 	public static long durationMs(String text) {
 		Matcher m = DURATION.matcher(text.trim());
-		if (!m.find() || m.group().isBlank()) {
-			return 0L;
-		}
+		m.find(); // every part is optional, so there always is a match
 		long s = 0;
 		long[] unit = {86400, 3600, 60, 1};
 		for (int i = 0; i < 4; i++) {
@@ -187,10 +170,7 @@ public final class MiningInfo {
 
 	/** "New buff: Gain +15% more Powder while mining." */
 	public static void onChat(String plain) {
-		if (plain == null) {
-			return;
-		}
-		Matcher m = SKY_MALL.matcher(plain.trim());
+		Matcher m = SKY_MALL.matcher(plain);
 		if (m.matches()) {
 			skyMall = m.group(1).trim();
 			skyMallDay = skyblockDay(System.currentTimeMillis());
@@ -209,16 +189,11 @@ public final class MiningInfo {
 
 	/** Today's buff and when it ends, or "" when not seen since the SkyBlock day began. */
 	public static String skyMall() {
-		long now = System.currentTimeMillis();
-		if (skyMall.isEmpty() || skyblockDay(now) != skyMallDay) {
-			return "";
-		}
-		return skyMall;
+		return skyblockDay(System.currentTimeMillis()) == skyMallDay ? skyMall : "";
 	}
 
 	public static long skyMallEndsIn() {
-		long now = System.currentTimeMillis();
-		return DAY_MS - Math.floorMod(now - YEAR_0, DAY_MS);
+		return DAY_MS - Math.floorMod(System.currentTimeMillis() - YEAR_0, DAY_MS);
 	}
 
 	/** Millis until the next Star Cult; negative while one is on (minus the time it has left). */
@@ -259,7 +234,7 @@ public final class MiningInfo {
 				}
 			}
 		}
-		long known = known(slot, item);
+		long known = forgeReadyAt(slot, item);
 		if (known > 0L && agrees(known - now, left, unit)) {
 			return new Forge(slot, item, known, true, time, false, false, false);
 		}
@@ -268,12 +243,12 @@ public final class MiningInfo {
 			boolean keep = previous != null && previous.exact() && previous.readyAt() - now >= left && previous.readyAt() - now < left + unit;
 			return new Forge(slot, item, keep ? previous.readyAt() : now + left + unit / 2L, true, time, false, false, false);
 		}
-		if (previous != null && now - tabReadAt < 5_000L && !previous.tab().equals(time) && durationMs(previous.tab()) == left + unit) {
-			long at = now + left + unit;
+		long at = now + left + unit;
+		boolean turned = previous != null && now - tabReadAt < 5_000L && !previous.tab().equals(time) && durationMs(previous.tab()) == left + unit;
+		if (turned) {
 			remember(slot, item, at);
-			return new Forge(slot, item, at, true, time, false, false, false);
 		}
-		return new Forge(slot, item, now + left + unit, false, time, false, false, false);
+		return new Forge(slot, item, at, turned, time, false, false, false);
 	}
 
 	/** Whether a finish time fits what the tab list says, which can be a little behind. */
@@ -281,22 +256,15 @@ public final class MiningInfo {
 		return remain >= left - TAB_LAG && remain < left + unit + TAB_LAG;
 	}
 
-	private static long known(int slot, String item) {
+	/** When the slot is done as its menu said, or 0 when that isn't known. */
+	public static long forgeReadyAt(int slot, String item) {
 		String saved = StrayConfig.get().forgeReadyAt.get(slot);
-		if (saved == null) {
-			return 0L;
-		}
-		int at = saved.indexOf(' ');
+		int at = saved == null ? -1 : saved.indexOf(' ');
 		try {
 			return at > 0 && saved.substring(at + 1).equals(letters(item)) ? Long.parseLong(saved.substring(0, at)) : 0L;
 		} catch (NumberFormatException e) {
 			return 0L;
 		}
-	}
-
-	/** When the slot is done as its menu said, or 0 when that isn't known. */
-	public static long forgeReadyAt(int slot, String item) {
-		return known(slot, item);
 	}
 
 	private static void remember(int slot, String item, long readyAt) {
@@ -319,30 +287,26 @@ public final class MiningInfo {
 
 	/** The Forge's own menu: the seven slots in its second row, with the time to the second. */
 	static void readForgeMenu(Minecraft client, long now) {
-		if (!(client.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.ContainerScreen screen)
-			|| !dev.stray.client.util.Text.strip(screen.getTitle().getString()).trim().equals("The Forge")) {
+		if (!(client.gui.screen() instanceof ContainerScreen screen)
+			|| !Text.strip(screen.getTitle().getString()).trim().equals("The Forge")) {
 			menuId = -1;
 			return;
 		}
 		if (screen.getMenu().containerId != menuId) {
 			menuId = screen.getMenu().containerId;
-			java.util.Arrays.fill(menuTimes, null);
+			Arrays.fill(menuTimes, null);
 		}
 		for (int slot = 1; slot <= 7; slot++) {
-			net.minecraft.world.item.ItemStack stack = screen.getMenu().slots.get(9 + slot).getItem();
-			net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
-			if (stack.isEmpty() || lore == null) {
-				continue;
-			}
-			for (net.minecraft.network.chat.Component line : lore.lines()) {
-				Matcher m = REMAINING.matcher(dev.stray.client.util.Text.strip(line.getString()).trim());
+			ItemStack stack = screen.getMenu().slots.get(9 + slot).getItem();
+			for (String line : Commissions.lore(stack)) {
+				Matcher m = REMAINING.matcher(line);
 				if (!m.matches() || m.group(1).equals(menuTimes[slot])) {
 					continue;
 				}
 				menuTimes[slot] = m.group(1);
 				long left = durationMs(m.group(1));
-				String item = dev.stray.client.util.Text.strip(stack.getHoverName().getString());
-				if (left > 0L && Math.abs(known(slot, item) - now - left) > 2_000L) {
+				String item = Text.strip(stack.getHoverName().getString());
+				if (left > 0L && Math.abs(forgeReadyAt(slot, item) - now - left) > 2_000L) {
 					remember(slot, item, now + left);
 				}
 			}
@@ -352,17 +316,11 @@ public final class MiningInfo {
 	/** Smallest unit the tab's time shows (1s, 1m, 1h or 1d). */
 	private static long unitMs(String time) {
 		String lower = time.toLowerCase(Locale.ROOT);
-		if (lower.matches(".*\\d+\\s*s\\b.*")) {
-			return 1000L;
-		}
-		if (lower.matches(".*\\d+\\s*m\\b.*")) {
-			return 60_000L;
-		}
-		if (lower.matches(".*\\d+\\s*h\\b.*")) {
-			return 3_600_000L;
-		}
-		if (lower.matches(".*\\d+\\s*d\\b.*")) {
-			return 86_400_000L;
+		long[] unit = {1000L, 60_000L, 3_600_000L, 86_400_000L};
+		for (int i = 0; i < 4; i++) {
+			if (lower.matches(".*\\d+\\s*" + "smhd".charAt(i) + "\\b.*")) {
+				return unit[i];
+			}
 		}
 		return 1000L;
 	}

@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.pipeline.ShaderType;
 //?}
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.stray.Stray;
+import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.renderer.PostPass;
 import net.minecraft.client.renderer.UniformValue;
@@ -36,25 +37,13 @@ public final class GlowBlurRadius {
 
 	public static float current() {
 		StrayConfig config = StrayConfig.get();
-		float radius = MIN;
-		boolean any = false;
-		if (config.playerVisuals.glowEnabled) {
-			radius = Math.max(radius, StrayConfig.clamp(config.playerVisuals.glowRadius, MIN, MAX));
-			any = true;
-		}
-		if (config.mobVisuals.glowEnabled) {
-			radius = Math.max(radius, StrayConfig.clamp(config.mobVisuals.glowRadius, MIN, MAX));
-			any = true;
-		}
-		if (config.starVisuals.glowEnabled) {
-			radius = Math.max(radius, StrayConfig.clamp(config.starVisuals.glowRadius, MIN, MAX));
-			any = true;
-		}
-		if (config.witherVisuals.glowEnabled) {
-			radius = Math.max(radius, StrayConfig.clamp(config.witherVisuals.glowRadius, MIN, MAX));
-			any = true;
-		}
-		return any ? radius : StrayConfig.clamp(config.mobVisuals.glowRadius, MIN, MAX);
+		float radius = Math.max(Math.max(radius(config.playerVisuals), radius(config.mobVisuals)), Math.max(radius(config.starVisuals), radius(config.witherVisuals)));
+		return radius == 0f ? StrayConfig.clamp(config.mobVisuals.glowRadius, MIN, MAX) : radius;
+	}
+
+	/** 0 while this glow is off. */
+	private static float radius(EntityVisuals visuals) {
+		return visuals.glowEnabled ? StrayConfig.clamp(visuals.glowRadius, MIN, MAX) : 0f;
 	}
 
 	public static boolean isGlowBlur(RenderPipeline pipeline) {

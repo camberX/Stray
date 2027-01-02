@@ -8,10 +8,13 @@ import dev.stray.client.dungeon.map.RoomType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.IntSummaryStatistics;
 import java.util.List;
 
 /**
@@ -24,7 +27,7 @@ import java.util.List;
 public final class DungeonRooms {
 	private static final int HALF = Scanner.HALF_ROOM_SIZE;
 	private static final int SIZE = Scanner.ROOM_SIZE;
-	private static final net.minecraft.world.level.block.Block BLUE = Blocks.DYED_TERRACOTTA.pick(net.minecraft.world.item.DyeColor.BLUE);
+	private static final Block BLUE = Blocks.DYED_TERRACOTTA.pick(DyeColor.BLUE);
 
 	private static Room current;
 	private static int cellX = Integer.MIN_VALUE;
@@ -70,11 +73,10 @@ public final class DungeonRooms {
 			reset();
 			return;
 		}
-		int cx = (int) Math.rint((client.player.getX() - Scanner.START_X) / SIZE);
-		int cz = (int) Math.rint((client.player.getZ() - Scanner.START_Z) / SIZE);
+		int cx = cell(client.player.getX());
+		int cz = cell(client.player.getZ());
 		long now = System.currentTimeMillis();
-		boolean moved = cx != cellX || cz != cellZ;
-		if (!moved && (current != null && current.rotated() || now < nextLook)) {
+		if (cx == cellX && cz == cellZ && (current != null && current.rotated() || now < nextLook)) {
 			return;
 		}
 		cellX = cx;
@@ -83,57 +85,52 @@ public final class DungeonRooms {
 		current = find(level, cx, cz);
 	}
 
-	private static int centerX(int cell) {
+	/** The cell a world x or z is in (the grid starts at the same x and z). */
+	private static int cell(double world) {
+		return (int) Math.rint((world - Scanner.START_X) / SIZE);
+	}
+
+	/** The world x or z of a cell's middle. */
+	private static int center(int cell) {
 		return Scanner.START_X + cell * SIZE;
 	}
 
-	private static int centerZ(int cell) {
-		return Scanner.START_Z + cell * SIZE;
-	}
-
-	private static RoomData dataAt(ClientLevel level, int cx, int cz) {
-		int x = centerX(cx);
-		int z = centerZ(cz);
-		if (!Scanner.loaded(level, x >> 4, z >> 4)) {
-			return null;
-		}
-		return Rooms.byCore(Scanner.core(level, x, z));
-	}
-
-	/** The room at a world position (not only where you stand), with its turn if found. */
+	/** The room at a spot, with its turn if that can be told; null when it isn't known. */
 	public static Room at(ClientLevel level, double x, double z) {
-		return find(level, (int) Math.rint((x - Scanner.START_X) / SIZE), (int) Math.rint((z - Scanner.START_Z) / SIZE));
+		return find(level, cell(x), cell(z));
 	}
 
-	/**
-	 * The floor plan of the room at a world position, as boxes {minX, minZ, maxX, maxZ}
-	 * (inclusive): each of its 31 x 31 cells, the 1-wide joins between its cells, and the
-	 * middle of a 2 x 2. Empty when no room is there.
-	 */
+	/** The floor of the room at a spot as boxes {minX, minZ, maxX, maxZ}: its cells and the gaps between them. Empty when unknown. */
 	public static List<int[]> footprint(ClientLevel level, double x, double z) {
-		int cx = (int) Math.rint((x - Scanner.START_X) / SIZE);
-		int cz = (int) Math.rint((z - Scanner.START_Z) / SIZE);
-		RoomData data = dataAt(level, cx, cz);
+		RoomData data = dataAt(level, cell(x), cell(z));
 		List<int[]> boxes = new ArrayList<>();
 		if (data == null) {
 			return boxes;
 		}
-		List<int[]> cells = cellsOf(level, cx, cz, data);
-		for (int[] cell : cells) {
-			int mx = centerX(cell[0]);
-			int mz = centerZ(cell[1]);
+		List<int[]> cells = cellsOf(level, cell(x), cell(z), data);
+		for (int[] c : cells) {
+			int mx = center(c[0]);
+			int mz = center(c[1]);
+			boolean right = has(cells, c[0] + 1, c[1]);
+			boolean below = has(cells, c[0], c[1] + 1);
 			boxes.add(new int[] {mx - HALF, mz - HALF, mx + HALF, mz + HALF});
-			if (has(cells, cell[0] + 1, cell[1])) {
+			if (right) {
 				boxes.add(new int[] {mx + HALF + 1, mz - HALF, mx + HALF + 1, mz + HALF});
 			}
-			if (has(cells, cell[0], cell[1] + 1)) {
+			if (below) {
 				boxes.add(new int[] {mx - HALF, mz + HALF + 1, mx + HALF, mz + HALF + 1});
 			}
-			if (has(cells, cell[0] + 1, cell[1]) && has(cells, cell[0], cell[1] + 1) && has(cells, cell[0] + 1, cell[1] + 1)) {
+			if (right && below && has(cells, c[0] + 1, c[1] + 1)) {
 				boxes.add(new int[] {mx + HALF + 1, mz + HALF + 1, mx + HALF + 1, mz + HALF + 1});
 			}
 		}
 		return boxes;
+	}
+
+	private static RoomData dataAt(ClientLevel level, int cx, int cz) {
+		int x = center(cx);
+		int z = center(cz);
+		return Scanner.loaded(level, x >> 4, z >> 4) ? Rooms.byCore(Scanner.core(level, x, z)) : null;
 	}
 
 	private static boolean has(List<int[]> cells, int cx, int cz) {
@@ -152,11 +149,7 @@ public final class DungeonRooms {
 		queue.add(new int[] {cx, cz});
 		while (!queue.isEmpty() && cells.size() < 4) {
 			int[] cell = queue.poll();
-			boolean seen = false;
-			for (int[] c : cells) {
-				seen |= c[0] == cell[0] && c[1] == cell[1];
-			}
-			if (seen) {
+			if (has(cells, cell[0], cell[1])) {
 				continue;
 			}
 			if (cell[0] != cx || cell[1] != cz) {
@@ -180,54 +173,51 @@ public final class DungeonRooms {
 			return null;
 		}
 		List<int[]> cells = cellsOf(level, cx, cz, data);
-		int minX = Integer.MAX_VALUE;
-		int maxX = Integer.MIN_VALUE;
-		int minZ = Integer.MAX_VALUE;
-		int maxZ = Integer.MIN_VALUE;
-		for (int[] cell : cells) {
-			minX = Math.min(minX, centerX(cell[0]));
-			maxX = Math.max(maxX, centerX(cell[0]));
-			minZ = Math.min(minZ, centerZ(cell[1]));
-			maxZ = Math.max(maxZ, centerZ(cell[1]));
-		}
+		IntSummaryStatistics xs = cells.stream().mapToInt(cell -> center(cell[0])).summaryStatistics();
+		IntSummaryStatistics zs = cells.stream().mapToInt(cell -> center(cell[1])).summaryStatistics();
+		int minX = xs.getMin() - HALF;
+		int minZ = zs.getMin() - HALF;
 		if (data.type() == RoomType.FAIRY) {
-			return new Room(data.name(), new BlockPos(minX - HALF, 0, minZ - HALF), 0, true);
+			return new Room(data.name(), new BlockPos(minX, 0, minZ), 0, true);
 		}
 		Room unturned = new Room(data.name(), BlockPos.ZERO, 0, false);
-		if (cells.size() < data.shape().tileCount) {
-			// Not all of it loaded yet.
+		int roof = Scanner.highestY(level, center(cx), center(cz));
+		// With fewer cells than it should have, not all of the room is loaded yet.
+		if (cells.size() < data.shape().tileCount || roof <= 0) {
 			return unturned;
 		}
-		int roof = Scanner.highestY(level, centerX(cx), centerZ(cz));
-		if (roof <= 0) {
-			return unturned;
-		}
-		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 		if (data.shape() != RoomShape.SL) {
-			int[] xs = {minX - HALF, maxX + HALF, maxX + HALF, minX - HALF};
-			int[] zs = {minZ - HALF, minZ - HALF, maxZ + HALF, maxZ + HALF};
-			for (int i = 0; i < 4; i++) {
-				pos.set(xs[i], roof, zs[i]);
-				if (Scanner.loaded(level, xs[i] >> 4, zs[i] >> 4) && level.getBlockState(pos).getBlock() == BLUE) {
-					return new Room(data.name(), new BlockPos(xs[i], 0, zs[i]), i * 90, true);
-				}
-			}
-			return unturned;
+			Room turned = turned(level, unturned, roof, false, minX, minZ, xs.getMax() + HALF, zs.getMax() + HALF);
+			return turned == null ? unturned : turned;
 		}
-		int[][] corners = {{-HALF, -HALF}, {HALF, -HALF}, {HALF, HALF}, {-HALF, HALF}};
 		for (int[] cell : cells) {
-			for (int i = 0; i < 4; i++) {
-				int x = centerX(cell[0]) + corners[i][0];
-				int z = centerZ(cell[1]) + corners[i][1];
-				if (!Scanner.loaded(level, x >> 4, z >> 4)) {
-					return unturned;
-				}
-				if (level.getBlockState(pos.set(x, roof, z)).getBlock() == BLUE) {
-					return new Room(data.name(), new BlockPos(x, 0, z), i * 90, true);
-				}
+			int x = center(cell[0]);
+			int z = center(cell[1]);
+			Room turned = turned(level, unturned, roof, true, x - HALF, z - HALF, x + HALF, z + HALF);
+			if (turned != null) {
+				return turned;
 			}
 		}
 		return unturned;
+	}
+
+	/**
+	 * The room turned by the first of a box's four roof corners that is blue terracotta, null when
+	 * none is. With {@code needAll} a corner that isn't loaded yet leaves the room unturned.
+	 */
+	private static Room turned(ClientLevel level, Room unturned, int roof, boolean needAll, int minX, int minZ, int maxX, int maxZ) {
+		int[] xs = {minX, maxX, maxX, minX};
+		int[] zs = {minZ, minZ, maxZ, maxZ};
+		for (int i = 0; i < 4; i++) {
+			if (!Scanner.loaded(level, xs[i] >> 4, zs[i] >> 4)) {
+				if (needAll) {
+					return unturned;
+				}
+			} else if (level.getBlockState(new BlockPos(xs[i], roof, zs[i])).getBlock() == BLUE) {
+				return new Room(unturned.name(), new BlockPos(xs[i], 0, zs[i]), i * 90, true);
+			}
+		}
+		return null;
 	}
 
 	/** Turns a position about the origin, like NoammAddons' BlockPos.rotate. */

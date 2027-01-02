@@ -4,16 +4,19 @@ package dev.stray.client.render.overlay.window;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
-import org.lwjgl.sdl.SDLProperties;
-import org.lwjgl.sdl.SDLSurface;
-import org.lwjgl.sdl.SDLVideo;
 import org.lwjgl.sdl.SDL_Surface;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.IntBuffer;
+import java.util.Arrays;
+
+import static org.lwjgl.sdl.SDLError.*;
+import static org.lwjgl.sdl.SDLProperties.*;
+import static org.lwjgl.sdl.SDLSurface.*;
+import static org.lwjgl.sdl.SDLVideo.*;
 
 // 26.3, X11 and Windows: an SDL3 window with its own GL context (works with the game on OpenGL or Vulkan).
-final class SdlOverlayWindow implements OverlayWindow {
+final class SdlOverlayWindow extends OverlayWindow {
 	private static final long OPENGL = 0x2L;
 	private static final long HIDDEN = 0x8L;
 	private static final long BORDERLESS = 0x10L;
@@ -37,84 +40,73 @@ final class SdlOverlayWindow implements OverlayWindow {
 	private long gameWindow;
 	private long gameContext;
 	private String driver = "";
-	private boolean shown;
 	private boolean captureExcluded;
 	private boolean clickThrough;
-	private int lastX = Integer.MIN_VALUE;
-	private int lastY;
-	private int lastW;
-	private int lastH;
-	// Testing without a window manager (nothing hands focus back): -Dstray.overlay.anyFocus=true.
-	private static final boolean ANY_FOCUS = Boolean.getBoolean("stray.overlay.anyFocus");
-	private int pixelW = 1;
-	private int pixelH = 1;
+	private int[] last = {};
 
 	@Override
-	public String create() {
-		Minecraft client = Minecraft.getInstance();
-		long game = client.getWindow().handle();
-		long curWindow = SDLVideo.SDL_GL_GetCurrentWindow();
-		long curContext = SDLVideo.SDL_GL_GetCurrentContext();
-		String d = SDLVideo.SDL_GetCurrentVideoDriver();
+	String create() {
+		long game = Minecraft.getInstance().getWindow().handle();
+		long curWindow = SDL_GL_GetCurrentWindow();
+		long curContext = SDL_GL_GetCurrentContext();
+		String d = SDL_GetCurrentVideoDriver();
 		driver = d == null ? "" : d;
-		boolean wayland = false;
 		boolean windows = "windows".equals(driver);
 		GLCapabilities before = GameWindow.caps();
 		int[] saved = new int[ATTRS.length];
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			IntBuffer buf = stack.mallocInt(1);
 			for (int i = 0; i < ATTRS.length; i++) {
-				SDLVideo.SDL_GL_GetAttribute(ATTRS[i], buf);
+				SDL_GL_GetAttribute(ATTRS[i], buf);
 				saved[i] = buf.get(0);
 			}
 		}
 		int[] size = gameSize(game);
 		long flags = OPENGL | HIDDEN | BORDERLESS | TRANSPARENT | UTILITY | NOT_FOCUSABLE | HIGH_PIXEL_DENSITY;
-		if (!windows && !wayland) {
+		if (!windows) {
 			flags |= ALWAYS_ON_TOP;
 		}
 		for (int i = 0; i < ATTRS.length; i++) {
-			SDLVideo.SDL_GL_SetAttribute(ATTRS[i], WANT[i]);
+			SDL_GL_SetAttribute(ATTRS[i], WANT[i]);
 		}
 		try {
-			window = SDLVideo.SDL_CreateWindow(HyprlandIpc.TITLE, Math.max(1, size[2]), Math.max(1, size[3]), flags);
+			window = SDL_CreateWindow(HyprlandIpc.TITLE, Math.max(1, size[2]), Math.max(1, size[3]), flags);
 			if (window == 0L) {
-				return "could not open the window (" + org.lwjgl.sdl.SDLError.SDL_GetError() + ")";
+				return "could not open the window (" + SDL_GetError() + ")";
 			}
-			context = SDLVideo.SDL_GL_CreateContext(window);
+			context = SDL_GL_CreateContext(window);
 			if (context == 0L) {
-				String error = org.lwjgl.sdl.SDLError.SDL_GetError();
-				SDLVideo.SDL_DestroyWindow(window);
+				String error = SDL_GetError();
+				SDL_DestroyWindow(window);
 				window = 0L;
 				return "no GL context for it (" + error + ")";
 			}
-			SDLVideo.SDL_GL_MakeCurrent(window, context);
-			SDLVideo.SDL_GL_SetSwapInterval(0);
-			GameWindow.ensureGl(name -> SDLVideo.SDL_GL_GetProcAddress(name));
+			SDL_GL_MakeCurrent(window, context);
+			SDL_GL_SetSwapInterval(0);
+			GameWindow.ensureGl(name -> SDL_GL_GetProcAddress(name));
 			caps = GL.createCapabilities();
 		} finally {
 			for (int i = 0; i < ATTRS.length; i++) {
-				SDLVideo.SDL_GL_SetAttribute(ATTRS[i], saved[i]);
+				SDL_GL_SetAttribute(ATTRS[i], saved[i]);
 			}
-			SDLVideo.SDL_GL_MakeCurrent(curWindow, curContext);
+			SDL_GL_MakeCurrent(curWindow, curContext);
 			GL.setCapabilities(before);
 		}
-		int props = SDLVideo.SDL_GetWindowProperties(window);
+		int props = SDL_GetWindowProperties(window);
 		if (windows) {
-			long hwnd = SDLProperties.SDL_GetPointerProperty(props, SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
-			long gameHwnd = SDLProperties.SDL_GetPointerProperty(SDLVideo.SDL_GetWindowProperties(game), SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
+			long hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
+			long gameHwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(game), SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
 			try {
 				captureExcluded = hwnd != 0L && Win32Overlay.setup(hwnd, gameHwnd);
 				clickThrough = hwnd != 0L;
-			} catch (Throwable t) {
-				clickThrough = false;
+			} catch (Throwable ignored) {
 			}
 		} else {
-			SDLVideo.SDL_SetWindowParent(window, game);
-			SDL_Surface empty = SDLSurface.SDL_CreateSurface(1, 1, ARGB8888);
+			SDL_SetWindowParent(window, game);
+			SDL_Surface empty = SDL_CreateSurface(1, 1, ARGB8888);
 			if (empty != null) {
-				clickThrough = SDLVideo.SDL_SetWindowShape(window, empty);
-				SDLSurface.SDL_DestroySurface(empty);
+				clickThrough = SDL_SetWindowShape(window, empty);
+				SDL_DestroySurface(empty);
 			}
 		}
 		handle = window;
@@ -131,40 +123,35 @@ final class SdlOverlayWindow implements OverlayWindow {
 			IntBuffer y = stack.mallocInt(1);
 			IntBuffer w = stack.mallocInt(1);
 			IntBuffer h = stack.mallocInt(1);
-			SDLVideo.SDL_GetWindowPosition(game, x, y);
-			SDLVideo.SDL_GetWindowSize(game, w, h);
+			SDL_GetWindowPosition(game, x, y);
+			SDL_GetWindowSize(game, w, h);
 			return new int[]{x.get(0), y.get(0), w.get(0), h.get(0)};
 		}
 	}
 
 	@Override
-	public boolean sync(boolean wanted) {
+	boolean sync(boolean wanted) {
 		long game = Minecraft.getInstance().getWindow().handle();
-		long gameFlags = SDLVideo.SDL_GetWindowFlags(game);
+		long gameFlags = SDL_GetWindowFlags(game);
 		boolean show = wanted && (ANY_FOCUS || (gameFlags & INPUT_FOCUS) != 0L) && (gameFlags & MINIMIZED) == 0L;
-		{
-			int[] g = gameSize(game);
-			if (g[0] != lastX || g[1] != lastY || g[2] != lastW || g[3] != lastH) {
-				lastX = g[0];
-				lastY = g[1];
-				lastW = g[2];
-				lastH = g[3];
-				SDLVideo.SDL_SetWindowSize(window, Math.max(1, g[2]), Math.max(1, g[3]));
-				SDLVideo.SDL_SetWindowPosition(window, g[0], g[1]);
-			}
+		int[] g = gameSize(game);
+		if (!Arrays.equals(g, last)) {
+			last = g;
+			SDL_SetWindowSize(window, Math.max(1, g[2]), Math.max(1, g[3]));
+			SDL_SetWindowPosition(window, g[0], g[1]);
 		}
 		if (show != shown) {
 			shown = show;
 			if (show) {
-				SDLVideo.SDL_ShowWindow(window);
+				SDL_ShowWindow(window);
 			} else {
-				SDLVideo.SDL_HideWindow(window);
+				SDL_HideWindow(window);
 			}
 		}
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			IntBuffer w = stack.mallocInt(1);
 			IntBuffer h = stack.mallocInt(1);
-			SDLVideo.SDL_GetWindowSizeInPixels(window, w, h);
+			SDL_GetWindowSizeInPixels(window, w, h);
 			pixelW = Math.max(1, w.get(0));
 			pixelH = Math.max(1, h.get(0));
 		}
@@ -172,46 +159,36 @@ final class SdlOverlayWindow implements OverlayWindow {
 	}
 
 	@Override
-	public int pixelWidth() {
-		return pixelW;
-	}
-
-	@Override
-	public int pixelHeight() {
-		return pixelH;
-	}
-
-	@Override
-	public void begin() {
-		gameWindow = SDLVideo.SDL_GL_GetCurrentWindow();
-		gameContext = SDLVideo.SDL_GL_GetCurrentContext();
+	void begin() {
+		gameWindow = SDL_GL_GetCurrentWindow();
+		gameContext = SDL_GL_GetCurrentContext();
 		gameCaps = GameWindow.caps();
-		SDLVideo.SDL_GL_MakeCurrent(window, context);
+		SDL_GL_MakeCurrent(window, context);
 		GL.setCapabilities(caps);
 	}
 
 	@Override
-	public void end() {
-		SDLVideo.SDL_GL_SwapWindow(window);
-		SDLVideo.SDL_GL_MakeCurrent(gameWindow, gameContext);
+	void end() {
+		SDL_GL_SwapWindow(window);
+		SDL_GL_MakeCurrent(gameWindow, gameContext);
 		GL.setCapabilities(gameCaps);
 	}
 
 	@Override
-	public void destroy() {
+	void destroy() {
 		if (context != 0L) {
-			SDLVideo.SDL_GL_DestroyContext(context);
+			SDL_GL_DestroyContext(context);
 			context = 0L;
 		}
 		if (window != 0L) {
-			SDLVideo.SDL_DestroyWindow(window);
+			SDL_DestroyWindow(window);
 			window = 0L;
 		}
 		handle = 0L;
 	}
 
 	@Override
-	public String describe() {
+	String describe() {
 		return "SDL " + driver + (captureExcluded ? ", excluded from capture" : "") + (shown ? ", showing" : ", hidden");
 	}
 }

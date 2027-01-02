@@ -72,10 +72,6 @@ public final class M4Waypoints {
 		return M4Stats.file("waypoints.json");
 	}
 
-	private static Path birdAddonFile() {
-		return FabricLoader.getInstance().getConfigDir().resolve("odin").resolve("addons").resolve("m4waypoints.json");
-	}
-
 	public static DungeonClass classFromName(String name) {
 		if (name == null) {
 			return null;
@@ -101,28 +97,31 @@ public final class M4Waypoints {
 	/** Loads the saved waypoints; with {@code fromBirdAddon}, BirdAddon's file instead. */
 	public static boolean load(boolean fromBirdAddon) {
 		loaded = true;
-		Path path = fromBirdAddon ? birdAddonFile() : file();
-		if (!fromBirdAddon && !Files.isRegularFile(path)) {
-			path = birdAddonFile();
+		Path path = file();
+		if (fromBirdAddon || !Files.isRegularFile(path)) {
+			path = FabricLoader.getInstance().getConfigDir().resolve("odin").resolve("addons").resolve("m4waypoints.json");
 		}
 		if (!Files.isRegularFile(path)) {
 			return false;
 		}
 		try {
-			List<Waypoint> read = GSON.fromJson(Files.readString(path), new TypeToken<List<Waypoint>>() { }.getType());
-			waypoints.clear();
-			if (read != null) {
-				for (Waypoint waypoint : read) {
-					if (waypoint != null && waypoint.pos != null) {
-						waypoints.add(waypoint);
-					}
-				}
-			}
+			List<Waypoint> read = read(Files.readString(path));
+			replace(read == null ? List.of() : read);
 			return true;
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not read M4 waypoints", exception);
 			return false;
 		}
+	}
+
+	private static List<Waypoint> read(String json) {
+		return GSON.fromJson(json, new TypeToken<List<Waypoint>>() { }.getType());
+	}
+
+	private static void replace(List<Waypoint> read) {
+		waypoints.clear();
+		waypoints.addAll(read);
+		waypoints.removeIf(waypoint -> waypoint == null || waypoint.pos == null);
 	}
 
 	private static void save() {
@@ -213,17 +212,12 @@ public final class M4Waypoints {
 	public static void importFromClipboard() {
 		String clipboard = Minecraft.getInstance().keyboardHandler.getClipboard().trim();
 		try (GZIPInputStream gzip = new GZIPInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(clipboard)))) {
-			List<Waypoint> read = GSON.fromJson(new String(gzip.readAllBytes(), StandardCharsets.UTF_8), new TypeToken<List<Waypoint>>() { }.getType());
+			List<Waypoint> read = read(new String(gzip.readAllBytes(), StandardCharsets.UTF_8));
 			if (read == null) {
 				throw new IOException("empty");
 			}
 			loaded = true;
-			waypoints.clear();
-			for (Waypoint waypoint : read) {
-				if (waypoint != null && waypoint.pos != null) {
-					waypoints.add(waypoint);
-				}
-			}
+			replace(read);
 			save();
 			M4Stats.message("Waypoints imported");
 		} catch (Exception exception) {
@@ -238,32 +232,19 @@ public final class M4Waypoints {
 	}
 
 	private static boolean eventPassed(String event) {
+		if (event.startsWith("boss")) {
+			return event.endsWith("start");
+		}
 		if (event.startsWith("b")) {
-			if (event.startsWith("boss")) {
-				return event.endsWith("start");
-			}
-			if (event.length() < 2 || !Character.isDigit(event.charAt(1))) {
-				return false;
-			}
-			int bear = event.charAt(1) - '0';
-			if (event.endsWith("spawnstart")) {
-				return M4.spawnStartTimes.size() >= bear;
-			}
-			if (event.endsWith("kill")) {
-				return M4.killTimes.size() >= bear;
-			}
-			if (event.endsWith("spawn")) {
-				return M4.spawnTimes.size() >= bear;
-			}
+			List<Integer> times = event.endsWith("spawnstart") ? M4.spawnStartTimes
+				: event.endsWith("kill") ? M4.killTimes
+				: event.endsWith("spawn") ? M4.spawnTimes : null;
+			return times != null && Character.isDigit(event.charAt(1)) && times.size() >= event.charAt(1) - '0';
+		}
+		try {
+			return event.endsWith("s") && M4.timer / 20.0 > Double.parseDouble(event.substring(0, event.length() - 1));
+		} catch (NumberFormatException exception) {
 			return false;
 		}
-		if (event.endsWith("s")) {
-			try {
-				return M4.timer / 20.0 > Double.parseDouble(event.substring(0, event.length() - 1));
-			} catch (NumberFormatException exception) {
-				return false;
-			}
-		}
-		return false;
 	}
 }

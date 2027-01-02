@@ -11,7 +11,9 @@ import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryUtil;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -22,13 +24,12 @@ import java.util.Map;
  * OpenGL or Vulkan. On Hyprland it is kept exactly over the game window; elsewhere it covers
  * the whole output (right for a fullscreen game).
  */
-final class LayerOverlay implements OverlayWindow {
+final class LayerOverlay extends OverlayWindow {
 	private static final int ANCHOR_TOP = 1;
 	private static final int ANCHOR_BOTTOM = 2;
 	private static final int ANCHOR_LEFT = 4;
 	private static final int ANCHOR_RIGHT = 8;
 	private static final int LAYER_OVERLAY = 3;
-	private static final boolean ANY_FOCUS = Boolean.getBoolean("stray.overlay.anyFocus");
 
 	interface Egl extends Library {
 		Pointer eglGetPlatformDisplay(int platform, Pointer nativeDisplay, Pointer attribs);
@@ -104,23 +105,11 @@ final class LayerOverlay implements OverlayWindow {
 		void invoke(Pointer data, Pointer out, String text);
 	}
 
-	// Callbacks and listener tables must stay reachable while Wayland may call them.
-	private Global global;
-	private Remove remove;
-	private Configure configure;
-	private Closed closedCb;
-	private OutGeometry outGeometry;
-	private OutMode outMode;
-	private OutDone outDone;
-	private OutScale outScale;
-	private OutText outName;
-	private OutText outDescription;
-	private Memory registryListener;
-	private Memory layerListener;
+	/** Callbacks and listener tables must stay reachable while Wayland may call them. */
+	private final List<Object> keep = new ArrayList<>();
 	private Memory outputListener;
 
 	private Egl egl;
-	private NativeLibrary eglLib;
 	private Pointer display;
 	private Pointer queue;
 	private Pointer wrapper;
@@ -144,13 +133,8 @@ final class LayerOverlay implements OverlayWindow {
 	private int configuredW;
 	private int configuredH;
 	private String monitor;
-	private int placeX = Integer.MIN_VALUE;
-	private int placeY;
-	private int placeW;
-	private int placeH;
-	private int bufW = 1;
-	private int bufH = 1;
-	private boolean shown;
+	/** What the surface was last put over, null for the whole output. */
+	private HyprlandIpc.Place over;
 
 	private Pointer savedDisplay;
 	private Pointer savedDraw;
@@ -160,7 +144,7 @@ final class LayerOverlay implements OverlayWindow {
 	private GLCapabilities savedCaps;
 
 	@Override
-	public String create() {
+	String create() {
 		long wl = GameWindow.waylandDisplay();
 		if (wl == 0L) {
 			return "no Wayland connection found";
@@ -170,7 +154,7 @@ final class LayerOverlay implements OverlayWindow {
 		wrapper = (Pointer) Wayland.call("wl_proxy_create_wrapper", Pointer.class, display);
 		Wayland.call("wl_proxy_set_queue", Void.class, wrapper, queue);
 		Pointer registry = Wayland.request(wrapper, 1, Wayland.REGISTRY, 0, (Object) null);
-		global = (data, reg, name, iface, version) -> {
+		Global global = (data, reg, name, iface, version) -> {
 			switch (iface) {
 				case "wl_compositor" -> compositor = Wayland.bind(reg, name, Wayland.COMPOSITOR, iface, Math.min(version, 4));
 				case "zwlr_layer_shell_v1" -> layerShell = Wayland.bind(reg, name, Wayland.LAYER_SHELL, iface, Math.min(version, 4));
@@ -178,17 +162,16 @@ final class LayerOverlay implements OverlayWindow {
 				case "wl_output" -> {
 					if (version >= 2) {
 						Pointer out = Wayland.bind(reg, name, Wayland.OUTPUT, iface, Math.min(version, 4));
-						Wayland.call("wl_proxy_add_listener", Integer.class, out, outputListener(), null);
+						listen(out, outputListener());
 					}
 				}
 				default -> {
 				}
 			}
 		};
-		remove = (data, reg, name) -> {
+		Remove remove = (data, reg, name) -> {
 		};
-		registryListener = table(global, remove);
-		Wayland.call("wl_proxy_add_listener", Integer.class, registry, registryListener, null);
+		listen(registry, table(global, remove));
 		roundtrip();
 		roundtrip();
 		if (compositor == null) {
@@ -199,12 +182,10 @@ final class LayerOverlay implements OverlayWindow {
 		}
 		HyprlandIpc.follow();
 		try {
-			eglLib = NativeLibrary.getInstance("EGL");
 			egl = Native.load("EGL", Egl.class);
 		} catch (Throwable t) {
 			return "libEGL not found";
 		}
-		eglDisplay = null;
 		try {
 			eglDisplay = egl.eglGetPlatformDisplay(0x31D8, display, null);
 		} catch (Throwable ignored) {
@@ -253,29 +234,35 @@ final class LayerOverlay implements OverlayWindow {
 		return null;
 	}
 
+	private static void listen(Pointer proxy, Memory listener) {
+		Wayland.call("wl_proxy_add_listener", Integer.class, proxy, listener, null);
+	}
+
 	private void roundtrip() {
 		Wayland.call("wl_display_roundtrip_queue", Integer.class, display, queue);
 	}
 
-	private static Memory table(Callback... callbacks) {
+	private Memory table(Callback... callbacks) {
 		Memory m = new Memory((long) Native.POINTER_SIZE * callbacks.length);
 		for (int i = 0; i < callbacks.length; i++) {
 			m.setPointer((long) Native.POINTER_SIZE * i, CallbackReference.getFunctionPointer(callbacks[i]));
 		}
+		keep.add(callbacks);
+		keep.add(m);
 		return m;
 	}
 
 	private Memory outputListener() {
 		if (outputListener == null) {
-			outGeometry = (data, out, x, y, pw, ph, sub, make, model, transform) -> {
+			OutGeometry outGeometry = (data, out, x, y, pw, ph, sub, make, model, transform) -> {
 			};
-			outMode = (data, out, flags, w, h, refresh) -> {
+			OutMode outMode = (data, out, flags, w, h, refresh) -> {
 			};
-			outDone = (data, out) -> {
+			OutDone outDone = (data, out) -> {
 			};
-			outScale = (data, out, factor) -> outputScales.put(out, factor);
-			outName = (data, out, text) -> outputNames.put(out, text);
-			outDescription = (data, out, text) -> {
+			OutScale outScale = (data, out, factor) -> outputScales.put(out, factor);
+			OutText outName = (data, out, text) -> outputNames.put(out, text);
+			OutText outDescription = (data, out, text) -> {
 			};
 			outputListener = table(outGeometry, outMode, outDone, outScale, outName, outDescription);
 		}
@@ -309,35 +296,26 @@ final class LayerOverlay implements OverlayWindow {
 		closed = false;
 		configuredW = 0;
 		configuredH = 0;
-		configure = (data, ls, serial, w, h) -> {
+		Configure configure = (data, ls, serial, w, h) -> {
 			configuredW = w;
 			configuredH = h;
 			Wayland.request(ls, 6, null, 0, serial);
 		};
-		closedCb = (data, ls) -> closed = true;
-		layerListener = table(configure, closedCb);
-		Wayland.call("wl_proxy_add_listener", Integer.class, layer, layerListener, null);
+		Closed onClosed = (data, ls) -> closed = true;
+		listen(layer, table(configure, onClosed));
 		Wayland.request(layer, 2, null, 0, -1);
 		Wayland.request(layer, 4, null, 0, 0);
-		placeX = Integer.MIN_VALUE;
 		applyPlace(place);
 		Wayland.request(surface, 6, null, 0);
 		roundtrip();
 		if (closed) {
 			return "the compositor refused the overlay surface";
 		}
-		int[] buf = bufferSize(place);
-		bufW = buf[0];
-		bufH = buf[1];
-		eglWindow = (Pointer) NativeLibrary.getInstance("wayland-egl").getFunction("wl_egl_window_create").invoke(Pointer.class, new Object[]{surface, bufW, bufH});
-		if (viewport != null) {
-			Wayland.request(viewport, 2, null, 0, logicalW(place), logicalH(place));
-		}
+		measure(place);
+		eglWindow = (Pointer) windowCall("wl_egl_window_create", Pointer.class, surface, pixelW, pixelH);
+		stretch(place);
 		eglSurface = egl.eglCreateWindowSurface(eglDisplay, eglConfig, eglWindow, null);
-		if (eglSurface == null) {
-			return "no EGL surface (" + Integer.toHexString(egl.eglGetError()) + ")";
-		}
-		return null;
+		return eglSurface != null ? null : "no EGL surface (" + Integer.toHexString(egl.eglGetError()) + ")";
 	}
 
 	private void dropSurface() {
@@ -346,7 +324,7 @@ final class LayerOverlay implements OverlayWindow {
 			eglSurface = null;
 		}
 		if (eglWindow != null) {
-			NativeLibrary.getInstance("wayland-egl").getFunction("wl_egl_window_destroy").invoke(Void.class, new Object[]{eglWindow});
+			windowCall("wl_egl_window_destroy", Void.class, eglWindow);
 			eglWindow = null;
 		}
 		if (viewport != null) {
@@ -372,16 +350,35 @@ final class LayerOverlay implements OverlayWindow {
 	}
 
 	private double scale(HyprlandIpc.Place place) {
+		if (viewport == null) {
+			return 1.0;
+		}
 		if (place != null && place.scale() > 0) {
-			return viewport != null ? place.scale() : 1.0;
+			return place.scale();
 		}
 		Integer s = outputScales.get(outputNamed(monitor));
-		return viewport != null && s != null ? s : 1.0;
+		return s != null ? s : 1.0;
 	}
 
-	private int[] bufferSize(HyprlandIpc.Place place) {
-		double s = scale(place);
-		return new int[]{Math.max(1, (int) Math.round(logicalW(place) * s)), Math.max(1, (int) Math.round(logicalH(place) * s))};
+	private static int pixels(int logical, double scale) {
+		return Math.max(1, (int) Math.round(logical * scale));
+	}
+
+	/** Sets the size to draw at. */
+	private void measure(HyprlandIpc.Place place) {
+		pixelW = pixels(logicalW(place), scale(place));
+		pixelH = pixels(logicalH(place), scale(place));
+	}
+
+	/** Shows what is drawn at the size the compositor uses. */
+	private void stretch(HyprlandIpc.Place place) {
+		if (viewport != null) {
+			Wayland.request(viewport, 2, null, 0, logicalW(place), logicalH(place));
+		}
+	}
+
+	private static Object windowCall(String function, Class<?> result, Object... args) {
+		return NativeLibrary.getInstance("wayland-egl").getFunction(function).invoke(result, args);
 	}
 
 	/** Size and position the layer surface: over the game window, or the whole output. */
@@ -390,40 +387,32 @@ final class LayerOverlay implements OverlayWindow {
 			Wayland.request(layer, 1, null, 0, ANCHOR_TOP | ANCHOR_LEFT);
 			Wayland.request(layer, 0, null, 0, Math.max(1, place.w()), Math.max(1, place.h()));
 			Wayland.request(layer, 3, null, 0, place.y(), 0, 0, place.x());
-			placeX = place.x();
-			placeY = place.y();
-			placeW = place.w();
-			placeH = place.h();
 		} else {
 			Wayland.request(layer, 1, null, 0, ANCHOR_TOP | ANCHOR_LEFT | ANCHOR_BOTTOM | ANCHOR_RIGHT);
 			Wayland.request(layer, 0, null, 0, 0, 0);
 			Wayland.request(layer, 3, null, 0, 0, 0, 0, 0);
-			placeX = Integer.MIN_VALUE + 1;
 		}
+		over = place;
 	}
 
 	@Override
-	public boolean sync(boolean wanted) {
+	boolean sync(boolean wanted) {
 		Wayland.call("wl_display_dispatch_queue_pending", Integer.class, display, queue);
 		HyprlandIpc.Place place = HyprlandIpc.place();
 		String wantMonitor = place == null ? null : place.monitor();
-		boolean moved = place == null ? placeX != Integer.MIN_VALUE + 1
-			: place.x() != placeX || place.y() != placeY || place.w() != placeW || place.h() != placeH;
+		boolean moved = place == null || over == null ? place != over
+			: place.x() != over.x() || place.y() != over.y() || place.w() != over.w() || place.h() != over.h();
 		if (closed || (wantMonitor != null && !wantMonitor.equals(monitor))) {
 			dropSurface();
 			String error = makeSurface();
 			if (error != null) {
 				throw new IllegalStateException(error);
 			}
-		} else if (moved || (place == null && bufW != bufferSize(null)[0])) {
+		} else if (moved || (place == null && pixelW != pixels(logicalW(null), scale(null)))) {
 			applyPlace(place);
-			int[] buf = bufferSize(place);
-			bufW = buf[0];
-			bufH = buf[1];
-			NativeLibrary.getInstance("wayland-egl").getFunction("wl_egl_window_resize").invoke(Void.class, new Object[]{eglWindow, bufW, bufH, 0, 0});
-			if (viewport != null) {
-				Wayland.request(viewport, 2, null, 0, logicalW(place), logicalH(place));
-			}
+			measure(place);
+			windowCall("wl_egl_window_resize", Void.class, eglWindow, pixelW, pixelH, 0, 0);
+			stretch(place);
 			Wayland.request(surface, 6, null, 0);
 		}
 		Wayland.call("wl_display_flush", Integer.class, display);
@@ -432,17 +421,7 @@ final class LayerOverlay implements OverlayWindow {
 	}
 
 	@Override
-	public int pixelWidth() {
-		return bufW;
-	}
-
-	@Override
-	public int pixelHeight() {
-		return bufH;
-	}
-
-	@Override
-	public void begin() {
+	void begin() {
 		savedDisplay = egl.eglGetCurrentDisplay();
 		savedDraw = egl.eglGetCurrentSurface(0x3059);
 		savedRead = egl.eglGetCurrentSurface(0x305A);
@@ -467,13 +446,13 @@ final class LayerOverlay implements OverlayWindow {
 	}
 
 	@Override
-	public void end() {
+	void end() {
 		egl.eglSwapBuffers(eglDisplay, eglSurface);
 		restore();
 	}
 
 	@Override
-	public void destroy() {
+	void destroy() {
 		HyprlandIpc.stop();
 		if (egl != null && eglDisplay != null) {
 			dropSurface();
@@ -488,9 +467,9 @@ final class LayerOverlay implements OverlayWindow {
 	}
 
 	@Override
-	public String describe() {
+	String describe() {
 		HyprlandIpc.Place place = HyprlandIpc.place();
-		return "Wayland layer surface " + bufW + "x" + bufH + (place == null ? ", whole output" : " on " + place.monitor() + " at " + place.x() + "," + place.y())
+		return "Wayland layer surface " + pixelW + "x" + pixelH + (place == null ? ", whole output" : " on " + place.monitor() + " at " + place.x() + "," + place.y())
 			+ (viewport == null ? "" : ", scaled") + (shown ? ", showing" : ", hidden");
 	}
 }

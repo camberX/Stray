@@ -1,6 +1,7 @@
 package dev.stray.client.visual;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DevMode;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -23,7 +24,7 @@ public final class LobbyIdHider {
 	}
 
 	public static boolean active() {
-		return StrayConfig.get().hideLobbyId && (SkyblockLocation.inSkyblock || dev.stray.client.dungeon.DevMode.on());
+		return StrayConfig.get().hideLobbyId && (SkyblockLocation.inSkyblock || DevMode.on());
 	}
 
 	/**
@@ -74,9 +75,9 @@ public final class LobbyIdHider {
 			char c = text.charAt(i);
 			if (c == '\u00A7' && i + 1 < text.length()) {
 				i++;
-				continue;
+			} else {
+				out.append(c);
 			}
-			out.append(c);
 		}
 	}
 }

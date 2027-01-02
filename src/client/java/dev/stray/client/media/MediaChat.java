@@ -11,6 +11,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import java.util.Locale;
+import java.util.function.Consumer;
 
 public final class MediaChat {
 	private MediaChat() {
@@ -18,11 +19,7 @@ public final class MediaChat {
 
 	public static boolean handleTyped(String raw) {
 		String message = raw == null ? "" : raw.trim();
-		if (message.isEmpty()) {
-			return false;
-		}
-		String lower = message.toLowerCase(Locale.ROOT);
-		return switch (lower) {
+		return switch (message.toLowerCase(Locale.ROOT)) {
 			case ".np", ".nowplaying", ".song", ".vm np" -> {
 				nowPlaying();
 				yield true;
@@ -47,7 +44,7 @@ public final class MediaChat {
 		if (!StrayConfig.get().musicHudEnabled || !StrayConfig.get().musicChatAnnounce) {
 			return false;
 		}
-		if (track == null || !track.present()) {
+		if (!track.present()) {
 			return false;
 		}
 		Minecraft client = Minecraft.getInstance();
@@ -61,7 +58,7 @@ public final class MediaChat {
 	public static int nowPlaying() {
 		NowPlaying track = MediaSession.current();
 		if (!track.present()) {
-			Chat.tell(Chat.line(muted("Nothing playing. Start Spotify or YouTube Music, then open chat and click the HUD.")));
+			Chat.tell(Chat.line(text("Nothing playing. Start Spotify or YouTube Music, then open chat and click the HUD.", Theme.MUTED)));
 			return 1;
 		}
 		Chat.tell(nowPlayingLine(track));
@@ -73,14 +70,14 @@ public final class MediaChat {
 		NowPlaying before = MediaSession.current();
 		MediaSession.playPause(ok -> {
 			if (!ok) {
-				Chat.tell(Component.literal("Could not reach the media player.").withStyle(style(Theme.DANGER)));
+				Chat.tell(text("Could not reach the media player.", Theme.DANGER));
 				return;
 			}
 			boolean playing = before.present() && !before.playing();
 			MutableComponent line = Chat.tag("Music")
-				.append(Component.literal(playing ? "Playing" : "Paused").withStyle(style(playing ? Theme.ACCENT : Theme.MUTED)));
+				.append(playing ? text("Playing", Theme.ACCENT) : text("Paused", Theme.MUTED));
 			if (before.present()) {
-				line.append(Component.literal("  " + before.title()).withStyle(style(Theme.TEXT)));
+				line.append(text("  " + before.title(), Theme.TEXT));
 			}
 			Chat.tell(line);
 		});
@@ -88,14 +85,9 @@ public final class MediaChat {
 	}
 
 	public static int skip(boolean next) {
-		java.util.function.Consumer<Boolean> done = ok -> {
-			if (!ok) {
-				Chat.tell(Component.literal("Could not skip.").withStyle(style(Theme.DANGER)));
-				return;
-			}
-			Chat.tell(Chat.tag("Music")
-				.append(Component.literal(next ? "Next track" : "Previous track").withStyle(style(Theme.ACCENT))));
-		};
+		Consumer<Boolean> done = ok -> Chat.tell(ok
+			? Chat.tag("Music").append(text(next ? "Next track" : "Previous track", Theme.ACCENT))
+			: text("Could not skip.", Theme.DANGER));
 		if (next) {
 			MediaSession.next(done);
 		} else {
@@ -112,18 +104,16 @@ public final class MediaChat {
 			.append(button(playing ? "  Pause  " : "  Play  ", "/st music play", playing ? "Pause" : "Play"))
 			.append(Component.literal(" "))
 			.append(button("  »  ", "/st music next", "Next"))
-			.append(Component.literal("   HUD clicks work in chat").withStyle(style(Theme.MUTED)));
+			.append(text("   HUD clicks work in chat", Theme.MUTED));
 	}
 
 	private static MutableComponent nowPlayingLine(NowPlaying track) {
 		MutableComponent line = Chat.tag("Music")
-			.append(Component.literal("Now playing").withStyle(style(Theme.ACCENT)))
-			.append(Component.literal(" " + track.title()).withStyle(style(Theme.TEXT)));
-		if (!track.artistLine().isBlank()) {
-			line.append(Component.literal(" · " + track.artistLine()).withStyle(style(Theme.MUTED)));
-		}
+			.append(text("Now playing", Theme.ACCENT))
+			.append(text(" " + track.title(), Theme.TEXT));
 		String hover = track.title();
 		if (!track.artistLine().isBlank()) {
+			line.append(text(" · " + track.artistLine(), Theme.MUTED));
 			hover += "\n" + track.artistLine();
 		}
 		if (!track.album().isBlank()) {
@@ -133,8 +123,8 @@ public final class MediaChat {
 		return line.withStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(Component.literal(hover))));
 	}
 
-	private static MutableComponent muted(String value) {
-		return Component.literal(value).withStyle(style(Theme.MUTED));
+	private static MutableComponent text(String value, int color) {
+		return Component.literal(value).withStyle(style(color));
 	}
 
 	private static MutableComponent button(String label, String command, String hover) {
@@ -148,5 +138,4 @@ public final class MediaChat {
 	private static Style style(int color) {
 		return Style.EMPTY.withColor(color & 0xFFFFFF);
 	}
-
 }

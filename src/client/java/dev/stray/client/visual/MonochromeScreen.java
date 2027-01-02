@@ -15,7 +15,9 @@ import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.RenderCompat;
 import dev.stray.client.render.StrayShaders;
+import dev.stray.client.ui.StrayScreen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BindGroupLayouts;
 import org.lwjgl.system.MemoryStack;
 
 import java.util.Optional;
@@ -40,7 +42,7 @@ public final class MonochromeScreen {
 	public static boolean wanted(Minecraft client) {
 		StrayConfig c = StrayConfig.get();
 		return c.monochrome && c.monochromeScreen && client.level != null
-			&& !(client.gui.screen() instanceof dev.stray.client.ui.StrayScreen);
+			&& !(client.gui.screen() instanceof StrayScreen);
 	}
 
 	/** Render thread, right after the GUI drew into the main target. */
@@ -80,13 +82,13 @@ public final class MonochromeScreen {
 
 	private static void writeConfig(CommandEncoder encoder) {
 		StrayConfig c = StrayConfig.get();
-		int rgb = c.monochromeRgb & 0xFFFFFF;
+		int rgb = c.monochromeRgb;
 		float accentHue = WorldTint.rgbToHsv(rgb)[0] / 360f;
 		float splashHue = Monochrome.splashHueDegrees(c) / 360f;
 		float width = StrayConfig.clamp(c.monochromeSplashWidth, 5f, 90f) / 360f;
 		try (MemoryStack stack = MemoryStack.stackPush()) {
 			encoder.writeToBuffer(config.slice(), Std140Builder.onStack(stack, CONFIG_SIZE)
-				.putVec4(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, c.monochromeSplash ? 1f : 0f)
+				.putVec4(WorldTint.channel(rgb, 16), WorldTint.channel(rgb, 8), WorldTint.channel(rgb, 0), c.monochromeSplash ? 1f : 0f)
 				.putVec4(splashHue, width, StrayConfig.clamp(c.monochromeContrast, 0.5f, 1.5f), accentHue)
 				.get());
 		}
@@ -95,7 +97,7 @@ public final class MonochromeScreen {
 	private static void ensure(int width, int height) {
 		if (pipeline == null) {
 			pipeline = RenderCompat.screenQuad(Stray.id("pipeline/monochrome_screen"), Stray.id("post/monochrome_screen"))
-				.withBindGroupLayout(net.minecraft.client.renderer.BindGroupLayouts.IN_SAMPLER)
+				.withBindGroupLayout(BindGroupLayouts.IN_SAMPLER)
 				.withBindGroupLayout(RenderCompat.uniform("MonoConfig"))
 				.withColorTargetState(RenderCompat.opaqueTarget())
 				.build();
@@ -104,9 +106,7 @@ public final class MonochromeScreen {
 			config = RenderSystem.getDevice().createBuffer(() -> "stray monochrome config", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, CONFIG_SIZE);
 		}
 		if (copy == null || copy.width != width || copy.height != height) {
-			if (copy != null) {
-				copy.destroyBuffers();
-			}
+			release();
 			copy = RenderCompat.colorTarget("stray monochrome copy", width, height);
 		}
 	}

@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,23 +93,22 @@ public final class SlayerMayor {
 			return UNKNOWN;
 		}
 		String name = name(mayor);
-		paulScore = Json.array(mayor, "perks") != null && Json.array(mayor, "perks").toString().contains("EZPZ")
-			|| mayor.has("minister") && mayor.get("minister").toString().contains("EZPZ");
 		JsonArray perks = Json.array(mayor, "perks");
-		paulBlessings = perks != null && perks.toString().contains("Benediction")
-			|| mayor.has("minister") && mayor.get("minister").toString().contains("Benediction");
-		double taxes = perks != null && perks.toString().toUpperCase(java.util.Locale.ROOT).contains("QUAD TAXES") ? 4d : 1d;
-		if (perks != null) {
-			for (JsonElement perk : perks) {
-				double bonus = perk.isJsonObject() ? bonus(perk.getAsJsonObject()) : 0d;
-				if (bonus > 0d) {
-					return new Info(name, 1d + bonus / 100d, name, taxes);
-				}
+		if (perks == null) {
+			perks = new JsonArray();
+		}
+		paulScore = perks.toString().contains("EZPZ") || mayor.has("minister") && mayor.get("minister").toString().contains("EZPZ");
+		paulBlessings = perks.toString().contains("Benediction") || mayor.has("minister") && mayor.get("minister").toString().contains("Benediction");
+		double taxes = perks.toString().toUpperCase(Locale.ROOT).contains("QUAD TAXES") ? 4d : 1d;
+		for (JsonElement perk : perks) {
+			double bonus = perk.isJsonObject() ? bonus(perk.getAsJsonObject()) : 0d;
+			if (bonus > 0d) {
+				return new Info(name, 1d + bonus / 100d, name, taxes);
 			}
 		}
 		JsonObject minister = Json.object(mayor, "minister");
 		double bonus = bonus(Json.object(minister, "perk"));
-		return bonus > 0d ? new Info(name, 1d + bonus / 100d, name(minister), taxes) : new Info(name, 1d, "", taxes);
+		return new Info(name, 1d + bonus / 100d, bonus > 0d ? name(minister) : "", taxes);
 	}
 
 	private static String name(JsonObject person) {

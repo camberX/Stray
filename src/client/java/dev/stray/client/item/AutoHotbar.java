@@ -2,26 +2,33 @@ package dev.stray.client.item;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.debug.StrayDebug;
 import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.autoleap.AutoRag;
+import dev.stray.client.dungeon.autoleap.LeapRunner;
+import dev.stray.client.mixin.ClientInputAccessor;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudLayout;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.util.Chat;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec2;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -30,6 +37,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -101,61 +109,47 @@ public final class AutoHotbar {
 		return setup;
 	}
 
-	private static Path file() {
-		return FabricLoader.getInstance().getConfigDir().resolve("stray").resolve("autohotbar.json");
-	}
-
 	private static void load() {
 		setup = new Setup();
-		Path path = file();
+		Path path = ChatTrigger.file("hotbar");
 		if (!Files.isRegularFile(path)) {
 			path = FabricLoader.getInstance().getConfigDir().resolve("NoammAddons").resolve("autoHotbar.json");
 		}
-		if (!Files.isRegularFile(path)) {
+		Setup read = ChatTrigger.read("hotbar", path, GSON, Setup.class);
+		if (read == null) {
 			return;
 		}
-		try {
-			Setup read = GSON.fromJson(Files.readString(path), Setup.class);
-			if (read != null) {
-				setup.triggers = read.triggers == null ? new LinkedHashMap<>() : new LinkedHashMap<>(read.triggers);
-				setup.rules = new LinkedHashMap<>();
-				if (read.rules != null) {
-					read.rules.forEach((key, list) -> {
-						List<Rule> kept = new ArrayList<>();
-						if (list != null) {
-							for (Rule rule : list) {
-								if (rule != null && rule.id != null && rule.hotbarSlot >= 0 && rule.hotbarSlot < 9) {
-									kept.add(rule);
-								}
-							}
+		if (read.triggers != null) {
+			setup.triggers.putAll(read.triggers);
+		}
+		if (read.rules != null) {
+			read.rules.forEach((key, list) -> {
+				List<Rule> kept = new ArrayList<>();
+				if (list != null) {
+					for (Rule rule : list) {
+						if (rule != null && rule.id != null && rule.hotbarSlot >= 0 && rule.hotbarSlot < 9) {
+							kept.add(rule);
 						}
-						setup.rules.put(key, kept);
-					});
+					}
 				}
-				if (read.classes != null) {
-					read.classes.forEach((key, list) -> {
-						List<DungeonClass> kept = ChatTrigger.validClasses(list);
-						if (!kept.isEmpty()) {
-							setup.classes.put(key, kept);
-						}
-					});
+				setup.rules.put(key, kept);
+			});
+		}
+		if (read.classes != null) {
+			read.classes.forEach((key, list) -> {
+				List<DungeonClass> kept = ChatTrigger.validClasses(list);
+				if (!kept.isEmpty()) {
+					setup.classes.put(key, kept);
 				}
-				setup.disabled = read.disabled == null ? new LinkedHashSet<>() : new LinkedHashSet<>(read.disabled);
-			}
-		} catch (Exception exception) {
-			Stray.LOGGER.warn("Could not read the auto hotbar setup", exception);
+			});
+		}
+		if (read.disabled != null) {
+			setup.disabled.addAll(read.disabled);
 		}
 	}
 
 	public static void save() {
-		if (setup == null) {
-			return;
-		}
-		try {
-			dev.stray.client.util.SafeFiles.write(file(), GSON.toJson(setup));
-		} catch (IOException exception) {
-			Stray.LOGGER.warn("Could not save the auto hotbar setup", exception);
-		}
+		ChatTrigger.save("hotbar", GSON, setup);
 	}
 
 	/** UUID, else SkyBlock ID, else the item name: how an item is recognised in a rule. */
@@ -163,15 +157,11 @@ public final class AutoHotbar {
 		if (stack == null || stack.isEmpty()) {
 			return "";
 		}
-		String uuid = ItemIds.uuidOf(stack);
-		if (uuid != null && !uuid.isBlank()) {
-			return uuid;
+		String id = ItemIds.uuidOf(stack);
+		if (id == null) {
+			id = ItemIds.skyblockId(stack);
 		}
-		String id = ItemIds.skyblockId(stack);
-		if (id != null && !id.isBlank()) {
-			return id;
-		}
-		return stack.getHoverName().getString();
+		return id != null ? id : stack.getHoverName().getString();
 	}
 
 	// ---------------------------------------------------------------- input
@@ -188,41 +178,38 @@ public final class AutoHotbar {
 		StringBuilder out = new StringBuilder(len);
 		int i = 0;
 		while (i < len) {
-			char c = text.charAt(i);
-			boolean skipped = false;
-			if ((c == '§' || c == '&') && i + 1 < len) {
-				char next = text.charAt(i + 1);
-				if ((next == 'x' || next == 'X') && i + 7 < len) {
-					boolean hex = true;
-					for (int k = 2; k <= 7; k++) {
-						if (Character.digit(text.charAt(i + k), 16) < 0) {
-							hex = false;
-							break;
-						}
-					}
-					if (hex) {
-						i += 8;
-						skipped = true;
-					}
-				}
-				if (!skipped && (Character.digit(next, 16) >= 0 || next >= 'k' && next <= 'o' || next >= 'K' && next <= 'O' || next == 'r' || next == 'R')) {
-					i += 2;
-					skipped = true;
-				}
-			}
-			if (!skipped) {
-				out.append(c);
+			int code = codeLength(text, i);
+			if (code == 0) {
+				out.append(text.charAt(i));
 				i++;
 			}
+			i += code;
 		}
 		return out.toString();
+	}
+
+	/** How long the colour or style code starting at {@code i} is, 0 when there is none. */
+	private static int codeLength(String text, int i) {
+		char c = text.charAt(i);
+		if (c != '§' && c != '&' || i + 1 >= text.length()) {
+			return 0;
+		}
+		char next = text.charAt(i + 1);
+		if (next == 'x' || next == 'X') {
+			int digits = 0;
+			while (digits < 6 && i + 7 < text.length() && Character.digit(text.charAt(i + 2 + digits), 16) >= 0) {
+				digits++;
+			}
+			return digits == 6 ? 8 : 0;
+		}
+		return Character.digit(next, 16) >= 0 || next >= 'k' && next <= 'o' || next >= 'K' && next <= 'O' || next == 'r' || next == 'R' ? 2 : 0;
 	}
 
 	public static void onChat(String plain) {
 		if (plain == null) {
 			return;
 		}
-		boolean debug = dev.stray.client.debug.StrayDebug.enabled("autohotbar");
+		boolean debug = StrayDebug.enabled("autohotbar");
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
 		if (player == null || !StrayConfig.get().autoHotbar && !debug) {
@@ -233,12 +220,12 @@ public final class AutoHotbar {
 		String trigger = null;
 		for (Map.Entry<String, String> entry : setup().triggers.entrySet()) {
 			if (ChatTrigger.matches(entry.getValue(), plain)) {
-				if (!setup.disabled.contains(entry.getKey()) && ChatTrigger.classFits(setup.classes.get(entry.getKey()))) {
+				boolean on = !setup.disabled.contains(entry.getKey()) && ChatTrigger.classFits(setup.classes.get(entry.getKey()));
+				if (on || trigger == null) {
 					trigger = entry.getKey();
-					break;
 				}
-				if (trigger == null) {
-					trigger = entry.getKey();
+				if (on) {
+					break;
 				}
 			}
 		}
@@ -248,25 +235,15 @@ public final class AutoHotbar {
 			}
 			return;
 		}
-		if (!StrayConfig.get().autoHotbar) {
-			note("\"" + trigger + "\" matched, but Auto hotbar is off.");
-			return;
-		}
-		if (setup.disabled.contains(trigger)) {
-			note("\"" + trigger + "\" matched, but that trigger is switched off.");
-			return;
-		}
-		if (!ChatTrigger.classFits(setup.classes.get(trigger))) {
-			note("\"" + trigger + "\" matched, but it only runs on " + ChatTrigger.classLabel(setup.classes.get(trigger)) + ".");
-			return;
-		}
-		if (firedThisWorld.contains(trigger)) {
-			note("\"" + trigger + "\" matched, but it already ran in this world (once per world, like NoammAddons).");
-			return;
-		}
 		List<Rule> rules = setup.rules.get(trigger);
-		if (rules == null || rules.isEmpty()) {
-			note("\"" + trigger + "\" matched, but it has no items mapped.");
+		String obstacle = !StrayConfig.get().autoHotbar ? "Auto hotbar is off"
+			: setup.disabled.contains(trigger) ? "that trigger is switched off"
+			: !ChatTrigger.classFits(setup.classes.get(trigger)) ? "it only runs on " + ChatTrigger.classLabel(setup.classes.get(trigger))
+			: firedThisWorld.contains(trigger) ? "it already ran in this world (once per world, like NoammAddons)"
+			: rules == null || rules.isEmpty() ? "it has no items mapped"
+			: null;
+		if (obstacle != null) {
+			note("\"" + trigger + "\" matched, but " + obstacle + ".");
 			return;
 		}
 		firedThisWorld.add(trigger);
@@ -299,10 +276,7 @@ public final class AutoHotbar {
 		}
 		for (Map.Entry<String, String> entry : setup.triggers.entrySet()) {
 			String want = squash(entry.getValue());
-			if (want.isEmpty()) {
-				continue;
-			}
-			if (got.equals(want) || got.contains(want) || want.contains(got) && got.length() >= 8) {
+			if (!want.isEmpty() && (got.contains(want) || want.contains(got) && got.length() >= 8)) {
 				note("\"" + entry.getKey() + "\" did not match exactly.\n§7  got:     §f" + plain + "\n§7  trigger: §f" + entry.getValue());
 				return;
 			}
@@ -310,16 +284,12 @@ public final class AutoHotbar {
 	}
 
 	private static String squash(String text) {
-		return text.replaceAll("\\s+", "").toLowerCase(java.util.Locale.ROOT);
+		return text.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
 	}
 
 	private static void note(String text) {
-		if (!dev.stray.client.debug.StrayDebug.enabled("autohotbar")) {
-			return;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(Chat.line("Auto hotbar", "§f" + text));
+		if (StrayDebug.enabled("autohotbar")) {
+			Chat.tell(Chat.line("Auto hotbar", "§f" + text));
 		}
 	}
 
@@ -333,12 +303,12 @@ public final class AutoHotbar {
 		return config.autoHotbar && config.autoHotbarNoInventory && (swapping || System.currentTimeMillis() < lockUntil);
 	}
 
-	public static void lockInput(net.minecraft.client.player.ClientInput input) {
+	public static void lockInput(ClientInput input) {
 		if (!locked()) {
 			return;
 		}
-		input.keyPresses = net.minecraft.world.entity.player.Input.EMPTY;
-		((dev.stray.client.mixin.ClientInputAccessor) input).stray$setMoveVector(net.minecraft.world.phys.Vec2.ZERO);
+		input.keyPresses = Input.EMPTY;
+		((ClientInputAccessor) input).stray$setMoveVector(Vec2.ZERO);
 	}
 
 	public static void preKeybinds(Minecraft client) {
@@ -385,33 +355,24 @@ public final class AutoHotbar {
 			}
 			// Close the inventory a moment after the last swap: the one we opened, or (with
 			// "Close inventory when done") the one you opened, if something was swapped in it.
-			boolean close = openedByUs || config.autoHotbarAutoClose && swappedInInventory;
-			if (close) {
-				if (doneAt == 0L) {
-					doneAt = now;
-				} else if (now - doneAt >= CLOSE_AFTER_MS) {
-					openedByUs = false;
-					swappedInInventory = false;
-					doneAt = 0L;
-					if (client.gui.screen() instanceof InventoryScreen) {
-						player.closeContainer();
-					}
-				}
-			} else {
+			if (!openedByUs && !(config.autoHotbarAutoClose && swappedInInventory)) {
 				swappedInInventory = false;
+			} else if (doneAt == 0L) {
+				doneAt = now;
+			} else if (now - doneAt >= CLOSE_AFTER_MS) {
+				openedByUs = false;
+				swappedInInventory = false;
+				doneAt = 0L;
+				if (client.gui.screen() instanceof InventoryScreen) {
+					player.closeContainer();
+				}
 			}
 			return;
 		}
 		// A menu is being opened for a pet, wardrobe or loadout swap: a click now would go to the
-		// wrong menu.
-		if (dev.stray.client.dungeon.autoleap.AutoRag.menuJob() && !(client.gui.screen() instanceof InventoryScreen)) {
-			stillTicks = 0;
-			nextSwapAt = Math.max(nextSwapAt, now + config.autoHotbarStopDelay);
-			return;
-		}
-		// A leap is running (its menu can be open without a screen), or is next in line.
-		if (dev.stray.client.dungeon.autoleap.LeapRunner.leaping()
-			|| state != State.SWAPPING && client.gui.screen() == null && dev.stray.client.dungeon.autoleap.LeapRunner.wanted()) {
+		// wrong menu. Or a leap is running (its menu can be open without a screen) or next in line.
+		if (AutoRag.menuJob() && !(client.gui.screen() instanceof InventoryScreen) || LeapRunner.leaping()
+			|| state != State.SWAPPING && client.gui.screen() == null && LeapRunner.wanted()) {
 			stillTicks = 0;
 			nextSwapAt = Math.max(nextSwapAt, now + config.autoHotbarStopDelay);
 			return;
@@ -425,13 +386,10 @@ public final class AutoHotbar {
 				state = State.STOP_MOVING;
 				return;
 			}
-			stillTicks++;
-			if (stillTicks < STILL_TICKS) {
+			if (++stillTicks < STILL_TICKS) {
 				state = State.STOP_MOVING;
 				return;
 			}
-		}
-		if (config.autoHotbarNoInventory) {
 			// NoammAddons' way: swap with no screen open; any screen makes it wait.
 			if (client.gui.screen() != null) {
 				stillTicks = 0;
@@ -453,11 +411,7 @@ public final class AutoHotbar {
 			return;
 		}
 		state = State.SWAPPING;
-		if (now < nextSwapAt) {
-			return;
-		}
-		int ping = ConnectionPing.get();
-		if (ping > 500) {
+		if (now < nextSwapAt || ConnectionPing.get() > 500) {
 			return;
 		}
 		Rule rule = queue.removeFirst();
@@ -477,10 +431,7 @@ public final class AutoHotbar {
 	/** Slot index in the player's inventory menu holding the item (crafting slots skipped). */
 	private static int findSlot(AbstractContainerMenu menu, String id) {
 		for (Slot slot : menu.slots) {
-			if (slot.index < 5) {
-				continue;
-			}
-			if (id.equals(idOf(slot.getItem()))) {
+			if (slot.index >= 5 && id.equals(idOf(slot.getItem()))) {
 				return slot.index;
 			}
 		}
@@ -495,13 +446,13 @@ public final class AutoHotbar {
 		double gaussian = ThreadLocalRandom.current().nextGaussian();
 		double mean = min + (max - min) / 2.0;
 		double value = mean + gaussian * (max - min) / 6.0;
-		return Math.round(Math.max(min, Math.min(max, value)));
+		return Math.round(Math.clamp(value, min, max));
 	}
 
 	public static void init() {
-		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			if (screen instanceof InventoryScreen) {
-				net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterExtract(screen).register(
+				ScreenEvents.afterExtract(screen).register(
 					(shown, graphics, mouseX, mouseY, delta) -> extractOverInventory(graphics, shown.width, shown.height));
 			}
 		});
@@ -547,7 +498,7 @@ public final class AutoHotbar {
 			return;
 		}
 		Font font = client.font;
-		HudLayout.apply(graphics, font, HudLayout.Id.AUTO_HOTBAR, () -> GuiDraw.text(graphics, font, dev.stray.client.ui.MenuFont.look(Component.literal(text)), 0f, 0f, 0xFFFFFFFF, true));
+		HudLayout.apply(graphics, font, HudLayout.Id.AUTO_HOTBAR, () -> GuiDraw.text(graphics, font, MenuFont.look(Component.literal(text)), 0f, 0f, 0xFFFFFFFF, true));
 	}
 
 	/** Above the inventory while swapping, where the HUD is covered. */

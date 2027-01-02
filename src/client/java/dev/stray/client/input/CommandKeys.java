@@ -56,11 +56,11 @@ public final class CommandKeys {
 	/** Treat everything currently held as already handled (e.g. right after a bind was set). */
 	public static void syncEdge() {
 		HELD.clear();
-		StrayConfig config = StrayConfig.get();
-		if (config.commandKeys == null) {
+		List<StrayConfig.CommandKey> rows = StrayConfig.get().commandKeys;
+		if (rows == null) {
 			return;
 		}
-		for (StrayConfig.CommandKey row : config.commandKeys) {
+		for (StrayConfig.CommandKey row : rows) {
 			if (row != null && row.key != null && OdinClicks.isPressed(OdinClicks.parseKey(row.key))) {
 				HELD.add(row.key);
 			}
@@ -69,10 +69,9 @@ public final class CommandKeys {
 
 	private static void send(Minecraft client, String raw) {
 		String command = normalizeCommand(raw);
-		if (command.isEmpty() || client.player == null) {
-			return;
+		if (!command.isEmpty() && client.player != null) {
+			client.player.connection.sendCommand(command);
 		}
-		client.player.connection.sendCommand(command);
 	}
 
 	public static String normalizeCommand(String raw) {
@@ -91,19 +90,18 @@ public final class CommandKeys {
 		}
 		StrayConfig config = StrayConfig.get();
 		normalize(config);
+		StrayConfig.CommandKey row;
 		if (editing >= 0 && editing < config.commandKeys.size()) {
-			StrayConfig.CommandKey row = config.commandKeys.get(editing);
-			row.key = key;
-			row.command = command;
+			row = config.commandKeys.get(editing);
 		} else {
 			if (config.commandKeys.size() >= MAX) {
 				return false;
 			}
-			StrayConfig.CommandKey row = new StrayConfig.CommandKey();
-			row.key = key;
-			row.command = command;
+			row = new StrayConfig.CommandKey();
 			config.commandKeys.add(row);
 		}
+		row.key = key;
+		row.command = command;
 		config.save();
 		syncEdge();
 		return true;

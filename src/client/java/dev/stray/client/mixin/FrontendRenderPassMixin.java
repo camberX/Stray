@@ -8,6 +8,7 @@ import com.mojang.renderpearl.frontend.FrontendRenderPipeline;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
 import dev.stray.client.visual.CustomFog;
+import dev.stray.client.visual.Monochrome;
 import dev.stray.client.visual.WorldTint;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -37,16 +38,14 @@ public abstract class FrontendRenderPassMixin {
 		}
 		GpuBufferSlice slice = null;
 		for (BindGroupLayout.UniformDescription uniform : boundPipeline.uniforms()) {
-			if (uniform.type() != UniformType.UNIFORM_BUFFER || !"StrayBlock".equals(uniform.name())) {
-				continue;
-			}
-			if (uniforms.containsKey(uniform.name())) {
+			if (uniform.type() != UniformType.UNIFORM_BUFFER || !"StrayBlock".equals(uniform.name())
+				|| uniforms.containsKey(uniform.name())) {
 				continue;
 			}
 			if (slice == null) {
 				FocusMode.bind();
 				WorldTint.bind();
-				dev.stray.client.visual.Monochrome.bind();
+				Monochrome.bind();
 				CustomFog.bind();
 				slice = StrayUniforms.upload();
 			}

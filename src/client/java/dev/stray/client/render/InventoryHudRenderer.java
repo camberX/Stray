@@ -1,8 +1,8 @@
 package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,14 +21,12 @@ public final class InventoryHudRenderer {
 		EquipmentSlot.HEAD,
 		EquipmentSlot.CHEST,
 		EquipmentSlot.LEGS,
-		EquipmentSlot.FEET
+		EquipmentSlot.FEET,
+		EquipmentSlot.OFFHAND
 	};
-	private static final String[] ARMOR_MARK = {"H", "C", "L", "B"};
+	private static final String[] ARMOR_MARK = {"H", "C", "L", "B", "O"};
 
 	private InventoryHudRenderer() {
-	}
-
-	public static void init() {
 	}
 
 	public static float drawWidth() {
@@ -40,104 +38,64 @@ public final class InventoryHudRenderer {
 	}
 
 	public static float defaultX(int guiW, float drawW, String anchor) {
-		float margin = HudLayout.MARGIN;
 		return switch (anchor) {
-			case "top_left", "bottom_left" -> margin;
-			default -> guiW - drawW - margin;
+			case "top_left", "bottom_left" -> HudLayout.MARGIN;
+			default -> guiW - drawW - HudLayout.MARGIN;
 		};
 	}
 
 	public static float defaultY(int guiH, float drawH, String anchor) {
-		float margin = HudLayout.MARGIN;
-		float hotbar = 24;
 		return switch (anchor) {
-			case "top_left" -> margin + (StrayConfig.get().watermarkEnabled ? WatermarkRenderer.height() + 8 : 0);
-			case "top_right" -> margin;
-			default -> guiH - drawH - hotbar;
+			case "top_left" -> HudLayout.MARGIN + (StrayConfig.get().watermarkEnabled ? WatermarkRenderer.HEIGHT + 8 : 0);
+			case "top_right" -> HudLayout.MARGIN;
+			// Above the hotbar.
+			default -> guiH - drawH - 24;
 		};
 	}
 
-	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return;
-		}
-		if (dev.stray.client.EditionGate.loadoutsScreen(client.gui.screen()) && !HudLayout.editorOpen()) {
-			return;
-		}
+	static void extract(GuiGraphicsExtractor graphics) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.inventoryHudEnabled) {
+		if (VanillaHud.hidden() || !config.inventoryHudEnabled) {
 			return;
 		}
-		HudLayout.Box box = HudLayout.box(HudLayout.Id.INVENTORY, client.font, graphics.guiWidth(), graphics.guiHeight());
-		HudChrome.element(graphics, box);
-		draw(graphics, client, config, box.x(), box.y());
-	}
-
-	private static void draw(GuiGraphicsExtractor graphics, Minecraft client, StrayConfig config, float x, float y) {
+		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
-		if (player == null) {
-			return;
-		}
 		Inventory inventory = player.getInventory();
 		Font font = client.font;
-		float scale = HudLayout.scale(HudLayout.Id.INVENTORY);
 		Metrics layout = metrics();
-
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		if (scale != 1.0f) {
-			graphics.pose().scale(scale, scale);
-		}
-		if (config.inventoryHudMinimal) {
-			HudChrome.neutralOutline(true);
-		}
+		int pad = layout.pad;
+		HudLayout.begin(graphics, font, HudLayout.Id.INVENTORY);
 		try {
 			if (config.inventoryHudBlur) {
-				HudChrome.panel(graphics, 0, 0, layout.panelW, layout.panelH, 6, Theme.WINDOW, Theme.LINE);
+				HudChrome.panel(graphics, 0, 0, layout.panelW, layout.panelH);
 			}
 			if (!config.inventoryHudMinimal) {
-				GuiDraw.small(graphics, font, "INVENTORY", layout.pad + 4, layout.pad + 1, Theme.ACCENT);
+				GuiDraw.small(graphics, font, "INVENTORY", pad + 4, pad + 1, Theme.ACCENT);
 				if (config.inventoryHudCount) {
-					String filled = filledLabel(player, inventory);
-					GuiDraw.small(
-						graphics,
-						font,
-						filled,
-						layout.panelW - layout.pad - GuiDraw.smallWidth(font, filled),
-						layout.pad + 1,
-						Theme.MUTED
-					);
+					HudChrome.right(graphics, font, filledLabel(player, inventory), layout.panelW - pad, pad + 1, Theme.MUTED);
 				}
 			}
-
-			int gridX = layout.pad;
 			if (config.inventoryHudArmor) {
 				for (int i = 0; i < ARMOR.length; i++) {
-					ItemStack stack = player.getItemBySlot(ARMOR[i]);
-					slot(graphics, font, player, stack, gridX + i * (SLOT + GAP), layout.armorY, 100 + i, ARMOR_MARK[i], false);
+					// The offhand stands a slot apart.
+					int col = ARMOR[i] == EquipmentSlot.OFFHAND ? i + 1 : i;
+					slot(graphics, font, player, player.getItemBySlot(ARMOR[i]), pad + col * (SLOT + GAP), layout.armorY, 100 + i, ARMOR_MARK[i], false);
 				}
-				slot(graphics, font, player, player.getItemBySlot(EquipmentSlot.OFFHAND), gridX + 5 * (SLOT + GAP), layout.armorY, 104, "O", false);
 			}
-
 			for (int row = 0; row < 3; row++) {
 				for (int col = 0; col < COLS; col++) {
 					int index = 9 + row * COLS + col;
-					slot(graphics, font, player, inventory.getItem(index), gridX + col * (SLOT + GAP), layout.mainY + row * (SLOT + GAP), index, null, false);
+					slot(graphics, font, player, inventory.getItem(index), pad + col * (SLOT + GAP), layout.mainY + row * (SLOT + GAP), index, null, false);
 				}
 			}
-
 			if (config.inventoryHudHotbar) {
-				int rule = config.inventoryHudMinimal ? Theme.HUD_LINE_NEUTRAL : Theme.HUD_LINE;
-				GuiDraw.hline(graphics, gridX, layout.hotbarY - 3, layout.gridW, rule);
-				int selected = inventory.getSelectedSlot();
+				GuiDraw.hline(graphics, pad, layout.hotbarY - 3, layout.gridW, config.inventoryHudMinimal ? Theme.HUD_LINE_NEUTRAL : Theme.HUD_LINE);
 				for (int col = 0; col < COLS; col++) {
-					slot(graphics, font, player, inventory.getItem(col), gridX + col * (SLOT + GAP), layout.hotbarY, col, null, col == selected);
+					slot(graphics, font, player, inventory.getItem(col), pad + col * (SLOT + GAP), layout.hotbarY, col, null, col == inventory.getSelectedSlot());
 				}
 			}
 		} finally {
-			HudChrome.neutralOutline(false);
-			graphics.pose().popMatrix();
+			HudLayout.end(graphics);
 		}
 	}
 
@@ -146,62 +104,37 @@ public final class InventoryHudRenderer {
 		int pad = config.inventoryHudMinimal ? 2 : PAD;
 		int head = config.inventoryHudMinimal ? 0 : HEAD;
 		int gridW = COLS * SLOT + (COLS - 1) * GAP;
-		int panelW = pad * 2 + gridW;
-		int y = pad + head;
-		int armorY = y;
+		int armorY = pad + head;
+		int y = armorY;
 		if (config.inventoryHudArmor) {
 			y += SLOT + 5;
 		}
 		int mainY = y;
 		y += 3 * (SLOT + GAP) - GAP;
-		int hotbarY = y;
+		int hotbarY = y + 5;
 		if (config.inventoryHudHotbar) {
-			y += 5 + SLOT;
-			hotbarY = y - SLOT;
+			y = hotbarY + SLOT;
 		}
-		int panelH = y + pad;
-		return new Metrics(panelW, panelH, gridW, pad, armorY, mainY, hotbarY);
+		return new Metrics(pad * 2 + gridW, y + pad, gridW, pad, armorY, mainY, hotbarY);
 	}
 
-	private static void slot(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		LocalPlayer player,
-		ItemStack stack,
-		int x,
-		int y,
-		int seed,
-		String emptyMark,
-		boolean selected
-	) {
+	private static void slot(GuiGraphicsExtractor graphics, Font font, LocalPlayer player, ItemStack stack, int x, int y, int seed, String emptyMark, boolean selected) {
 		if (!StrayConfig.get().inventoryHudMinimal) {
-			HudChrome.slot(graphics, x, y, SLOT, selected);
+			SignatureLook.control(graphics, x, y, SLOT, SLOT, false, selected);
 		}
-		if (stack == null || stack.isEmpty()) {
-			if (emptyMark != null) {
-				GuiDraw.small(
-					graphics,
-					font,
-					emptyMark,
-					x + (SLOT - GuiDraw.smallWidth(font, emptyMark)) * 0.5f,
-					y + 4,
-					Theme.OFF
-				);
-			}
-			return;
+		if (!stack.isEmpty()) {
+			graphics.item(player, stack, x + 1, y + 1, seed);
+			graphics.itemDecorations(font, stack, x + 1, y + 1);
+		} else if (emptyMark != null) {
+			GuiDraw.small(graphics, font, emptyMark, x + (SLOT - GuiDraw.smallWidth(font, emptyMark)) * 0.5f, y + 4, Theme.OFF);
 		}
-		int ix = x + 1;
-		int iy = y + 1;
-		graphics.item(player, stack, ix, iy, seed);
-		graphics.itemDecorations(font, stack, ix, iy);
 	}
 
 	private static int filledTick = Integer.MIN_VALUE;
 	private static String filledCache = "0/41";
 
 	private static String filledLabel(LocalPlayer player, Inventory inventory) {
-		int tick = player.tickCount;
-		if (tick == filledTick) {
+		if (player.tickCount == filledTick) {
 			return filledCache;
 		}
 		int filled = 0;
@@ -215,10 +148,8 @@ public final class InventoryHudRenderer {
 				filled++;
 			}
 		}
-		if (!player.getItemBySlot(EquipmentSlot.OFFHAND).isEmpty()) {
-			filled++;
-		}
-		filledTick = tick;
+
+		filledTick = player.tickCount;
 		filledCache = filled + "/41";
 		return filledCache;
 	}

@@ -3,6 +3,7 @@ package dev.stray.client.render;
 import dev.stray.client.config.EntityKind;
 import dev.stray.client.config.EntityVisuals;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.TerminalHighlight;
 import dev.stray.client.ui.Anim;
 import dev.stray.client.ui.MenuFont;
 import dev.stray.client.ui.Theme;
@@ -16,7 +17,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -55,32 +55,17 @@ public final class NametagRenderer {
 	private NametagRenderer() {
 	}
 
-	public static void init() {
-	}
-
 	public static boolean hidingVanilla(Entity entity) {
 		StrayConfig config = StrayConfig.get();
-		Minecraft client = Minecraft.getInstance();
 		if (entity instanceof Avatar) {
-			boolean self = client.player != null && entity == client.player;
-			if (self && !config.nametagSelf) {
-				// Your own vanilla name stays hidden; Stray draws it with the head tag when that's on.
-				return true;
-			}
-			if (config.playerVisuals.nametagsEnabled) {
-				return true;
-			}
-			return hasBadge(entity.getUUID()) && (!self || config.nametagSelf);
+			// Your own vanilla name stays hidden; Stray draws it with the head tag when that's on.
+			return entity == Minecraft.getInstance().player && !config.nametagSelf
+				|| config.playerVisuals.nametagsEnabled || hasBadge(entity.getUUID());
 		}
-		if (entity instanceof ArmorStand && dev.stray.client.dungeon.TerminalHighlight.hidesStand(entity)) {
-			return true;
+		if (entity instanceof ArmorStand) {
+			return TerminalHighlight.hidesStand(entity);
 		}
-		if (!(entity instanceof LivingEntity) || entity instanceof ArmorStand) {
-			return false;
-		}
-		EntityKind kind = EntityKind.of(entity);
-		EntityVisuals visuals = config.visuals(kind);
-		return visuals.nametagsEnabled && EntityKind.overlay(entity);
+		return entity instanceof LivingEntity && config.visuals(EntityKind.of(entity)).nametagsEnabled && EntityKind.overlay(entity);
 	}
 
 	/** Own nametag: your own vanilla name above your head, only while the camera is in third person. */
@@ -95,25 +80,19 @@ public final class NametagRenderer {
 	}
 
 	public static boolean hidingVanillaState(EntityRenderState state) {
-		if (state.entityType == null) {
-			return false;
-		}
-		if (state.entityType != EntityTypes.PLAYER && state.entityType != EntityTypes.MANNEQUIN) {
-			return false;
-		}
-		return StrayConfig.get().playerVisuals.nametagsEnabled;
+		return (state.entityType == EntityTypes.PLAYER || state.entityType == EntityTypes.MANNEQUIN)
+			&& StrayConfig.get().playerVisuals.nametagsEnabled;
 	}
 
 	static void extract(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null || client.gui.hud.isHidden()) {
+		if (HudLayout.hudOff() || client.level == null) {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
 		EntityVisuals players = config.playerVisuals;
 		boolean enabled = players.nametagsEnabled;
-		boolean plates = players.nametagsEnabled && players.nametagCustom();
-		boolean own = config.nametagSelf;
+		boolean plates = enabled && players.nametagCustom();
 		float partial = deltaTracker.getGameTimeDeltaPartialTick(true);
 		Camera camera = client.gameRenderer.mainCamera();
 		if (!camera.isInitialized()) {
@@ -131,34 +110,21 @@ public final class NametagRenderer {
 			boolean titled = !title.getString().isBlank();
 			boolean branded = isDev(player.getUUID()) && !titled;
 			boolean ownTag = self && config.ownHeadTag && (titled || branded);
-			if (self && (!own && !ownTag || client.options.getCameraType().isFirstPerson())) {
+			if (self && (!config.nametagSelf && !ownTag || client.options.getCameraType().isFirstPerson())) {
 				continue;
 			}
-			if (!enabled && !branded && !titled) {
-				continue;
+			if ((enabled || branded || titled) && includePlayer(client, player, through, maxSq, camPos)) {
+				collect(tags, client, player, camPos, forward, through, partial, graphics, label(player), self, branded, title, plates);
 			}
-			if (!includePlayer(client, player, through, maxSq, camPos)) {
-				continue;
-			}
-			collect(tags, client, player, camPos, forward, through, partial, graphics, label(player), self, branded, title, plates);
 		}
 		collectLiving(tags, client, config, camPos, forward, partial, graphics);
 		tags.sort(Comparator.comparingDouble((Tag tag) -> tag.dist).reversed());
-		Font font = client.font;
 		for (Tag tag : tags) {
-			drawStack(graphics, font, tag, tag.showDistance, tag.scale, tag.opacity);
+			drawStack(graphics, client.font, tag);
 		}
 	}
 
-	private static void collectLiving(
-		List<Tag> tags,
-		Minecraft client,
-		StrayConfig config,
-		Vec3 camPos,
-		Vector3fc forward,
-		float partial,
-		GuiGraphicsExtractor graphics
-	) {
+	private static void collectLiving(List<Tag> tags, Minecraft client, StrayConfig config, Vec3 camPos, Vector3fc forward, float partial, GuiGraphicsExtractor graphics) {
 		for (Entity entity : client.level.entitiesForRendering()) {
 			if (!(entity instanceof LivingEntity living) || living instanceof ArmorStand) {
 				continue;
@@ -168,56 +134,21 @@ public final class NametagRenderer {
 				continue;
 			}
 			EntityVisuals visuals = config.visuals(kind);
-			if (!visuals.nametagsEnabled || !EntityKind.overlay(living)) {
-				continue;
+			if (visuals.nametagsEnabled && EntityKind.overlay(living)
+				&& !living.isInvisibleTo(client.player) && !living.isRemoved() && !living.isDeadOrDying()
+				&& living.distanceToSqr(camPos) <= visuals.nametagRange * (double) visuals.nametagRange) {
+				collect(tags, client, living, camPos, forward, visuals.nametagThroughWalls, partial, graphics, livingName(living),
+					false, false, Component.empty(), visuals.nametagCustom());
 			}
-			if (living.isInvisibleTo(client.player) || living.isRemoved() || living.isDeadOrDying()) {
-				continue;
-			}
-			double maxSq = visuals.nametagRange * (double) visuals.nametagRange;
-			if (living.distanceToSqr(camPos) > maxSq) {
-				continue;
-			}
-			collect(
-				tags,
-				client,
-				living,
-				camPos,
-				forward,
-				visuals.nametagThroughWalls,
-				partial,
-				graphics,
-				livingName(living),
-				false,
-				false,
-				Component.empty(),
-				visuals.nametagCustom()
-			);
 		}
 	}
 
-	private static void collect(
-		List<Tag> tags,
-		Minecraft client,
-		LivingEntity living,
-		Vec3 camPos,
-		Vector3fc forward,
-		boolean through,
-		float partial,
-		GuiGraphicsExtractor graphics,
-		Component name,
-		boolean self,
-		boolean branded,
-		Component title,
-		boolean plates
-	) {
+	private static void collect(List<Tag> tags, Minecraft client, LivingEntity living, Vec3 camPos, Vector3fc forward, boolean through, float partial,
+		GuiGraphicsExtractor graphics, Component name, boolean self, boolean branded, Component title, boolean plates) {
 		Vec3 head = living.getPosition(partial).add(0.0, living.getBbHeight() + 0.28, 0.0);
 		Vec3 rel = head.subtract(camPos);
 		double facing = rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z();
-		if (facing <= 0.12) {
-			return;
-		}
-		if (!through && occludedThisTick(client, living, camPos, head)) {
+		if (facing <= 0.12 || !through && occludedThisTick(client, living, camPos, head)) {
 			return;
 		}
 		Vec3 ndc = client.gameRenderer.projectPointToScreen(head);
@@ -226,22 +157,12 @@ public final class NametagRenderer {
 		}
 		float x = (float) ((ndc.x * 0.5 + 0.5) * graphics.guiWidth());
 		float y = (float) ((-ndc.y * 0.5 + 0.5) * graphics.guiHeight());
-		double dist = Math.sqrt(living.distanceToSqr(camPos));
-		StrayConfig config = StrayConfig.get();
-		EntityVisuals visuals = config.visuals(EntityKind.of(living));
-		tags.add(new Tag(
-			name,
-			dist,
-			x,
-			y,
-			self,
-			branded,
-			title,
-			plates,
-			visuals.nametagsEnabled ? StrayConfig.clampHudScale(visuals.nametagScale) : 1f,
-			visuals.nametagsEnabled ? StrayConfig.clamp(visuals.nametagOpacity, 0.15f, 1f) : 1f,
-			visuals.nametagsEnabled && visuals.nametagDistance
-		));
+		EntityVisuals visuals = StrayConfig.get().visuals(EntityKind.of(living));
+		boolean styled = visuals.nametagsEnabled;
+		tags.add(new Tag(name, Math.sqrt(living.distanceToSqr(camPos)), x, y, branded, title, plates,
+			styled ? StrayConfig.clampHudScale(visuals.nametagScale) : 1f,
+			styled ? StrayConfig.clamp(visuals.nametagOpacity, 0.15f, 1f) : 1f,
+			styled && visuals.nametagDistance && !self));
 	}
 
 	private static Component livingName(LivingEntity living) {
@@ -253,28 +174,12 @@ public final class NametagRenderer {
 		return display == null ? Component.literal(living.getName().getString()) : display;
 	}
 
-	private static boolean includePlayer(
-		Minecraft client,
-		AbstractClientPlayer player,
-		boolean throughWalls,
-		double maxSq,
-		Vec3 camPos
-	) {
-		LocalPlayer self = client.player;
-		if (player.isInvisibleTo(self)) {
-			return false;
-		}
-		if (!realPlayer(player, self)) {
-			return false;
-		}
-		if (player == self && client.options.getCameraType().isFirstPerson()) {
+	private static boolean includePlayer(Minecraft client, AbstractClientPlayer player, boolean throughWalls, double maxSq, Vec3 camPos) {
+		if (player.isInvisibleTo(client.player) || !realAccount(player)) {
 			return false;
 		}
 		double distSq = player.distanceToSqr(camPos);
-		if (distSq > maxSq) {
-			return false;
-		}
-		return !(player.isDiscrete() && !throughWalls && distSq > 32.0 * 32.0);
+		return distSq <= maxSq && (!player.isDiscrete() || throughWalls || distSq <= 32.0 * 32.0);
 	}
 
 	/** Hypixel NPCs use UUID version 2. Real accounts use version 4. */
@@ -288,10 +193,6 @@ public final class NametagRenderer {
 		}
 		Minecraft client = Minecraft.getInstance();
 		return entity == client.player || version == PLAYER_UUID_VERSION;
-	}
-
-	private static boolean realPlayer(AbstractClientPlayer player, LocalPlayer self) {
-		return realAccount(player);
 	}
 
 	/**
@@ -360,72 +261,54 @@ public final class NametagRenderer {
 		return name == null ? Component.literal(player.getScoreboardName()) : name;
 	}
 
-	private static void drawStack(GuiGraphicsExtractor graphics, Font font, Tag tag, boolean showDistance, float userScale, float alpha) {
-		if (alpha < 0.02f) {
-			return;
-		}
-		float scale = distanceScale(tag.dist) * userScale;
+	private static void drawStack(GuiGraphicsExtractor graphics, Font font, Tag tag) {
+		float alpha = tag.opacity;
+		float scale = distanceScale(tag.dist) * tag.scale;
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(tag.x, tag.y);
 		if (scale != 1.0f) {
 			graphics.pose().scale(scale, scale);
 		}
-		int pane = Anim.fade(Theme.WINDOW, alpha);
-		int line = Anim.fade(Theme.LINE, alpha);
 		if (tag.plates) {
-			boolean showDist = showDistance && !tag.self;
-			boolean badge = tag.badge();
+			boolean titled = tag.titled();
+			boolean badge = titled || tag.branded;
 			Component name = MenuFont.vanillaName(tag.name);
-			float nameW = pillWidth(font.width(name), showDist ? distWidth(font, tag.dist) : 0f);
-			float badgeW = badge ? badgeWidth(font, tag) : 0f;
-			float w = Math.max(nameW, badgeW);
-			float h = TAG_H + (badge ? BADGE_H : 0f);
+			float nameW = PAD_X * 2f + nameWidth(font, name, tag);
+			float w = badge ? Math.max(nameW, badgeWidth(font, tag)) : nameW;
+			float badgeH = badge ? BADGE_H : 0f;
+			float h = TAG_H + badgeH;
 			float x = -w * 0.5f;
 			float y = -2f - h;
-			GuiDraw.panel(graphics, x, y, w, h, 5, pane, line);
-			if (tag.titled()) {
+			GuiDraw.roundedFine(graphics, x, y, w, h, 5, Anim.fade(Theme.WINDOW, alpha));
+			if (titled) {
 				drawTitleText(graphics, font, tag.title, x, y, w, alpha);
-				drawNameText(graphics, font, name, tag, x, y + BADGE_H, w, showDist, true, alpha);
-			} else if (tag.branded) {
+			} else if (badge) {
 				drawBadgeText(graphics, font, x, y, w, alpha);
-				drawNameText(graphics, font, name, tag, x, y + BADGE_H, w, showDist, true, alpha);
-			} else {
-				drawNameText(graphics, font, name, tag, x, y, w, showDist, false, alpha);
 			}
+			drawNameText(graphics, font, name, tag, x, y + badgeH, w, badge);
 		} else {
-			drawVanillaStack(graphics, font, tag, showDistance, alpha);
+			drawVanillaStack(graphics, font, tag);
 		}
 		graphics.pose().popMatrix();
 	}
 
-	private static void drawNameText(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		Component name,
-		Tag tag,
-		float x,
-		float y,
-		float w,
-		boolean showDist,
-		boolean center,
-		float alpha
-	) {
-		float nameW = font.width(name);
-		float distW = showDist ? distWidth(font, tag.dist) : 0f;
-		float inner = nameW + (distW > 0f ? 5f + distW : 0f);
-		float tx = center ? x + (w - inner) * 0.5f : x + PAD_X;
-		GuiDraw.text(graphics, font, name, tx, GuiDraw.middle(y, TAG_H), Anim.fade(0xFFFFFFFF, alpha), false);
-		if (showDist) {
-			GuiDraw.text(
-				graphics,
-				font,
-				MenuFont.vanilla(GuiDraw.meters(tag.dist)),
-				tx + nameW + 5f,
-				GuiDraw.middle(y, TAG_H),
-				Anim.fade(Theme.MUTED, alpha),
-				false
-			);
+	private static void drawNameText(GuiGraphicsExtractor graphics, Font font, Component name, Tag tag, float x, float y, float w, boolean center) {
+		float tx = center ? x + (w - nameWidth(font, name, tag)) * 0.5f : x + PAD_X;
+		float textY = GuiDraw.middle(y, TAG_H);
+		GuiDraw.text(graphics, font, name, tx, textY, Anim.fade(0xFFFFFFFF, tag.opacity), false);
+		if (tag.showDistance) {
+			GuiDraw.text(graphics, font, distance(tag), tx + font.width(name) + 5f, textY, Anim.fade(Theme.MUTED, tag.opacity), false);
 		}
+	}
+
+	/** The name's width with the distance after it. */
+	private static int nameWidth(Font font, Component name, Tag tag) {
+		int distW = tag.showDistance ? font.width(distance(tag)) : 0;
+		return font.width(name) + (distW > 0 ? 5 + distW : 0);
+	}
+
+	private static Component distance(Tag tag) {
+		return MenuFont.vanilla(GuiDraw.meters(tag.dist));
 	}
 
 	private static void drawBadgeText(GuiGraphicsExtractor graphics, Font font, float x, float y, float w, float alpha) {
@@ -444,17 +327,7 @@ public final class NametagRenderer {
 			return;
 		}
 		Component styled = MenuFont.vanilla(title);
-		float titleW = font.width(styled);
-		float tx = x + (w - titleW) * 0.5f;
-		GuiDraw.text(graphics, font, styled, tx, GuiDraw.middle(y, BADGE_H), Anim.fade(0xFFFFFFFF, alpha), false);
-	}
-
-	private static float pillWidth(float nameW, float distW) {
-		return PAD_X + nameW + (distW > 0f ? 5f + distW : 0f) + PAD_X;
-	}
-
-	private static float distWidth(Font font, double dist) {
-		return font.width(MenuFont.vanilla(GuiDraw.meters(dist)));
+		GuiDraw.text(graphics, font, styled, x + (w - font.width(styled)) * 0.5f, GuiDraw.middle(y, BADGE_H), Anim.fade(0xFFFFFFFF, alpha), false);
 	}
 
 	private static float badgeWidth(Font font, Tag tag) {
@@ -468,23 +341,18 @@ public final class NametagRenderer {
 	 * Vanilla nametag chrome for the name (and optional distance), with the Dev
 	 * or shop title stacked above on a 1px gap so it never sits on the name.
 	 */
-	private static void drawVanillaStack(GuiGraphicsExtractor graphics, Font font, Tag tag, boolean showDistance, float alpha) {
+	private static void drawVanillaStack(GuiGraphicsExtractor graphics, Font font, Tag tag) {
+		float alpha = tag.opacity;
 		int bg = Anim.fade(Minecraft.getInstance().options.getBackgroundColor(0.25f), alpha);
 		int white = Anim.fade(0xFFFFFFFF, alpha);
-		int muted = Anim.fade(0xFFAAAAAA, alpha);
-		int accent = Anim.fade(Theme.ACCENT, alpha);
-		int warn = Anim.fade(Theme.WARN, alpha);
-		boolean showDist = showDistance && !tag.self;
 		Component name = MenuFont.vanillaName(tag.name);
-		int nameW = font.width(name);
-		int distW = showDist ? Math.round(distWidth(font, tag.dist)) : 0;
-		int inner = nameW + (distW > 0 ? 5 + distW : 0);
+		int inner = nameWidth(font, name, tag);
 		int nx = Math.round(-inner * 0.5f);
 		int nameTop = tag.badge() ? -22 : -11;
 		graphics.fill(nx - 1, nameTop - 1, nx + inner + 1, nameTop + 9, bg);
 		GuiDraw.text(graphics, font, name, nx, nameTop, white, false);
-		if (showDist) {
-			GuiDraw.text(graphics, font, MenuFont.vanilla(GuiDraw.meters(tag.dist)), nx + nameW + 5, nameTop, muted, false);
+		if (tag.showDistance) {
+			GuiDraw.text(graphics, font, distance(tag), nx + font.width(name) + 5, nameTop, Anim.fade(0xFFAAAAAA, alpha), false);
 		}
 		if (!tag.badge()) {
 			return;
@@ -499,10 +367,11 @@ public final class NametagRenderer {
 			return;
 		}
 		if (tag.titled()) {
-			int titleW = font.width(MenuFont.vanilla(tag.title));
+			Component title = MenuFont.vanilla(tag.title);
+			int titleW = font.width(title);
 			int bx = Math.round(-titleW * 0.5f);
 			graphics.fill(bx - 1, badgeTop - 1, bx + titleW + 1, badgeTop + 9, bg);
-			GuiDraw.text(graphics, font, MenuFont.vanilla(tag.title), bx, badgeTop, white, false);
+			GuiDraw.text(graphics, font, title, bx, badgeTop, white, false);
 			return;
 		}
 		float brandW = GuiDraw.brandWidth(font, BADGE_BRAND);
@@ -510,8 +379,8 @@ public final class NametagRenderer {
 		int badgeW = Math.max(1, Math.round(brandW + gap + GuiDraw.brandWidth(font, BADGE_ROLE)));
 		int bx = Math.round(-badgeW * 0.5f);
 		graphics.fill(bx - 1, badgeTop - 1, bx + badgeW + 1, badgeTop + 9, bg);
-		GuiDraw.text(graphics, font, MenuFont.brand(BADGE_BRAND), bx, badgeTop, accent, false);
-		GuiDraw.text(graphics, font, MenuFont.brand(BADGE_ROLE), bx + brandW + gap, badgeTop, warn, false);
+		GuiDraw.text(graphics, font, MenuFont.brand(BADGE_BRAND), bx, badgeTop, Anim.fade(Theme.ACCENT, alpha), false);
+		GuiDraw.text(graphics, font, MenuFont.brand(BADGE_ROLE), bx + brandW + gap, badgeTop, Anim.fade(Theme.WARN, alpha), false);
 	}
 
 	/** Vanilla nametag: default font, option background, white text, centered. */
@@ -519,16 +388,17 @@ public final class NametagRenderer {
 		if (name == null || name.getString().isBlank()) {
 			return;
 		}
-		int w = font.width(MenuFont.vanilla(name));
+		Component styled = MenuFont.vanilla(name);
+		int w = font.width(styled);
 		int x = Math.round(cx - w * 0.5f);
 		int top = Math.round(y);
 		int bg = Minecraft.getInstance().options.getBackgroundColor(0.25f);
 		graphics.fill(x - 1, top - 1, x + w + 1, top + 9, bg);
-		graphics.text(font, MenuFont.vanilla(name), x, top, 0xFFFFFFFF, false);
+		graphics.text(font, styled, x, top, 0xFFFFFFFF, false);
 	}
 
 	public static boolean isDev(UUID uuid) {
-		return uuid != null && DEV_UUID.equals(uuid);
+		return DEV_UUID.equals(uuid);
 	}
 
 	public static boolean hasBadge(UUID uuid) {
@@ -543,10 +413,7 @@ public final class NametagRenderer {
 			return DevTag.title();
 		}
 		String raw = ShopCape.tag(uuid);
-		if (raw == null || raw.isBlank()) {
-			return Component.empty();
-		}
-		return NickHider.parseLegacy(raw);
+		return raw == null || raw.isBlank() ? Component.empty() : NickHider.parseLegacy(raw);
 	}
 
 	private static float titleWidth(Font font, Component title) {
@@ -558,47 +425,10 @@ public final class NametagRenderer {
 		return Mth.clamp(24f / (12f + (float) dist), 0.52f, 1.35f);
 	}
 
-	private static final class Tag {
-		final Component name;
-		final double dist;
-		final float x;
-		final float y;
-		final boolean self;
-		final boolean branded;
-		final Component title;
-		final boolean plates;
-		float scale;
-		float opacity;
-		boolean showDistance;
-
-		Tag(
-			Component name,
-			double dist,
-			float x,
-			float y,
-			boolean self,
-			boolean branded,
-			Component title,
-			boolean plates,
-			float scale,
-			float opacity,
-			boolean showDistance
-		) {
-			this.name = name;
-			this.dist = dist;
-			this.x = x;
-			this.y = y;
-			this.self = self;
-			this.branded = branded;
-			this.title = title;
-			this.plates = plates;
-			this.scale = scale;
-			this.opacity = opacity;
-			this.showDistance = showDistance;
-		}
-
+	private record Tag(Component name, double dist, float x, float y, boolean branded, Component title, boolean plates,
+		float scale, float opacity, boolean showDistance) {
 		boolean titled() {
-			return title != null && !title.getString().isBlank();
+			return !title.getString().isBlank();
 		}
 
 		boolean badge() {

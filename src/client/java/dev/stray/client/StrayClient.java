@@ -2,33 +2,115 @@ package dev.stray.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import dev.stray.Edition;
+import dev.stray.client.casino.CasinoScreen;
+import dev.stray.client.chat.ChatFilter;
+import dev.stray.client.chat.ChatStacker;
+import dev.stray.client.chat.SphinxSolver;
+import dev.stray.client.chess.ChessNet;
+import dev.stray.client.chess.ChessScreen;
+import dev.stray.client.collection.CollectionCommands;
+import dev.stray.client.collection.CollectionTracker;
 import dev.stray.client.combat.AutoClicker;
 import dev.stray.client.combat.AutoClickerCommands;
 import dev.stray.client.combat.AutoExperiments;
 import dev.stray.client.combat.OdinClicks;
+import dev.stray.client.combat.Trajectories;
+import dev.stray.client.cs2.Cs2Knives;
+import dev.stray.client.debug.DebugCommands;
+import dev.stray.client.debug.HotmRecorder;
+import dev.stray.client.debug.MenuSwapTest;
+import dev.stray.client.debug.SmokeTest;
 import dev.stray.client.debug.StrayDebug;
+import dev.stray.client.diana.DianaGuess;
+import dev.stray.client.dungeon.AlignTriggerbot;
+import dev.stray.client.dungeon.AutoI4;
+import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.dungeon.EtherwarpAim;
+import dev.stray.client.dungeon.F7Titles;
+import dev.stray.client.dungeon.LeapMenu;
+import dev.stray.client.dungeon.P3StartTimer;
 import dev.stray.client.dungeon.PartyFinderStats;
+import dev.stray.client.dungeon.PositionAlertCommands;
+import dev.stray.client.dungeon.PositionAlerts;
+import dev.stray.client.dungeon.RunSplits;
+import dev.stray.client.dungeon.SecretWaypoints;
+import dev.stray.client.dungeon.TerminalHighlight;
+import dev.stray.client.dungeon.UltimateBlock;
+import dev.stray.client.dungeon.WitherDoorEsp;
+import dev.stray.client.dungeon.autoleap.AutoLeap;
+import dev.stray.client.dungeon.autoleap.F7Phase;
+import dev.stray.client.dungeon.autoleap.InstantLeap;
+import dev.stray.client.dungeon.autoleap.LeapRunner;
+import dev.stray.client.dungeon.m4.M4;
+import dev.stray.client.dungeon.m4.M4Features;
+import dev.stray.client.dungeon.m4.M4Stats;
+import dev.stray.client.dungeon.m4.M4Waypoints;
+import dev.stray.client.dungeon.m4.M4World;
+import dev.stray.client.dungeon.map.DungeonMap;
+import dev.stray.client.dungeon.map.DungeonScore;
+import dev.stray.client.dungeon.map.Rooms;
+import dev.stray.client.dungeon.terminal.TerminalSession;
+import dev.stray.client.editor.EditArea;
+import dev.stray.client.editor.EditorScreen;
+import dev.stray.client.editor.GhostBlocks;
+import dev.stray.client.editor.WorldEditor;
 import dev.stray.client.farming.AutoDna;
 import dev.stray.client.farming.CropFever;
+import dev.stray.client.farming.PestAlert;
 import dev.stray.client.farming.PestCooldown;
 import dev.stray.client.farming.PestLoadoutSwap;
 import dev.stray.client.farming.PestEsp;
 import dev.stray.client.farming.GardenPlots;
 import dev.stray.client.farming.greenhouse.GreenhousePaste;
+import dev.stray.client.hud.PlayerStats;
+import dev.stray.client.input.CommandKeys;
+import dev.stray.client.input.TextInput;
+import dev.stray.client.item.AutoHotbar;
+import dev.stray.client.item.AutoLoadout;
+import dev.stray.client.item.AutoPet;
+import dev.stray.client.item.ForgeCraftCommands;
+import dev.stray.client.item.custom.CustomItems;
+import dev.stray.client.item.custom.SharedCustomize;
+import dev.stray.client.kuudra.Kuudra;
+import dev.stray.client.location.RecentLobby;
+import dev.stray.client.media.MusicPartyShare;
+import dev.stray.client.menu.AutoHarp;
+import dev.stray.client.menu.DungeonStats;
+import dev.stray.client.menu.ExperimentSolver;
 import dev.stray.client.menu.NoCursorReset;
 import dev.stray.client.farming.EmptyVacuum;
 import dev.stray.client.farming.PestPlotTp;
 import dev.stray.client.farming.FarmKeys;
 import dev.stray.client.hunting.LassoReel;
-import dev.stray.client.farming.FarmingHud;
 import dev.stray.client.farming.ComposterTracker;
 import dev.stray.client.account.AccountStore;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.menu.StorageOverlay;
+import dev.stray.client.menu.TalismanGuide;
+import dev.stray.client.mining.AutoExcavator;
+import dev.stray.client.mining.BreakProgress;
+import dev.stray.client.mining.CommissionRates;
+import dev.stray.client.mining.Commissions;
+import dev.stray.client.mining.CompactChestChat;
+import dev.stray.client.mining.CorpseEsp;
+import dev.stray.client.mining.CorpseProfit;
+import dev.stray.client.mining.Crystals;
+import dev.stray.client.mining.GemstoneTracker;
+import dev.stray.client.mining.HotmPlan;
+import dev.stray.client.mining.MineshaftParty;
+import dev.stray.client.mining.MiningInfo;
+import dev.stray.client.mining.PowderProgress;
+import dev.stray.client.mining.fx.MiningFx;
+import dev.stray.client.movement.Freecam;
 import dev.stray.client.net.ConnectionPing;
 import dev.stray.client.net.LiveCommands;
+import dev.stray.client.net.SlotGuard;
 import dev.stray.client.net.StrayLive;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.item.ItemIds;
@@ -55,52 +137,80 @@ import dev.stray.client.movement.CommandRings;
 import dev.stray.client.pip.PipCapture;
 import dev.stray.client.mining.MiningTracker;
 import dev.stray.client.mining.TitaniumTracker;
+import dev.stray.client.render.BoxWaypoints;
 import dev.stray.client.render.PestEspRenderer;
 import dev.stray.client.render.ChestEspRenderer;
-import dev.stray.client.render.ComposterHudRenderer;
 import dev.stray.client.render.GardenHudRenderer;
-import dev.stray.client.render.InventoryHudRenderer;
-import dev.stray.client.render.MusicHudRenderer;
-import dev.stray.client.render.PipHudRenderer;
-import dev.stray.client.render.EntityHealthBars;
-import dev.stray.client.render.NametagRenderer;
-import dev.stray.client.render.RawmatsHudRenderer;
-import dev.stray.client.render.MiningHudRenderer;
 import dev.stray.client.render.MiningWorldRenderer;
 import dev.stray.client.render.BlockOutlineGlow;
 import dev.stray.client.render.EspCommands;
 import dev.stray.client.render.MobGlowRenderer;
+import dev.stray.client.render.Routes;
+import dev.stray.client.render.ScoreboardStrip;
 import dev.stray.client.render.StarMobEsp;
 import dev.stray.client.render.VanillaHud;
-import dev.stray.client.render.WatermarkRenderer;
 import dev.stray.client.hud.CustomTitle;
+import dev.stray.client.search.MarketSearch;
+import dev.stray.client.slayer.SlayerAlerts;
+import dev.stray.client.slayer.SlayerApi;
+import dev.stray.client.slayer.SlayerBosses;
+import dev.stray.client.slayer.SlayerData;
+import dev.stray.client.slayer.SlayerFx;
+import dev.stray.client.slayer.SlayerKills;
+import dev.stray.client.slayer.SlayerLevel;
+import dev.stray.client.slayer.SlayerProfit;
+import dev.stray.client.slayer.SlayerRng;
+import dev.stray.client.slayer.SlayerWorld;
+import dev.stray.client.ui.AdminScreen;
+import dev.stray.client.ui.AutoHotbarScreen;
+import dev.stray.client.ui.AutoLoadoutScreen;
+import dev.stray.client.ui.AutoPetScreen;
+import dev.stray.client.ui.ChatFilterScreen;
+import dev.stray.client.ui.CommandKeysScreen;
 import dev.stray.client.ui.CommandShortcutScreen;
+import dev.stray.client.ui.CrosshairScreen;
 import dev.stray.client.ui.CustomTitleScreen;
 import dev.stray.client.ui.CommandShortcuts;
+import dev.stray.client.ui.CustomizeScreen;
+import dev.stray.client.ui.DevTagScreen;
 import dev.stray.client.ui.HudEditorScreen;
 import dev.stray.client.ui.ItemEditScreen;
+import dev.stray.client.ui.LeapOrderScreen;
 import dev.stray.client.ui.LoadoutsCommands;
 import dev.stray.client.ui.LoadoutSwap;
 import dev.stray.client.ui.LoadoutsScreen;
+import dev.stray.client.ui.PetsScreen;
 import dev.stray.client.ui.ProfileCommands;
 import dev.stray.client.ui.ProfileViewerScreen;
+import dev.stray.client.ui.VisualWordsScreen;
 import dev.stray.client.ui.WardrobeCommands;
 import dev.stray.client.ui.WardrobeScreen;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.ui.UiFontPack;
 import dev.stray.client.ui.StrayScreen;
 import dev.stray.client.util.Chat;
+import dev.stray.client.util.MathText;
+import dev.stray.client.util.Text;
+import dev.stray.client.visual.ChestFirstPerson;
 import dev.stray.client.visual.CustomCape;
+import dev.stray.client.visual.CustomSkin;
+import dev.stray.client.visual.DevTag;
 import dev.stray.client.visual.EndSkyDecor;
+import dev.stray.client.visual.Monochrome;
 import dev.stray.client.visual.NickSteal;
+import dev.stray.client.visual.OtherNames;
+import dev.stray.client.visual.Schizophrenia;
 import dev.stray.client.visual.ShopCape;
+import dev.stray.client.visual.SkyEditor;
+import dev.stray.client.visual.SpaceRoof;
+import dev.stray.client.visual.combat.KillBurst;
+import dev.stray.client.visual.combat.SalvationBeam;
 import dev.stray.client.visual.motionblur.MotionBlurShaders;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLevelEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -110,10 +220,26 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+import static com.mojang.brigadier.arguments.IntegerArgumentType.getInteger;
+import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
+import static com.mojang.brigadier.arguments.StringArgumentType.getString;
+import static com.mojang.brigadier.arguments.StringArgumentType.greedyString;
+import static com.mojang.brigadier.arguments.StringArgumentType.word;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
 
 public final class StrayClient implements ClientModInitializer {
 	private static boolean itemAppearancesLoaded;
@@ -136,10 +262,6 @@ public final class StrayClient implements ClientModInitializer {
 		return menuKeyMatches(StrayConfig.get().openProfileKey, event);
 	}
 
-	public static boolean strayHotkeys(Minecraft client) {
-		return client != null && client.gui.screen() == null;
-	}
-
 	public static boolean menuKeyHeld(String keyName) {
 		return OdinClicks.isPressed(OdinClicks.parseKey(keyName));
 	}
@@ -148,8 +270,8 @@ public final class StrayClient implements ClientModInitializer {
 		StrayConfig config = StrayConfig.get();
 		wasGui = menuKeyHeld(config.openGuiKey);
 		wasLoadouts = menuKeyHeld(config.openLoadoutsKey);
-		if (!dev.stray.Edition.LEGIT) { LoadoutSwap.syncEdge(); }
-		if (!dev.stray.Edition.LEGIT) { EmptyVacuum.syncEdge(); }
+		if (!Edition.LEGIT) { LoadoutSwap.syncEdge(); }
+		if (!Edition.LEGIT) { EmptyVacuum.syncEdge(); }
 		PestPlotTp.syncEdge();
 		wasWardrobe = menuKeyHeld(config.openWardrobeKey);
 		wasProfile = menuKeyHeld(config.openProfileKey);
@@ -162,17 +284,14 @@ public final class StrayClient implements ClientModInitializer {
 			return false;
 		}
 		InputConstants.Key mapped = OdinClicks.parseKey(keyName);
-		if (!OdinClicks.bound(mapped) || mapped.getType() != InputConstants.Type.KEYBOARD) {
-			return false;
-		}
-		return event.key() == mapped.getValue();
+		return OdinClicks.bound(mapped) && mapped.getType() == InputConstants.Type.KEYBOARD && event.key() == mapped.getValue();
 	}
 
 	@Override
 	public void onInitializeClient() {
 		StrayConfig.load();
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client -> StrayConfig.flushSave());
-		if (!dev.stray.Edition.LEGIT) {
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> StrayConfig.flushSave());
+		if (!Edition.LEGIT) {
 			AccountStore.load();
 		}
 		Theme.refresh();
@@ -180,240 +299,201 @@ public final class StrayClient implements ClientModInitializer {
 		SkyblockRecipes.load();
 		RawmatsTracker.init();
 		CustomCape.init();
-		dev.stray.client.visual.CustomSkin.init();
+		CustomSkin.init();
 		NickSteal.init();
-		MobGlowRenderer.init();
 		BlockOutlineGlow.init();
-		dev.stray.client.dungeon.TerminalHighlight.init();
-		dev.stray.client.render.BoxWaypoints.init();
-		dev.stray.client.mining.BreakProgress.init();
-		dev.stray.client.dungeon.PositionAlerts.init();
-		dev.stray.client.render.Routes.init();
-		dev.stray.client.diana.DianaGuess.init();
-		dev.stray.client.visual.Schizophrenia.init();
-		dev.stray.client.visual.SpaceRoof.init();
-		dev.stray.client.visual.SkyEditor.init();
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.EtherwarpAim.init();
+		TerminalHighlight.init();
+		BoxWaypoints.init();
+		BreakProgress.init();
+		PositionAlerts.init();
+		Routes.init();
+		DianaGuess.init();
+		Schizophrenia.init();
+		SpaceRoof.init();
+		SkyEditor.init();
+		if (!Edition.LEGIT) {
+			EtherwarpAim.init();
 		}
-		dev.stray.client.editor.WorldEditor.init();
-		StrayLive.init();
-		if (!dev.stray.Edition.LEGIT) { CommandRings.init(); }
-		dev.stray.client.visual.combat.KillBurst.init();
-		dev.stray.client.visual.combat.SalvationBeam.init();
-		dev.stray.client.visual.ChestFirstPerson.init();
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.combat.Trajectories.init(); }
+		WorldEditor.init();
+		if (!Edition.LEGIT) { CommandRings.init(); }
+		KillBurst.init();
+		SalvationBeam.init();
+		ChestFirstPerson.init();
+		if (!Edition.LEGIT) { Trajectories.init(); }
 		MiningWorldRenderer.init();
-		dev.stray.client.mining.fx.MiningFx.init();
-		dev.stray.client.mining.CorpseEsp.init();
+		MiningFx.init();
+		CorpseEsp.init();
 		ChestEspRenderer.init();
 		PestEspRenderer.init();
-		dev.stray.client.slayer.SlayerWorld.init();
-		dev.stray.client.slayer.SlayerData.load();
+		SlayerWorld.init();
+		SlayerData.load();
 		CrystalHollowsRenderer.init();
-		dev.stray.client.dungeon.m4.M4World.init();
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.init(); }
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.init(); }
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.autoleap.AutoLeap.init(); }
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AutoI4.init(); }
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.WitherDoorEsp.init();
-			dev.stray.client.dungeon.SecretWaypoints.init();
+		M4World.init();
+		if (!Edition.LEGIT) {
+			AutoHotbar.init();
+			AlignTriggerbot.init();
+			AutoLeap.init();
+			AutoI4.init();
+			WitherDoorEsp.init();
+			SecretWaypoints.init();
 		}
-		dev.stray.client.dungeon.map.Rooms.start();
+		Rooms.start();
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
+			String plain = message.getString();
+			// The features below only read chat lines, not the action bar.
+			String text = overlay ? "" : Text.strip(plain);
+			String line = text.trim();
 			if (!overlay) {
-				String plain = message.getString();
-				dev.stray.client.dungeon.DungeonParty.onChat(plain);
-				dev.stray.client.dungeon.LeapMenu.onChat(plain);
-				dev.stray.client.dungeon.F7Titles.onChat(plain);
-				dev.stray.client.dungeon.map.DungeonScore.onChat(dev.stray.client.util.Text.strip(plain));
-				dev.stray.client.render.ScoreboardStrip.onChat(dev.stray.client.util.Text.strip(plain).trim());
-				dev.stray.client.dungeon.TerminalHighlight.onChat(plain);
-				dev.stray.client.kuudra.Kuudra.onChat(dev.stray.client.util.Text.strip(plain).trim());
-				if (!dev.stray.Edition.LEGIT) {
-					dev.stray.client.dungeon.AlignTriggerbot.onChat(plain);
-					dev.stray.client.dungeon.autoleap.F7Phase.onChat(plain);
-					dev.stray.client.dungeon.autoleap.LeapRunner.onChat(plain);
-					dev.stray.client.dungeon.autoleap.AutoLeap.onChat(plain);
-					dev.stray.client.dungeon.AutoI4.onChat(plain);
-					dev.stray.client.dungeon.WitherDoorEsp.onChat(dev.stray.client.util.Text.strip(plain));
+				DungeonParty.onChat(plain);
+				LeapMenu.onChat(plain);
+				F7Titles.onChat(plain);
+				DungeonScore.onChat(text);
+				ScoreboardStrip.onChat(line);
+				TerminalHighlight.onChat(plain);
+				Kuudra.onChat(line);
+				if (!Edition.LEGIT) {
+					AlignTriggerbot.onChat(plain);
+					F7Phase.onChat(plain);
+					LeapRunner.onChat(plain);
+					AutoLeap.onChat(plain);
+					AutoI4.onChat(plain);
+					WitherDoorEsp.onChat(text);
 				}
 			}
 			MetalDetector.onMessage(message, overlay);
 			CropFever.onMessage(message, overlay);
-			if (!dev.stray.Edition.LEGIT) { PestLoadoutSwap.onMessage(message, overlay); }
+			if (!Edition.LEGIT) { PestLoadoutSwap.onMessage(message, overlay); }
 			PestCooldown.onMessage(message, overlay);
-			dev.stray.client.farming.PestAlert.onMessage(message, overlay);
+			PestAlert.onMessage(message, overlay);
 			if (!overlay) {
-				dev.stray.client.mining.Commissions.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.mining.Crystals.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.mining.MiningInfo.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.mining.PowderProgress.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.collection.CollectionTracker.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.mining.CorpseProfit.onChat(message);
-				dev.stray.client.mining.CorpseEsp.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				SkyblockProfileApi.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.menu.TalismanGuide.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.menu.DungeonStats.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
-				dev.stray.client.debug.HotmRecorder.onChat(dev.stray.client.util.Text.strip(message.getString()).trim());
+				Commissions.onChat(line);
+				Crystals.onChat(line);
+				MiningInfo.onChat(line);
+				PowderProgress.onChat(line);
+				CollectionTracker.onChat(line);
+				CorpseProfit.onChat(message);
+				CorpseEsp.onChat(line);
+				SkyblockProfileApi.onChat(line);
+				TalismanGuide.onChat(line);
+				DungeonStats.onChat(line);
+				HotmRecorder.onChat(line);
 			}
 			ScathaTimer.onMessage(message, overlay);
 			if (overlay) {
 				// Dungeon map: secrets found in the current room.
-				dev.stray.client.dungeon.map.DungeonMap.onActionBar(message.getString());
+				DungeonMap.onActionBar(plain);
 			}
-			boolean slayerShow = overlay || dev.stray.client.slayer.SlayerApi.onChat(message);
+			boolean slayerShow = overlay || SlayerApi.onChat(message);
 			// M4 (BirdAddon): bear / bow / boss events from chat, and Hide Messages.
-			boolean m4Show = overlay || dev.stray.client.dungeon.m4.M4.onChat(dev.stray.client.util.Text.strip(message.getString()));
-			boolean chestShow = dev.stray.client.mining.CompactChestChat.allowChat(message, overlay);
-			boolean sphinxShow = dev.stray.client.chat.SphinxSolver.allowChat(message, overlay);
-			if (!dev.stray.Edition.LEGIT && !overlay && dev.stray.client.mining.MineshaftParty.onChat(message)) {
+			boolean m4Show = overlay || M4.onChat(text);
+			boolean chestShow = CompactChestChat.allowChat(message, overlay);
+			boolean sphinxShow = SphinxSolver.allowChat(message, overlay);
+			if (!Edition.LEGIT && !overlay && MineshaftParty.onChat(message)) {
 				return false;
 			}
 			return CrystalHollows.allowChat(message, overlay) && chestShow && sphinxShow && slayerShow && m4Show
-				&& dev.stray.client.chat.ChatFilter.allowChat(message, overlay);
+				&& ChatFilter.allowChat(message, overlay);
 		});
-		FarmingHud.init();
-		ComposterHudRenderer.init();
 		GardenHudRenderer.init();
-		WatermarkRenderer.init();
-		InventoryHudRenderer.init();
-		MusicHudRenderer.init();
-		PipHudRenderer.init();
-		RawmatsHudRenderer.init();
-		MiningHudRenderer.init();
-		NametagRenderer.init();
-		EntityHealthBars.init();
 		EndSkyDecor.init();
 		VanillaHud.init();
 		MediaSession.init();
-		if (!dev.stray.Edition.LEGIT) { AutoExperiments.init(); }
-		dev.stray.client.input.TextInput.init();
-		if (!dev.stray.Edition.LEGIT) { AutoDna.init(); }
-		if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.init(); }
+		if (!Edition.LEGIT) { AutoExperiments.init(); }
+		TextInput.init();
+		if (!Edition.LEGIT) { AutoDna.init(); }
+		if (!Edition.LEGIT) { AutoExcavator.init(); }
 		GardenPlots.init();
 		GreenhousePaste.init();
 		StoragePreview.init();
-		dev.stray.client.debug.SmokeTest.init();
+		SmokeTest.init();
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			// /f1-/f7 and /m1-/m7: join that floor, the way NoammAddons' !f / !m party commands do.
 			String[] floorNames = {"ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN"};
 			for (int floor = 1; floor <= 7; floor++) {
 				String name = floorNames[floor - 1];
-				dispatcher.register(ClientCommands.literal("f" + floor).executes(context -> joinInstance("CATACOMBS_FLOOR_" + name)));
-				dispatcher.register(ClientCommands.literal("m" + floor).executes(context -> joinInstance("MASTER_CATACOMBS_FLOOR_" + name)));
+				dispatcher.register(literal("f" + floor).executes(context -> joinInstance("CATACOMBS_FLOOR_" + name)));
+				dispatcher.register(literal("m" + floor).executes(context -> joinInstance("MASTER_CATACOMBS_FLOOR_" + name)));
 			}
-			dispatcher.register(dev.stray.client.item.ForgeCraftCommands.command());
-			dispatcher.register(dev.stray.client.dungeon.PositionAlertCommands.command("posalert"));
-			dispatcher.register(dev.stray.client.dungeon.PositionAlertCommands.command("posmsg"));
-			var root = ClientCommands.literal("stray").executes(context -> openScreen());
+			dispatcher.register(ForgeCraftCommands.command());
+			dispatcher.register(PositionAlertCommands.command("posalert"));
+			dispatcher.register(PositionAlertCommands.command("posmsg"));
+			var root = literal("stray").executes(context -> openScreen());
 			// /stray hud: move and resize the HUD elements (the HUD editor).
-			root.then(ClientCommands.literal("hud").executes(context -> openHudEditor()));
+			root.then(literal("hud").executes(context -> open(parent -> new HudEditorScreen())));
 			// /stray posalert and posmsg: the same as /posalert and /posmsg (Positions).
-			root.then(dev.stray.client.dungeon.PositionAlertCommands.command("posalert"));
-			root.then(dev.stray.client.dungeon.PositionAlertCommands.command("posmsg"));
+			root.then(PositionAlertCommands.command("posalert"));
+			root.then(PositionAlertCommands.command("posmsg"));
 			// /stray beam: shows the Salvation beam now, to see how it looks.
-			root.then(ClientCommands.literal("version").executes(context -> {
-				reportVersion(context.getSource());
-				return Command.SINGLE_SUCCESS;
-			}));
-			dev.stray.client.debug.DebugCommands.register(root);
+			root.then(literal("version").executes(context -> say(context.getSource(), "Version §f" + currentVersion())));
+			DebugCommands.register(root);
 			root.then(leapOrderCommand());
-			root.then(ClientCommands.literal("waypoint")
-				.then(ClientCommands.literal("add").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::addHere)))
-				.then(ClientCommands.literal("restyle").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::restyleNearest)))
-				.then(ClientCommands.literal("remove").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::removeNearest)))
-				.then(ClientCommands.literal("clear").executes(context -> waypointCommand(context.getSource(), dev.stray.client.render.BoxWaypoints::clear))));
+			root.then(literal("waypoint")
+				.then(literal("add").executes(waypoints(BoxWaypoints::addHere)))
+				.then(literal("restyle").executes(waypoints(BoxWaypoints::restyleNearest)))
+				.then(literal("remove").executes(waypoints(BoxWaypoints::removeNearest)))
+				.then(literal("clear").executes(waypoints(BoxWaypoints::clear))));
 			root.then(routeCommand());
-			root.then(ClientCommands.literal("waypoints").then(ClientCommands.literal("load")
-				.executes(c -> routeSay(c.getSource(), "Built-in routes: §e" + String.join("§f, §e", dev.stray.client.render.Routes.presetNames()) + "§f. Load one with /stray waypoints load <name>."))
-				.then(ClientCommands.argument("name", StringArgumentType.greedyString())
-					.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.presetNames(), builder))
-					.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.loadPreset(StringArgumentType.getString(c, "name")))))));
-			root.then(ClientCommands.literal("edit").executes(context -> openItemEdit()));
-			root.then(ClientCommands.literal("casino").executes(context -> {
-				Minecraft client = Minecraft.getInstance();
-				client.execute(() -> client.gui.setScreen(new dev.stray.client.casino.CasinoScreen()));
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("chess").executes(context -> {
-				Minecraft client = Minecraft.getInstance();
-				client.execute(() -> client.gui.setScreen(new dev.stray.client.chess.ChessScreen()));
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("garden").then(GreenhousePaste.command()));
+			root.then(literal("waypoints").then(literal("load")
+				.executes(routes(c -> "Built-in routes: §e" + String.join("§f, §e", Routes.presetNames()) + "§f. Load one with /stray waypoints load <name>."))
+				.then(argument("name", greedyString())
+					.suggests((context, builder) -> SharedSuggestionProvider.suggest(Routes.presetNames(), builder))
+					.executes(routes(c -> Routes.loadPreset(getString(c, "name")))))));
+			root.then(literal("edit").executes(context -> open(parent -> new ItemEditScreen())));
+			root.then(literal("casino").executes(context -> open(parent -> new CasinoScreen())));
+			root.then(literal("chess").executes(context -> open(parent -> new ChessScreen())));
+			root.then(literal("garden").then(GreenhousePaste.command()));
 			root.then(GreenhousePaste.command());
-			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("farmkeys").executes(context -> FarmKeys.toggle())); }
-			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("fk").executes(context -> FarmKeys.toggle())); }
+			if (!Edition.LEGIT) { root.then(literal("farmkeys").executes(context -> FarmKeys.toggle())); }
+			if (!Edition.LEGIT) { root.then(literal("fk").executes(context -> FarmKeys.toggle())); }
 			root.then(musicCommand());
 			root.then(RawmatsCommands.command());
-			root.then(dev.stray.client.collection.CollectionCommands.command());
-			root.then(dev.stray.client.search.MarketSearch.command("ah", false));
-			root.then(dev.stray.client.search.MarketSearch.command("bz", true));
-			root.then(ClientCommands.literal("calc").then(ClientCommands.argument("sum", com.mojang.brigadier.arguments.StringArgumentType.greedyString()).executes(context -> {
-				String sum = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "sum");
-				java.util.OptionalDouble value = dev.stray.client.util.MathText.eval(sum);
+			root.then(CollectionCommands.command());
+			root.then(MarketSearch.command("ah", false));
+			root.then(MarketSearch.command("bz", true));
+			root.then(literal("calc").then(argument("sum", greedyString()).executes(context -> {
+				String sum = getString(context, "sum");
+				OptionalDouble value = MathText.eval(sum);
 				context.getSource().sendFeedback(Component.literal("§bStray §8» §7" + (value.isPresent()
-					? sum + " = §f" + dev.stray.client.util.MathText.format(value.getAsDouble())
+					? sum + " = §f" + MathText.format(value.getAsDouble())
 					: "Can't work that out. Try §f/stray calc 5*64§7: + - * / ^ ( ), and s (64), e (160), k, m, b, t after a number.")));
 				return Command.SINGLE_SUCCESS;
 			})));
 			root.then(EspCommands.command());
-			root.then(ClientCommands.literal("slayer").executes(context -> {
-				for (String line : dev.stray.client.slayer.SlayerApi.debug(Minecraft.getInstance())) {
+			root.then(literal("slayer").executes(context -> {
+				for (String line : SlayerApi.debug(Minecraft.getInstance())) {
 					context.getSource().sendFeedback(Chat.line("Slayer", line));
 				}
 				return Command.SINGLE_SUCCESS;
 			}));
-			if (!dev.stray.Edition.LEGIT) { root.then(LoadoutsCommands.command()); }
-			if (!dev.stray.Edition.LEGIT) { root.then(WardrobeCommands.command()); }
+			if (!Edition.LEGIT) { root.then(LoadoutsCommands.command()); }
+			if (!Edition.LEGIT) { root.then(WardrobeCommands.command()); }
 			root.then(ProfileCommands.command());
-			if (!dev.stray.Edition.LEGIT) { root.then(CommandRingCommands.command()); }
-			root.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
-			root.then(ClientCommands.literal("crosshair").executes(context -> {
-				Minecraft client = Minecraft.getInstance();
-				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.CrosshairScreen(null)));
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("words").executes(context -> {
-				Minecraft client = Minecraft.getInstance();
-				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.VisualWordsScreen(null)));
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("filter").executes(context -> {
-				Minecraft client = Minecraft.getInstance();
-				client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.ChatFilterScreen(null)));
-				return Command.SINGLE_SUCCESS;
-			}));
-			if (!dev.stray.Edition.LEGIT) {
+			if (!Edition.LEGIT) { root.then(CommandRingCommands.command()); }
+			root.then(literal("shortcuts").executes(context -> CommandShortcuts.open()));
+			root.then(literal("crosshair").executes(context -> open(parent -> new CrosshairScreen(null))));
+			root.then(literal("words").executes(context -> open(parent -> new VisualWordsScreen(null))));
+			root.then(literal("filter").executes(context -> open(parent -> new ChatFilterScreen(null))));
+			if (!Edition.LEGIT) {
 				// /stray edge: arms edge jump (one jump at the next block edge, then off); again to cancel.
-				root.then(ClientCommands.literal("edge").executes(context -> {
+				root.then(literal("edge").executes(context -> {
 					StrayConfig config = StrayConfig.get();
 					config.edgeJump = !config.edgeJump;
 					config.save();
-					context.getSource().sendFeedback(Chat.line("Edge jump " + (config.edgeJump ? "§aarmed§7: jumps at the next edge, then turns off" : "§coff")));
-					return Command.SINGLE_SUCCESS;
+					return say(context.getSource(), "Edge jump " + (config.edgeJump ? "§aarmed§7: jumps at the next edge, then turns off" : "§coff"));
 				}));
 				// /stray loadout <1-12>: silent swap to that loadout, the same way the pest
 				// cooldown's auto loadout does it (hidden menu, click at tick start).
-				root.then(ClientCommands.literal("loadout")
-					.then(ClientCommands.argument("slot", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, StrayConfig.LOADOUTS_PER_PAGE)).executes(context -> {
-						int slot = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "slot");
-						if (LoadoutSwap.queue(slot - 1)) {
-							context.getSource().sendFeedback(Chat.line("Swapping to loadout §f" + slot));
-						} else {
-							context.getSource().sendFeedback(Chat.line("§ca loadout swap is already running"));
-						}
-						return Command.SINGLE_SUCCESS;
+				root.then(literal("loadout")
+					.then(argument("slot", integer(1, StrayConfig.LOADOUTS_PER_PAGE)).executes(context -> {
+						int slot = getInteger(context, "slot");
+						return say(context.getSource(), LoadoutSwap.queue(slot - 1) ? "Swapping to loadout §f" + slot : "§ca loadout swap is already running");
 					})));
 				// /stray etherwarp reset: start this room's etherwarp route over from point 1.
-				root.then(ClientCommands.literal("etherwarp").then(ClientCommands.literal("reset").executes(context -> {
-					dev.stray.client.dungeon.EtherwarpAim.resetRoute();
-					context.getSource().sendFeedback(Chat.line("Etherwarp route reset: next is point §f1"));
-					return Command.SINGLE_SUCCESS;
-				})).then(ClientCommands.literal("edit").executes(context -> {
+				root.then(literal("etherwarp").then(literal("reset").executes(context -> {
+					EtherwarpAim.resetRoute();
+					return say(context.getSource(), "Etherwarp route reset: next is point §f1");
+				})).then(literal("edit").executes(context -> {
 					// /stray etherwarp edit: toggles edit mode (middle click a block to add or remove a point).
 					StrayConfig config = StrayConfig.get();
 					config.etherwarpAimEdit = !config.etherwarpAimEdit;
@@ -422,155 +502,110 @@ public final class StrayClient implements ClientModInitializer {
 					if (config.etherwarpAimEdit && !config.etherwarpAim) {
 						text += "\n§7Etherwarp aim itself is off: turn it on in Dungeons, or the points won't be made.";
 					}
-					context.getSource().sendFeedback(Chat.line(text));
-					return Command.SINGLE_SUCCESS;
+					return say(context.getSource(), text);
 				})));
-				root.then(ClientCommands.literal("autoloadout").executes(context -> {
-					Minecraft mc = Minecraft.getInstance();
-					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoLoadoutScreen(mc.gui.screen())));
-					return Command.SINGLE_SUCCESS;
-				}));
-				root.then(ClientCommands.literal("autopet").executes(context -> {
-					Minecraft mc = Minecraft.getInstance();
-					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoPetScreen(mc.gui.screen())));
-					return Command.SINGLE_SUCCESS;
-				}));
-				root.then(ClientCommands.literal("autohotbar").executes(context -> {
-					Minecraft mc = Minecraft.getInstance();
-					mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AutoHotbarScreen(mc.gui.screen())));
-					return Command.SINGLE_SUCCESS;
-				}));
+				root.then(literal("autoloadout").executes(context -> open(AutoLoadoutScreen::new)));
+				root.then(literal("autopet").executes(context -> open(AutoPetScreen::new)));
+				root.then(literal("autohotbar").executes(context -> open(AutoHotbarScreen::new)));
 			}
-			root.then(ClientCommands.literal("keys").executes(context -> openCommandKeys()));
-			if (!dev.stray.Edition.LEGIT) { root.then(ClientCommands.literal("freecam").executes(context -> toggleFreecam())); }
-			root.then(ClientCommands.literal("editor").executes(context -> toggleEditor())
-				.then(ClientCommands.literal("as").then(ClientCommands.argument("floor", StringArgumentType.word())
+			root.then(literal("keys").executes(context -> open(CommandKeysScreen::new)));
+			if (!Edition.LEGIT) { root.then(literal("freecam").executes(context -> toggleFreecam())); }
+			root.then(literal("editor").executes(context -> toggleEditor())
+				.then(literal("as").then(argument("floor", word())
 					.suggests((context, builder) -> {
 						for (String option : new String[] {"f7", "m7", "off"}) {
 							builder.suggest(option);
 						}
 						return builder.buildFuture();
 					})
-					.executes(context -> {
-						context.getSource().sendFeedback(Chat.line(dev.stray.client.editor.EditArea.setAs(StringArgumentType.getString(context, "floor"))));
-						return Command.SINGLE_SUCCESS;
-					}))));
-			root.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
+					.executes(context -> say(context.getSource(), EditArea.setAs(getString(context, "floor")))))));
+			root.then(literal("titles").executes(context -> CustomTitle.open()));
 			root.then(customizeCommand());
 			// Only there for the accounts allowed in; stray.gay checks who it really is.
-			root.then(ClientCommands.literal("admin").requires(source -> dev.stray.client.visual.DevTag.admin()).executes(context -> {
-				Minecraft mc = Minecraft.getInstance();
-				mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.AdminScreen(mc.gui.screen())));
-				return Command.SINGLE_SUCCESS;
-			}));
-			root.then(ClientCommands.literal("devtag").requires(source -> dev.stray.client.visual.DevTag.mine()).executes(context -> {
-				Minecraft mc = Minecraft.getInstance();
-				mc.execute(() -> mc.gui.setScreen(new dev.stray.client.ui.DevTagScreen(mc.gui.screen())));
-				return Command.SINGLE_SUCCESS;
-			}));
+			root.then(literal("admin").requires(source -> DevTag.admin()).executes(context -> open(AdminScreen::new)));
+			root.then(literal("devtag").requires(source -> DevTag.mine()).executes(context -> open(DevTagScreen::new)));
 			root.then(LiveCommands.irc());
 			root.then(stealCommand());
 			root.then(PartyFinderStats.command());
 			var brand = dispatcher.register(root);
-			dispatcher.register(ClientCommands.literal("st").redirect(brand));
-			dispatcher.register(ClientCommands.literal("voidmark").redirect(brand));
-			dispatcher.register(ClientCommands.literal("eisenmann").redirect(brand));
-			var vm = ClientCommands.literal("vm").executes(context -> openScreen());
-			vm.then(ClientCommands.literal("edit").executes(context -> openItemEdit()));
-			if (!dev.stray.Edition.LEGIT) { vm.then(ClientCommands.literal("farmkeys").executes(context -> FarmKeys.toggle())); }
-			if (!dev.stray.Edition.LEGIT) { vm.then(ClientCommands.literal("fk").executes(context -> FarmKeys.toggle())); }
+			dispatcher.register(literal("st").redirect(brand));
+			dispatcher.register(literal("voidmark").redirect(brand));
+			dispatcher.register(literal("eisenmann").redirect(brand));
+			var vm = literal("vm").executes(context -> openScreen());
+			vm.then(literal("edit").executes(context -> open(parent -> new ItemEditScreen())));
+			if (!Edition.LEGIT) { vm.then(literal("farmkeys").executes(context -> FarmKeys.toggle())); }
+			if (!Edition.LEGIT) { vm.then(literal("fk").executes(context -> FarmKeys.toggle())); }
 			vm.then(musicCommand());
 			vm.then(RawmatsCommands.command());
 			vm.then(EspCommands.command());
-			if (!dev.stray.Edition.LEGIT) { vm.then(LoadoutsCommands.command()); }
-			if (!dev.stray.Edition.LEGIT) { vm.then(WardrobeCommands.command()); }
+			if (!Edition.LEGIT) { vm.then(LoadoutsCommands.command()); }
+			if (!Edition.LEGIT) { vm.then(WardrobeCommands.command()); }
 			vm.then(ProfileCommands.command());
-			if (!dev.stray.Edition.LEGIT) { vm.then(CommandRingCommands.command()); }
-			vm.then(ClientCommands.literal("shortcuts").executes(context -> CommandShortcuts.open()));
-			vm.then(ClientCommands.literal("keys").executes(context -> openCommandKeys()));
-			if (!dev.stray.Edition.LEGIT) { vm.then(ClientCommands.literal("freecam").executes(context -> toggleFreecam())); }
-			vm.then(ClientCommands.literal("editor").executes(context -> toggleEditor()));
-			vm.then(ClientCommands.literal("titles").executes(context -> CustomTitle.open()));
+			if (!Edition.LEGIT) { vm.then(CommandRingCommands.command()); }
+			vm.then(literal("shortcuts").executes(context -> CommandShortcuts.open()));
+			vm.then(literal("keys").executes(context -> open(CommandKeysScreen::new)));
+			if (!Edition.LEGIT) { vm.then(literal("freecam").executes(context -> toggleFreecam())); }
+			vm.then(literal("editor").executes(context -> toggleEditor()));
+			vm.then(literal("titles").executes(context -> CustomTitle.open()));
 			vm.then(customizeCommand());
 			vm.then(LiveCommands.irc());
 			vm.then(stealCommand());
 			vm.then(PartyFinderStats.command());
 			dispatcher.register(vm);
 			// M4 (BirdAddon): /m4wp add <class> <start> <end> | remove | export | import | load, and /bearstats.
-			dispatcher.register(ClientCommands.literal("m4wp")
-				.executes(context -> {
-					dev.stray.client.dungeon.m4.M4Stats.message(dev.stray.client.dungeon.m4.M4Waypoints.USAGE);
-					return Command.SINGLE_SUCCESS;
-				})
-				.then(ClientCommands.literal("add")
-					.executes(context -> {
-						dev.stray.client.dungeon.m4.M4Stats.message(dev.stray.client.dungeon.m4.M4Waypoints.USAGE);
-						return Command.SINGLE_SUCCESS;
-					})
-					.then(ClientCommands.argument("class", StringArgumentType.word())
-						.then(ClientCommands.argument("start", StringArgumentType.word())
-							.then(ClientCommands.argument("end", StringArgumentType.word()).executes(context -> {
-								dev.stray.client.dungeon.m4.M4Waypoints.add(
-									StringArgumentType.getString(context, "class"),
-									StringArgumentType.getString(context, "start"),
-									StringArgumentType.getString(context, "end"));
-								return Command.SINGLE_SUCCESS;
-							})))))
-				.then(ClientCommands.literal("remove").executes(context -> {
-					dev.stray.client.dungeon.m4.M4Waypoints.remove();
-					return Command.SINGLE_SUCCESS;
-				}))
-				.then(ClientCommands.literal("export").executes(context -> {
-					dev.stray.client.dungeon.m4.M4Waypoints.export();
-					return Command.SINGLE_SUCCESS;
-				}))
-				.then(ClientCommands.literal("import").executes(context -> {
-					dev.stray.client.dungeon.m4.M4Waypoints.importFromClipboard();
-					return Command.SINGLE_SUCCESS;
-				}))
-				.then(ClientCommands.literal("load").executes(context -> {
-					boolean ok = dev.stray.client.dungeon.m4.M4Waypoints.load(true);
-					dev.stray.client.dungeon.m4.M4Stats.message(ok ? "Loaded BirdAddon's waypoints (config/odin/addons/m4waypoints.json)" : "No BirdAddon waypoint file found");
+			dispatcher.register(literal("m4wp")
+				.executes(context -> run(() -> M4Stats.message(M4Waypoints.USAGE)))
+				.then(literal("add")
+					.executes(context -> run(() -> M4Stats.message(M4Waypoints.USAGE)))
+					.then(argument("class", word())
+						.then(argument("start", word())
+							.then(argument("end", word()).executes(context ->
+								run(() -> M4Waypoints.add(getString(context, "class"), getString(context, "start"), getString(context, "end"))))))))
+				.then(literal("remove").executes(context -> run(M4Waypoints::remove)))
+				.then(literal("export").executes(context -> run(M4Waypoints::export)))
+				.then(literal("import").executes(context -> run(M4Waypoints::importFromClipboard)))
+				.then(literal("load").executes(context -> {
+					boolean ok = M4Waypoints.load(true);
+					M4Stats.message(ok ? "Loaded BirdAddon's waypoints (config/odin/addons/m4waypoints.json)" : "No BirdAddon waypoint file found");
 					return Command.SINGLE_SUCCESS;
 				})));
-			dispatcher.register(ClientCommands.literal("bearstats")
-				.then(ClientCommands.argument("run", StringArgumentType.word())
-					.then(ClientCommands.argument("bear", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1, 9)).executes(context -> {
-						dev.stray.client.dungeon.m4.M4Stats.showBear(
-							StringArgumentType.getString(context, "run"),
-							com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context, "bear"));
-						return Command.SINGLE_SUCCESS;
-					}))));
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(ClientCommands.literal("loadouts").executes(context -> LoadoutsCommands.open())); }
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(ClientCommands.literal("loadout").executes(context -> LoadoutsCommands.open())); }
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(ClientCommands.literal("ld").executes(context -> LoadoutsCommands.open())); }
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(ClientCommands.literal("wardrobe").executes(context -> WardrobeCommands.open())); }
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(ClientCommands.literal("wd").executes(context -> WardrobeCommands.open())); }
+			dispatcher.register(literal("bearstats")
+				.then(argument("run", word())
+					.then(argument("bear", integer(1, 9)).executes(context ->
+						run(() -> M4Stats.showBear(getString(context, "run"), getInteger(context, "bear")))))));
+			if (!Edition.LEGIT) {
+				dispatcher.register(literal("loadouts").executes(context -> LoadoutsCommands.open()));
+				dispatcher.register(literal("loadout").executes(context -> LoadoutsCommands.open()));
+				dispatcher.register(literal("ld").executes(context -> LoadoutsCommands.open()));
+				dispatcher.register(literal("wardrobe").executes(context -> WardrobeCommands.open()));
+				dispatcher.register(literal("wd").executes(context -> WardrobeCommands.open()));
+			}
 			dispatcher.register(ProfileCommands.command());
 			dispatcher.register(ProfileCommands.command("profile"));
-			if (!dev.stray.Edition.LEGIT) { dispatcher.register(AutoClickerCommands.command()); }
+			if (!Edition.LEGIT) { dispatcher.register(AutoClickerCommands.command()); }
 			dispatcher.register(LiveCommands.irc());
 			CommandShortcuts.register(dispatcher);
 		});
 
 		ClientTickEvents.START_CLIENT_TICK.register(client -> {
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.net.SlotGuard.onTickStart(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.debug.MenuSwapTest.onTickStart(client); }
-			if (!dev.stray.Edition.LEGIT) { LoadoutSwap.onStart(client); }
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.onStart(client); }
-			LassoReel.tick(client);
-			if (!dev.stray.Edition.LEGIT) { FarmKeys.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.afterFarmKeys(client); }
-			if (!dev.stray.Edition.LEGIT) { LoadoutSwap.afterFarmKeys(client); }
-			if (!dev.stray.Edition.LEGIT) { AutoClicker.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { AutoExperiments.tick(client); }
-			dev.stray.client.menu.ExperimentSolver.tick(client);
-			if (!dev.stray.Edition.LEGIT) { AutoDna.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.tick(client); }
-			if (itemAppearancesLoaded) {
-				return;
+			if (!Edition.LEGIT) {
+				SlotGuard.onTickStart();
+				MenuSwapTest.onTickStart(client);
+				LoadoutSwap.onStart(client);
+				EmptyVacuum.onStart(client);
 			}
-			if (!ItemIds.componentsReady()) {
+			LassoReel.tick(client);
+			if (!Edition.LEGIT) {
+				FarmKeys.tick(client);
+				EmptyVacuum.afterFarmKeys(client);
+				LoadoutSwap.afterFarmKeys(client);
+				AutoClicker.tick(client);
+				AutoExperiments.tick(client);
+			}
+			ExperimentSolver.tick(client);
+			if (!Edition.LEGIT) { AutoDna.tick(client); }
+			if (!Edition.LEGIT) { AutoExcavator.tick(client); }
+			if (itemAppearancesLoaded || !ItemIds.componentsReady()) {
 				return;
 			}
 			try {
@@ -580,88 +615,92 @@ public final class StrayClient implements ClientModInitializer {
 			}
 		});
 
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseEsp::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.mining.CorpseProfit::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.debug.HotmRecorder::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(CorpseEsp::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(CorpseProfit::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(HotmRecorder::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(ScathaTimer::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(dev.stray.client.chess.ChessNet::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.chat.ChatStacker::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.media.MusicPartyShare::tick);
-		if (!dev.stray.Edition.LEGIT) { ClientTickEvents.START_CLIENT_TICK.register(dev.stray.client.mining.MineshaftParty::tick); }
+		ClientTickEvents.END_CLIENT_TICK.register(ChessNet::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(ChatStacker::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(MusicPartyShare::tick);
+		if (!Edition.LEGIT) {
+			ClientTickEvents.START_CLIENT_TICK.register(MineshaftParty::tick);
+		}
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
-			dev.stray.client.dungeon.DungeonParty.tick(client);
-			dev.stray.client.kuudra.Kuudra.tick(client);
-			dev.stray.client.menu.DungeonStats.tick(client);
+			DungeonParty.tick(client);
+			Kuudra.tick(client);
+			DungeonStats.tick(client);
 			// Dungeon map (read only).
-			dev.stray.client.dungeon.map.DungeonMap.tick(client);
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.AlignTriggerbot.tick(client); }
-			if (!dev.stray.Edition.LEGIT) {
-				dev.stray.client.dungeon.autoleap.F7Phase.tick(client);
-				dev.stray.client.dungeon.autoleap.LeapRunner.tick(client);
-				dev.stray.client.dungeon.autoleap.AutoLeap.tick(client);
-				dev.stray.client.dungeon.AutoI4.tick(client);
-				dev.stray.client.dungeon.SecretWaypoints.tick(client);
-				dev.stray.client.dungeon.autoleap.InstantLeap.tick(client);
+			DungeonMap.tick(client);
+			if (!Edition.LEGIT) {
+				AlignTriggerbot.tick(client);
+				F7Phase.tick(client);
+				LeapRunner.tick(client);
+				AutoLeap.tick(client);
+				AutoI4.tick(client);
+				SecretWaypoints.tick(client);
+				InstantLeap.tick(client);
+				TerminalSession.tick(client);
 			}
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.terminal.TerminalSession.tick(client); }
-			dev.stray.client.dungeon.F7Titles.tick(client);
-			dev.stray.client.dungeon.TerminalHighlight.tick(client);
-			dev.stray.client.visual.OtherNames.tick(client);
-			dev.stray.client.render.Routes.tick(client);
-			dev.stray.client.farming.PestAlert.tick();
-			dev.stray.client.mining.Commissions.tick(client);
-			dev.stray.client.mining.CommissionRates.tick(client);
-			dev.stray.client.mining.CompactChestChat.tick();
-			dev.stray.client.mining.Crystals.tick(client);
-			dev.stray.client.mining.MiningInfo.tick(client);
-			dev.stray.client.mining.HotmPlan.tick(client);
-			dev.stray.client.mining.PowderProgress.tick(client);
-			dev.stray.client.search.MarketSearch.tick(client);
-			dev.stray.client.collection.CollectionTracker.tick(client);
-			dev.stray.client.dungeon.PositionAlerts.tick(client);
-			dev.stray.client.chat.SphinxSolver.tick(client);
-			dev.stray.client.diana.DianaGuess.tick(client);
-			dev.stray.client.dungeon.m4.M4Features.clientTick();
-			dev.stray.client.dungeon.RunSplits.tick();
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoPet.tick(client); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoLoadout.tick(client); }
-			if (!dev.stray.client.dungeon.LeapMenu.active()) {
-				dev.stray.client.dungeon.LeapMenu.onContainerClosed();
+			F7Titles.tick(client);
+			TerminalHighlight.tick(client);
+			OtherNames.tick(client);
+			Routes.tick(client);
+			PestAlert.tick();
+			Commissions.tick(client);
+			CommissionRates.tick(client);
+			CompactChestChat.tick();
+			Crystals.tick(client);
+			MiningInfo.tick(client);
+			HotmPlan.tick(client);
+			PowderProgress.tick(client);
+			MarketSearch.tick(client);
+			CollectionTracker.tick(client);
+			PositionAlerts.tick(client);
+			SphinxSolver.tick(client);
+			DianaGuess.tick(client);
+			M4Features.clientTick();
+			RunSplits.tick();
+			if (!Edition.LEGIT) {
+				AutoHotbar.tick(client);
+				AutoPet.tick(client);
+				AutoLoadout.tick(client);
+			}
+			if (!LeapMenu.active()) {
+				LeapMenu.onContainerClosed();
 			}
 			pollMenuKeys(client);
-			dev.stray.client.movement.Freecam.tick(client);
-			dev.stray.client.editor.GhostBlocks.visible(() -> dev.stray.client.editor.GhostBlocks.tick(client));
-			dev.stray.client.editor.WorldEditor.tick(client);
-			dev.stray.client.item.custom.CustomItems.tick();
-			dev.stray.client.item.custom.SharedCustomize.tick(client);
-			dev.stray.client.cs2.Cs2Knives.tick(client);
+			Freecam.tick(client);
+			GhostBlocks.tick(client);
+			WorldEditor.tick(client);
+			CustomItems.tick();
+			SharedCustomize.tick(client);
+			Cs2Knives.tick(client);
 			if (client.level != customizeLevel) {
 				customizeLevel = client.level;
-				dev.stray.client.item.custom.CustomItems.clearWorldCaches();
-				dev.stray.client.slayer.SlayerWorld.reset();
+				CustomItems.clearWorldCaches();
+				SlayerWorld.reset();
 			}
 			StrayConfig running = StrayConfig.get();
 			SpotifySmtc.tick(running.musicHudEnabled && running.spotifyEnabled);
 			SkyblockLocation.tick(client);
-			dev.stray.client.location.RecentLobby.tick(client);
-			dev.stray.client.slayer.SlayerApi.tick(client);
+			RecentLobby.tick(client);
+			SlayerApi.tick(client);
 			if (SkyblockLocation.inSkyblock) {
-				dev.stray.client.slayer.SlayerProfit.tick();
-				dev.stray.client.slayer.SlayerRng.tick(client);
-				dev.stray.client.slayer.SlayerKills.tick(client);
-				dev.stray.client.slayer.SlayerLevel.tick(client);
-				dev.stray.client.slayer.SlayerAlerts.tick();
-				dev.stray.client.slayer.SlayerBosses.tick(client);
+				SlayerProfit.tick();
+				SlayerRng.tick(client);
+				SlayerKills.tick(client);
+				SlayerLevel.tick(client);
+				SlayerAlerts.tick();
+				SlayerBosses.tick(client);
 			}
-			dev.stray.client.slayer.SlayerWorld.tick(client);
-			dev.stray.client.slayer.SlayerFx.tick(client);
+			SlayerWorld.tick(client);
+			SlayerFx.tick(client);
 			ItemStorage.tick(client);
 			StoragePreview.tick(client);
-			dev.stray.client.menu.StorageOverlay.tick(client);
-			if (!dev.stray.Edition.LEGIT) { LoadoutsScreen.tickSwap(client); }
-			if (!dev.stray.Edition.LEGIT) { WardrobeScreen.tickSwap(client); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.ui.PetsScreen.tick(client); }
+			StorageOverlay.tick(client);
+			if (!Edition.LEGIT) { LoadoutsScreen.tickSwap(client); }
+			if (!Edition.LEGIT) { WardrobeScreen.tickSwap(client); }
+			if (!Edition.LEGIT) { PetsScreen.tick(client); }
 			NoCursorReset.tick(client);
 			ComposterTracker.tick(client);
 			PestCooldown.tick(client);
@@ -670,20 +709,20 @@ public final class StrayClient implements ClientModInitializer {
 			RawmatsTracker.tick(client);
 			MiningTracker.tick(client);
 			TitaniumTracker.get().tick(client);
-			dev.stray.client.mining.GemstoneTracker.get().tick(client);
+			GemstoneTracker.get().tick(client);
 			ChestEsp.get().tick(client);
 			PestEsp.tick(client);
 			CrystalHollows.tick(client);
-			dev.stray.client.visual.Monochrome.tick();
-			dev.stray.client.visual.Schizophrenia.tick(client);
-			dev.stray.client.visual.SpaceRoof.tick(client);
+			Monochrome.tick();
+			Schizophrenia.tick(client);
+			SpaceRoof.tick(client);
 			CrystalHollowsMap.tick(client);
 			MetalDetector.tick(client);
 			NucleusAlerts.tick(client);
-			if (!dev.stray.Edition.LEGIT) {
-				dev.stray.client.dungeon.EtherwarpAim.tick(client);
+			if (!Edition.LEGIT) {
+				EtherwarpAim.tick(client);
+				CommandRings.tick(client);
 			}
-			if (!dev.stray.Edition.LEGIT) { CommandRings.tick(client); }
 			PipCapture.tick(client);
 			AotvSim.tick();
 			ShopCape.tick();
@@ -692,8 +731,8 @@ public final class StrayClient implements ClientModInitializer {
 		});
 
 		ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register((client, level) -> {
-			dev.stray.client.hud.PlayerStats.reset();
-			if (!dev.stray.Edition.LEGIT) { FarmKeys.onWorldChange(); }
+			PlayerStats.reset();
+			if (!Edition.LEGIT) { FarmKeys.onWorldChange(); }
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();
 			ChestEsp.get().clear();
@@ -701,82 +740,54 @@ public final class StrayClient implements ClientModInitializer {
 			PestCooldown.reset();
 			CropFever.reset();
 			ScathaTimer.reset();
-			dev.stray.client.dungeon.m4.M4.onWorldLoad();
-			dev.stray.client.dungeon.RunSplits.reset();
-			dev.stray.client.dungeon.P3StartTimer.reset();
-			dev.stray.client.dungeon.UltimateBlock.reset();
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.menu.AutoHarp.reset(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.item.AutoHotbar.onWorldChange(); }
+			M4.onWorldLoad();
+			RunSplits.reset();
+			P3StartTimer.reset();
+			UltimateBlock.reset();
+			if (!Edition.LEGIT) { AutoHarp.reset(); }
+			if (!Edition.LEGIT) { AutoHotbar.onWorldChange(); }
 			LassoReel.reset();
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
+			if (!Edition.LEGIT) { EmptyVacuum.reset(); }
 			PestPlotTp.reset();
 			CrystalHollows.onWorldChange();
 			MetalDetector.reset();
-			dev.stray.client.chat.ChatStacker.onWorldChange();
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.dungeon.EtherwarpAim.onWorldChange(); }
-			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
+			ChatStacker.onWorldChange();
+			if (!Edition.LEGIT) {
+				EtherwarpAim.onWorldChange();
+				CommandRings.onWorldChange();
+			}
 			NucleusAlerts.reset();
 		});
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			CrystalHollows.onWorldChange();
 			MetalDetector.reset();
-			dev.stray.client.chat.ChatStacker.onWorldChange();
+			ChatStacker.onWorldChange();
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();
-			if (!dev.stray.Edition.LEGIT) { AutoClicker.reset(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.debug.MenuSwapTest.reset(); }
-			if (!dev.stray.Edition.LEGIT) { AutoExperiments.reset(); }
-			if (!dev.stray.Edition.LEGIT) { AutoDna.reset(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.reset(); }
-			PestEsp.reset();
-			PestCooldown.reset();
-			CropFever.reset();
-			ScathaTimer.reset();
-			LassoReel.reset();
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
-			PestPlotTp.reset();
-			ComposterTracker.reset();
+			resetSession();
 			SkyblockProfileApi.load();
 			ShopCape.onJoin();
-			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
+			if (!Edition.LEGIT) { CommandRings.onWorldChange(); }
 		});
 
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-			if (!dev.stray.Edition.LEGIT) { FarmKeys.restore(); }
+			if (!Edition.LEGIT) { FarmKeys.restore(); }
 			SkyblockLocation.reset();
-			if (!dev.stray.Edition.LEGIT) { AutoClicker.reset(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.debug.MenuSwapTest.reset(); }
-			if (!dev.stray.Edition.LEGIT) { AutoExperiments.reset(); }
-			if (!dev.stray.Edition.LEGIT) { AutoDna.reset(); }
-			if (!dev.stray.Edition.LEGIT) { dev.stray.client.mining.AutoExcavator.reset(); }
-			PestEsp.reset();
-			PestCooldown.reset();
-			CropFever.reset();
-			ScathaTimer.reset();
-			LassoReel.reset();
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
-			PestPlotTp.reset();
-			ComposterTracker.reset();
-			if (!dev.stray.Edition.LEGIT) { CommandRings.onWorldChange(); }
+			resetSession();
+			if (!Edition.LEGIT) { CommandRings.onWorldChange(); }
 			ConnectionPing.reset();
 			MiningTracker.reset();
 			TitaniumTracker.get().clear();
-			dev.stray.client.mining.GemstoneTracker.get().clear();
-			dev.stray.client.render.MiningWorldRenderer.onWorldChange();
-			dev.stray.client.mining.CorpseProfit.onWorldChange();
+			GemstoneTracker.get().clear();
+			MiningWorldRenderer.onWorldChange();
+			CorpseProfit.onWorldChange();
 			ChestEsp.get().clear();
-			PestEsp.reset();
-			PestCooldown.reset();
-			CropFever.reset();
-			ScathaTimer.reset();
-			LassoReel.reset();
-			if (!dev.stray.Edition.LEGIT) { EmptyVacuum.reset(); }
-			PestPlotTp.reset();
+			resetGarden();
 			MobGlowRenderer.reset();
 			StarMobEsp.reset();
-			if (!dev.stray.Edition.LEGIT) { LoadoutsScreen.resetPending(); }
-			if (!dev.stray.Edition.LEGIT) { WardrobeScreen.resetPending(); }
+			if (!Edition.LEGIT) { LoadoutsScreen.resetPending(); }
+			if (!Edition.LEGIT) { WardrobeScreen.resetPending(); }
 			MotionBlurShaders.invalidate();
 			CrystalHollows.reset();
 			CrystalHollowsMap.close();
@@ -785,67 +796,80 @@ public final class StrayClient implements ClientModInitializer {
 		});
 
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-			if (!dev.stray.Edition.LEGIT) { FarmKeys.restore(); }
+			if (!Edition.LEGIT) { FarmKeys.restore(); }
 			PipCapture.stop();
 			StrayLive.disconnect();
 		});
 	}
 
+	private static void resetSession() {
+		if (!Edition.LEGIT) {
+			AutoClicker.reset();
+			MenuSwapTest.reset();
+			AutoExperiments.reset();
+			AutoDna.reset();
+			AutoExcavator.reset();
+		}
+		resetGarden();
+		ComposterTracker.reset();
+	}
+
+	private static void resetGarden() {
+		PestEsp.reset();
+		PestCooldown.reset();
+		CropFever.reset();
+		ScathaTimer.reset();
+		LassoReel.reset();
+		if (!Edition.LEGIT) { EmptyVacuum.reset(); }
+		PestPlotTp.reset();
+	}
+
 	private static LiteralArgumentBuilder<FabricClientCommandSource> stealCommand() {
-		return ClientCommands.literal("steal")
-			.executes(context -> {
-				stealChat(NickSteal.statusLabel());
-				return Command.SINGLE_SUCCESS;
-			})
-			.then(ClientCommands.literal("off").executes(context -> {
+		return literal("steal")
+			.executes(context -> stealChat(NickSteal.statusLabel()))
+			.then(literal("off").executes(context -> {
 				NickSteal.stop();
-				stealChat("Stopped stealing.");
-				return Command.SINGLE_SUCCESS;
+				return stealChat("Stopped stealing.");
 			}))
-			.then(ClientCommands.literal("debug").executes(context -> {
+			.then(literal("debug").executes(context -> {
 				String seen = NickSteal.lastSeen();
-				stealChat(seen.isEmpty() ? "No chat line with your name seen yet." : "Last line: " + seen);
-				return Command.SINGLE_SUCCESS;
+				return stealChat(seen.isEmpty() ? "No chat line with your name seen yet." : "Last line: " + seen);
 			}))
-			.then(ClientCommands.argument("player", StringArgumentType.word()).executes(context -> {
-				String name = StringArgumentType.getString(context, "player");
+			.then(argument("player", word()).executes(context -> {
+				String name = getString(context, "player");
 				NickSteal.steal(name);
-				stealChat("Stealing " + name + "…");
-				return Command.SINGLE_SUCCESS;
+				return stealChat("Stealing " + name + "…");
 			}));
 	}
 
-	private static void stealChat(String text) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(Chat.line(text));
-		}
+	private static int stealChat(String text) {
+		Chat.tell(Chat.line(text));
+		return Command.SINGLE_SUCCESS;
 	}
 
 	private static LiteralArgumentBuilder<FabricClientCommandSource> musicCommand() {
-		return ClientCommands.literal("music")
+		return literal("music")
 			.executes(context -> MediaChat.nowPlaying())
-			.then(ClientCommands.literal("play").executes(context -> MediaChat.toggle()))
-			.then(ClientCommands.literal("pause").executes(context -> MediaChat.toggle()))
-			.then(ClientCommands.literal("next").executes(context -> MediaChat.skip(true)))
-			.then(ClientCommands.literal("prev").executes(context -> MediaChat.skip(false)))
-			.then(ClientCommands.literal("np").executes(context -> MediaChat.nowPlaying()));
+			.then(literal("play").executes(context -> MediaChat.toggle()))
+			.then(literal("pause").executes(context -> MediaChat.toggle()))
+			.then(literal("next").executes(context -> MediaChat.skip(true)))
+			.then(literal("prev").executes(context -> MediaChat.skip(false)))
+			.then(literal("np").executes(context -> MediaChat.nowPlaying()));
 	}
 
 	private static void pollMenuKeys(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
 		boolean gui = menuKeyHeld(config.openGuiKey);
 		boolean loadouts = menuKeyHeld(config.openLoadoutsKey);
-		boolean swapLoadout = menuKeyHeld(config.loadoutSwapKey);
 		boolean wardrobe = menuKeyHeld(config.openWardrobeKey);
 		boolean profile = menuKeyHeld(config.openProfileKey);
 		boolean freecam = menuKeyHeld(config.freecamKey);
 		boolean editor = menuKeyHeld(config.editorKey);
 		if (!ignoreMenuBinds(client)) {
 			if (freecam && !wasFreecam && client.gui.screen() == null) {
-				if (!dev.stray.Edition.LEGIT) { toggleFreecam(); }
+				toggleFreecam();
 			}
-			if (editor && !wasEditor && (client.gui.screen() == null || client.gui.screen() instanceof dev.stray.client.editor.EditorScreen)) {
+			if (editor && !wasEditor && (client.gui.screen() == null || client.gui.screen() instanceof EditorScreen)) {
 				if (client.gui.screen() != null) {
 					client.gui.setScreen(null);
 				}
@@ -854,18 +878,18 @@ public final class StrayClient implements ClientModInitializer {
 			if (gui && !wasGui) {
 				handleOpenGui(client);
 			}
-			if (!dev.stray.Edition.LEGIT && loadouts && !wasLoadouts) {
+			if (!Edition.LEGIT && loadouts && !wasLoadouts) {
 				if (client.gui.screen() instanceof LoadoutsScreen screen) {
 					screen.onClose();
 				} else {
-					if (!dev.stray.Edition.LEGIT) { LoadoutsCommands.open(); }
+					LoadoutsCommands.open();
 				}
 			}
-			if (!dev.stray.Edition.LEGIT && wardrobe && !wasWardrobe) {
+			if (!Edition.LEGIT && wardrobe && !wasWardrobe) {
 				if (client.gui.screen() instanceof WardrobeScreen screen) {
 					screen.onClose();
 				} else {
-					if (!dev.stray.Edition.LEGIT) { WardrobeCommands.open(); }
+					WardrobeCommands.open();
 				}
 			}
 			if (profile && !wasProfile && StrayConfig.get().profileViewerEnabled) {
@@ -882,8 +906,8 @@ public final class StrayClient implements ClientModInitializer {
 		wasProfile = profile;
 		wasFreecam = freecam;
 		wasEditor = editor;
-		if (!dev.stray.Edition.LEGIT) { EmptyVacuum.poll(client, ignoreMenuBinds(client)); }
-		dev.stray.client.input.CommandKeys.tick(client, ignoreMenuBinds(client));
+		if (!Edition.LEGIT) { EmptyVacuum.poll(client, ignoreMenuBinds(client)); }
+		CommandKeys.tick(client, ignoreMenuBinds(client));
 		PestPlotTp.poll(client, ignoreMenuBinds(client));
 	}
 
@@ -892,23 +916,15 @@ public final class StrayClient implements ClientModInitializer {
 		if (screen == null) {
 			return false;
 		}
-		if (screen instanceof ChatScreen) {
-			return true;
-		}
-		if (screen instanceof StrayScreen stray && stray.shouldIgnoreMenuBinds()) {
-			return true;
-		}
-		if (screen instanceof ProfileViewerScreen viewer && viewer.queryFocused()) {
-			return true;
-		}
-		if (screen.getFocused() instanceof EditBox) {
-			return true;
-		}
-		if (screen instanceof CustomTitleScreen) {
+		if (screen instanceof ChatScreen
+			|| screen instanceof StrayScreen stray && stray.shouldIgnoreMenuBinds()
+			|| screen instanceof ProfileViewerScreen viewer && viewer.queryFocused()
+			|| screen.getFocused() instanceof EditBox
+			|| screen instanceof CustomTitleScreen) {
 			return true;
 		}
 		return !(screen instanceof StrayScreen
-			|| (!dev.stray.Edition.LEGIT && (screen instanceof LoadoutsScreen || screen instanceof WardrobeScreen))
+			|| (!Edition.LEGIT && (screen instanceof LoadoutsScreen || screen instanceof WardrobeScreen))
 			|| screen instanceof ProfileViewerScreen
 			|| screen instanceof HudEditorScreen
 			|| screen instanceof ItemEditScreen
@@ -929,8 +945,14 @@ public final class StrayClient implements ClientModInitializer {
 		}
 	}
 
-	private static void reportVersion(FabricClientCommandSource source) {
-		source.sendFeedback(Chat.line("Version §f" + currentVersion()));
+	private static int run(Runnable action) {
+		action.run();
+		return Command.SINGLE_SUCCESS;
+	}
+
+	private static int say(FabricClientCommandSource source, String text) {
+		source.sendFeedback(Chat.line(text));
+		return Command.SINGLE_SUCCESS;
 	}
 
 	/** Dev jars from main carry a commit. Release jars carry the mod version. */
@@ -940,23 +962,15 @@ public final class StrayClient implements ClientModInitializer {
 			.map(mod -> mod.getMetadata().getVersion().getFriendlyString())
 			.filter(text -> !text.isBlank())
 			.orElse("unknown");
-		String channel = custom(container, "stray:channel");
 		String sha = custom(container, "stray:sha");
-		if (!"dev".equals(channel) && sha.isEmpty()) {
-			return version;
-		}
 		if (sha.isEmpty()) {
-			return "dev build";
+			return "dev".equals(custom(container, "stray:channel")) ? "dev build" : version;
 		}
-		String shortSha = sha.length() <= 7 ? sha : sha.substring(0, 7);
-		return "dev build " + shortSha + (sha.length() > 7 ? "..." : "");
+		return "dev build " + (sha.length() <= 7 ? sha : sha.substring(0, 7) + "...");
 	}
 
 	private static String custom(Optional<ModContainer> container, String key) {
-		if (container.isEmpty()) {
-			return "";
-		}
-		CustomValue value = container.get().getMetadata().getCustomValue(key);
+		CustomValue value = container.map(mod -> mod.getMetadata().getCustomValue(key)).orElse(null);
 		if (value == null) {
 			return "";
 		}
@@ -977,10 +991,10 @@ public final class StrayClient implements ClientModInitializer {
 		return Command.SINGLE_SUCCESS;
 	}
 
-	private static int openHudEditor() {
+	/** Opens a screen after the chat screen closes, or that would close it again; {@code screen} gets the one open by then. */
+	private static int open(Function<Screen, Screen> screen) {
 		Minecraft client = Minecraft.getInstance();
-		// After the chat screen closes, or it would close the editor again.
-		client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.HudEditorScreen()));
+		client.execute(() -> client.gui.setScreen(screen.apply(client.gui.screen())));
 		return Command.SINGLE_SUCCESS;
 	}
 
@@ -999,20 +1013,20 @@ public final class StrayClient implements ClientModInitializer {
 	private static Object customizeLevel;
 
 	/** /stray customize [reset]: edit the held item's look (SkyOcean port). */
-	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> customizeCommand() {
-		return ClientCommands.literal("customize")
-			.executes(context -> dev.stray.client.ui.CustomizeScreen.openForHeld())
-			.then(ClientCommands.literal("reset").executes(context -> dev.stray.client.ui.CustomizeScreen.resetHeld()));
+	private static LiteralArgumentBuilder<FabricClientCommandSource> customizeCommand() {
+		return literal("customize")
+			.executes(context -> CustomizeScreen.openForHeld())
+			.then(literal("reset").executes(context -> CustomizeScreen.resetHeld()));
 	}
 
 	private static int toggleFreecam() {
-		if (!dev.stray.Edition.LEGIT) {
+		if (!Edition.LEGIT) {
 			Minecraft client = Minecraft.getInstance();
 			client.execute(() -> {
-				if (dev.stray.client.editor.WorldEditor.active()) {
-					dev.stray.client.editor.WorldEditor.disable();
+				if (WorldEditor.active()) {
+					WorldEditor.disable();
 				} else {
-					dev.stray.client.movement.Freecam.toggle();
+					Freecam.toggle();
 				}
 			});
 		}
@@ -1021,59 +1035,53 @@ public final class StrayClient implements ClientModInitializer {
 
 	private static int toggleEditor() {
 		Minecraft client = Minecraft.getInstance();
-		client.execute(dev.stray.client.editor.WorldEditor::toggle);
+		client.execute(WorldEditor::toggle);
 		return Command.SINGLE_SUCCESS;
 	}
 
-	private static int openCommandKeys() {
-		Minecraft client = Minecraft.getInstance();
-		client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.CommandKeysScreen(client.gui.screen())));
-		return Command.SINGLE_SUCCESS;
-	}
-
-	/** /stray waypoint ...: runs the action and says what happened (and when the feature is off). */
 	/** /stray route ...: ordered waypoints per island. */
-	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<FabricClientCommandSource> routeCommand() {
-		var route = ClientCommands.literal("route").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.status()));
-		route.then(ClientCommands.literal("list").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.list())));
-		route.then(ClientCommands.literal("create").then(ClientCommands.argument("name", StringArgumentType.greedyString())
-			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.create(StringArgumentType.getString(c, "name"))))));
-		route.then(ClientCommands.literal("select").then(ClientCommands.argument("name", StringArgumentType.greedyString())
-			.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.routeNames(), builder))
-			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.select(StringArgumentType.getString(c, "name"))))));
-		route.then(ClientCommands.literal("delete").then(ClientCommands.argument("name", StringArgumentType.greedyString())
-			.suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider.suggest(dev.stray.client.render.Routes.routeNames(), builder))
-			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.delete(StringArgumentType.getString(c, "name"))))));
-		route.then(ClientCommands.literal("add").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add("", false)))
-			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add(StringArgumentType.getString(c, "label"), false)))));
-		route.then(ClientCommands.literal("addlook").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add("", true)))
-			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.add(StringArgumentType.getString(c, "label"), true)))));
-		route.then(ClientCommands.literal("insert").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.insert("", false)))
-			.then(ClientCommands.argument("label", StringArgumentType.greedyString())
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.insert(StringArgumentType.getString(c, "label"), false)))));
-		route.then(ClientCommands.literal("remove").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.remove(0)))
-			.then(ClientCommands.argument("point", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.remove(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "point"))))));
-		route.then(ClientCommands.literal("move").then(ClientCommands.argument("from", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-			.then(ClientCommands.argument("to", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.move(
-					com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "from"), com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "to")))))));
-		route.then(ClientCommands.literal("next").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(1))));
-		route.then(ClientCommands.literal("back").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(-1))));
-		route.then(ClientCommands.literal("skip").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(1)))
-			.then(ClientCommands.argument("points", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.step(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "points"))))));
-		route.then(ClientCommands.literal("goto").then(ClientCommands.argument("point", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1))
-			.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.jump(com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(c, "point"))))));
-		route.then(ClientCommands.literal("reset").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.jump(1))));
-		route.then(ClientCommands.literal("clear").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.clearPoints())));
-		route.then(ClientCommands.literal("edit").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.toggleEditing())));
+	private static LiteralArgumentBuilder<FabricClientCommandSource> routeCommand() {
+		SuggestionProvider<FabricClientCommandSource> names = (context, builder) -> SharedSuggestionProvider.suggest(Routes.routeNames(), builder);
+		var route = literal("route").executes(routes(c -> Routes.status()));
+		route.then(literal("list").executes(routes(c -> Routes.list())));
+		route.then(literal("create").then(argument("name", greedyString())
+			.executes(routes(c -> Routes.create(getString(c, "name"))))));
+		route.then(literal("select").then(argument("name", greedyString())
+			.suggests(names)
+			.executes(routes(c -> Routes.select(getString(c, "name"))))));
+		route.then(literal("delete").then(argument("name", greedyString())
+			.suggests(names)
+			.executes(routes(c -> Routes.delete(getString(c, "name"))))));
+		route.then(literal("add").executes(routes(c -> Routes.add("", false)))
+			.then(argument("label", greedyString())
+				.executes(routes(c -> Routes.add(getString(c, "label"), false)))));
+		route.then(literal("addlook").executes(routes(c -> Routes.add("", true)))
+			.then(argument("label", greedyString())
+				.executes(routes(c -> Routes.add(getString(c, "label"), true)))));
+		route.then(literal("insert").executes(routes(c -> Routes.insert("", false)))
+			.then(argument("label", greedyString())
+				.executes(routes(c -> Routes.insert(getString(c, "label"), false)))));
+		route.then(literal("remove").executes(routes(c -> Routes.remove(0)))
+			.then(argument("point", integer(1))
+				.executes(routes(c -> Routes.remove(getInteger(c, "point"))))));
+		route.then(literal("move").then(argument("from", integer(1))
+			.then(argument("to", integer(1))
+				.executes(routes(c -> Routes.move(
+					getInteger(c, "from"), getInteger(c, "to")))))));
+		route.then(literal("next").executes(routes(c -> Routes.step(1))));
+		route.then(literal("back").executes(routes(c -> Routes.step(-1))));
+		route.then(literal("skip").executes(routes(c -> Routes.step(1)))
+			.then(argument("points", integer(1))
+				.executes(routes(c -> Routes.step(getInteger(c, "points"))))));
+		route.then(literal("goto").then(argument("point", integer(1))
+			.executes(routes(c -> Routes.jump(getInteger(c, "point"))))));
+		route.then(literal("reset").executes(routes(c -> Routes.jump(1))));
+		route.then(literal("clear").executes(routes(c -> Routes.clearPoints())));
+		route.then(literal("edit").executes(routes(c -> Routes.toggleEditing())));
 		// Import from the clipboard: SkyHanni/Coleweight, Skyblocker, Skytils V1 or x y z lines.
-		route.then(ClientCommands.literal("import").executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.importText(clipboard(), "")))
-			.then(ClientCommands.argument("name", StringArgumentType.greedyString())
-				.executes(c -> routeSay(c.getSource(), dev.stray.client.render.Routes.importText(clipboard(), StringArgumentType.getString(c, "name"))))));
+		route.then(literal("import").executes(routes(c -> Routes.importText(clipboard(), "")))
+			.then(argument("name", greedyString())
+				.executes(routes(c -> Routes.importText(clipboard(), getString(c, "name"))))));
 		return route;
 	}
 
@@ -1082,62 +1090,50 @@ public final class StrayClient implements ClientModInitializer {
 		return client.keyboardHandler == null ? "" : client.keyboardHandler.getClipboard();
 	}
 
-	private static int routeSay(FabricClientCommandSource source, String said) {
-		if (!StrayConfig.get().routes) {
-			said += " §7(Routes is off: turn it on in World.)";
-		}
-		source.sendFeedback(Chat.line("§f" + said));
-		return Command.SINGLE_SUCCESS;
+	/** Runs the action and says what happened (and when the feature is off). */
+	private static Command<FabricClientCommandSource> routes(Function<CommandContext<FabricClientCommandSource>, String> action) {
+		return context -> {
+			String said = action.apply(context);
+			return say(context.getSource(), "§f" + said + (StrayConfig.get().routes ? "" : " §7(Routes is off: turn it on in World.)"));
+		};
 	}
 
-	private static int waypointCommand(FabricClientCommandSource source, java.util.function.Supplier<String> action) {
-		String said = action.get();
-		if (!StrayConfig.get().waypoints) {
-			said += " Waypoints is off, so they don't show: turn it on in World.";
-		}
-		source.sendFeedback(Chat.line("§f" + said));
-		return Command.SINGLE_SUCCESS;
-	}
-
-	private static int openItemEdit() {
-		Minecraft client = Minecraft.getInstance();
-		client.execute(() -> client.gui.setScreen(new ItemEditScreen()));
-		return Command.SINGLE_SUCCESS;
+	/** {@link #routes} for /stray waypoint. */
+	private static Command<FabricClientCommandSource> waypoints(Supplier<String> action) {
+		return context -> {
+			String said = action.get();
+			return say(context.getSource(), "§f" + said + (StrayConfig.get().waypoints ? "" : " Waypoints is off, so they don't show: turn it on in World."));
+		};
 	}
 
 	/** /stray leaporder: the setup screen, or with one to four names, sets the Custom order. */
-	private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> leapOrderCommand() {
-		com.mojang.brigadier.builder.RequiredArgumentBuilder<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource, String> chain = null;
+	private static LiteralArgumentBuilder<FabricClientCommandSource> leapOrderCommand() {
+		RequiredArgumentBuilder<FabricClientCommandSource, String> chain = null;
 		for (int i = 4; i >= 1; i--) {
 			int count = i;
-			var name = ClientCommands.argument("player" + i, StringArgumentType.word())
+			var name = argument("player" + i, word())
 				.suggests((context, builder) -> {
-					for (dev.stray.client.dungeon.DungeonParty.Member member : dev.stray.client.dungeon.DungeonParty.others()) {
-						if (member.name.toLowerCase(java.util.Locale.ROOT).startsWith(builder.getRemainingLowerCase())) {
+					for (DungeonParty.Member member : DungeonParty.others()) {
+						if (member.name.toLowerCase(Locale.ROOT).startsWith(builder.getRemainingLowerCase())) {
 							builder.suggest(member.name);
 						}
 					}
 					return builder.buildFuture();
 				})
 				.executes(context -> {
-					java.util.List<String> names = new java.util.ArrayList<>();
+					List<String> names = new ArrayList<>();
 					for (int k = 1; k <= count; k++) {
-						names.add(StringArgumentType.getString(context, "player" + k));
+						names.add(getString(context, "player" + k));
 					}
 					StrayConfig config = StrayConfig.get();
-					dev.stray.client.dungeon.LeapMenu.setCustomOrder(names);
-					config.leapSorting = dev.stray.client.dungeon.LeapMenu.CUSTOM;
+					LeapMenu.setCustomOrder(names);
+					config.leapSorting = LeapMenu.CUSTOM;
 					config.save();
-					context.getSource().sendFeedback(Chat.line("Leap order set to §f" + String.join("§7, §f", names)
-						+ (config.leapMenuEnabled ? "" : "\n§7The leap menu itself is off: turn it on in Dungeons.")));
-					return Command.SINGLE_SUCCESS;
+					return say(context.getSource(), "Leap order set to §f" + String.join("§7, §f", names)
+						+ (config.leapMenuEnabled ? "" : "\n§7The leap menu itself is off: turn it on in Dungeons."));
 				});
 			chain = chain == null ? name : name.then(chain);
 		}
-		return ClientCommands.literal("leaporder").executes(context -> {
-			Minecraft client = Minecraft.getInstance();
-			client.execute(() -> client.gui.setScreen(new dev.stray.client.ui.LeapOrderScreen(null)));
-			return Command.SINGLE_SUCCESS;
-		}).then(chain);
+		return literal("leaporder").executes(context -> open(parent -> new LeapOrderScreen(null))).then(chain);
 	}
 }

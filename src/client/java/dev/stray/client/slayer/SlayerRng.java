@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -28,11 +29,7 @@ public final class SlayerRng {
 		}
 
 		public long bossesLeft() {
-			if (needed <= 0 || meter < 0 || gainPerBoss <= 0) {
-				return -1;
-			}
-			long missing = needed - meter;
-			return Math.max(1, (long) Math.ceil((double) missing / gainPerBoss));
+			return needed <= 0 || meter < 0 || gainPerBoss <= 0 ? -1 : Math.max(1, (long) Math.ceil((double) (needed - meter) / gainPerBoss));
 		}
 	}
 
@@ -51,24 +48,22 @@ public final class SlayerRng {
 	}
 
 	/** The RNG meter key: slayer name without tier, NEU's name for the Bloodfiend. */
-	public static String slayerKey() {
+	private static String slayerKey() {
 		String name = SlayerApi.slayerName();
 		return name.equals("Bloodfiend") ? "Riftstalker Bloodfiend" : name;
 	}
 
 	private static SlayerSettings.Rng storage() {
 		String key = slayerKey();
-		if (key.isEmpty()) {
-			return null;
-		}
-		return settings().rngData.computeIfAbsent(key, k -> new SlayerSettings.Rng());
+		return key.isEmpty() ? null : settings().rngData.computeIfAbsent(key, k -> new SlayerSettings.Rng());
 	}
 
-	public static void onCategoryChange() {
+	private static boolean selected(SlayerSettings.Rng rng) {
+		return rng.item != null && !rng.item.isEmpty();
 	}
 
 	/** Returns false when the line should be hidden. */
-	public static boolean onChat(Component message, String text) {
+	public static boolean onChat(String text) {
 		if (!settings().rng) {
 			return true;
 		}
@@ -76,113 +71,79 @@ public final class SlayerRng {
 			return false;
 		}
 		Matcher m = METER.matcher(text);
-		if (!m.find()) {
-			return true;
-		}
-		long current = SlayerApi.parseShort(m.group(1));
-		SlayerSettings.Rng rng = storage();
+		SlayerSettings.Rng rng = m.find() ? storage() : null;
 		if (rng == null) {
 			return true;
 		}
 		long old = rng.meter;
-		rng.meter = current;
-		boolean hide = settings().rngHideChat;
-		if (old >= 0) {
-			boolean selected = rng.item != null && !rng.item.isEmpty();
-			if (!selected && settings().rngWarnEmpty) {
-				SlayerAlerts.title("No RNG meter item!", 0xFF5555, 40);
-				SlayerAlerts.chat("No slayer RNG meter item is selected!");
-			}
-			long diff = current - old;
-			if (diff > 0) {
-				rng.gainPerBoss = diff;
-			} else {
-				// The meter emptied: the item dropped.
-				long needed = rng.needed;
-				double pct = needed > 0 ? Math.min(1d, (double) old / needed) * 100d : 0d;
-				SlayerAlerts.chat(String.format("§dRNG meter §7dropped at §e%.2f%% §7XP (%,d/%,d)", pct, old, needed));
-				rng.meter = 0;
-				droppedAt = System.currentTimeMillis();
-				hide = false;
-			}
-			if (!selected) {
-				hide = false;
-			}
+		rng.meter = SlayerApi.parseShort(m.group(1));
+		if (old < 0) {
+			return !settings().rngHideChat;
 		}
-		return !hide;
+		if (!selected(rng) && settings().rngWarnEmpty) {
+			SlayerAlerts.title("No RNG meter item!", 0xFF5555, 40);
+			SlayerAlerts.chat("No slayer RNG meter item is selected!");
+		}
+		long diff = rng.meter - old;
+		if (diff > 0) {
+			rng.gainPerBoss = diff;
+			return !settings().rngHideChat || !selected(rng);
+		}
+		// The meter emptied: the item dropped.
+		double pct = rng.needed > 0 ? Math.min(1d, (double) old / rng.needed) * 100d : 0d;
+		SlayerAlerts.chat(String.format("§dRNG meter §7dropped at §e%.2f%% §7XP (%,d/%,d)", pct, old, rng.needed));
+		rng.meter = 0;
+		droppedAt = System.currentTimeMillis();
+		return true;
 	}
 
 	/** Polls open menus for the selected RNG item. */
 	public static void tick(Minecraft client) {
-		if (!settings().rng || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
-			return;
-		}
-		if (++scanTick % 10 != 0) {
+		if (!settings().rng || !(client.gui.screen() instanceof AbstractContainerScreen<?> screen) || ++scanTick % 10 != 0) {
 			return;
 		}
 		String title = Text.strip(screen.getTitle().getString()).trim();
 		Matcher menu = MENU.matcher(title);
 		if (menu.find()) {
-			if (!menu.group(1).trim().equals(slayerKey()) && !menu.group(1).trim().equals(SlayerApi.slayerName())) {
+			if (!current(menu.group(1).trim())) {
 				return;
 			}
 			for (Slot slot : screen.getMenu().slots) {
 				ItemStack stack = slot.getItem();
-				if (stack.isEmpty()) {
-					continue;
-				}
-				for (String line : lore(stack)) {
-					if (line.contains("SELECTED")) {
-						setGoal(NeuIds.of(stack), Text.strip(stack.getHoverName().getString()));
-						return;
-					}
+				if (!stack.isEmpty() && SlayerTags.has(lore(stack), "SELECTED")) {
+					setGoal(NeuIds.of(stack), Text.strip(stack.getHoverName().getString()));
+					return;
 				}
 			}
 			return;
 		}
 		if (title.equals("Slayer") && screen.getMenu().slots.size() > 35) {
-			ItemStack stack = screen.getMenu().slots.get(35).getItem();
-			List<String> lore = lore(stack);
-			if (lore.isEmpty() || !lore.get(0).equals(SlayerApi.slayerName()) && !lore.get(0).equals(slayerKey())) {
+			List<String> lore = lore(screen.getMenu().slots.get(35).getItem());
+			int at = lore.indexOf("Selected Drop");
+			if (at < 0 || at + 1 >= lore.size() || !current(lore.get(0))) {
 				return;
 			}
-			for (int i = 0; i + 1 < lore.size(); i++) {
-				if (lore.get(i).equals("Selected Drop")) {
-					String name = lore.get(i + 1);
-					Matcher book = BOOK.matcher(name);
-					String plain = book.find() ? book.group(1) : name;
-					String id = SkyblockItems.idFromName(plain);
-					if (id == null && book.matches()) {
-						id = bookId(plain);
-					}
-					setGoal(id, plain);
-					return;
-				}
-			}
+			String name = lore.get(at + 1);
+			Matcher book = BOOK.matcher(name);
+			boolean isBook = book.find();
+			String plain = isBook ? book.group(1) : name;
+			String id = SkyblockItems.idFromName(plain);
+			setGoal(id == null && isBook ? bookId(plain) : id, plain);
 		}
+	}
+
+	/** Whether a menu is about the slayer of the quest. */
+	private static boolean current(String slayer) {
+		return slayer.equals(slayerKey()) || slayer.equals(SlayerApi.slayerName());
 	}
 
 	private static String bookId(String name) {
 		String[] parts = name.trim().split(" ");
-		if (parts.length < 2) {
+		int level = SlayerData.ROMAN.indexOf(parts[parts.length - 1]) + 1;
+		if (parts.length < 2 || level == 0) {
 			return null;
 		}
-		String level = parts[parts.length - 1];
-		int n = switch (level) {
-			case "I" -> 1;
-			case "II" -> 2;
-			case "III" -> 3;
-			case "IV" -> 4;
-			case "V" -> 5;
-			case "VI" -> 6;
-			case "VII" -> 7;
-			default -> 0;
-		};
-		if (n == 0) {
-			return null;
-		}
-		String base = String.join("_", java.util.Arrays.copyOf(parts, parts.length - 1)).toUpperCase();
-		return base + ";" + n;
+		return String.join("_", Arrays.copyOf(parts, parts.length - 1)).toUpperCase() + ";" + level;
 	}
 
 	private static List<String> lore(ItemStack stack) {
@@ -202,15 +163,9 @@ public final class SlayerRng {
 		if (rng == null) {
 			return;
 		}
-		if (id == null) {
-			rng.item = "";
-			rng.itemName = "";
-			rng.needed = -1;
-			return;
-		}
-		rng.item = id;
-		rng.itemName = name == null ? SlayerProfit.nameOf(id) : name;
-		rng.needed = SlayerData.rngScore(slayerKey(), id);
+		rng.item = id == null ? "" : id;
+		rng.itemName = id == null ? "" : name;
+		rng.needed = id == null ? -1 : SlayerData.rngScore(slayerKey(), id);
 	}
 
 	public static Snapshot snapshot() {
@@ -219,11 +174,11 @@ public final class SlayerRng {
 		if (rng == null) {
 			return new Snapshot(slayer, "", -1, -1, -1, "No slayer quest");
 		}
-		if (rng.needed < 0 && rng.item != null && !rng.item.isEmpty()) {
+		if (rng.needed < 0 && selected(rng)) {
 			rng.needed = SlayerData.rngScore(slayer, rng.item);
 		}
 		String message = null;
-		if (rng.item == null || rng.item.isEmpty()) {
+		if (!selected(rng)) {
 			message = System.currentTimeMillis() - droppedAt < 4000 ? "RNG item dropped!" : "No RNG item selected";
 		} else if (rng.meter < 0 || rng.gainPerBoss < 0) {
 			message = "Kill the boss twice to start";

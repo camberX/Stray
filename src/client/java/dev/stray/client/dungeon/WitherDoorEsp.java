@@ -60,14 +60,11 @@ public final class WitherDoorEsp {
 		}
 		for (DoorTile door : List.copyOf(Scanner.DOOR_TILES)) {
 			boolean blood = door.type == DoorType.BLOOD;
-			if (door.opened || !(door.type == DoorType.WITHER || blood && config.doorEspBlood)) {
-				continue;
-			}
 			// Only doors your map already shows, unless all of them are asked for.
-			if (!config.doorEspAll && door.state() == RoomState.UNDISCOVERED && !DungeonTree.isFairy(door)) {
-				continue;
+			if (!door.opened && (door.type == DoorType.WITHER || blood && config.doorEspBlood)
+				&& (config.doorEspAll || door.state() != RoomState.UNDISCOVERED || DungeonTree.isFairy(door))) {
+				out.add(box(door.x, door.z, blood ? bloodKeys > 0 : witherKeys > 0));
 			}
-			out.add(box(door.x, door.z, blood ? bloodKeys > 0 : witherKeys > 0));
 		}
 	}
 

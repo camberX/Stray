@@ -1,6 +1,10 @@
 package dev.stray.client.config;
 
+import dev.stray.Edition;
 import dev.stray.client.render.GlowBlurRadius;
+
+import static dev.stray.client.config.StrayConfig.positive;
+import static dev.stray.client.config.StrayConfig.rgb;
 
 public final class EntityVisuals {
 	/** The ways to show an entity, as bits: usually one of them, but any number can be on. */
@@ -72,14 +76,6 @@ public final class EntityVisuals {
 	public float shaderSmoke = 0.55f;
 	public String shaderStyle = "smoke";
 
-	public String boxStyleLabel() {
-		return boxStyle == 1 ? "Corners" : "Full";
-	}
-
-	public void cycleBoxStyle() {
-		boxStyle = boxStyle == 1 ? 0 : 1;
-	}
-
 	/** The styles that are on. */
 	public int styles() {
 		return (glowEnabled ? GLOW : 0) | (hazed() ? HAZE : 0) | (shaderEnabled ? PATTERN : 0) | (boxEnabled ? BOX : 0);
@@ -104,7 +100,7 @@ public final class EntityVisuals {
 	}
 
 	public boolean hazed() {
-		return hazeEnabled && !dev.stray.Edition.LEGIT;
+		return hazeEnabled && !Edition.LEGIT;
 	}
 
 	/** Whether the entity goes into the outline buffer: for a glow, the haze or both. */
@@ -167,47 +163,29 @@ public final class EntityVisuals {
 		hazeBlur = StrayConfig.clamp(hazeBlur, 0f, 1f);
 		hazeAmount = StrayConfig.clamp(hazeAmount, 0f, 1f);
 		boxStyle = boxStyle == 1 ? 1 : 0;
-		glowRadius = StrayConfig.clamp(glowRadius <= 0f ? GlowBlurRadius.DEFAULT : glowRadius, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
-		glowOpacity = StrayConfig.clamp(glowOpacity <= 0f ? 0.58f : glowOpacity, 0.15f, 0.90f);
-		glowRgb = glowRgb & 0xFFFFFF;
-		if (glowRgb == 0) {
-			glowRgb = 0x2FB5FF;
-		}
+		glowRadius = positive(glowRadius, GlowBlurRadius.DEFAULT, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
+		glowOpacity = positive(glowOpacity, 0.58f, 0.15f, 0.90f);
+		glowRgb = rgb(glowRgb, 0x2FB5FF);
 		nametagStyle = nametagCustom() ? "custom" : "vanilla";
-		nametagRange = StrayConfig.clamp(nametagRange <= 0 ? 128 : nametagRange, 64, 256);
-		nametagScale = StrayConfig.clamp(nametagScale <= 0f ? 1f : nametagScale, 0.50f, 2.00f);
-		nametagOpacity = StrayConfig.clamp(nametagOpacity <= 0f ? 1f : nametagOpacity, 0.15f, 1f);
+		nametagRange = positive(nametagRange, 128, 64, 256);
+		nametagScale = positive(nametagScale, 1f, 0.50f, 2.00f);
+		nametagOpacity = positive(nametagOpacity, 1f, 0.15f, 1f);
 		healthSide = StrayConfig.normalizeHealthBarSide(healthSide);
 		healthStyle = StrayConfig.normalizeHealthBarStyle(healthStyle);
-		healthFullRgb = healthFullRgb & 0xFFFFFF;
-		if (healthFullRgb == 0) {
-			healthFullRgb = 0x17EB17;
-		}
-		healthEmptyRgb = healthEmptyRgb & 0xFFFFFF;
-		if (healthEmptyRgb == 0) {
-			healthEmptyRgb = 0xEB1717;
-		}
-		healthRange = StrayConfig.clamp(healthRange <= 0 ? 48 : healthRange, 16, 96);
-		healthWidth = StrayConfig.clamp(healthWidth <= 0f ? 3f : healthWidth, 1f, 6f);
-		boxRange = StrayConfig.clamp(boxRange <= 0 ? 48 : boxRange, 16, 96);
-		boxRgb = boxRgb & 0xFFFFFF;
-		if (boxRgb == 0) {
-			boxRgb = 0x2FB5FF;
-		}
-		boxOpacity = StrayConfig.clamp(boxOpacity <= 0f ? 0.90f : boxOpacity, 0.15f, 1f);
+		healthFullRgb = rgb(healthFullRgb, 0x17EB17);
+		healthEmptyRgb = rgb(healthEmptyRgb, 0xEB1717);
+		healthRange = positive(healthRange, 48, 16, 96);
+		healthWidth = positive(healthWidth, 3f, 1f, 6f);
+		boxRange = positive(boxRange, 48, 16, 96);
+		boxRgb = rgb(boxRgb, 0x2FB5FF);
+		boxOpacity = positive(boxOpacity, 0.90f, 0.15f, 1f);
 		boxFill = StrayConfig.clamp(boxFill < 0f ? 0.12f : boxFill, 0f, 0.55f);
-		boxWidth = StrayConfig.clamp(boxWidth <= 0f ? 2f : boxWidth, 1f, 6f);
-		shaderRgb = shaderRgb & 0xFFFFFF;
-		if (shaderRgb == 0) {
-			shaderRgb = 0x4FD6EA;
-		}
-		shaderOutlineRgb = shaderOutlineRgb & 0xFFFFFF;
-		if (shaderOutlineRgb == 0) {
-			shaderOutlineRgb = StrayConfig.liftedOutlineRgb(shaderRgb);
-		}
-		shaderFill = StrayConfig.clamp(shaderFill <= 0f ? 0.32f : shaderFill, 0.08f, 0.85f);
-		shaderOutline = StrayConfig.clamp(shaderOutline <= 0f ? 0.90f : shaderOutline, 0.15f, 1.50f);
-		shaderSmoke = StrayConfig.clamp(shaderSmoke <= 0f ? 0.55f : shaderSmoke, 0.10f, 1.50f);
+		boxWidth = positive(boxWidth, 2f, 1f, 6f);
+		shaderRgb = rgb(shaderRgb, 0x4FD6EA);
+		shaderOutlineRgb = rgb(shaderOutlineRgb, StrayConfig.liftedOutlineRgb(shaderRgb));
+		shaderFill = positive(shaderFill, 0.32f, 0.08f, 0.85f);
+		shaderOutline = positive(shaderOutline, 0.90f, 0.15f, 1.50f);
+		shaderSmoke = positive(shaderSmoke, 0.55f, 0.10f, 1.50f);
 		shaderStyle = StrayConfig.normalizeHeldItemShaderStyle(shaderStyle);
 	}
 
@@ -245,14 +223,6 @@ public final class EntityVisuals {
 
 	public void cycleHealthStyle() {
 		healthStyle = healthCsgo() ? "stray" : "csgo";
-	}
-
-	public void cycleShaderStyle() {
-		shaderStyle = StrayConfig.nextShaderStyle(shaderStyle);
-	}
-
-	public String shaderStyleLabel() {
-		return StrayConfig.shaderStyleLabel(shaderStyle);
 	}
 
 	public float shaderStyleIndex() {

@@ -1,22 +1,41 @@
 package dev.stray.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.Stray;
+import dev.stray.client.EditionGate;
+import dev.stray.client.mixin.GuiGraphicsExtractorInvoker;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.SignatureMenu;
 import dev.stray.client.ui.StrayScreen;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.ui.UidText;
 import dev.stray.client.visual.WorldTint;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
+import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import org.joml.Matrix3x2f;
 
 import java.util.Locale;
+import java.util.Optional;
+import java.util.function.BiConsumer;
 
 public final class GuiDraw {
 	private static final Identifier CIRCLE = Stray.id("textures/gui/circle.png");
@@ -58,11 +77,7 @@ public final class GuiDraw {
 			return;
 		}
 		if (menuSmooth()) {
-			graphics.pose().pushMatrix();
-			graphics.pose().translate(x, y);
-			graphics.pose().scale(w, h);
-			graphics.fill(0, 0, 1, 1, fade(color));
-			graphics.pose().popMatrix();
+			fillSmooth(graphics, x, y, w, h, color);
 			return;
 		}
 		// Integer quads stay in one GUI batch. Pose scale on every rect is what
@@ -91,20 +106,9 @@ public final class GuiDraw {
 
 	private static boolean menuSmooth() {
 		Minecraft client = Minecraft.getInstance();
-		if (client == null) {
-			return false;
-		}
-		Screen screen = client.gui.screen();
-		if (screen == null) {
-			return false;
-		}
-		if (dev.stray.client.EditionGate.loadoutsScreen(screen)) {
-			return true;
-		}
-		if (screen.isInGameUi() || screen instanceof StrayScreen || screen instanceof ChatScreen || screen instanceof AbstractContainerScreen) {
-			return false;
-		}
-		return true;
+		Screen screen = client == null ? null : client.gui.screen();
+		return screen != null && (EditionGate.loadoutsScreen(screen)
+			|| !(screen.isInGameUi() || screen instanceof StrayScreen || screen instanceof ChatScreen || screen instanceof AbstractContainerScreen));
 	}
 
 	/** 18px item well: 1px outline, flat fill. Rounded panels are too expensive per slot. */
@@ -143,12 +147,9 @@ public final class GuiDraw {
 	public static void alphaBar(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int rgb) {
 		int cols = Math.max(1, Math.min(PICKER_STRIPS, Math.round(w)));
 		float cw = w / cols;
-		int light = 0xFFC8C8C8;
-		int dark = 0xFF8E8E8E;
 		for (int i = 0; i < cols; i++) {
 			float px = x + i * cw;
-			int check = (i & 1) == 0 ? light : dark;
-			fill(graphics, px, y, cw + 0.35f, h, check);
+			fill(graphics, px, y, cw + 0.35f, h, (i & 1) == 0 ? 0xFFC8C8C8 : 0xFF8E8E8E);
 			float a = cols == 1 ? 1f : i / (float) (cols - 1);
 			fill(graphics, px, y, cw + 0.35f, h, Theme.withAlpha(rgb, Math.round(a * 255f)));
 		}
@@ -170,36 +171,23 @@ public final class GuiDraw {
 		fill(graphics, x + w - thickness, y + thickness, thickness, h - thickness * 2, color);
 	}
 
+	/** {@link #border} with subpixel edges. */
+	static void borderSmooth(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int color, float thickness) {
+		fillSmooth(graphics, x, y, w, thickness, color);
+		fillSmooth(graphics, x, y + h - thickness, w, thickness, color);
+		fillSmooth(graphics, x, y + thickness, thickness, h - thickness * 2f, color);
+		fillSmooth(graphics, x + w - thickness, y + thickness, thickness, h - thickness * 2f, color);
+	}
+
 	public static void circle(GuiGraphicsExtractor graphics, float cx, float cy, float radius, int color) {
-		if (radius <= 0 || (color >>> 24) < 2) {
-			return;
-		}
-		if (sdfCorner(graphics, cx - radius, cy - radius, radius, 0, color, false)) {
-			sdfCorner(graphics, cx, cy - radius, radius, 1, color, false);
-			sdfCorner(graphics, cx, cy, radius, 2, color, false);
-			sdfCorner(graphics, cx - radius, cy, radius, 3, color, false);
+		if (radius <= 0 || (color >>> 24) < 2 || sdfCircle(graphics, cx, cy, radius, color, 0)) {
 			return;
 		}
 		if (radius <= 1.05f) {
 			fill(graphics, cx - radius, cy - radius, radius * 2f, radius * 2f, color);
 			return;
 		}
-		float d = radius * 2f;
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(cx - radius, cy - radius);
-		graphics.pose().scale(d, d);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CIRCLE, 0, 0, 0f, 0f, 1, 1, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, fade(color));
-		graphics.pose().popMatrix();
-	}
-
-	/**
-	 * An anti-aliased round-capped polyline as one GUI element: a ribbon with mitred joins through
-	 * the stroke texture. Drawing it as a {@link #stroke} per segment put a stroke and two dots per
-	 * segment into the GUI, each overlapping the last, so a wave cost over a thousand elements.
-	 * {@code xy} holds {@code n} points (x, y, x, y, ...).
-	 */
-	public static void polyline(GuiGraphicsExtractor graphics, float[] xy, int n, float width, int color) {
-		polyline(graphics, xy, n, width, color, true);
+		disc(graphics, cx, cy, radius, color);
 	}
 
 	/** Without {@code caps} the ends are cut flat, so a see-through line has no darker dots on them. */
@@ -214,16 +202,8 @@ public final class GuiDraw {
 		float[] ny = new float[n];
 		for (int i = 0; i < n; i++) {
 			float ax = 0f, ay = 0f;
-			if (i > 0) {
-				float dx = xy[i * 2] - xy[i * 2 - 2], dy = xy[i * 2 + 1] - xy[i * 2 - 1];
-				float l = (float) Math.hypot(dx, dy);
-				if (l > 1.0E-5f) {
-					ax += -dy / l;
-					ay += dx / l;
-				}
-			}
-			if (i < n - 1) {
-				float dx = xy[i * 2 + 2] - xy[i * 2], dy = xy[i * 2 + 3] - xy[i * 2 + 1];
+			for (int s = Math.max(0, i - 1); s <= Math.min(i, n - 2); s++) {
+				float dx = xy[s * 2 + 2] - xy[s * 2], dy = xy[s * 2 + 3] - xy[s * 2 + 1];
 				float l = (float) Math.hypot(dx, dy);
 				if (l > 1.0E-5f) {
 					ax += -dy / l;
@@ -258,19 +238,15 @@ public final class GuiDraw {
 			minY = Math.min(minY, xy[i * 2 + 1] - Math.abs(ny[i]));
 			maxY = Math.max(maxY, xy[i * 2 + 1] + Math.abs(ny[i]));
 		}
-		net.minecraft.client.renderer.texture.AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(STROKE);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = tex == null ? null : tex.getTextureView();
+		AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(STROKE);
+		GpuTextureView view = view(tex);
 		if (view != null) {
-			org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
-			net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
-			net.minecraft.client.gui.navigation.ScreenRectangle bounds = new net.minecraft.client.gui.navigation.ScreenRectangle(
-				(int) Math.floor(minX), (int) Math.floor(minY), (int) Math.ceil(maxX - Math.floor(minX)) + 1, (int) Math.ceil(maxY - Math.floor(minY)) + 1).transformMaxBounds(pose);
-			if (scissor != null) {
-				bounds = scissor.intersection(bounds);
-			}
+			Matrix3x2f pose = new Matrix3x2f(graphics.pose());
+			ScreenRectangle scissor = graphics.scissorStack.peek();
+			ScreenRectangle bounds = bounds(minX, minY, maxX, maxY, pose, scissor);
 			if (bounds != null) {
 				graphics.guiRenderState.addGuiElement(new Ribbon(RenderPipelines.GUI_TEXTURED,
-					net.minecraft.client.gui.render.TextureSetup.singleTexture(view, tex.getSampler()), pose, xy.clone(), nx, ny, n, fade(color), scissor, bounds));
+					TextureSetup.singleTexture(view, tex.getSampler()), pose, xy.clone(), nx, ny, n, fade(color), scissor, bounds));
 			}
 		}
 		if (caps) {
@@ -279,20 +255,35 @@ public final class GuiDraw {
 		}
 	}
 
+	private static GpuTextureView view(AbstractTexture texture) {
+		return texture == null ? null : texture.getTextureView();
+	}
+
+	/** The rectangle in screen space, cut to {@code scissor}; null when nothing of it is left. */
+	static ScreenRectangle bounds(int x, int y, int w, int h, Matrix3x2f pose, ScreenRectangle scissor) {
+		ScreenRectangle bounds = new ScreenRectangle(x, y, w, h).transformMaxBounds(pose);
+		return scissor == null ? bounds : scissor.intersection(bounds);
+	}
+
+	private static ScreenRectangle bounds(float minX, float minY, float maxX, float maxY, Matrix3x2f pose, ScreenRectangle scissor) {
+		return bounds((int) Math.floor(minX), (int) Math.floor(minY), (int) Math.ceil(maxX - Math.floor(minX)) + 1,
+			(int) Math.ceil(maxY - Math.floor(minY)) + 1, pose, scissor);
+	}
+
 	private record Ribbon(
-		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
-		net.minecraft.client.gui.render.TextureSetup textureSetup,
-		org.joml.Matrix3x2f pose,
+		RenderPipeline pipeline,
+		TextureSetup textureSetup,
+		Matrix3x2f pose,
 		float[] xy,
 		float[] nx,
 		float[] ny,
 		int n,
 		int color,
-		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds
-	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
+		ScreenRectangle scissorArea,
+		ScreenRectangle bounds
+	) implements GuiElementRenderState {
 		@Override
-		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+		public void buildVertices(VertexConsumer out) {
 			// Each quad as a blit lays one out: v = 0 on the side the normal points away from.
 			for (int i = 0; i < n - 1; i++) {
 				float ax = xy[i * 2], ay = xy[i * 2 + 1], bx = xy[i * 2 + 2], by = xy[i * 2 + 3];
@@ -320,138 +311,64 @@ public final class GuiDraw {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x0, y0);
 		graphics.pose().rotate((float) Math.atan2(dy, dx));
-		graphics.pose().translate(0f, -half);
-		graphics.pose().scale(len, width);
-		graphics.blit(
-			RenderPipelines.GUI_TEXTURED,
-			STROKE,
-			0,
-			0,
-			0f,
-			0f,
-			1,
-			1,
-			STROKE_TEX_W,
-			STROKE_TEX_H,
-			STROKE_TEX_W,
-			STROKE_TEX_H,
-			fade(color)
-		);
+		blit(graphics, STROKE, 0f, -half, len, width, 0f, 0f, STROKE_TEX_W, STROKE_TEX_H, STROKE_TEX_W, STROKE_TEX_H, color);
 		graphics.pose().popMatrix();
 		dot(graphics, x0, y0, half, color);
 		dot(graphics, x1, y1, half, color);
 	}
 
 	private static void dot(GuiGraphicsExtractor graphics, float cx, float cy, float radius, int color) {
-		if (radius <= 0f || (color >>> 24) < 2) {
-			return;
+		if (radius > 0f && (color >>> 24) >= 2 && !sdfCircle(graphics, cx, cy, radius, color, 0)) {
+			disc(graphics, cx, cy, radius, color);
 		}
-		// Four shader corners make a smooth circle at any size.
-		if (sdfCorner(graphics, cx - radius, cy - radius, radius, 0, color, false)) {
-			sdfCorner(graphics, cx, cy - radius, radius, 1, color, false);
-			sdfCorner(graphics, cx, cy, radius, 2, color, false);
-			sdfCorner(graphics, cx - radius, cy, radius, 3, color, false);
-			return;
-		}
-		float d = radius * 2f;
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(cx - radius, cy - radius);
-		graphics.pose().scale(d, d);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CIRCLE, 0, 0, 0f, 0f, 1, 1, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, fade(color));
-		graphics.pose().popMatrix();
 	}
 
+	private static void disc(GuiGraphicsExtractor graphics, float cx, float cy, float radius, int color) {
+		blit(graphics, CIRCLE, cx - radius, cy - radius, radius * 2f, radius * 2f, 0f, 0f, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, CIRCLE_TEX, color);
+	}
+
+	/** A quarter of the circle texture; u and v pick which one. */
 	private static void corner(GuiGraphicsExtractor graphics, float x, float y, float radius, float u, float v, int color) {
-		if (radius <= 0) {
-			return;
-		}
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(radius, radius);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CIRCLE, 0, 0, u, v, 1, 1, CIRCLE_HALF, CIRCLE_HALF, CIRCLE_TEX, CIRCLE_TEX, fade(color));
-		graphics.pose().popMatrix();
+		blit(graphics, CIRCLE, x, y, radius, radius, u, v, CIRCLE_HALF, CIRCLE_HALF, CIRCLE_TEX, CIRCLE_TEX, color);
 	}
 
 	private static void hole(GuiGraphicsExtractor graphics, float x, float y, float radius, float u, float v, int color) {
-		if (radius <= 0 || (color >>> 24) < 2) {
-			return;
+		if ((color >>> 24) >= 2) {
+			blit(graphics, CIRCLE_HOLE, x, y, radius, radius, u, v, CIRCLE_HALF, CIRCLE_HALF, CIRCLE_TEX, CIRCLE_TEX, color);
 		}
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(radius, radius);
-		graphics.blit(RenderPipelines.GUI_TEXTURED, CIRCLE_HOLE, 0, 0, u, v, 1, 1, CIRCLE_HALF, CIRCLE_HALF, CIRCLE_TEX, CIRCLE_TEX, fade(color));
-		graphics.pose().popMatrix();
 	}
 
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline circleBlitPipeline;
+	/** Made on first use, once Stray's shaders are there. */
+	private static final class Pipelines {
+		static final RenderPipeline CIRCLE_BLIT = RenderCompat.guiShader("gui_circle_blit");
+		static final RenderPipeline SDF_CORNER = RenderCompat.guiShader("gui_sdf_corner");
+		static final RenderPipeline COVER = RenderCompat.guiShader("gui_cover_blit");
+	}
 
-	/**
-	 * Blits a texture region masked to a circle in the shader, so nothing has to
-	 * be painted over the corners afterwards.
-	 */
-	public static boolean circleBlit(
-		GuiGraphicsExtractor graphics,
-		Identifier id,
-		float x,
-		float y,
-		float size,
-		float u,
-		float v,
-		int regionW,
-		int regionH,
-		int texW,
-		int texH
-	) {
-		if (!StrayShaders.ready()) {
+	/** One quad through one of Stray's own shaders; false when it can't be drawn. */
+	static boolean shaderBlit(GuiGraphicsExtractor graphics, RenderPipeline pipeline, GpuTextureView view, FilterMode filter,
+		float x, float y, float w, float h, float u0, float u1, float v0, float v1, int color) {
+		if (view == null || !(graphics instanceof GuiGraphicsExtractorInvoker invoker)) {
 			return false;
 		}
-		if (size <= 0f || id == null || !(graphics instanceof dev.stray.client.mixin.GuiGraphicsExtractorInvoker invoker)) {
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		net.minecraft.client.renderer.texture.AbstractTexture texture = client.getTextureManager().getTexture(id);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = texture == null ? null : texture.getTextureView();
-		if (view == null) {
-			return false;
-		}
-		ensureCircleBlitPipeline();
-		float u0 = u / texW;
-		float u1 = (u + regionW) / texW;
-		float v0 = v / texH;
-		float v1 = (v + regionH) / texH;
-		int r = Math.round(Mth.clamp(u0, 0f, 1f) * 255f);
-		int g = Math.round(Mth.clamp(v0, 0f, 1f) * 255f);
-		int b = Math.max(1, Math.round(Mth.clamp(u1 - u0, 0f, 1f) * 255f));
-		int a = Math.max(1, Math.round(Mth.clamp(v1 - v0, 0f, 1f) * 255f));
-		int packed = (a << 24) | (r << 16) | (g << 8) | b;
-		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
-			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
-		graphics.pose().scale(size, size);
-		invoker.stray$innerBlit(circleBlitPipeline, view, sampler, 0, 0, 1, 1, u0, u1, v0, v1, packed);
+		graphics.pose().scale(w, h);
+		invoker.stray$innerBlit(pipeline, view, RenderSystem.getSamplerCache().getClampToEdge(filter), 0, 0, 1, 1, u0, u1, v0, v1, color);
 		graphics.pose().popMatrix();
 		return true;
 	}
 
-	private static synchronized void ensureCircleBlitPipeline() {
-		if (circleBlitPipeline != null) {
-			return;
-		}
-		Identifier shader = Stray.id("core/gui_circle_blit");
-		circleBlitPipeline = RenderCompat.guiBlit(
-			Stray.id("pipeline/gui_circle_blit"),
-			shader,
-			com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT
-		).build();
+	private static GpuTextureView view(Identifier id) {
+		return view(Minecraft.getInstance().getTextureManager().getTexture(id));
 	}
 
-	public static void circleClip(GuiGraphicsExtractor graphics, float x, float y, float size, int cover) {
-		float r = size * 0.5f;
-		hole(graphics, x, y, r, 0f, 0f, cover);
-		hole(graphics, x + r, y, r, CIRCLE_HALF, 0f, cover);
-		hole(graphics, x, y + r, r, 0f, CIRCLE_HALF, cover);
-		hole(graphics, x + r, y + r, r, CIRCLE_HALF, CIRCLE_HALF, cover);
+	/** The four corner ears: left and right column, top and bottom row. */
+	private static void holes(GuiGraphicsExtractor graphics, float left, float top, float right, float bottom, float r, int color) {
+		hole(graphics, left, top, r, 0f, 0f, color);
+		hole(graphics, right, top, r, CIRCLE_HALF, 0f, color);
+		hole(graphics, left, bottom, r, 0f, CIRCLE_HALF, color);
+		hole(graphics, right, bottom, r, CIRCLE_HALF, CIRCLE_HALF, color);
 	}
 
 	/**
@@ -460,12 +377,12 @@ public final class GuiDraw {
 	 * for overlap against the ones already placed, so many small blits (glyphs, shadow pieces)
 	 * cost far more than one element carrying them all. Same pipeline and sampler as a blit.
 	 */
-	public static void quads(GuiGraphicsExtractor graphics, Identifier id, org.joml.Matrix3x2f pose, float[] quads, int count, int color) {
+	public static void quads(GuiGraphicsExtractor graphics, Identifier id, Matrix3x2f pose, float[] quads, int count, int color) {
 		if (count <= 0 || id == null || (color >>> 24) == 0) {
 			return;
 		}
-		net.minecraft.client.renderer.texture.AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(id);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = tex == null ? null : tex.getTextureView();
+		AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(id);
+		GpuTextureView view = view(tex);
 		if (view == null) {
 			return;
 		}
@@ -476,17 +393,12 @@ public final class GuiDraw {
 			maxX = Math.max(maxX, quads[i + 2]);
 			maxY = Math.max(maxY, quads[i + 3]);
 		}
-		net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds = new net.minecraft.client.gui.navigation.ScreenRectangle(
-			(int) Math.floor(minX), (int) Math.floor(minY), (int) Math.ceil(maxX - Math.floor(minX)) + 1, (int) Math.ceil(maxY - Math.floor(minY)) + 1).transformMaxBounds(pose);
-		if (scissor != null) {
-			bounds = scissor.intersection(bounds);
-			if (bounds == null) {
-				return;
-			}
+		ScreenRectangle scissor = graphics.scissorStack.peek();
+		ScreenRectangle bounds = bounds(minX, minY, maxX, maxY, pose, scissor);
+		if (bounds != null) {
+			graphics.guiRenderState.addGuiElement(new Quads(RenderPipelines.GUI_TEXTURED,
+				TextureSetup.singleTexture(view, tex.getSampler()), pose, quads, count, fade(color), scissor, bounds));
 		}
-		graphics.guiRenderState.addGuiElement(new Quads(RenderPipelines.GUI_TEXTURED,
-			net.minecraft.client.gui.render.TextureSetup.singleTexture(view, tex.getSampler()), pose, quads, count, fade(color), scissor, bounds));
 	}
 
 	/**
@@ -504,30 +416,25 @@ public final class GuiDraw {
 			maxX = Math.max(maxX, rects[i + 2]);
 			maxY = Math.max(maxY, rects[i + 3]);
 		}
-		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
-		net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds =
-			new net.minecraft.client.gui.navigation.ScreenRectangle(minX, minY, maxX - minX, maxY - minY).transformMaxBounds(pose);
-		if (scissor != null) {
-			bounds = scissor.intersection(bounds);
-			if (bounds == null) {
-				return;
-			}
+		Matrix3x2f pose = new Matrix3x2f(graphics.pose());
+		ScreenRectangle scissor = graphics.scissorStack.peek();
+		ScreenRectangle bounds = bounds(minX, minY, maxX - minX, maxY - minY, pose, scissor);
+		if (bounds != null) {
+			graphics.guiRenderState.addGuiElement(new Rects(RenderPipelines.GUI, TextureSetup.noTexture(), pose, rects, count, scissor, bounds));
 		}
-		graphics.guiRenderState.addGuiElement(new Rects(RenderPipelines.GUI, net.minecraft.client.gui.render.TextureSetup.noTexture(), pose, rects, count, scissor, bounds));
 	}
 
 	private record Rects(
-		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
-		net.minecraft.client.gui.render.TextureSetup textureSetup,
-		org.joml.Matrix3x2f pose,
+		RenderPipeline pipeline,
+		TextureSetup textureSetup,
+		Matrix3x2f pose,
 		int[] rects,
 		int count,
-		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds
-	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
+		ScreenRectangle scissorArea,
+		ScreenRectangle bounds
+	) implements GuiElementRenderState {
 		@Override
-		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+		public void buildVertices(VertexConsumer out) {
 			for (int i = 0; i < count * 6; i += 6) {
 				int x0 = rects[i], y0 = rects[i + 1], x1 = rects[i + 2], y1 = rects[i + 3];
 				out.addVertexWith2DPose(pose, x0, y0).setColor(rects[i + 4]);
@@ -539,24 +446,20 @@ public final class GuiDraw {
 	}
 
 	private record Quads(
-		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
-		net.minecraft.client.gui.render.TextureSetup textureSetup,
-		org.joml.Matrix3x2f pose,
+		RenderPipeline pipeline,
+		TextureSetup textureSetup,
+		Matrix3x2f pose,
 		float[] quads,
 		int count,
 		int color,
-		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds
-	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
+		ScreenRectangle scissorArea,
+		ScreenRectangle bounds
+	) implements GuiElementRenderState {
 		@Override
-		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
+		public void buildVertices(VertexConsumer out) {
 			for (int i = 0; i < count * 8; i += 8) {
-				float x0 = quads[i], y0 = quads[i + 1], x1 = quads[i + 2], y1 = quads[i + 3];
-				float u0 = quads[i + 4], v0 = quads[i + 5], u1 = quads[i + 6], v1 = quads[i + 7];
-				out.addVertexWith2DPose(pose, x0, y0).setUv(u0, v0).setColor(color);
-				out.addVertexWith2DPose(pose, x0, y1).setUv(u0, v1).setColor(color);
-				out.addVertexWith2DPose(pose, x1, y1).setUv(u1, v1).setColor(color);
-				out.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(color);
+				RoundRect.quad(out, pose, quads[i], quads[i + 1], quads[i + 2], quads[i + 3],
+					quads[i + 4], quads[i + 5], quads[i + 6], quads[i + 7], color, color, color, color);
 			}
 		}
 	}
@@ -585,7 +488,7 @@ public final class GuiDraw {
 
 	public static void blit(
 		GuiGraphicsExtractor graphics,
-		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
+		RenderPipeline pipeline,
 		Identifier id,
 		float x,
 		float y,
@@ -625,30 +528,51 @@ public final class GuiDraw {
 		int earColor
 	) {
 		blit(graphics, id, x, y, w, h, 0f, 0f, texSize, texSize, texSize, texSize);
-		paintRoundedEars(graphics, x, y, w, h, radius, earColor);
+		float r = Math.min(radius, Math.min(w, h) / 2f);
+		if (r >= 0.75f) {
+			holes(graphics, x, y, x + w - r, y + h - r, r, earColor);
+		}
 	}
 
-	private static void paintRoundedEars(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float radius,
-		int color
-	) {
-		float r = Math.min(radius, Math.min(w, h) / 2f);
-		if (r < 0.75f) {
+	/**
+	 * An eighth of a 64 px skin from ({@code u}, 8) as a circle; the shader is told its place in the
+	 * texture through the colour. False when the shader can't be used.
+	 */
+	private static boolean circleBlit(GuiGraphicsExtractor graphics, Identifier id, float x, float y, float size, float u) {
+		if (!StrayShaders.ready() || size <= 0f) {
+			return false;
+		}
+		float span = 8f / 64f;
+		int eighth = Math.round(span * 255f);
+		return shaderBlit(graphics, Pipelines.CIRCLE_BLIT, view(id), FilterMode.NEAREST, x, y, size, size, u / 64f, u / 64f + span, span, span + span,
+			eighth << 24 | Math.round(u / 64f * 255f) << 16 | eighth << 8 | eighth);
+	}
+
+	/** A player's face with its hat layer, cut to a circle; {@code cover} hides the corners without shaders. */
+	public static void face(GuiGraphicsExtractor graphics, Identifier skin, float x, float y, float size, int cover) {
+		if (circleBlit(graphics, skin, x, y, size, 8f)) {
+			circleBlit(graphics, skin, x, y, size, 40f);
 			return;
 		}
-		hole(graphics, x, y, r, 0f, 0f, color);
-		hole(graphics, x + w - r, y, r, CIRCLE_HALF, 0f, color);
-		hole(graphics, x, y + h - r, r, 0f, CIRCLE_HALF, color);
-		hole(graphics, x + w - r, y + h - r, r, CIRCLE_HALF, CIRCLE_HALF, color);
+		blit(graphics, skin, x, y, size, size, 8f, 8f, 8, 8, 64, 64);
+		blit(graphics, skin, x, y, size, size, 40f, 8f, 8, 8, 64, 64);
+		float r = size * 0.5f;
+		holes(graphics, x, y, x + r, y + r, r, cover);
 	}
 
 	public static void rounded(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int color) {
-		roundedSides(graphics, x, y, w, h, radius, radius, color);
+		float r = Math.min(Math.max(0f, radius), Math.min(w, h) / 2f);
+		if (r < 0.75f) {
+			fillSmooth(graphics, x, y, w, h, color);
+			return;
+		}
+		fillSmooth(graphics, x + r, y, w - r - r, h, color);
+		fillSmooth(graphics, x, y + r, r, h - 2f * r, color);
+		fillSmooth(graphics, x + w - r, y + r, r, h - 2f * r, color);
+		corner(graphics, x, y, r, 0f, 0f, color);
+		corner(graphics, x, y + h - r, r, 0f, CIRCLE_HALF, color);
+		corner(graphics, x + w - r, y, r, CIRCLE_HALF, 0f, color);
+		corner(graphics, x + w - r, y + h - r, r, CIRCLE_HALF, CIRCLE_HALF, color);
 	}
 
 	/** Control chrome: 256px AA corners so large menu radii stay smooth. */
@@ -664,30 +588,12 @@ public final class GuiDraw {
 		// One GUI element with the shape computed per pixel. Three strips plus four corner
 		// quads made seven, and every GUI element costs an overlap search against the
 		// ones already in its layer; the HUD redraws these every frame.
-		RoundRect.fill(graphics, x, y, w, h, r, menuFade(color));
-	}
-
-	/**
-	 * The Panels menu fades everything through alphaScale, shapes included; the other looks fade
-	 * their rounded shapes in the colour they pass, so theirs are left as they are.
-	 */
-	private static int menuFade(int color) {
-		return color;
+		RoundRect.fill(graphics, x, y, w, h, r, color);
 	}
 
 	private static final Identifier WHITE = Stray.id("textures/gui/white.png");
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline sdfPipeline;
 	/** Added to u for 1px rings (outlines) in gui_sdf_corner. */
 	private static final float RING_U = 4f;
-
-	/**
-	 * One rounded corner computed per pixel in a shader (gui_sdf_corner), so it
-	 * stays smooth at any radius and GUI scale. corner: 0 top-left, 1 top-right,
-	 * 2 bottom-right, 3 bottom-left. ring draws a 1 screen-pixel outline instead.
-	 */
-	private static boolean sdfCorner(GuiGraphicsExtractor graphics, float x, float y, float radius, int corner, int color, boolean ring) {
-		return sdfCorner(graphics, x, y, radius, corner, color, ring ? 1 : 0);
-	}
 
 	/**
 	 * A circle's outline {@code pixels} screen pixels wide (1 to 8), drawn inward from
@@ -698,111 +604,64 @@ public final class GuiDraw {
 			return;
 		}
 		int band = Mth.clamp(pixels, 1, 8);
-		if (sdfCorner(graphics, cx - radius, cy - radius, radius, 0, color, band)) {
-			sdfCorner(graphics, cx, cy - radius, radius, 1, color, band);
-			sdfCorner(graphics, cx, cy, radius, 2, color, band);
-			sdfCorner(graphics, cx - radius, cy, radius, 3, color, band);
-			return;
+		if (!sdfCircle(graphics, cx, cy, radius, color, band)) {
+			roundedOutline(graphics, cx - radius, cy - radius, radius * 2f, radius * 2f, radius, color, band * pixel() / poseScale(graphics));
 		}
-		roundedOutline(graphics, cx - radius, cy - radius, radius * 2f, radius * 2f, radius, color, band * pixel() / poseScale(graphics));
 	}
 
-	/** band: 0 filled, n a ring n screen pixels wide. */
+	/** Four shader corners make a smooth circle at any size. False when the shader can't be used. */
+	private static boolean sdfCircle(GuiGraphicsExtractor graphics, float cx, float cy, float radius, int color, int band) {
+		return sdfCorners(graphics, cx - radius, cy - radius, cx, cy, radius, color, band);
+	}
+
+	/** The four corners: left and right column, top and bottom row. */
+	private static boolean sdfCorners(GuiGraphicsExtractor graphics, float left, float top, float right, float bottom, float radius, int color, int band) {
+		return sdfCorner(graphics, left, top, radius, 0, color, band)
+			&& sdfCorner(graphics, right, top, radius, 1, color, band)
+			&& sdfCorner(graphics, right, bottom, radius, 2, color, band)
+			&& sdfCorner(graphics, left, bottom, radius, 3, color, band);
+	}
+
+	/**
+	 * One rounded corner computed per pixel in a shader (gui_sdf_corner), so it
+	 * stays smooth at any radius and GUI scale. corner: 0 top-left, 1 top-right,
+	 * 2 bottom-right, 3 bottom-left. band: 0 filled, n a ring n screen pixels wide.
+	 */
 	private static boolean sdfCorner(GuiGraphicsExtractor graphics, float x, float y, float radius, int corner, int color, int band) {
-		boolean ring = band > 0;
 		if (!StrayShaders.ready()) {
 			return false;
 		}
-		if (!(graphics instanceof dev.stray.client.mixin.GuiGraphicsExtractorInvoker invoker)) {
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		net.minecraft.client.renderer.texture.AbstractTexture texture = client.getTextureManager().getTexture(WHITE);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = texture == null ? null : texture.getTextureView();
-		if (view == null) {
-			return false;
-		}
-		ensureSdfPipeline();
-		float s = ring ? -1f : 1f;
-		float u0;
-		float u1;
-		float v0;
-		float v1;
-		switch (corner) {
-			case 0 -> { u0 = s; u1 = 0f; v0 = s; v1 = 0f; }
-			case 1 -> { u0 = 0f; u1 = s; v0 = s; v1 = 0f; }
-			case 2 -> { u0 = 0f; u1 = s; v0 = 0f; v1 = s; }
-			default -> { u0 = s; u1 = 0f; v0 = 0f; v1 = s; }
-		}
-		if (ring) {
-			// Rings are flagged by u >= 3 (see gui_sdf_corner.fsh), not by the sign of the
-			// coordinates, which is ambiguous where they reach 0.
-			u0 += RING_U * band;
-			u1 += RING_U * band;
-		}
-		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
-			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(radius, radius);
-		invoker.stray$innerBlit(sdfPipeline, view, sampler, 0, 0, 1, 1, u0, u1, v0, v1, color);
-		graphics.pose().popMatrix();
-		return true;
+		float s = band > 0 ? -1f : 1f;
+		boolean left = corner == 0 || corner == 3;
+		boolean top = corner < 2;
+		// Rings are flagged by u >= 3 (see gui_sdf_corner.fsh), not by the sign of the
+		// coordinates, which is ambiguous where they reach 0.
+		float ring = RING_U * band;
+		return shaderBlit(graphics, Pipelines.SDF_CORNER, view(WHITE), FilterMode.NEAREST, x, y, radius, radius,
+			(left ? s : 0f) + ring, (left ? 0f : s) + ring, top ? s : 0f, top ? 0f : s, color);
 	}
-
-	private static com.mojang.renderpearl.api.pipeline.RenderPipeline coverPipeline;
 
 	/**
 	 * Album art: supersampled and masked to a rounded square in the shader, so
 	 * a 256px cover shrunk into a HUD stays smooth. Returns false if unavailable.
 	 */
 	public static boolean coverBlit(GuiGraphicsExtractor graphics, Identifier id, float x, float y, float size, float radius) {
-		if (!StrayShaders.ready()) {
+		if (!StrayShaders.ready() || size <= 0f || id == null) {
 			return false;
 		}
-		if (size <= 0f || id == null || !(graphics instanceof dev.stray.client.mixin.GuiGraphicsExtractorInvoker invoker)) {
-			return false;
-		}
-		Minecraft client = Minecraft.getInstance();
-		net.minecraft.client.renderer.texture.AbstractTexture texture = client.getTextureManager().getTexture(id);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = texture == null ? null : texture.getTextureView();
-		if (view == null) {
-			return false;
-		}
-		ensureCoverPipeline();
 		int r = Math.round(Mth.clamp(radius / size, 0f, 0.5f) * 255f);
-		int color = 0xFF000000 | (r << 16);
-		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
-			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(size, size);
-		invoker.stray$innerBlit(coverPipeline, view, sampler, 0, 0, 1, 1, 0f, 1f, 0f, 1f, color);
-		graphics.pose().popMatrix();
-		return true;
-	}
-
-	private static synchronized void ensureCoverPipeline() {
-		if (coverPipeline != null) {
-			return;
-		}
-		Identifier shader = Stray.id("core/gui_cover_blit");
-		coverPipeline = RenderCompat.guiBlit(Stray.id("pipeline/gui_cover_blit"), shader, com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT).build();
-	}
-
-	private static synchronized void ensureSdfPipeline() {
-		if (sdfPipeline != null) {
-			return;
-		}
-		Identifier shader = Stray.id("core/gui_sdf_corner");
-		sdfPipeline = RenderCompat.guiBlit(Stray.id("pipeline/gui_sdf_corner"), shader, com.mojang.renderpearl.api.pipeline.BlendFunction.TRANSLUCENT).build();
+		return shaderBlit(graphics, Pipelines.COVER, view(id), FilterMode.LINEAR, x, y, size, size, 0f, 1f, 0f, 1f, 0xFF000000 | (r << 16));
 	}
 
 	/** One screen pixel, in GUI units. */
 	public static float pixel() {
+		return (float) (1.0 / Math.max(1.0, guiScale()));
+	}
+
+	/** Screen pixels per GUI unit. */
+	private static double guiScale() {
 		Minecraft client = Minecraft.getInstance();
-		double scale = client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		return (float) (1.0 / Math.max(1.0, scale));
+		return client == null || client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
 	}
 
 	/**
@@ -846,13 +705,9 @@ public final class GuiDraw {
 		float px = pixel() / poseScale(graphics);
 		float r = Math.min(Math.max(0f, radius), Math.min(w, h) / 2f);
 		if (r < 0.75f) {
-			fillSmooth(graphics, x, y, w, px, color);
-			fillSmooth(graphics, x, y + h - px, w, px, color);
-			fillSmooth(graphics, x, y + px, px, h - 2f * px, color);
-			fillSmooth(graphics, x + w - px, y + px, px, h - 2f * px, color);
+			borderSmooth(graphics, x, y, w, h, color, px);
 			return;
 		}
-		color = menuFade(color);
 		if (!hairlines(graphics, new float[] {x, y, w, h}, 1, r, color)) {
 			roundedOutline(graphics, x, y, w, h, radius, color, 1f);
 		}
@@ -866,22 +721,17 @@ public final class GuiDraw {
 	 * element: each element costs an overlap search against the ones before it, and a chest has up
 	 * to 90 slots. False if the shader isn't there yet.
 	 */
-	static boolean hairlines(GuiGraphicsExtractor graphics, float[] boxes, int count, float r, int color) {
-		if (!StrayShaders.ready()) {
-			return false;
-		}
-		net.minecraft.client.renderer.texture.AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(WHITE);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = texture == null ? null : texture.getTextureView();
+	private static boolean hairlines(GuiGraphicsExtractor graphics, float[] boxes, int count, float r, int color) {
+		GpuTextureView view = StrayShaders.ready() ? view(WHITE) : null;
 		if (view == null) {
 			return false;
 		}
-		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
-		net.minecraft.client.gui.navigation.ScreenRectangle scissor = graphics.scissorStack.peek();
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds = boxBounds(boxes, count, pose, scissor);
+		Matrix3x2f pose = new Matrix3x2f(graphics.pose());
+		ScreenRectangle scissor = graphics.scissorStack.peek();
+		ScreenRectangle bounds = boxBounds(boxes, count, pose, scissor);
 		if (bounds == null) {
 			return true;
 		}
-		ensureSdfPipeline();
 		float[] quads = new float[count * HAIRLINE_QUADS * 8];
 		int n = 0;
 		for (int i = 0; i < count * 4; i += 4) {
@@ -905,10 +755,8 @@ public final class GuiDraw {
 				n = quad(quads, n, x0, y0 + r, x0 + r, y1 - r, -1f, 0f, 0f, 0f);
 			}
 		}
-		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
-			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
-		graphics.guiRenderState.addGuiElement(new Hairlines(sdfPipeline,
-			net.minecraft.client.gui.render.TextureSetup.singleTexture(view, sampler), pose, quads, n, color, scissor, bounds));
+		graphics.guiRenderState.addGuiElement(new Quads(Pipelines.SDF_CORNER,
+			TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST)), pose, quads, n / 8, color, scissor, bounds));
 		return true;
 	}
 
@@ -918,15 +766,14 @@ public final class GuiDraw {
 		out[n + 2] = x1;
 		out[n + 3] = y1;
 		out[n + 4] = u0 + RING_U;
-		out[n + 5] = u1 + RING_U;
-		out[n + 6] = v0;
+		out[n + 5] = v0;
+		out[n + 6] = u1 + RING_U;
 		out[n + 7] = v1;
 		return n + 8;
 	}
 
 	/** The area {@code count} boxes cover on screen, or null if the scissor hides them all. */
-	static net.minecraft.client.gui.navigation.ScreenRectangle boxBounds(float[] boxes, int count, org.joml.Matrix3x2f pose,
-		net.minecraft.client.gui.navigation.ScreenRectangle scissor) {
+	static ScreenRectangle boxBounds(float[] boxes, int count, Matrix3x2f pose, ScreenRectangle scissor) {
 		float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
 		for (int i = 0; i < count * 4; i += 4) {
 			minX = Math.min(minX, boxes[i]);
@@ -936,32 +783,7 @@ public final class GuiDraw {
 		}
 		int left = (int) Math.floor(minX);
 		int top = (int) Math.floor(minY);
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds = new net.minecraft.client.gui.navigation.ScreenRectangle(left, top,
-			(int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top).transformMaxBounds(pose);
-		return scissor == null ? bounds : scissor.intersection(bounds);
-	}
-
-	private record Hairlines(
-		com.mojang.renderpearl.api.pipeline.RenderPipeline pipeline,
-		net.minecraft.client.gui.render.TextureSetup textureSetup,
-		org.joml.Matrix3x2f pose,
-		float[] quads,
-		int length,
-		int color,
-		net.minecraft.client.gui.navigation.ScreenRectangle scissorArea,
-		net.minecraft.client.gui.navigation.ScreenRectangle bounds
-	) implements net.minecraft.client.renderer.state.gui.GuiElementRenderState {
-		@Override
-		public void buildVertices(com.mojang.blaze3d.vertex.VertexConsumer out) {
-			for (int i = 0; i < length; i += 8) {
-				float x0 = quads[i], y0 = quads[i + 1], x1 = quads[i + 2], y1 = quads[i + 3];
-				float u0 = quads[i + 4], u1 = quads[i + 5], v0 = quads[i + 6], v1 = quads[i + 7];
-				out.addVertexWith2DPose(pose, x0, y0).setUv(u0, v0).setColor(color);
-				out.addVertexWith2DPose(pose, x0, y1).setUv(u0, v1).setColor(color);
-				out.addVertexWith2DPose(pose, x1, y1).setUv(u1, v1).setColor(color);
-				out.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(color);
-			}
-		}
+		return bounds(left, top, (int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top, pose, scissor);
 	}
 
 	/** Many equal cards (chest slots) as two GUI elements: every fill, then every hairline. Boxes are {x, y, w, h} each. */
@@ -984,68 +806,6 @@ public final class GuiDraw {
 		}
 	}
 
-	public static void roundedSides(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float leftRadius,
-		float rightRadius,
-		int color
-	) {
-		if (w <= 0 || h <= 0 || (color >>> 24) == 0) {
-			return;
-		}
-		float max = Math.min(w, h) / 2f;
-		float l = Math.min(Math.max(0f, leftRadius), max);
-		float r = Math.min(Math.max(0f, rightRadius), max);
-		if (l < 0.75f && r < 0.75f) {
-			fillSmooth(graphics, x, y, w, h, color);
-			return;
-		}
-		fillSmooth(graphics, x + l, y, w - l - r, h, color);
-		fillSmooth(graphics, x, y + l, l, h - 2f * l, color);
-		fillSmooth(graphics, x + w - r, y + r, r, h - 2f * r, color);
-		if (l >= 0.75f) {
-			corner(graphics, x, y, l, 0f, 0f, color);
-			corner(graphics, x, y + h - l, l, 0f, CIRCLE_HALF, color);
-		} else if (l > 0f) {
-			fillSmooth(graphics, x, y, l, l, color);
-			fillSmooth(graphics, x, y + h - l, l, l, color);
-		}
-		if (r >= 0.75f) {
-			corner(graphics, x + w - r, y, r, CIRCLE_HALF, 0f, color);
-			corner(graphics, x + w - r, y + h - r, r, CIRCLE_HALF, CIRCLE_HALF, color);
-		} else if (r > 0f) {
-			fillSmooth(graphics, x + w - r, y, r, r, color);
-			fillSmooth(graphics, x + w - r, y + h - r, r, r, color);
-		}
-	}
-
-	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, int outline) {
-		panel(graphics, x, y, w, h, radius, fill, outline, 0);
-	}
-
-	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, int outline, int accent) {
-		panel(graphics, x, y, w, h, radius, fill, outline, accent, false);
-	}
-
-	public static void panel(
-		GuiGraphicsExtractor graphics,
-		float x,
-		float y,
-		float w,
-		float h,
-		float radius,
-		int fill,
-		int outline,
-		int accent,
-		boolean accentRight
-	) {
-		GuiDraw.roundedFine(graphics, x, y, w, h, radius, fill);
-	}
-
 	/**
 	 * Settings / subsetting popover: pane fill first, then a hairline stroke.
 	 * Fill-first matters because the pane color is translucent — drawing the
@@ -1056,21 +816,12 @@ public final class GuiDraw {
 		roundedOutline(graphics, x, y, w, h, radius, outline, 0.5f);
 	}
 
-	private static int mixArgb(int from, int to, float t) {
-		t = Math.max(0f, Math.min(1f, t));
-		int a = Math.round(((from >>> 24) & 0xFF) + ((((to >>> 24) & 0xFF) - ((from >>> 24) & 0xFF)) * t));
-		int r = Math.round(((from >> 16) & 0xFF) + ((((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t));
-		int g = Math.round(((from >> 8) & 0xFF) + ((((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t));
-		int b = Math.round((from & 0xFF) + (((to & 0xFF) - (from & 0xFF)) * t));
-		return (a << 24) | (r << 16) | (g << 8) | b;
-	}
-
 	/**
 	 * One texture for sides and corners so the rim keeps the same thickness and
 	 * the same outer edge. Hard-filled sides against a filtered ring were what
 	 * made every join step and every corner look thinner or thicker than the bar.
 	 */
-	private static void ringOutline(
+	public static void gradientRim(
 		GuiGraphicsExtractor graphics,
 		float x,
 		float y,
@@ -1084,8 +835,8 @@ public final class GuiDraw {
 			return;
 		}
 		float r = Math.min(Math.max(0f, radius), Math.min(w, h) / 2f);
-		int left = mixArgb(high, low, 0.28f);
-		int right = mixArgb(high, low, 0.62f);
+		int left = RoundRect.mix(high, low, 0.28f);
+		int right = RoundRect.mix(high, low, 0.62f);
 		float band = r < 0.75f ? Math.max(0.9f, Math.min(w, h) * 0.5f) : r * (float) RING_BAND / (float) RING_HALF;
 		if (r < 0.75f) {
 			fillSmooth(graphics, x, y, w, band, high);
@@ -1097,7 +848,7 @@ public final class GuiDraw {
 		// Keep sides and corners from sharing coverage. Overlap was a 1px src-over
 		// hit at each tangent, which showed up as a brighter dot. A half-framebuffer
 		// pixel gap stays off the ring enough to avoid that without opening a nick.
-		float seam = 0.5f / (float) Math.max(1.0, Minecraft.getInstance().getWindow().getGuiScale());
+		float seam = 0.5f / (float) Math.max(1.0, guiScale());
 		float spanX = Math.max(0f, w - 2f * r - 2f * seam);
 		float spanY = Math.max(0f, h - 2f * r - 2f * seam);
 		float pole = RING_HALF - RING_POLE * 0.5f;
@@ -1106,9 +857,9 @@ public final class GuiDraw {
 		ringPiece(graphics, x, y + r + seam, band, spanY, 0f, pole, RING_BAND, RING_POLE, left);
 		ringPiece(graphics, x + w - band, y + r + seam, band, spanY, RING_TEX - RING_BAND, pole, RING_BAND, RING_POLE, right);
 		ringPiece(graphics, x, y, r, r, 0f, 0f, RING_HALF, RING_HALF, high);
-		ringPiece(graphics, x + w - r, y, r, r, RING_HALF, 0f, RING_HALF, RING_HALF, mixArgb(high, low, 0.45f));
+		ringPiece(graphics, x + w - r, y, r, r, RING_HALF, 0f, RING_HALF, RING_HALF, RoundRect.mix(high, low, 0.45f));
 		ringPiece(graphics, x + w - r, y + h - r, r, r, RING_HALF, RING_HALF, RING_HALF, RING_HALF, low);
-		ringPiece(graphics, x, y + h - r, r, r, 0f, RING_HALF, RING_HALF, RING_HALF, mixArgb(high, low, 0.55f));
+		ringPiece(graphics, x, y + h - r, r, r, 0f, RING_HALF, RING_HALF, RING_HALF, RoundRect.mix(high, low, 0.55f));
 	}
 
 	private static void ringPiece(
@@ -1123,28 +874,9 @@ public final class GuiDraw {
 		int regionH,
 		int color
 	) {
-		if (w <= 0 || h <= 0 || (color >>> 24) < 2) {
-			return;
+		if ((color >>> 24) >= 2) {
+			blit(graphics, CIRCLE_RING, x, y, w, h, u, v, regionW, regionH, RING_TEX, RING_TEX, color);
 		}
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(w, h);
-		graphics.blit(
-			RenderPipelines.GUI_TEXTURED,
-			CIRCLE_RING,
-			0,
-			0,
-			u,
-			v,
-			1,
-			1,
-			regionW,
-			regionH,
-			RING_TEX,
-			RING_TEX,
-			fade(color)
-		);
-		graphics.pose().popMatrix();
 	}
 
 	public static void roundedOutline(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int color, float thickness) {
@@ -1156,7 +888,7 @@ public final class GuiDraw {
 			border(graphics, x, y, w, h, color, Math.max(0.5f, thickness));
 			return;
 		}
-		ringOutline(graphics, x, y, w, h, r, color, color);
+		gradientRim(graphics, x, y, w, h, r, color, color);
 	}
 
 	/**
@@ -1193,7 +925,7 @@ public final class GuiDraw {
 			if (family > 0) {
 				// Stray: FreeType at the exact pixel size, every glyph 1:1 on screen pixels at any
 				// menu scale (a shrunk baked glyph smears at 90 %).
-				dev.stray.client.ui.UidText.drawMid(graphics, family, value.getString(), x, y + TextMetrics.capMiddle(font, value.getStyle()), color, exactScale(graphics));
+				UidText.drawMid(graphics, family, value.getString(), x, y + TextMetrics.capMiddle(font, value.getStyle()), color, exactScale(graphics));
 				return;
 			}
 		}
@@ -1207,9 +939,7 @@ public final class GuiDraw {
 	 */
 	private static void component(GuiGraphicsExtractor graphics, Font font, Component value, int x, int y, int color, boolean shadow) {
 		if (shadow && MenuFont.ttfPlain(value)) {
-			Minecraft client = Minecraft.getInstance();
-			double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-			float px = (float) (1.0 / (gui * poseScale(graphics)));
+			float px = (float) (1.0 / exactScale(graphics));
 			int alpha = Math.round(((color >>> 24) & 0xFF) * 0.6f);
 			graphics.pose().pushMatrix();
 			graphics.pose().translate(px, px);
@@ -1242,7 +972,7 @@ public final class GuiDraw {
 	// Stray draws all its own text in one font: Google Sans Flex (MenuFont.shadow*), body, small and title.
 
 	/** While set, {@link #menu} hands its text and x here instead of drawing (the menu's settings search). */
-	public static java.util.function.BiConsumer<String, Float> recorder;
+	public static BiConsumer<String, Float> recorder;
 
 	public static void menu(GuiGraphicsExtractor graphics, Font font, String value, float x, float y, int color) {
 		if (recorder != null) {
@@ -1294,15 +1024,15 @@ public final class GuiDraw {
 
 	/** HUD text in Google Sans Flex, on every part: scoreboard lines carry their own font on each part. */
 	private static Component inter(Component value) {
-		net.minecraft.network.chat.FontDescription inter = MenuFont.bodyLook().getFont();
-		net.minecraft.network.chat.MutableComponent out = Component.empty();
+		FontDescription inter = MenuFont.bodyLook().getFont();
+		MutableComponent out = Component.empty();
 		value.visit((style, part) -> {
 			// Runs of symbols only (♲ ❤ ⏣ ...) were put in the game's font on purpose: the theme
 			// fonts don't have them, and through their fallback they'd come out the wrong size.
-			boolean symbols = net.minecraft.network.chat.FontDescription.DEFAULT.equals(style.getFont()) && symbolsOnly(part);
+			boolean symbols = FontDescription.DEFAULT.equals(style.getFont()) && symbolsOnly(part);
 			out.append(Component.literal(part).withStyle(symbols ? style : style.withFont(inter)));
-			return java.util.Optional.empty();
-		}, net.minecraft.network.chat.Style.EMPTY);
+			return Optional.empty();
+		}, Style.EMPTY);
 		return MenuFont.realBold(out);
 	}
 
@@ -1315,7 +1045,7 @@ public final class GuiDraw {
 	}
 
 	public static float middle(float y, float height) {
-		if (dev.stray.client.ui.SignatureMenu.drawing()) {
+		if (SignatureMenu.drawing()) {
 			// The Stray menu centres its font's real capitals, not a 9-tall vanilla line.
 			return TextMetrics.centered(Minecraft.getInstance().font, MenuFont.shadow("H"), y, height);
 		}
@@ -1335,10 +1065,8 @@ public final class GuiDraw {
 		if (exactText()) {
 			int family = MenuFont.panelFamily(value);
 			if (family > 0) {
-				Minecraft client = Minecraft.getInstance();
-				double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-				float units = dev.stray.client.ui.SignatureMenu.drawing() ? dev.stray.client.ui.SignatureMenu.scale() : exactUnits;
-				return dev.stray.client.ui.UidText.width(family, value.getString(), gui * units);
+				float units = SignatureMenu.drawing() ? SignatureMenu.scale() : exactUnits;
+				return UidText.width(family, value.getString(), guiScale() * units);
 			}
 		}
 		return font.width(value);
@@ -1352,35 +1080,24 @@ public final class GuiDraw {
 
 	/** The Stray menu (or a screen that set {@link #exactUnits}) draws its text with FreeType at the exact pixel size. */
 	private static boolean exactText() {
-		return dev.stray.client.ui.SignatureMenu.drawing() || exactUnits > 0f;
+		return SignatureMenu.drawing() || exactUnits > 0f;
 	}
 
 	/** Screen pixels per pose unit right now: what exact-size text is rasterized for. */
 	private static double exactScale(GuiGraphicsExtractor graphics) {
-		Minecraft client = Minecraft.getInstance();
-		double gui = client.getWindow() == null ? 2.0 : client.getWindow().getGuiScale();
-		return gui * poseScale(graphics);
+		return guiScale() * poseScale(graphics);
 	}
 
 	public static int menuWidth(Font font, String value) {
-		if (exactText()) {
-			return (int) Math.ceil(width(font, MenuFont.shadow(value)));
-		}
-		return font.width(MenuFont.shadow(value));
+		return (int) Math.ceil(width(font, MenuFont.shadow(value)));
 	}
 
 	public static int smallWidth(Font font, String value) {
-		if (exactText()) {
-			return (int) Math.ceil(width(font, MenuFont.shadowSmall(value)));
-		}
-		return font.width(MenuFont.shadowSmall(value));
+		return (int) Math.ceil(width(font, MenuFont.shadowSmall(value)));
 	}
 
 	public static int titleWidth(Font font, String value) {
-		if (exactText()) {
-			return (int) Math.ceil(width(font, MenuFont.shadowTitle(value)));
-		}
-		return font.width(MenuFont.shadowTitle(value));
+		return (int) Math.ceil(width(font, MenuFont.shadowTitle(value)));
 	}
 
 	public static int brandWidth(Font font, String value) {
@@ -1391,12 +1108,7 @@ public final class GuiDraw {
 		if (value == null || value.isEmpty()) {
 			return "";
 		}
-		return ellipsizeUncached(font, value, max, small);
-	}
-
-	private static String ellipsizeUncached(Font font, String value, float max, boolean small) {
-		int full = small ? smallWidth(font, value) : menuWidth(font, value);
-		if (full <= max) {
+		if ((small ? smallWidth(font, value) : menuWidth(font, value)) <= max) {
 			return value;
 		}
 		int lo = 1;
@@ -1405,8 +1117,7 @@ public final class GuiDraw {
 		while (lo <= hi) {
 			int mid = (lo + hi) >>> 1;
 			String shown = value.substring(0, mid) + "..";
-			int width = small ? smallWidth(font, shown) : menuWidth(font, shown);
-			if (width <= max) {
+			if ((small ? smallWidth(font, shown) : menuWidth(font, shown)) <= max) {
 				best = shown;
 				lo = mid + 1;
 			} else {
@@ -1426,10 +1137,7 @@ public final class GuiDraw {
 	}
 
 	public static String meters(double distance) {
-		if (distance < 10) {
-			return String.format(Locale.ROOT, "%.1fm", distance);
-		}
-		return String.format(Locale.ROOT, "%.0fm", distance);
+		return String.format(Locale.ROOT, distance < 10 ? "%.1fm" : "%.0fm", distance);
 	}
 
 	public static void pill(GuiGraphicsExtractor graphics, float x, float y, float w, float h, int color) {

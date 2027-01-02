@@ -4,7 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
@@ -26,10 +25,7 @@ public final class CustomSkin {
 	private static volatile ClientAsset.Texture asset;
 	private static volatile String status = "No skin";
 	private static volatile boolean picking;
-	private static PlayerSkin patched;
-	private static PlayerSkin patchedFrom;
-	private static boolean patchedSlim;
-	private static ClientAsset.Texture patchedAsset;
+	private static final Patched PATCHED = new Patched();
 	private static int generation;
 
 	private CustomSkin() {
@@ -58,18 +54,25 @@ public final class CustomSkin {
 
 	/** The own player's skin with the custom texture and arm model swapped in. */
 	public static PlayerSkin patch(PlayerSkin skin) {
-		if (skin == null || !active()) {
-			return skin;
+		return skin == null || !active() ? skin : PATCHED.with(skin, asset, StrayConfig.get().skinSlim);
+	}
+
+	/** A skin with another texture and arm model, made again only when one of them changed (it is asked for every render). */
+	static final class Patched {
+		private PlayerSkin made;
+		private PlayerSkin from;
+		private ClientAsset.Texture texture;
+		private boolean slim;
+
+		PlayerSkin with(PlayerSkin skin, ClientAsset.Texture texture, boolean slim) {
+			if (made == null || from != skin || this.texture != texture || this.slim != slim) {
+				made = new PlayerSkin(texture, skin.cape(), skin.elytra(), slim ? PlayerModelType.SLIM : PlayerModelType.WIDE, skin.secure());
+				from = skin;
+				this.texture = texture;
+				this.slim = slim;
+			}
+			return made;
 		}
-		boolean slim = StrayConfig.get().skinSlim;
-		ClientAsset.Texture a = asset;
-		if (patched == null || patchedFrom != skin || patchedSlim != slim || patchedAsset != a) {
-			patched = new PlayerSkin(a, skin.cape(), skin.elytra(), slim ? PlayerModelType.SLIM : PlayerModelType.WIDE, skin.secure());
-			patchedFrom = skin;
-			patchedSlim = slim;
-			patchedAsset = a;
-		}
-		return patched;
 	}
 
 	public static void clear() {
@@ -129,15 +132,13 @@ public final class CustomSkin {
 					fail(gen, "Needs a 64x64 (or 64x32) skin");
 					return;
 				}
-				NativeImage skin = h == w ? image : legacy(image);
-				final NativeImage ready = skin;
+				NativeImage ready = h == w ? image : legacy(image);
 				Minecraft.getInstance().execute(() -> {
 					if (gen != generation) {
 						ready.close();
 						return;
 					}
-					Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, new DynamicTexture(() -> "stray-skin", ready));
-					asset = new ClientAsset.ResourceTexture(TEXTURE_ID, TEXTURE_ID);
+					asset = Images.register(TEXTURE_ID, "stray-skin", ready);
 					status = path.getFileName() + " (" + ready.getWidth() + "x" + ready.getHeight() + ")";
 				});
 			} catch (Exception e) {
@@ -155,23 +156,23 @@ public final class CustomSkin {
 		NativeImage out = new NativeImage(old.getWidth(), old.getWidth(), true);
 		out.copyFrom(old);
 		old.close();
-		copy(out, s, 4, 16, 16, 32, 4, 4, true);
-		copy(out, s, 8, 16, 16, 32, 4, 4, true);
-		copy(out, s, 0, 20, 24, 32, 4, 12, true);
-		copy(out, s, 4, 20, 16, 32, 4, 12, true);
-		copy(out, s, 8, 20, 8, 32, 4, 12, true);
-		copy(out, s, 12, 20, 16, 32, 4, 12, true);
-		copy(out, s, 44, 16, -8, 32, 4, 4, true);
-		copy(out, s, 48, 16, -8, 32, 4, 4, true);
-		copy(out, s, 40, 20, 0, 32, 4, 12, true);
-		copy(out, s, 44, 20, -8, 32, 4, 12, true);
-		copy(out, s, 48, 20, -16, 32, 4, 12, true);
-		copy(out, s, 52, 20, -8, 32, 4, 12, true);
+		copy(out, s, 4, 16, 16, 4);
+		copy(out, s, 8, 16, 16, 4);
+		copy(out, s, 0, 20, 24, 12);
+		copy(out, s, 4, 20, 16, 12);
+		copy(out, s, 8, 20, 8, 12);
+		copy(out, s, 12, 20, 16, 12);
+		copy(out, s, 44, 16, -8, 4);
+		copy(out, s, 48, 16, -8, 4);
+		copy(out, s, 40, 20, 0, 12);
+		copy(out, s, 44, 20, -8, 12);
+		copy(out, s, 48, 20, -16, 12);
+		copy(out, s, 52, 20, -8, 12);
 		return out;
 	}
 
-	private static void copy(NativeImage img, int s, int x, int y, int dx, int dy, int w, int h, boolean mirror) {
-		img.copyRect(x * s, y * s, dx * s, dy * s, w * s, h * s, mirror, false);
+	private static void copy(NativeImage img, int s, int x, int y, int dx, int h) {
+		img.copyRect(x * s, y * s, dx * s, 32 * s, 4 * s, h * s, true, false);
 	}
 
 	private static void fail(int gen, String why) {

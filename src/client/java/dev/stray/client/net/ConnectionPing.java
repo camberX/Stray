@@ -15,13 +15,7 @@ public final class ConnectionPing {
 	}
 
 	public static int get() {
-		if (pingMs < 0) {
-			return -1;
-		}
-		if (Util.getMillis() - lastSampleAt > 15000L) {
-			return -1;
-		}
-		return pingMs;
+		return pingMs < 0 || Util.getMillis() - lastSampleAt > 15000L ? -1 : pingMs;
 	}
 
 	public static void reset() {

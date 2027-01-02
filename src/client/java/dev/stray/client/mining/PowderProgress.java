@@ -215,7 +215,7 @@ public final class PowderProgress {
 			if (amount == null) {
 				continue;
 			}
-			long gain = read(kind, TRACKS[kind.ordinal()], amount, now);
+			long gain = read(TRACKS[kind.ordinal()], amount, now);
 			if (gain > 0) {
 				gains.put(kind, gain);
 			}
@@ -255,7 +255,7 @@ public final class PowderProgress {
 		return best;
 	}
 
-	private static long read(Kind kind, Track track, long amount, long now) {
+	private static long read(Track track, long amount, long now) {
 		long before = track.unspent;
 		boolean gap = now - track.readAt > GAP_MS;
 		boolean treeOpened = hotmAt >= track.readAt - HOTM_MS;
@@ -266,16 +266,12 @@ public final class PowderProgress {
 		track.lower = -1;
 		track.unspent = amount;
 		track.readAt = now;
-		if (before < 0 || amount == before) {
-			return 0L;
-		}
 		long change = amount - before;
-		if (change < 0) {
-			track.spentSince -= change;
+		if (before < 0 || change == 0) {
 			return 0L;
 		}
-		if (treeOpened && (hotmShown || change >= REFUND)) {
-			// The tree was reset or another one picked: spent powder came back.
+		if (change < 0 || treeOpened && (hotmShown || change >= REFUND)) {
+			// Spent, or the tree was reset or another one picked and spent powder came back.
 			track.spentSince -= change;
 			return 0L;
 		}
@@ -288,7 +284,6 @@ public final class PowderProgress {
 
 	/** Shows the powder most was gained of lately, a maxed one only when nothing else comes in. */
 	private static void focus(Map<Kind, Long> gains, long now) {
-		Kind best = null;
 		double most = 0d;
 		double fade = Math.exp(-Math.min(now - focusAt, 600_000L) / FOCUS_MS);
 		focusAt = now;
@@ -298,23 +293,15 @@ public final class PowderProgress {
 			double score = track.focus * (total(kind) >= kind.cap ? 0.001d : 1d);
 			if (score > most) {
 				most = score;
-				best = kind;
+				shown = kind;
 			}
 		}
-		if (best != null) {
-			shown = best;
-		}
-	}
-
-	private static long spentNow(Kind kind) {
-		Long known = spent == null ? null : spent.get(kind.label);
-		return known == null ? -1L : Math.max(0L, known + TRACKS[kind.ordinal()].spentSince);
 	}
 
 	private static long total(Kind kind) {
-		long unspent = TRACKS[kind.ordinal()].unspent;
-		long inTree = spentNow(kind);
-		return unspent < 0 || inTree < 0 ? -1L : unspent + inTree;
+		Track track = TRACKS[kind.ordinal()];
+		Long known = spent == null ? null : spent.get(kind.label);
+		return track.unspent < 0 || known == null ? -1L : track.unspent + Math.max(0L, known + track.spentSince);
 	}
 
 	/** The powder being mined; before the first gain, the one this island is mined for. */

@@ -24,10 +24,8 @@ public final class FakeSwordBlock {
 	public static boolean active() {
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
-		if (!StrayConfig.get().fakeSwordBlock || player == null || client.gui.screen() != null || !client.options.keyUse.isDown()) {
-			return false;
-		}
-		if (!player.getMainHandItem().is(ItemTags.SWORDS)) {
+		if (!StrayConfig.get().fakeSwordBlock || player == null || client.gui.screen() != null || !client.options.keyUse.isDown()
+			|| !player.getMainHandItem().is(ItemTags.SWORDS)) {
 			return false;
 		}
 		float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);

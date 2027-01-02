@@ -20,49 +20,35 @@ public final class ValveRandom {
 
 	public ValveRandom(int seed) {
 		idum = seed < 0 ? seed : -seed;
-		iy = 0;
+	}
+
+	private void step() {
+		int k = idum / IQ;
+		idum = IA * (idum - k * IQ) - IR * k;
+		if (idum < 0) {
+			idum += IM;
+		}
 	}
 
 	private int next() {
-		int j;
-		int k;
 		if (idum <= 0 || iy == 0) {
-			if (-idum < 1) {
-				idum = 1;
-			} else {
-				idum = -idum;
-			}
-			for (j = NTAB + 7; j >= 0; j--) {
-				k = idum / IQ;
-				idum = IA * (idum - k * IQ) - IR * k;
-				if (idum < 0) {
-					idum += IM;
-				}
+			idum = Math.max(1, -idum);
+			for (int j = NTAB + 7; j >= 0; j--) {
+				step();
 				if (j < NTAB) {
 					iv[j] = idum;
 				}
 			}
 			iy = iv[0];
 		}
-		k = idum / IQ;
-		idum = IA * (idum - k * IQ) - IR * k;
-		if (idum < 0) {
-			idum += IM;
-		}
-		j = iy / NDIV;
-		if (j >= NTAB || j < 0) {
-			j = (j % NTAB) & 0x7FFFFFFF;
-		}
+		step();
+		int j = iy / NDIV;
 		iy = iv[j];
 		iv[j] = idum;
 		return iy;
 	}
 
 	public float nextFloat(float low, float high) {
-		float fl = (float) (AM * next());
-		if (fl > RNMX) {
-			fl = (float) RNMX;
-		}
-		return fl * (high - low) + low;
+		return Math.min((float) (AM * next()), (float) RNMX) * (high - low) + low;
 	}
 }

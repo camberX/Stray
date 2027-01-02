@@ -10,7 +10,10 @@ import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.item.SkyblockLore;
 import dev.stray.client.item.SkyblockPetLore;
 import dev.stray.client.util.Json;
+import dev.stray.client.util.Text;
 import dev.stray.client.util.Utils;
+import dev.stray.client.value.ItemValue;
+import dev.stray.client.visual.NickSteal;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -19,29 +22,37 @@ import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.util.Util;
-import net.minecraft.world.entity.player.Player;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.net.URI;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
+
+import static dev.stray.client.util.Json.array;
+import static dev.stray.client.util.Json.bool;
+import static dev.stray.client.util.Json.num;
+import static dev.stray.client.util.Json.object;
+import static dev.stray.client.util.Json.string;
 
 /**
  * Loads Hypixel Skyblock profiles for {@code /pv}. First paint uses the same
@@ -64,10 +75,6 @@ public final class ProfileViewer {
 		"https://moulberry.codes/lowestbin.json",
 		"https://sky.coflnet.com/api/auctions/lowestbins"
 	};
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-		.followRedirects(HttpClient.Redirect.NORMAL)
-		.connectTimeout(Duration.ofSeconds(8))
-		.build();
 	private static final Object PRICE_LOCK = new Object();
 	private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
 	private static final ConcurrentHashMap<String, LookupCache> LOOKUPS = new ConcurrentHashMap<>();
@@ -111,54 +118,43 @@ public final class ProfileViewer {
 		0L, 0L, 3000L, 12000L, 37000L, 97000L, 197000L, 347000L, 557000L, 847000L, 1247000L
 	};
 	private static final Map<String, Integer> HOTM_TIER = hotmTiers();
+	private static final Map<String, String> PERK_ALIASES = perkAliases();
+	private static final String[] LEVEL_COLORS = {"§7", "§f", "§e", "§a", "§2", "§b", "§3", "§9", "§d", "§5", "§6", "§c", "§4"};
+	/** The skills of the skill average. */
+	private static final List<String> CORE_SKILLS = List.of("Farming", "Mining", "Combat", "Foraging", "Fishing", "Enchanting", "Alchemy", "Taming", "Carpentry");
+	private static final Set<String> SKILLS_TO_60 = Set.of("Farming", "Mining", "Combat", "Enchanting");
 	private static final int[] SLAYER_ZOMBIE = {5, 15, 200, 1000, 5000, 20000, 100000, 400000, 1000000};
 	private static final int[] SLAYER_SPIDER = {5, 25, 200, 1000, 5000, 20000, 100000, 400000, 1000000};
 	private static final int[] SLAYER_WOLF = {10, 30, 250, 1500, 5000, 20000, 100000, 400000, 1000000};
-	private static final int[] SLAYER_ENDER = {10, 30, 250, 1500, 5000, 20000, 100000, 400000, 1000000};
-	private static final int[] SLAYER_BLAZE = {10, 30, 250, 1500, 5000, 20000, 100000, 400000, 1000000};
 	private static final int[] SLAYER_VAMP = {20, 75, 240, 840, 2400};
-	private static final long[] GARDEN_XP = Utils.cumulative(
-		70, 70, 140, 240, 600, 1500, 2000, 2500, 3000, 10000, 10000, 10000, 10000, 10000
-	);
-	/** Cumulative harvests to reach each Garden crop milestone. Wiki tables, 46 tiers. */
-	private static final long[] CROP_WHEAT = Utils.cumulative(
+	/** Cumulative harvests to reach each Garden crop milestone, from the wiki. */
+	private static final long[] CROP_WHEAT = milestones(
 		30, 50, 80, 200, 350, 700, 1500, 2500, 3500, 5000,
 		6500, 8000, 10000, 20000, 35000, 50000, 75000, 100000, 175000, 250000,
-		325000, 400000, 500000, 650000, 800000, 800000, 800000, 800000, 800000, 800000,
-		800000, 800000, 800000, 800000, 800000, 800000, 800000, 800000, 800000, 800000,
-		800000, 800000, 800000, 800000, 800000, 800000
+		325000, 400000, 500000, 650000, 800000
 	);
-	private static final long[] CROP_CARROT = Utils.cumulative(
+	private static final long[] CROP_CARROT = milestones(
 		100, 150, 250, 500, 1000, 2000, 4500, 9000, 12000, 15000,
 		20000, 25000, 35000, 70000, 120000, 180000, 250000, 350000, 600000, 850000,
-		1100000, 1400000, 1800000, 2200000, 2600000, 2600000, 2600000, 2600000, 2600000, 2600000,
-		2600000, 2600000, 2600000, 2600000, 2600000, 2600000, 2600000, 2600000, 2600000, 2600000,
-		2600000, 2600000, 2600000, 2600000, 2600000, 2600000
+		1100000, 1400000, 1800000, 2200000, 2600000
 	);
-	private static final long[] CROP_MELON = Utils.cumulative(
+	private static final long[] CROP_MELON = milestones(
 		150, 250, 400, 1000, 1800, 3500, 7500, 12500, 17500, 25000,
 		32500, 40000, 50000, 100000, 175000, 250000, 375000, 500000, 875000, 1200000,
-		1600000, 2000000, 2500000, 3200000, 4000000, 4000000, 4000000, 4000000, 4000000, 4000000,
-		4000000, 4000000, 4000000, 4000000, 4000000, 4000000, 4000000, 4000000, 4000000, 4000000,
-		4000000, 4000000, 4000000, 4000000, 4000000, 4000000
+		1600000, 2000000, 2500000, 3200000, 4000000
 	);
-	private static final long[] CROP_CANE = Utils.cumulative(
+	private static final long[] CROP_CANE = milestones(
 		60, 100, 160, 400, 700, 1400, 3000, 5000, 7000, 10000,
 		13000, 16000, 20000, 40000, 70000, 100000, 150000, 200000, 350000, 500000,
-		650000, 800000, 1000000, 1300000, 1600000, 1600000, 1600000, 1600000, 1600000, 1600000,
-		1600000, 1600000, 1600000, 1600000, 1600000, 1600000, 1600000, 1600000, 1600000, 1600000,
-		1600000, 1600000, 1600000, 1600000, 1600000, 1600000
+		650000, 800000, 1000000, 1300000, 1600000
 	);
-	private static final long[] CROP_WART = Utils.cumulative(
+	private static final long[] CROP_WART = milestones(
 		90, 150, 250, 500, 1000, 2000, 4000, 7500, 10000, 15000,
 		20000, 25000, 30000, 50000, 100000, 150000, 200000, 300000, 500000, 750000,
-		1000000, 1300000, 1600000, 2000000, 2400000, 2400000, 2400000, 2400000, 2400000, 2400000,
-		2400000, 2400000, 2400000, 2400000, 2400000, 2400000, 2400000, 2400000, 2400000, 2400000,
-		2400000, 2400000, 2400000, 2400000, 2400000, 2400000
+		1000000, 1300000, 1600000, 2000000, 2400000
 	);
-	private static final String[] COLLECTION_TYPES = {
-		"FARMING", "MINING", "COMBAT", "FORAGING", "FISHING", "RIFT", "OTHER"
-	};
+	/** The kinds of collections, in the order they are shown. */
+	public static final List<String> COLLECTION_TYPES = List.of("FARMING", "MINING", "COMBAT", "FORAGING", "FISHING", "RIFT", "OTHER");
 	private static final String[] COLLECTION_META = {
 		"FARMING|INK_SACK:3|100000",
 		"FARMING|MOONFLOWER|1000000",
@@ -288,7 +284,7 @@ public final class ProfileViewer {
 	public record Floor(String name, int completions, int bestS, int bestSPlus) {
 	}
 
-	public record Perk(String id, String name, int level) {
+	public record Perk(String id, int level) {
 	}
 
 	/** One saved Heart of the Mountain tree with the name its owner gave it. */
@@ -306,35 +302,20 @@ public final class ProfileViewer {
 			return index < 0 || index >= trees.size() ? this : new Mining(hotm, mithril, gemstone, glacite, trees.get(index).perks(), trees, index);
 		}
 
-		public int perk(String... ids) {
-			if (perks == null || ids == null) {
-				return 0;
-			}
+		public int perk(String id) {
 			for (Perk perk : perks) {
-				String have = normPerk(perk.id());
-				for (String id : ids) {
-					if (samePerk(have, id)) {
-						return perk.level();
-					}
+				if (samePerk(perk.id(), id)) {
+					return perk.level();
 				}
 			}
 			return 0;
 		}
 	}
 
-	public record Crop(String name, long amount, int level, int cap, float progress) {
-	}
-
-	public record Farming(int visitors, int garden, List<Crop> crops) {
-		public static Farming empty() {
-			return new Farming(0, 0, List.of());
-		}
+	public record Crop(long amount, int level) {
 	}
 
 	public record Pet(String name, String type, String tier, int level, boolean active, String held, int candy, String skin, String uid) {
-		public Pet(String name, String type, String tier, int level, boolean active) {
-			this(name, type, tier, level, active, "", 0, "", "");
-		}
 	}
 
 	/**
@@ -356,55 +337,43 @@ public final class ProfileViewer {
 			return new SlotItem(slot, id, name, count, lore, valueId, look);
 		}
 
-		public SlotItem(int slot, String id, String name, int count) {
-			this(slot, id, name, count, List.of(), id == null ? "" : id);
-		}
-
 		public static SlotItem empty(int slot) {
 			return new SlotItem(slot, "", "", 0, List.of(), "");
 		}
 
 		public boolean empty() {
-			return (id == null || id.isBlank()) && (name == null || name.isBlank());
+			return id.isBlank() && name.isBlank();
 		}
 
 		public String priceId() {
-			return valueId == null || valueId.isBlank() ? (id == null ? "" : id) : valueId;
+			return valueId.isBlank() ? id : valueId;
 		}
 	}
 
 	public record Bag(String name, int columns, List<SlotItem> slots) {
 		public int size() {
-			return slots == null ? 0 : slots.size();
+			return slots.size();
 		}
 
 		public int rows() {
-			int cols = Math.max(1, columns);
-			return Math.max(1, (int) Math.ceil(size() / (double) cols));
+			return Math.max(1, Math.ceilDiv(size(), columns));
 		}
 
 		public SlotItem at(int index) {
-			if (slots == null || index < 0 || index >= slots.size()) {
-				return SlotItem.empty(index);
-			}
-			SlotItem item = slots.get(index);
-			return item == null ? SlotItem.empty(index) : item;
+			return index < 0 || index >= slots.size() ? SlotItem.empty(index) : slots.get(index);
 		}
 
 		public static Bag empty(String name, int columns, int size) {
 			List<SlotItem> slots = new ArrayList<>();
-			for (int i = 0; i < Math.max(0, size); i++) {
+			for (int i = 0; i < size; i++) {
 				slots.add(SlotItem.empty(i));
 			}
 			return new Bag(name, columns, List.copyOf(slots));
 		}
 
 		public boolean vacant() {
-			if (slots == null) {
-				return true;
-			}
 			for (SlotItem item : slots) {
-				if (item != null && !item.empty()) {
+				if (!item.empty()) {
 					return false;
 				}
 			}
@@ -463,11 +432,8 @@ public final class ProfileViewer {
 
 		/** True when nothing beyond an empty layout was found. */
 		public boolean vacant() {
-			if (!equipment.vacant() || !wardrobe.vacant() || !equipmentWardrobe.vacant() || !accessories.vacant()
-				|| !vault.vacant() || !quiver.vacant() || !potions.vacant() || !fishing.vacant()) {
-				return false;
-			}
-			return other == null || other.isEmpty();
+			return equipment.vacant() && wardrobe.vacant() && equipmentWardrobe.vacant() && accessories.vacant()
+				&& vault.vacant() && quiver.vacant() && potions.vacant() && fishing.vacant() && other.isEmpty();
 		}
 	}
 
@@ -484,7 +450,6 @@ public final class ProfileViewer {
 		float skyblockProgress,
 		float skillAverage,
 		int fairySouls,
-		int secrets,
 		long firstJoin,
 		boolean cookie,
 		long kills,
@@ -493,7 +458,7 @@ public final class ProfileViewer {
 		List<Slayer> slayers,
 		Dungeon dungeons,
 		Mining mining,
-		Farming farming,
+		Map<String, Crop> crops,
 		List<Pet> pets,
 		Bag inventory,
 		Bag armor,
@@ -502,10 +467,10 @@ public final class ProfileViewer {
 		List<Collection> collections,
 		Extras extras
 	) {
-		public static Profile empty(String cuteName) {
+		public static Profile empty() {
 			return new Profile(
 				"",
-				cuteName,
+				"",
 				"normal",
 				false,
 				0,
@@ -516,7 +481,6 @@ public final class ProfileViewer {
 				0f,
 				0f,
 				0,
-				0,
 				0L,
 				false,
 				0L,
@@ -525,7 +489,7 @@ public final class ProfileViewer {
 				List.of(),
 				Dungeon.empty(),
 				Mining.empty(),
-				Farming.empty(),
+				Map.of(),
 				List.of(),
 				Bag.empty("Inventory", 9, 36),
 				Bag.empty("Armor", 1, 4),
@@ -536,7 +500,15 @@ public final class ProfileViewer {
 			);
 		}
 
+		private boolean hasBags() {
+			return !inventory.vacant() || !ender.isEmpty() || !backpacks.isEmpty();
+		}
+
 		private Profile withNetworth(double itemWorth, double networth) {
+			return with(itemWorth, networth, inventory, armor, ender, backpacks, extras);
+		}
+
+		private Profile with(double itemWorth, double networth, Bag inventory, Bag armor, List<Bag> ender, List<Bag> backpacks, Extras extras) {
 			return new Profile(
 				id,
 				cuteName,
@@ -550,7 +522,6 @@ public final class ProfileViewer {
 				skyblockProgress,
 				skillAverage,
 				fairySouls,
-				secrets,
 				firstJoin,
 				cookie,
 				kills,
@@ -559,7 +530,7 @@ public final class ProfileViewer {
 				slayers,
 				dungeons,
 				mining,
-				farming,
+				crops,
 				pets,
 				inventory,
 				armor,
@@ -569,40 +540,6 @@ public final class ProfileViewer {
 				extras
 			);
 		}
-
-		private Profile withStorage(Bag inventory, Bag armor, List<Bag> ender, List<Bag> backpacks, Extras extras) {
-			return new Profile(
-				id,
-				cuteName,
-				gameMode,
-				selected,
-				purse,
-				bank,
-				itemWorth,
-				networth,
-				skyblockLevel,
-				skyblockProgress,
-				skillAverage,
-				fairySouls,
-				secrets,
-				firstJoin,
-				cookie,
-				kills,
-				deaths,
-				skills,
-				slayers,
-				dungeons,
-				mining,
-				farming,
-				pets,
-				inventory == null ? this.inventory : inventory,
-				armor == null ? this.armor : armor,
-				ender == null ? this.ender : ender,
-				backpacks == null ? this.backpacks : backpacks,
-				collections,
-				extras == null || extras.vacant() ? this.extras : extras
-			);
-		}
 	}
 
 	public record Snapshot(
@@ -610,81 +547,47 @@ public final class ProfileViewer {
 		UUID uuid,
 		List<Profile> profiles,
 		int selected,
-		String error,
 		String taggedName,
 		String skinValue,
 		String skinSignature
 	) {
 		public static Snapshot empty() {
-			return new Snapshot("", null, List.of(), 0, "", "", "", "");
+			return new Snapshot("", null, List.of(), 0, "", "", "");
 		}
 
 		public Profile current() {
 			if (profiles.isEmpty()) {
-				return Profile.empty("");
+				return Profile.empty();
 			}
-			int index = Math.max(0, Math.min(selected, profiles.size() - 1));
-			return profiles.get(index);
+			return profiles.get(Math.clamp(selected, 0, profiles.size() - 1));
 		}
 
-		public Snapshot withSelected(int index) {
-			if (profiles.isEmpty()) {
-				return this;
-			}
-			return new Snapshot(
-				name,
-				uuid,
-				profiles,
-				Math.max(0, Math.min(index, profiles.size() - 1)),
-				error,
-				taggedName,
-				skinValue,
-				skinSignature
-			);
+		/** The same player with these profiles (at least one), the one at {@code index} selected. */
+		private Snapshot with(List<Profile> profiles, int index) {
+			return new Snapshot(name, uuid, profiles, Math.clamp(index, 0, profiles.size() - 1), taggedName, skinValue, skinSignature);
 		}
 
 		private Snapshot withProfiles(List<Profile> next) {
-			if (next == null || next.isEmpty()) {
-				return this;
-			}
-			String keep = current() == null ? "" : current().id();
-			int index = selected;
-			if (keep != null && !keep.isBlank()) {
-				for (int i = 0; i < next.size(); i++) {
-					if (keep.equalsIgnoreCase(next.get(i).id())) {
-						index = i;
-						break;
-					}
-				}
-			}
-			return new Snapshot(
-				name,
-				uuid,
-				List.copyOf(next),
-				Math.max(0, Math.min(index, next.size() - 1)),
-				error,
-				taggedName,
-				skinValue,
-				skinSignature
-			);
+			return with(List.copyOf(next), indexOf(next, current().id(), selected));
 		}
 
 		private Snapshot withTagged(String tagged) {
-			return new Snapshot(name, uuid, profiles, selected, error, tagged == null ? "" : tagged, skinValue, skinSignature);
+			return new Snapshot(name, uuid, profiles, selected, tagged, skinValue, skinSignature);
 		}
 
 		private Snapshot withSkin(String skinValue, String skinSignature) {
-			return new Snapshot(
-				name,
-				uuid,
-				profiles,
-				selected,
-				error,
-				taggedName,
-				skinValue == null ? "" : skinValue,
-				skinSignature == null ? "" : skinSignature
-			);
+			return new Snapshot(name, uuid, profiles, selected, taggedName, skinValue, skinSignature);
 		}
+	}
+
+	/** Where the profile with this id is, {@code fallback} when there is none. */
+	private static int indexOf(List<Profile> profiles, String id, int fallback) {
+		for (int i = 0; i < profiles.size() && !id.isBlank(); i++) {
+			if (id.equalsIgnoreCase(profiles.get(i).id())) {
+				return i;
+			}
+		}
+		return fallback;
 	}
 
 	private static final AtomicInteger GEN = new AtomicInteger();
@@ -702,15 +605,15 @@ public final class ProfileViewer {
 	}
 
 	public static String error() {
-		return error == null ? "" : error;
+		return error;
 	}
 
 	public static String query() {
-		return query == null ? "" : query;
+		return query;
 	}
 
 	public static Snapshot snapshot() {
-		return snapshot == null ? Snapshot.empty() : snapshot;
+		return snapshot;
 	}
 
 	public static boolean itemsLoading() {
@@ -719,10 +622,9 @@ public final class ProfileViewer {
 
 	public static void select(int index) {
 		Snapshot current = snapshot;
-		if (current == null || current.profiles.isEmpty()) {
-			return;
+		if (!current.profiles.isEmpty()) {
+			snapshot = current.with(current.profiles, index);
 		}
-		snapshot = current.withSelected(index);
 	}
 
 	/** Total XP needed for each level of a slayer ("Zombie"), or null for an unknown name. */
@@ -730,9 +632,7 @@ public final class ProfileViewer {
 		return switch (name) {
 			case "Zombie" -> SLAYER_ZOMBIE;
 			case "Spider" -> SLAYER_SPIDER;
-			case "Wolf" -> SLAYER_WOLF;
-			case "Enderman" -> SLAYER_ENDER;
-			case "Blaze" -> SLAYER_BLAZE;
+			case "Wolf", "Enderman", "Blaze" -> SLAYER_WOLF;
 			case "Vampire" -> SLAYER_VAMP;
 			default -> null;
 		};
@@ -743,9 +643,7 @@ public final class ProfileViewer {
 	 * be loaded. Blocks: call it off the game thread.
 	 */
 	public static Map<String, Long> slayerXp(UUID uuid, String profileId) {
-		JsonObject root = SkyblockPvApi.profiles(Minecraft.getInstance(), uuid);
-		String compact = compact(uuid);
-		JsonObject member = profileId.isBlank() ? memberFrom(root, compact) : dumpMember(root, profileId, compact);
+		JsonObject member = member(SkyblockPvApi.profiles(Minecraft.getInstance(), uuid), profileId, compact(uuid));
 		if (member == null) {
 			return null;
 		}
@@ -780,8 +678,7 @@ public final class ProfileViewer {
 	}
 
 	private static JsonObject powderCore(JsonObject root, String profileId, String compact) {
-		JsonObject member = profileId.isBlank() ? memberFrom(root, compact) : dumpMember(root, profileId, compact);
-		JsonObject core = member == null ? null : miningCore(member);
+		JsonObject core = miningCore(member(root, profileId, compact));
 		return core != null && core.has("powder_mithril") ? core : null;
 	}
 
@@ -800,9 +697,8 @@ public final class ProfileViewer {
 		if (!isHypixelProfiles(root)) {
 			return null;
 		}
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			JsonObject profile = element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
-			if (profile == null || !(profileId.isBlank() ? Json.bool(profile, "selected") : compact(profileId).equals(compact(string(profile, "profile_id"))))) {
+		for (JsonObject profile : objects(array(root, "profiles"))) {
+			if (!(profileId.isBlank() ? bool(profile, "selected") : compact(profileId).equals(compact(string(profile, "profile_id"))))) {
 				continue;
 			}
 			JsonObject own = memberIn(profile, compact);
@@ -810,11 +706,12 @@ public final class ProfileViewer {
 				return null;
 			}
 			Map<String, Long> out = new HashMap<>();
-			for (Map.Entry<String, JsonElement> member : Json.object(profile, "members").entrySet()) {
-				JsonObject amounts = member.getValue().isJsonObject() ? collectionsOf(member.getValue().getAsJsonObject()) : null;
+			JsonObject members = object(profile, "members");
+			for (String member : members.keySet()) {
+				JsonObject amounts = collectionsOf(object(members, member));
 				if (amounts != null) {
-					for (Map.Entry<String, JsonElement> amount : amounts.entrySet()) {
-						out.merge(amount.getKey().toUpperCase(Locale.ROOT).replace(':', '-'), collectionAmount(amount.getValue()), Long::sum);
+					for (String id : amounts.keySet()) {
+						out.merge(id.toUpperCase(Locale.ROOT).replace(':', '-'), collectionAmount(amounts, id), Long::sum);
 					}
 				}
 			}
@@ -824,8 +721,12 @@ public final class ProfileViewer {
 	}
 
 	private static JsonObject collectionsOf(JsonObject member) {
-		JsonObject collection = Json.object(member, "collection");
-		return collection != null ? collection : Json.object(Json.object(member, "player_data"), "collection");
+		return firstOf(object(member, "collection"), object(object(member, "player_data"), "collection"));
+	}
+
+	/** The player's data in one profile, or in the selected one without an id. */
+	private static JsonObject member(JsonObject root, String profileId, String compact) {
+		return profileId.isBlank() ? memberFrom(root, compact) : dumpMember(root, profileId, compact);
 	}
 
 	public record RawMember(String name, UUID uuid, JsonObject member) {
@@ -836,7 +737,7 @@ public final class ProfileViewer {
 		try {
 			Minecraft client = Minecraft.getInstance();
 			Resolved identity = resolveIdentity(name == null ? "" : name.trim(), client);
-			if (identity == null || identity.uuid() == null) {
+			if (identity == null) {
 				return null;
 			}
 			String compact = compact(identity.uuid());
@@ -855,17 +756,10 @@ public final class ProfileViewer {
 	}
 
 	public static List<SlotItem> storedItems(JsonObject member, String... keys) {
-		if (member == null || keys == null) {
-			return List.of();
-		}
-		JsonObject inventory = Json.object(member, "inventory");
+		JsonObject inventory = object(member, "inventory");
 		for (String key : keys) {
-			List<SlotItem> items = new ArrayList<>();
-			for (SlotItem item : parseBag(key, bagOf(inventory, member, key), 9, 0).slots()) {
-				if (item != null && !item.empty()) {
-					items.add(item);
-				}
-			}
+			List<SlotItem> items = new ArrayList<>(parseBag(key, bagOf(inventory, member, key), 9, 0).slots());
+			items.removeIf(SlotItem::empty);
 			if (!items.isEmpty()) {
 				return List.copyOf(items);
 			}
@@ -873,36 +767,66 @@ public final class ProfileViewer {
 		return List.of();
 	}
 
-	private static JsonObject memberFrom(JsonObject root, String compact) {
-		if (!isHypixelProfiles(root)) {
-			return null;
+	/** The objects in an array, none when there is no array. */
+	private static List<JsonObject> objects(JsonArray array) {
+		List<JsonObject> out = new ArrayList<>();
+		if (array != null) {
+			for (JsonElement element : array) {
+				if (element instanceof JsonObject object) {
+					out.add(object);
+				}
+			}
 		}
+		return out;
+	}
+
+	/** The first value that isn't null, null when all are. */
+	@SafeVarargs
+	private static <T> T firstOf(T... values) {
+		for (T value : values) {
+			if (value != null) {
+				return value;
+			}
+		}
+		return null;
+	}
+
+	/** The first number that isn't 0, 0 when all are. */
+	private static double firstNonZero(double... values) {
+		for (double value : values) {
+			if (value != 0d) {
+				return value;
+			}
+		}
+		return 0d;
+	}
+
+	/** The first number above 0, the last one when there is none. */
+	private static double firstPositive(double... values) {
+		for (double value : values) {
+			if (!(value <= 0d)) {
+				return value;
+			}
+		}
+		return values[values.length - 1];
+	}
+
+	private static JsonObject memberFrom(JsonObject root, String compact) {
 		JsonObject chosen = null;
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			if (element == null || !element.isJsonObject()) {
-				continue;
-			}
-			JsonObject profile = element.getAsJsonObject();
-			if (chosen == null) {
+		for (JsonObject profile : objects(array(root, "profiles"))) {
+			boolean selected = bool(profile, "selected");
+			if (chosen == null || selected) {
 				chosen = profile;
 			}
-			if (Json.bool(profile, "selected")) {
-				chosen = profile;
+			if (selected) {
 				break;
 			}
 		}
-		return chosen == null ? null : memberIn(chosen, compact);
+		return memberIn(chosen, compact);
 	}
 
 	public static void openSelf() {
-		Minecraft client = Minecraft.getInstance();
-		String name = "";
-		if (client.player != null) {
-			name = client.player.getGameProfile().name();
-		} else if (client.getUser() != null) {
-			name = client.getUser().getName();
-		}
-		load(name);
+		load(localName(Minecraft.getInstance()));
 	}
 
 	public static void load(String raw) {
@@ -934,14 +858,14 @@ public final class ProfileViewer {
 			}
 			String compact = compact(identity.uuid());
 			LookupCache cached = cacheOf(compact);
-			if (paintHypixel(gen, identity, compact, cached == null ? null : cached.dump, cached == null ? null : cached.soopyPlayer)) {
-				Stray.LOGGER.info("Profile viewer opened {} from cache in {}ms", identity.name(), System.currentTimeMillis() - started);
+			if (paintHypixel(gen, identity, compact, cached.dump, cached.soopyPlayer)) {
+				logOpened(identity, "cache", started);
 				itemsLoading = false;
-				loadSkinAndNetworth(gen, identity, compact, cached.dump);
+				loadSkinAndRank(gen, identity, compact);
 				return;
 			}
-			if (paint(gen, identity, compact, cached == null ? null : cached.soopy, cached == null ? null : cached.soopyPlayer, Map.of())) {
-				Stray.LOGGER.info("Profile viewer opened {} from Soopy cache in {}ms", identity.name(), System.currentTimeMillis() - started);
+			if (paint(gen, identity, cached.soopy, cached.soopyPlayer)) {
+				logOpened(identity, "Soopy cache", started);
 				loadBagsAfterPaint(gen, identity, compact, null);
 				return;
 			}
@@ -952,13 +876,13 @@ public final class ProfileViewer {
 			}
 			if (paintHypixel(gen, identity, compact, pv, null)) {
 				remember(compact, null, null, pv);
-				Stray.LOGGER.info("Profile viewer opened {} from skyblock-pv API in {}ms", identity.name(), System.currentTimeMillis() - started);
+				logOpened(identity, "skyblock-pv API", started);
 				SkyblockPetLore.request();
-				loadSkinAndNetworth(gen, identity, compact, pv);
-				if (!hasBags(snapshot())) {
-					loadBagsAfterPaint(gen, identity, compact, null);
-				} else {
+				loadSkinAndRank(gen, identity, compact);
+				if (snapshot.profiles().stream().anyMatch(Profile::hasBags)) {
 					itemsLoading = false;
+				} else {
+					loadBagsAfterPaint(gen, identity, compact, null);
 				}
 				return;
 			}
@@ -970,35 +894,39 @@ public final class ProfileViewer {
 				return;
 			}
 			JsonObject playerJson = soopyPlayer.getNow(null);
-			if (paint(gen, identity, compact, soopyJson, playerJson, Map.of())) {
+			if (paint(gen, identity, soopyJson, playerJson)) {
 				remember(compact, soopyJson, playerJson, null);
-				Stray.LOGGER.info("Profile viewer opened {} from Soopy in {}ms", identity.name(), System.currentTimeMillis() - started);
+				logOpened(identity, "Soopy", started);
 				SkyblockPetLore.request();
 				loadBagsAfterPaint(gen, identity, compact, soopyPlayer);
 				return;
 			}
 			SkyblockPetLore.request();
-			if (cached != null && paint(gen, identity, compact, cached.soopy, cached.soopyPlayer, Map.of())) {
-				Stray.LOGGER.info("Profile viewer opened {} from stale Soopy cache in {}ms", identity.name(), System.currentTimeMillis() - started);
+			if (paint(gen, identity, cached.soopy, cached.soopyPlayer)) {
+				logOpened(identity, "stale Soopy cache", started);
 				loadBagsAfterPaint(gen, identity, compact, soopyPlayer);
 				return;
 			}
 			Util.nonCriticalIoPool().execute(() -> applySkin(gen, identity));
-			fillInventories(gen, identity, compact, profileDump(compact), soopyPlayer);
+			fillInventories(gen, identity, compact, soopyPlayer);
 		} catch (Exception exception) {
 			if (!stale(gen)) {
-				fail(gen, exception.getMessage() == null ? "lookup failed" : exception.getMessage());
+				fail(gen, exception.getMessage());
 				Stray.LOGGER.warn("Profile viewer lookup failed", exception);
 			}
 		}
 	}
 
-	private static void loadBagsAfterPaint(int gen, Resolved identity, String compact, CompletableFuture<JsonObject> soopyPlayer) {
-		Util.nonCriticalIoPool().execute(() -> applySkin(gen, identity));
-		Util.nonCriticalIoPool().execute(() -> fillInventories(gen, identity, compact, profileDump(compact), soopyPlayer));
+	private static void logOpened(Resolved identity, String source, long started) {
+		Stray.LOGGER.info("Profile viewer opened {} from {} in {}ms", identity.name(), source, System.currentTimeMillis() - started);
 	}
 
-	private static void loadSkinAndNetworth(int gen, Resolved identity, String compact, JsonObject dump) {
+	private static void loadBagsAfterPaint(int gen, Resolved identity, String compact, CompletableFuture<JsonObject> soopyPlayer) {
+		Util.nonCriticalIoPool().execute(() -> applySkin(gen, identity));
+		Util.nonCriticalIoPool().execute(() -> fillInventories(gen, identity, compact, soopyPlayer));
+	}
+
+	private static void loadSkinAndRank(int gen, Resolved identity, String compact) {
 		Util.nonCriticalIoPool().execute(() -> applySkin(gen, identity));
 		Util.nonCriticalIoPool().execute(() -> applyRank(gen, identity, compact));
 	}
@@ -1008,25 +936,19 @@ public final class ProfileViewer {
 	 * player endpoint afterwards (or from the tab list when they share the lobby).
 	 */
 	private static void applyRank(int gen, Resolved identity, String compact) {
-		JsonObject player = null;
-		try {
-			player = getJsonAsync(SOOPY_PLAYER + compact).join();
-		} catch (RuntimeException ignored) {
-			player = null;
-		}
+		JsonObject player = getJson(SOOPY_PLAYER + compact);
 		if (stale(gen)) {
 			return;
 		}
 		Snapshot current = snapshot;
-		if (current == null || current.uuid() == null || !current.uuid().equals(identity.uuid())) {
+		if (!identity.uuid().equals(current.uuid())) {
 			return;
 		}
 		String tagged = taggedName(identity.name(), player, current.current());
 		if (!hasRank(tagged)) {
 			String tab = tabName(identity.uuid());
 			if (!tab.isBlank()) {
-				int level = current.current() == null ? 0 : current.current().skyblockLevel();
-				tagged = level <= 0 ? tab : "§8[" + levelColor(level) + level + "§8] " + tab;
+				tagged = withLevel(current.current(), tab);
 			}
 		}
 		if (hasRank(tagged)) {
@@ -1035,32 +957,25 @@ public final class ProfileViewer {
 	}
 
 	private static boolean hasRank(String tagged) {
-		if (tagged == null) {
-			return false;
-		}
-		String body = tagged.replaceFirst("^§8\\[§.\\d+§8\\]\\s*", "");
-		return body.indexOf('§') >= 0;
+		return tagged.replaceFirst("^§8\\[§.\\d+§8\\]\\s*", "").indexOf('§') >= 0;
 	}
 
 	private static String tabName(UUID uuid) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.getConnection() == null || uuid == null) {
+		if (client.getConnection() == null) {
 			return "";
 		}
 		var info = client.getConnection().getPlayerInfo(uuid);
 		if (info == null || info.getTabListDisplayName() == null) {
 			return "";
 		}
-		String legacy = dev.stray.client.visual.NickSteal.toLegacy(info.getTabListDisplayName());
-		java.util.regex.Matcher m = java.util.regex.Pattern.compile("((?:§.)*\\[[A-Z+§0-9a-f]+\\](?:§.)*\\s*)?((?:§.)*" + java.util.regex.Pattern.quote(info.getProfile().name()) + ")").matcher(legacy);
+		String legacy = NickSteal.toLegacy(info.getTabListDisplayName());
+		Matcher m = Pattern.compile("((?:§.)*\\[[A-Z+§0-9a-f]+\\](?:§.)*\\s*)?((?:§.)*" + Pattern.quote(info.getProfile().name()) + ")").matcher(legacy);
 		return m.find() ? (m.group(1) == null ? "" : m.group(1)) + m.group(2) : "";
 	}
 
 	private static boolean paintHypixel(int gen, Resolved identity, String compact, JsonObject root, JsonObject soopyPlayer) {
-		if (!isHypixelProfiles(root)) {
-			return false;
-		}
-		List<Profile> profiles = parseProfiles(root, identity.uuid(), null, Map.of());
+		List<Profile> profiles = parseProfiles(root, identity.uuid(), null);
 		if (profiles.isEmpty()) {
 			return false;
 		}
@@ -1069,31 +984,8 @@ public final class ProfileViewer {
 		return true;
 	}
 
-	private static boolean hasBags(Snapshot current) {
-		if (current == null || current.profiles().isEmpty()) {
-			return false;
-		}
-		for (Profile profile : current.profiles()) {
-			if (profile != null && (!profile.inventory().vacant() || !profile.ender().isEmpty() || !profile.backpacks().isEmpty())) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	private static boolean paint(
-		int gen,
-		Resolved identity,
-		String compact,
-		JsonObject soopy,
-		JsonObject soopyPlayer,
-		Map<String, JsonObject> gardens
-	) {
-		JsonObject root = soopyAsProfiles(soopy);
-		if (root == null) {
-			return false;
-		}
-		List<Profile> profiles = parseProfiles(root, identity.uuid(), soopy, gardens);
+	private static boolean paint(int gen, Resolved identity, JsonObject soopy, JsonObject soopyPlayer) {
+		List<Profile> profiles = parseProfiles(soopyAsProfiles(soopy), identity.uuid(), soopy);
 		if (profiles.isEmpty()) {
 			return false;
 		}
@@ -1102,35 +994,27 @@ public final class ProfileViewer {
 	}
 
 	private static JsonObject soopyAsProfiles(JsonObject soopy) {
-		JsonObject data = Json.object(soopy, "data");
-		JsonObject map = Json.object(data, "profiles");
+		JsonObject data = object(soopy, "data");
+		JsonObject map = object(data, "profiles");
 		if (map == null || map.size() == 0) {
 			return null;
 		}
-		String current = compact(string(Json.object(data, "stats"), "currentProfileId"));
+		String current = compact(string(object(data, "stats"), "currentProfileId"));
 		JsonArray list = new JsonArray();
 		for (String key : map.keySet()) {
-			JsonObject src = Json.object(map, key);
+			JsonObject src = object(map, key);
 			if (src == null) {
 				continue;
 			}
 			JsonObject profile = new JsonObject();
 			profile.addProperty("profile_id", key);
 			profile.addProperty("cute_name", string(src, "cute_name"));
-			profile.addProperty("selected", compact(key).equals(current) || Json.bool(src, "selected"));
-			String mode = string(src, "game_mode");
-			if (mode.isBlank()) {
-				mode = string(src, "gameMode");
-			}
-			profile.addProperty("game_mode", mode);
+			profile.addProperty("selected", compact(key).equals(current) || bool(src, "selected"));
+			profile.addProperty("game_mode", Text.firstNonBlank(string(src, "game_mode"), string(src, "gameMode")));
 			JsonObject banking = new JsonObject();
-			double bank = num(Json.object(src, "stats"), "bank_balance");
-			if (bank == 0d) {
-				bank = num(src, "bank_balance");
-			}
-			banking.addProperty("balance", bank);
+			banking.addProperty("balance", firstNonZero(num(object(src, "stats"), "bank_balance"), num(src, "bank_balance")));
 			profile.add("banking", banking);
-			JsonObject members = Json.object(src, "members");
+			JsonObject members = object(src, "members");
 			if (members != null) {
 				profile.add("members", members);
 			}
@@ -1146,73 +1030,38 @@ public final class ProfileViewer {
 	}
 
 	private static CompletableFuture<JsonObject> profileDump(String compact) {
-		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(HYPIXEL_DUMP + compact))
-				.timeout(Duration.ofSeconds(20))
-				.header("User-Agent", "Stray/" + Stray.MOD_ID)
-				.GET()
-				.build();
-			return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-				.thenApply(response -> {
-					if (response.statusCode() < 200 || response.statusCode() >= 300) {
-						return null;
-					}
-					JsonElement element = JsonParser.parseString(response.body());
-					JsonObject root = element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
-					return isHypixelProfiles(root) ? root : null;
-				})
-				.exceptionally(ignored -> null);
-		} catch (Exception ignored) {
-			return CompletableFuture.completedFuture(null);
-		}
+		return getJsonAsync(HYPIXEL_DUMP + compact, Duration.ofSeconds(20)).thenApply(root -> isHypixelProfiles(root) ? root : null);
 	}
 
 	private static boolean isHypixelProfiles(JsonObject root) {
-		return root != null && root.has("profiles") && root.get("profiles").isJsonArray();
+		return array(root, "profiles") != null;
 	}
 
-	private static void fillInventories(
-		int gen,
-		Resolved identity,
-		String compact,
-		CompletableFuture<JsonObject> dump,
-		CompletableFuture<JsonObject> soopyPlayer
-	) {
+	private static void fillInventories(int gen, Resolved identity, String compact, CompletableFuture<JsonObject> soopyPlayer) {
 		try {
-			JsonObject root = dump == null ? null : dump.join();
+			JsonObject root = profileDump(compact).join();
 			remember(compact, null, soopyPlayer == null ? null : soopyPlayer.getNow(null), root);
 			if (stale(gen)) {
 				return;
 			}
-			if (!isHypixelProfiles(root)) {
-				if (status == Status.LOADING) {
-					fail(gen, "profile lookup failed");
-				}
+			if (root == null) {
+				failLoading(gen, "profile lookup failed");
 				return;
 			}
 			Snapshot current = snapshot;
-			if (status == Status.LOADING || current == null || current.profiles().isEmpty()
-				|| identity.uuid() != null && !identity.uuid().equals(current.uuid())) {
-				List<Profile> profiles = parseProfiles(root, identity.uuid(), null, Map.of());
+			if (status == Status.LOADING || current.profiles().isEmpty() || !identity.uuid().equals(current.uuid())) {
+				List<Profile> profiles = parseProfiles(root, identity.uuid(), null);
 				if (profiles.isEmpty()) {
-					if (status == Status.LOADING) {
-						fail(gen, "no Skyblock profile");
-					}
+					failLoading(gen, "no Skyblock profile");
 					return;
 				}
 				ready(gen, identity, profiles, soopyPlayer == null ? null : soopyPlayer.getNow(null));
-				current = snapshot;
-			}
-			if (current == null || current.profiles().isEmpty()) {
-				return;
 			}
 			applyDump(gen, compact, root);
 		} catch (Exception exception) {
 			if (!stale(gen)) {
 				Stray.LOGGER.warn("Profile viewer inventory lookup failed", exception);
-				if (status == Status.LOADING) {
-					fail(gen, exception.getMessage() == null ? "lookup failed" : exception.getMessage());
-				}
+				failLoading(gen, exception.getMessage());
 			}
 		} finally {
 			if (!stale(gen)) {
@@ -1221,20 +1070,26 @@ public final class ProfileViewer {
 		}
 	}
 
+	/** Shows the error unless a profile is already on screen. */
+	private static void failLoading(int gen, String message) {
+		if (status == Status.LOADING) {
+			fail(gen, message);
+		}
+	}
+
 	private static void applyDump(int gen, String compact, JsonObject root) {
 		Snapshot current = snapshot;
-		if (stale(gen) || current == null || current.profiles().isEmpty() || !isHypixelProfiles(root)) {
+		if (stale(gen) || current.profiles().isEmpty()) {
 			return;
 		}
 		boolean hadBags = false;
 		List<Profile> next = new ArrayList<>();
 		for (Profile profile : current.profiles()) {
-			JsonObject member = dumpMember(root, profile.id(), compact);
-			Profile filled = applyStorage(profile, member);
-			hadBags |= !filled.inventory().vacant() || !filled.ender().isEmpty() || !filled.backpacks().isEmpty();
+			Profile filled = applyStorage(profile, dumpMember(root, profile.id(), compact));
+			hadBags |= filled.hasBags();
 			next.add(filled);
 		}
-		if (stale(gen) || next.isEmpty()) {
+		if (stale(gen)) {
 			return;
 		}
 		snapshot = current.withProfiles(next);
@@ -1245,45 +1100,26 @@ public final class ProfileViewer {
 	}
 
 	private static LookupCache cacheOf(String compact) {
-		if (compact == null || compact.isBlank()) {
-			return null;
-		}
-		LookupCache cached = LOOKUPS.get(compact);
-		if (cached == null || System.currentTimeMillis() - cached.at > CACHE_TTL_MS) {
-			return null;
-		}
-		return cached;
+		LookupCache cached = LOOKUPS.getOrDefault(compact, LookupCache.NONE);
+		return System.currentTimeMillis() - cached.at > CACHE_TTL_MS ? LookupCache.NONE : cached;
 	}
 
 	private static void remember(String compact, JsonObject soopy, JsonObject soopyPlayer, JsonObject dump) {
-		if (compact == null || compact.isBlank()) {
-			return;
-		}
-		LookupCache prev = LOOKUPS.get(compact);
+		LookupCache prev = LOOKUPS.getOrDefault(compact, LookupCache.NONE);
 		LOOKUPS.put(compact, new LookupCache(
-			soopy != null ? soopy : prev == null ? null : prev.soopy,
-			soopyPlayer != null ? soopyPlayer : prev == null ? null : prev.soopyPlayer,
-			dump != null ? dump : prev == null ? null : prev.dump,
+			firstOf(soopy, prev.soopy),
+			firstOf(soopyPlayer, prev.soopyPlayer),
+			firstOf(dump, prev.dump),
 			System.currentTimeMillis()
 		));
 	}
 
 	private record LookupCache(JsonObject soopy, JsonObject soopyPlayer, JsonObject dump, long at) {
+		static final LookupCache NONE = new LookupCache(null, null, null, 0L);
 	}
 
 	private static JsonObject dumpMember(JsonObject root, String profileId, String compact) {
-		if (!isHypixelProfiles(root)) {
-			return null;
-		}
-		String want = compact(profileId);
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			if (element == null || !element.isJsonObject()) {
-				continue;
-			}
-			JsonObject profile = element.getAsJsonObject();
-			if (!want.isBlank() && !want.equals(compact(string(profile, "profile_id")))) {
-				continue;
-			}
+		for (JsonObject profile : dumpProfiles(root, profileId)) {
 			JsonObject member = memberIn(profile, compact);
 			if (member != null) {
 				return member;
@@ -1292,11 +1128,19 @@ public final class ProfileViewer {
 		return null;
 	}
 
+	/** The profiles with this id, all of them without an id. */
+	private static List<JsonObject> dumpProfiles(JsonObject root, String profileId) {
+		String want = compact(profileId);
+		List<JsonObject> profiles = objects(array(root, "profiles"));
+		profiles.removeIf(profile -> !want.isBlank() && !want.equals(compact(string(profile, "profile_id"))));
+		return profiles;
+	}
+
 	private static Profile applyStorage(Profile profile, JsonObject member) {
-		if (profile == null || member == null) {
+		if (member == null) {
 			return profile;
 		}
-		JsonObject inventory = Json.object(member, "inventory");
+		JsonObject inventory = object(member, "inventory");
 		Bag inv = parseBag("Inventory", first(inventory, member, "inv_contents"), 9, 36);
 		Bag armor = parseBag("Armor", first(inventory, member, "inv_armor"), 1, 4);
 		List<Bag> ender = parseEnder(inventory, member);
@@ -1305,32 +1149,23 @@ public final class ProfileViewer {
 		if (inv.vacant() && armor.vacant() && ender.isEmpty() && backpacks.isEmpty() && extras.vacant()) {
 			return profile;
 		}
-		return profile.withStorage(inv, armor, ender, backpacks, extras);
+		return profile.with(profile.itemWorth(), profile.networth(), inv, armor, ender, backpacks, extras.vacant() ? profile.extras() : extras);
 	}
 
 	private static void ready(int gen, Resolved resolved, List<Profile> profiles, JsonObject soopyPlayer) {
-		if (stale(gen) || resolved == null || profiles == null || profiles.isEmpty()) {
+		if (stale(gen)) {
 			return;
 		}
 		int selected = selectedIndex(profiles);
 		Snapshot current = snapshot;
-		if (current != null && resolved.uuid() != null && resolved.uuid().equals(current.uuid()) && current.current() != null) {
-			String keep = current.current().id();
-			if (keep != null && !keep.isBlank()) {
-				for (int i = 0; i < profiles.size(); i++) {
-					if (keep.equalsIgnoreCase(profiles.get(i).id())) {
-						selected = i;
-						break;
-					}
-				}
-			}
+		if (resolved.uuid().equals(current.uuid())) {
+			selected = indexOf(profiles, current.current().id(), selected);
 		}
 		snapshot = new Snapshot(
 			resolved.name(),
 			resolved.uuid(),
 			List.copyOf(profiles),
 			selected,
-			"",
 			taggedName(resolved.name(), soopyPlayer, profiles.get(selected)),
 			resolved.skinValue(),
 			resolved.skinSignature()
@@ -1364,27 +1199,11 @@ public final class ProfileViewer {
 		CompletableFuture<JsonObject> mojang = getJsonAsync(MOJANG + encode(name));
 		CompletableFuture<JsonObject> ashcon = getJsonAsync(ASHCON + encode(name));
 		Resolved resolved = null;
-		while (resolved == null && (!playerdb.isDone() || !mojang.isDone() || !ashcon.isDone())) {
-			try {
-				CompletableFuture.anyOf(playerdb, mojang, ashcon).join();
-			} catch (Exception ignored) {
-			}
-			resolved = fromPlayerDb(playerdb.getNow(null), name);
-			if (resolved == null) {
-				resolved = fromMojang(mojang.getNow(null), name);
-			}
-			if (resolved == null) {
-				resolved = fromAshcon(ashcon.getNow(null), name);
-			}
-		}
-		if (resolved == null) {
-			resolved = fromPlayerDb(playerdb.getNow(null), name);
-			if (resolved == null) {
-				resolved = fromMojang(mojang.getNow(null), name);
-			}
-			if (resolved == null) {
-				resolved = fromAshcon(ashcon.getNow(null), name);
-			}
+		boolean done = false;
+		while (resolved == null && !done) {
+			CompletableFuture.anyOf(playerdb, mojang, ashcon).join();
+			done = playerdb.isDone() && mojang.isDone() && ashcon.isDone();
+			resolved = firstOf(fromPlayerDb(playerdb.getNow(null), name), fromMojang(mojang.getNow(null), name), fromAshcon(ashcon.getNow(null), name));
 		}
 		if (resolved != null) {
 			NAMES.put(key, resolved);
@@ -1394,95 +1213,49 @@ public final class ProfileViewer {
 	}
 
 	private static Resolved fromPlayerDb(JsonObject root, String name) {
-		JsonObject player = Json.object(Json.object(root, "data"), "player");
-		if (player == null) {
-			return null;
-		}
-		UUID uuid = uuidOf(string(player, "raw_id"));
-		if (uuid == null) {
-			uuid = uuidOf(string(player, "id"));
-		}
-		if (uuid == null) {
-			return null;
-		}
-		String named = string(player, "username");
-		String[] textures = texturesOf(Json.array(player, "properties"));
-		return new Resolved(named.isBlank() ? name : named, uuid, textures[0], textures[1]);
+		JsonObject player = object(object(root, "data"), "player");
+		String[] textures = texturesOf(array(player, "properties"));
+		return resolved(firstOf(uuidOf(string(player, "raw_id")), uuidOf(string(player, "id"))), string(player, "username"), name, textures[0], textures[1]);
 	}
 
 	private static Resolved fromMojang(JsonObject mojang, String name) {
-		if (mojang == null) {
-			return null;
-		}
-		UUID uuid = uuidOf(string(mojang, "id"));
-		if (uuid == null) {
-			return null;
-		}
-		String named = string(mojang, "name");
-		return new Resolved(named.isBlank() ? name : named, uuid, "", "");
+		return resolved(uuidOf(string(mojang, "id")), string(mojang, "name"), name, "", "");
 	}
 
 	private static Resolved fromAshcon(JsonObject ashcon, String name) {
-		if (ashcon == null) {
-			return null;
-		}
-		UUID uuid = uuidOf(string(ashcon, "uuid"));
-		if (uuid == null) {
-			return null;
-		}
-		String named = string(ashcon, "username");
-		JsonObject raw = Json.object(Json.object(ashcon, "textures"), "raw");
-		return new Resolved(named.isBlank() ? name : named, uuid, string(raw, "value"), string(raw, "signature"));
+		JsonObject raw = object(object(ashcon, "textures"), "raw");
+		return resolved(uuidOf(string(ashcon, "uuid")), string(ashcon, "username"), name, string(raw, "value"), string(raw, "signature"));
+	}
+
+	private static Resolved resolved(UUID uuid, String found, String typed, String skinValue, String skinSignature) {
+		return uuid == null ? null : new Resolved(found.isBlank() ? typed : found, uuid, skinValue, skinSignature);
 	}
 
 	private static Resolved withSkin(Resolved resolved) {
-		return withSkin(resolved, null);
-	}
-
-	private static Resolved withSkin(Resolved resolved, JsonObject ashcon) {
-		if (resolved == null) {
-			return null;
-		}
-		if (resolved.skinValue() != null && !resolved.skinValue().isBlank()) {
+		if (!resolved.skinValue().isBlank()) {
 			return resolved;
 		}
-		CompletableFuture<JsonObject> ashconFuture = ashcon != null
-			? CompletableFuture.completedFuture(ashcon)
-			: getJsonAsync(ASHCON + encode(resolved.name()));
+		CompletableFuture<JsonObject> ashconFuture = getJsonAsync(ASHCON + encode(resolved.name()));
 		CompletableFuture<JsonObject> sessionFuture = getJsonAsync(SESSION + compact(resolved.uuid()) + "?unsigned=false");
-		try {
-			CompletableFuture.allOf(ashconFuture, sessionFuture).join();
-		} catch (Exception ignored) {
-		}
-		JsonObject textures = Json.object(Json.object(ashconFuture.getNow(null), "textures"), "raw");
+		JsonObject textures = object(object(ashconFuture.join(), "textures"), "raw");
+		JsonArray session = array(sessionFuture.join(), "properties");
 		String value = string(textures, "value");
-		String signature = string(textures, "signature");
-		if (value.isBlank()) {
-			String[] session = texturesOf(Json.array(sessionFuture.getNow(null), "properties"));
-			value = session[0];
-			signature = session[1];
-		}
-		return new Resolved(resolved.name(), resolved.uuid(), value, signature);
+		String[] skin = value.isBlank() ? texturesOf(session) : new String[] {value, string(textures, "signature")};
+		return new Resolved(resolved.name(), resolved.uuid(), skin[0], skin[1]);
 	}
 
 	private static String[] texturesOf(JsonArray properties) {
-		if (properties != null) {
-			for (JsonElement element : properties) {
-				if (element == null || !element.isJsonObject()) {
-					continue;
-				}
-				JsonObject property = element.getAsJsonObject();
-				if ("textures".equalsIgnoreCase(string(property, "name"))) {
-					return new String[]{string(property, "value"), string(property, "signature")};
-				}
+		for (JsonObject property : objects(properties)) {
+			if ("textures".equalsIgnoreCase(string(property, "name"))) {
+				return new String[] {string(property, "value"), string(property, "signature")};
 			}
 		}
-		return new String[]{"", ""};
+		return new String[] {"", ""};
 	}
 
 	private static void applySkin(int gen, Resolved identity) {
 		Resolved skinned = withSkin(identity);
-		if (skinned == null || skinned.skinValue() == null || skinned.skinValue().isBlank()) {
+		if (skinned.skinValue().isBlank()) {
 			return;
 		}
 		NAMES.put(skinned.name().toLowerCase(Locale.ROOT), skinned);
@@ -1490,13 +1263,9 @@ public final class ProfileViewer {
 			return;
 		}
 		Snapshot current = snapshot;
-		if (current == null || current.uuid() == null || !current.uuid().equals(skinned.uuid())) {
-			return;
+		if (skinned.uuid().equals(current.uuid()) && !skinned.skinValue().equals(current.skinValue())) {
+			snapshot = current.withSkin(skinned.skinValue(), skinned.skinSignature());
 		}
-		if (skinned.skinValue().equals(current.skinValue())) {
-			return;
-		}
-		snapshot = current.withSkin(skinned.skinValue(), skinned.skinSignature());
 	}
 
 	private static JsonObject getJson(String url) {
@@ -1512,179 +1281,96 @@ public final class ProfileViewer {
 			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(timeout)
 				.header("User-Agent", "Stray/" + Stray.MOD_ID)
-				.GET()
 				.build();
-			return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-				.thenApply(response -> {
-					if (response.statusCode() < 200 || response.statusCode() >= 300) {
-						return null;
-					}
-					JsonElement element = JsonParser.parseString(response.body());
-					return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
-				})
+			return SkyblockPvApi.HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+				.thenApply(response -> response.statusCode() / 100 == 2 && JsonParser.parseString(response.body()) instanceof JsonObject root ? root : null)
 				.exceptionally(ignored -> null);
 		} catch (Exception ignored) {
 			return CompletableFuture.completedFuture(null);
 		}
 	}
 
-	private static List<Profile> parseProfiles(
-		JsonObject root,
-		UUID uuid,
-		JsonObject soopy,
-		Map<String, JsonObject> gardens
-	) {
+	private static List<Profile> parseProfiles(JsonObject root, UUID uuid, JsonObject soopy) {
 		List<Profile> out = new ArrayList<>();
-		if (root == null || !root.has("profiles") || !root.get("profiles").isJsonArray()) {
-			return out;
-		}
 		String compact = compact(uuid);
-		Map<String, JsonObject> gardenMap = gardens == null ? Map.of() : gardens;
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			if (element == null || !element.isJsonObject()) {
-				continue;
+		for (JsonObject profile : objects(array(root, "profiles"))) {
+			JsonObject member = memberIn(profile, compact);
+			if (member != null) {
+				out.add(parseMember(profile, member, compact, soopy));
 			}
-			JsonObject object = element.getAsJsonObject();
-			JsonObject member = memberIn(object, compact);
-			if (member == null) {
-				continue;
-			}
-			out.add(parseMember(object, member, compact, soopy, gardenMap.get(compact(string(object, "profile_id")))));
 		}
 		return out;
 	}
 
-	private static Profile parseMember(
-		JsonObject profile,
-		JsonObject member,
-		String compact,
-		JsonObject soopy,
-		JsonObject garden
-	) {
-		JsonObject soopyMember = soopyMember(soopy, string(profile, "profile_id"), string(profile, "cute_name"), compact);
-		JsonObject soopySkills = Json.object(Json.object(soopyMember, "skills"), "levels");
-		JsonObject playerData = Json.object(member, "player_data");
-		JsonObject experience = Json.object(playerData, "experience");
+	private static Profile parseMember(JsonObject profile, JsonObject member, String compact, JsonObject soopy) {
+		String id = string(profile, "profile_id");
+		JsonObject soopyMember = soopyMember(soopy, id, string(profile, "cute_name"), compact);
+		JsonObject soopySkills = object(object(soopyMember, "skills"), "levels");
+		JsonObject experience = object(object(member, "player_data"), "experience");
 		List<Skill> skills = new ArrayList<>();
-		skills.add(skill("Farming", skillXp(experience, member, soopySkills, "farming", "SKILL_FARMING", "experience_skill_farming"), 60, soopySkills));
-		skills.add(skill("Mining", skillXp(experience, member, soopySkills, "mining", "SKILL_MINING", "experience_skill_mining"), 60, soopySkills));
-		skills.add(skill("Combat", skillXp(experience, member, soopySkills, "combat", "SKILL_COMBAT", "experience_skill_combat"), 60, soopySkills));
-		skills.add(skill("Foraging", skillXp(experience, member, soopySkills, "foraging", "SKILL_FORAGING", "experience_skill_foraging"), 50, soopySkills));
-		skills.add(skill("Fishing", skillXp(experience, member, soopySkills, "fishing", "SKILL_FISHING", "experience_skill_fishing"), 50, soopySkills));
-		skills.add(skill("Enchanting", skillXp(experience, member, soopySkills, "enchanting", "SKILL_ENCHANTING", "experience_skill_enchanting"), 60, soopySkills));
-		skills.add(skill("Alchemy", skillXp(experience, member, soopySkills, "alchemy", "SKILL_ALCHEMY", "experience_skill_alchemy"), 50, soopySkills));
-		skills.add(skill("Taming", skillXp(experience, member, soopySkills, "taming", "SKILL_TAMING", "experience_skill_taming"), 50, soopySkills));
-		skills.add(skill("Carpentry", skillXp(experience, member, soopySkills, "carpentry", "SKILL_CARPENTRY", "experience_skill_carpentry"), 50, soopySkills));
-		skills.add(skill("Runecrafting", skillXp(experience, member, soopySkills, "runecrafting", "SKILL_RUNECRAFTING", "experience_skill_runecrafting"), 25, RUNE_XP, false, soopySkills));
-		skills.add(skill("Social", skillXp(experience, member, soopySkills, "social", "SKILL_SOCIAL", "experience_skill_social2"), 25, SOCIAL_XP, false, soopySkills));
 		float average = 0f;
-		int counted = 0;
-		for (Skill skill : skills) {
-			if (skill.cap() >= 50 && !"Runecrafting".equals(skill.name()) && !"Social".equals(skill.name())) {
-				average += Math.min(skill.level(), skill.cap());
-				counted++;
-			}
+		for (String name : CORE_SKILLS) {
+			Skill skill = skill(name, SKILLS_TO_60.contains(name) ? 60 : 50, SKILL_XP, Overflow.SKILL, experience, member, soopySkills);
+			skills.add(skill);
+			average += Math.min(skill.level(), skill.cap());
 		}
-		if (counted > 0) {
-			average /= counted;
-		}
+		average /= CORE_SKILLS.size();
+		skills.add(skill("Runecrafting", 25, RUNE_XP, Overflow.NONE, experience, member, soopySkills));
+		skills.add(skill("Social", 25, SOCIAL_XP, Overflow.NONE, experience, member, soopySkills));
 
-		JsonObject currencies = Json.object(member, "currencies");
-		double purse = num(currencies, "coin_purse");
-		if (purse == 0d) {
-			purse = num(member, "coin_purse");
-		}
-		double bank = num(Json.object(profile, "banking"), "balance");
-		double personal = num(Json.object(member, "profile"), "bank_account");
-		if (personal == 0d) {
-			personal = num(currencies, "personal_bank");
-		}
-		bank += personal;
+		JsonObject currencies = object(member, "currencies");
+		JsonObject profileMember = object(member, "profile");
+		double purse = firstNonZero(num(currencies, "coin_purse"), num(member, "coin_purse"));
+		double bank = num(object(profile, "banking"), "balance")
+			+ firstNonZero(num(profileMember, "bank_account"), num(currencies, "personal_bank"));
 
-		JsonObject leveling = Json.object(member, "leveling");
-		double sbXp = num(leveling, "experience");
+		double sbXp = num(object(member, "leveling"), "experience");
 		int sbLevel = (int) Math.floor(sbXp / 100d);
 		float sbProgress = (float) ((sbXp % 100d) / 100d);
 
-		int souls = (int) num(Json.object(member, "fairy_soul"), "total_collected");
-		if (souls == 0) {
-			souls = (int) num(member, "fairy_souls_collected");
+		int souls = (int) firstNonZero((int) num(object(member, "fairy_soul"), "total_collected"), num(member, "fairy_souls_collected"));
+		long firstJoin = (long) firstNonZero((long) num(profileMember, "first_join"), (long) num(member, "first_join"), num(profile, "created_at"));
+		long expiry = (long) firstNonZero((long) num(profileMember, "cookie_buff_expiry"), num(currencies, "cookie_buff_expiry"));
+		if (expiry > 0L && expiry < 10_000_000_000L) {
+			expiry *= 1000L;
 		}
-
-		JsonObject profileMember = Json.object(member, "profile");
-		long firstJoin = (long) num(profileMember, "first_join");
-		if (firstJoin == 0L) {
-			firstJoin = (long) num(member, "first_join");
-		}
-		if (firstJoin == 0L) {
-			firstJoin = (long) num(profile, "created_at");
-		}
-		boolean cookie = Json.bool(currencies, "cookie_buff_active") || Json.bool(profileMember, "cookie_buff_active");
-		if (!cookie) {
-			long expiry = (long) num(profileMember, "cookie_buff_expiry");
-			if (expiry == 0L) {
-				expiry = (long) num(currencies, "cookie_buff_expiry");
-			}
-			if (expiry > 0L && expiry < 10_000_000_000L) {
-				expiry *= 1000L;
-			}
-			cookie = expiry > System.currentTimeMillis();
-		}
-		JsonObject stats = Json.object(member, "player_stats");
-		if (stats == null) {
-			stats = Json.object(member, "stats");
-		}
+		boolean cookie = bool(currencies, "cookie_buff_active") || bool(profileMember, "cookie_buff_active")
+			|| expiry > System.currentTimeMillis();
+		JsonObject stats = firstOf(object(member, "player_stats"), object(member, "stats"));
 		long kills = statCount(stats, "kills");
 		long deaths = statCount(stats, "deaths");
 
 		Dungeon dungeons = parseDungeons(member, soopyMember);
 		List<Slayer> slayers = parseSlayers(member, soopyMember);
 		Mining mining = parseMining(member, soopyMember);
-		Farming farming = parseFarming(member, garden);
-		GardenFishing.parse(string(profile, "profile_id"), member);
-		AttributeShards.parse(string(profile, "profile_id"), member);
-		KuudraData.parse(string(profile, "profile_id"), member);
+		Map<String, Crop> crops = parseCrops(member);
+		if (!id.isBlank()) {
+			GardenFishing.parse(id, member);
+			AttributeShards.parse(id, member);
+			KuudraData.parse(id, member);
+		}
 		List<Pet> pets = parsePets(member);
-		JsonObject inventory = Json.object(member, "inventory");
+		JsonObject inventory = object(member, "inventory");
 		Bag inv = parseBag("Inventory", first(inventory, member, "inv_contents"), 9, 36);
 		Bag armor = parseBag("Armor", first(inventory, member, "inv_armor"), 1, 4);
 		Extras extras = parseExtras(inventory, member);
-		Bag equipment = extras.equipment();
-		Bag wardrobe = extras.wardrobe();
-		Bag accessories = extras.accessories();
-		Bag vault = extras.vault();
-		Bag quiver = extras.quiver();
-		Bag potions = extras.potions();
-		Bag fishing = extras.fishing();
 		List<Bag> ender = parseEnder(inventory, member);
 		List<Bag> backpacks = parseBackpacks(inventory, member);
 		List<Collection> collections = parseCollections(member);
 
 		String cute = string(profile, "cute_name");
-		if (cute.isBlank()) {
-			cute = string(profile, "profile_id");
+		double soopyLevel = num(soopyMember, "sbLvl");
+		if (sbLevel <= 0 && soopyLevel > 0d) {
+			sbLevel = (int) Math.floor(soopyLevel);
+			sbProgress = (float) (soopyLevel - sbLevel);
 		}
-		String mode = string(profile, "game_mode");
-		if (mode.isBlank()) {
-			mode = "normal";
-		}
-		if (sbLevel <= 0 && soopyMember != null) {
-			double soopyLevel = num(soopyMember, "sbLvl");
-			if (soopyLevel > 0d) {
-				sbLevel = (int) Math.floor(soopyLevel);
-				sbProgress = (float) (soopyLevel - sbLevel);
-			}
-		}
-		double items = bagWorth(inv) + bagWorth(armor) + bagWorth(equipment) + bagWorth(wardrobe)
-			+ bagWorth(accessories) + bagWorth(vault) + bagWorth(quiver) + bagWorth(potions) + bagWorth(fishing)
-			+ bagWorth(extras.equipmentWardrobe());
-		for (Bag bag : extras.other()) {
-			items += bagWorth(bag);
-		}
-		for (Bag bag : ender) {
-			items += bagWorth(bag);
-		}
-		for (Bag bag : backpacks) {
+		List<Bag> bags = new ArrayList<>(List.of(inv, armor, extras.equipment(), extras.wardrobe(), extras.accessories(), extras.vault(),
+			extras.quiver(), extras.potions(), extras.fishing(), extras.equipmentWardrobe()));
+		bags.addAll(extras.other());
+		bags.addAll(ender);
+		bags.addAll(backpacks);
+		double items = 0d;
+		for (Bag bag : bags) {
 			items += bagWorth(bag);
 		}
 		items += sackWorth(member, inventory);
@@ -1702,10 +1388,10 @@ public final class ProfileViewer {
 			}
 		}
 		return new Profile(
-			string(profile, "profile_id"),
-			cute,
-			mode,
-			Json.bool(profile, "selected"),
+			id,
+			cute.isBlank() ? id : cute,
+			Text.firstNonBlank(string(profile, "game_mode"), "normal"),
+			bool(profile, "selected"),
 			purse,
 			bank,
 			items,
@@ -1714,7 +1400,6 @@ public final class ProfileViewer {
 			sbProgress,
 			average,
 			souls,
-			dungeons.secrets(),
 			firstJoin,
 			cookie,
 			kills,
@@ -1723,7 +1408,7 @@ public final class ProfileViewer {
 			List.copyOf(slayers),
 			dungeons,
 			mining,
-			farming,
+			crops,
 			List.copyOf(pets),
 			inv,
 			armor,
@@ -1734,7 +1419,7 @@ public final class ProfileViewer {
 		);
 	}
 
-	private static final java.util.Set<String> KNOWN_BAGS = java.util.Set.of(
+	private static final Set<String> KNOWN_BAGS = Set.of(
 		"inv_contents", "inv_armor", "equipment_contents", "wardrobe_contents", "talisman_bag", "accessory_bag",
 		"personal_vault_contents", "personal_vault", "quiver", "potion_bag", "fishing_bag", "ender_chest_contents",
 		"enderchest_contents", "ender_chest", "enderchest", "backpack_contents", "backpacks", "backpack_icons",
@@ -1745,87 +1430,59 @@ public final class ProfileViewer {
 	private static Extras parseExtras(JsonObject inventory, JsonObject member) {
 		Bag equipment = parseBag("Equipment", first(inventory, member, "equipment_contents"), 1, 4);
 		Bag wardrobe = parseBag("Wardrobe", first(inventory, member, "wardrobe_contents"), 9, 36);
-		int wardrobeSlot = -1;
-		JsonElement equipped = first(inventory, member, "wardrobe_equipped_slot");
-		if (equipped != null && equipped.isJsonPrimitive()) {
-			try {
-				wardrobeSlot = equipped.getAsInt();
-			} catch (RuntimeException ignored) {
-				wardrobeSlot = -1;
-			}
-		}
-		Bag equipmentWardrobe = parseBag("Equipment Wardrobe", first(inventory, member, "equipment_wardrobe_contents"), 9, 36);
-		if (equipmentWardrobe.vacant()) {
-			equipmentWardrobe = parseBag("Equipment Wardrobe", first(inventory, member, "equipment_wardrobe"), 9, 36);
-		}
-		Bag accessories = parseBag("Accessories", bagOf(inventory, member, "talisman_bag"), 9, 45);
-		if (accessories.vacant()) {
-			accessories = parseBag("Accessories", bagOf(inventory, member, "accessory_bag"), 9, 45);
-		}
-		if (accessories.vacant()) {
-			accessories = parseBag("Accessories", first(inventory, member, "talisman_bag"), 9, 45);
-		}
-		if (accessories.vacant()) {
-			accessories = parseBag("Accessories", first(inventory, member, "accessory_bag"), 9, 45);
-		}
-		Bag vault = parseBag("Vault", first(inventory, member, "personal_vault_contents"), 9, 36);
-		if (vault.vacant()) {
-			vault = parseBag("Vault", first(inventory, member, "personal_vault"), 9, 36);
-		}
+		int wardrobeSlot = first(inventory, member, "wardrobe_equipped_slot") instanceof JsonPrimitive equipped ? intOf(equipped) : -1;
+		Bag equipmentWardrobe = firstBag("Equipment Wardrobe", 36,
+			first(inventory, member, "equipment_wardrobe_contents"), first(inventory, member, "equipment_wardrobe"));
+		Bag accessories = firstBag("Accessories", 45, bagOf(inventory, member, "talisman_bag"), bagOf(inventory, member, "accessory_bag"),
+			first(inventory, member, "talisman_bag"), first(inventory, member, "accessory_bag"));
+		Bag vault = firstBag("Vault", 36, first(inventory, member, "personal_vault_contents"), first(inventory, member, "personal_vault"));
 		Bag quiver = parseBag("Quiver", bagOf(inventory, member, "quiver"), 9, 36);
 		Bag potions = parseBag("Potions", bagOf(inventory, member, "potion_bag"), 9, 36);
 		Bag fishing = parseBag("Fishing", bagOf(inventory, member, "fishing_bag"), 9, 36);
 		List<Bag> other = new ArrayList<>();
 		otherBags(inventory, other);
-		otherBags(Json.object(inventory, "bag_contents"), other);
+		otherBags(object(inventory, "bag_contents"), other);
 		// Hypixel moved the wardrobe into member.loadout: armor and equipment sets keyed by id,
 		// each piece its own NBT blob, with the worn set in equipped_set.
-		JsonObject loadout = Json.object(member, "loadout");
-		int equipmentSlot = -1;
-		if (loadout != null) {
-			JsonObject armorSets = Json.object(loadout, "armor");
-			if (armorSets != null) {
-				Bag sets = setBag("Wardrobe", armorSets, new String[] {"HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS"});
-				if (!sets.vacant()) {
-					wardrobe = sets;
-				}
-				int on = intOf(armorSets, "equipped_set");
-				if (on > 0) {
-					wardrobeSlot = on;
-				}
+		JsonObject loadout = object(member, "loadout");
+		JsonObject armorSets = object(loadout, "armor");
+		if (armorSets != null) {
+			Bag sets = setBag("Wardrobe", armorSets, "HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS");
+			if (!sets.vacant()) {
+				wardrobe = sets;
 			}
-			JsonObject equipSets = Json.object(loadout, "equipment");
-			if (equipSets != null) {
-				Bag sets = setBag("Equipment Wardrobe", equipSets, new String[] {"EQUIPMENT_SLOT_1", "EQUIPMENT_SLOT_2", "EQUIPMENT_SLOT_3", "EQUIPMENT_SLOT_4"});
-				if (!sets.vacant()) {
-					equipmentWardrobe = sets;
-				}
-				equipmentSlot = intOf(equipSets, "equipped_set");
+			int on = intOf(armorSets.get("equipped_set"));
+			if (on > 0) {
+				wardrobeSlot = on;
 			}
 		}
-		JsonObject storage = Json.object(member, "accessory_bag_storage");
-		int magicalPower = storage == null ? 0 : intOf(storage, "highest_magical_power");
-		String power = storage == null ? "" : string(storage, "selected_power");
+		int equipmentSlot = -1;
+		JsonObject equipSets = object(loadout, "equipment");
+		if (equipSets != null) {
+			Bag sets = setBag("Equipment Wardrobe", equipSets, "EQUIPMENT_SLOT_1", "EQUIPMENT_SLOT_2", "EQUIPMENT_SLOT_3", "EQUIPMENT_SLOT_4");
+			if (!sets.vacant()) {
+				equipmentWardrobe = sets;
+			}
+			equipmentSlot = intOf(equipSets.get("equipped_set"));
+		}
+		JsonObject storage = object(member, "accessory_bag_storage");
+		int magicalPower = storage == null ? 0 : intOf(storage.get("highest_magical_power"));
 		if (magicalPower <= 0) {
 			magicalPower = estimateMagicalPower(accessories);
 		}
 		return new Extras(equipment, wardrobe, wardrobeSlot, equipmentWardrobe, accessories, vault, quiver, potions, fishing,
-			List.copyOf(other), equipmentSlot, magicalPower, power == null ? "" : power, parseLoadouts(Json.object(loadout, "loadouts")));
+			List.copyOf(other), equipmentSlot, magicalPower, string(storage, "selected_power"), parseLoadouts(object(loadout, "loadouts")));
 	}
 
 	private static List<Loadout> parseLoadouts(JsonObject saved) {
 		List<Loadout> out = new ArrayList<>();
-		if (saved == null) {
-			return out;
-		}
-		for (String key : saved.keySet()) {
-			JsonObject one = Json.object(saved, key);
-			if (one == null) {
+		for (String key : saved == null ? Set.<String>of() : saved.keySet()) {
+			if (!(saved.get(key) instanceof JsonObject one)) {
 				continue;
 			}
-			Loadout loadout = new Loadout(intOf(one, "id"), string(one, "name"), intOf(one, "armor_set_id"), intOf(one, "equipment_set_id"),
-				string(one, "pet"), string(one, "power_stone"), intOf(one, "tuning_points_slot"),
-				intOf(one, "mining_core_selected_slot"), intOf(one, "foraging_core_selected_slot"));
+			Loadout loadout = new Loadout(intOf(one.get("id")), string(one, "name"), intOf(one.get("armor_set_id")), intOf(one.get("equipment_set_id")),
+				string(one, "pet"), string(one, "power_stone"), intOf(one.get("tuning_points_slot")),
+				intOf(one.get("mining_core_selected_slot")), intOf(one.get("foraging_core_selected_slot")));
 			if (!loadout.vacant()) {
 				out.add(loadout);
 			}
@@ -1834,12 +1491,22 @@ public final class ProfileViewer {
 		return List.copyOf(out);
 	}
 
-	private static int intOf(JsonObject object, String key) {
-		if (object == null || !object.has(key)) {
-			return -1;
+	/** The first of these bags with something in it, else the last one. */
+	private static Bag firstBag(String name, int size, JsonElement... elements) {
+		Bag bag = null;
+		for (JsonElement element : elements) {
+			bag = parseBag(name, element, 9, size);
+			if (!bag.vacant()) {
+				break;
+			}
 		}
+		return bag;
+	}
+
+	/** The whole number, -1 when missing or not one. */
+	private static int intOf(JsonElement value) {
 		try {
-			return object.get(key).getAsInt();
+			return value == null ? -1 : value.getAsInt();
 		} catch (RuntimeException e) {
 			return -1;
 		}
@@ -1849,16 +1516,15 @@ public final class ProfileViewer {
 	 * Lays numbered sets out like the in-game wardrobe: 9 sets per page, one column
 	 * per set, one row per piece ({@code page * 36 + row * 9 + column}).
 	 */
-	private static Bag setBag(String name, JsonObject sets, String[] pieces) {
+	private static Bag setBag(String name, JsonObject sets, String... pieces) {
 		int max = 0;
 		Map<Integer, JsonObject> byId = new HashMap<>();
 		for (String key : sets.keySet()) {
-			JsonElement element = sets.get(key);
-			if (element == null || !element.isJsonObject()) {
+			JsonObject set = object(sets, key);
+			if (set == null) {
 				continue;
 			}
-			JsonObject set = element.getAsJsonObject();
-			int id = intOf(set, "id");
+			int id = intOf(set.get("id"));
 			if (id <= 0) {
 				try {
 					id = Integer.parseInt(key.replaceAll("\\D", ""));
@@ -1866,29 +1532,20 @@ public final class ProfileViewer {
 					continue;
 				}
 			}
-			if (id <= 0) {
-				continue;
+			if (id > 0) {
+				byId.put(id, set);
+				max = Math.max(max, id);
 			}
-			byId.put(id, set);
-			max = Math.max(max, id);
 		}
 		int pages = Math.max(1, (max + 8) / 9);
-		List<SlotItem> slots = new ArrayList<>();
-		for (int i = 0; i < pages * 36; i++) {
-			slots.add(SlotItem.empty(i));
-		}
+		List<SlotItem> slots = new ArrayList<>(Bag.empty(name, 9, pages * 36).slots());
 		for (Map.Entry<Integer, JsonObject> entry : byId.entrySet()) {
 			int s = entry.getKey() - 1;
 			int page = s / 9;
 			int col = s % 9;
 			for (int row = 0; row < pieces.length; row++) {
-				JsonElement piece = entry.getValue().get(pieces[row]);
-				if (piece == null || piece.isJsonNull()) {
-					continue;
-				}
-				Bag one = parseBag(name, piece, 1, 1);
-				for (SlotItem item : one.slots()) {
-					if (item != null && !item.empty()) {
+				for (SlotItem item : parseBag(name, entry.getValue().get(pieces[row]), 1, 1).slots()) {
+					if (!item.empty()) {
 						int index = page * 36 + row * 9 + col;
 						slots.set(index, item.at(index));
 						break;
@@ -1901,64 +1558,29 @@ public final class ProfileViewer {
 
 	/** Fallback when the API has no stored total: unique accessories by rarity, Hegemony counted twice. */
 	private static int estimateMagicalPower(Bag accessories) {
-		if (accessories == null || accessories.vacant()) {
-			return 0;
-		}
 		Map<String, Integer> best = new HashMap<>();
 		for (SlotItem item : accessories.slots()) {
-			if (item == null || item.empty()) {
-				continue;
-			}
 			int mp = rarityPower(item.lore());
-			if (mp <= 0) {
-				continue;
-			}
-			String id = item.id() == null ? item.name() : item.id();
-			if (id != null && id.toUpperCase(Locale.ROOT).contains("HEGEMONY")) {
-				mp *= 2;
-			}
-			String family = id == null ? "" : id.toUpperCase(Locale.ROOT).replaceAll("_(RING|ARTIFACT|RELIC|TALISMAN)$", "");
-			best.merge(family, mp, Math::max);
+			String id = item.id().toUpperCase(Locale.ROOT);
+			best.merge(id.replaceAll("_(RING|ARTIFACT|RELIC|TALISMAN)$", ""), id.contains("HEGEMONY") ? mp * 2 : mp, Math::max);
 		}
-		int total = 0;
-		for (int v : best.values()) {
-			total += v;
-		}
-		return total;
+		return best.values().stream().mapToInt(Integer::intValue).sum();
 	}
 
+	/** What the lore's last line can say, longer names before the ones they contain, and the magical power of each. */
+	private static final String[] RARITIES = {"VERY SPECIAL", "SPECIAL", "MYTHIC", "LEGENDARY", "EPIC", "UNCOMMON", "RARE", "COMMON"};
+	private static final int[] RARITY_POWER = {5, 3, 22, 16, 12, 5, 8, 3};
+
 	private static int rarityPower(List<String> lore) {
-		if (lore == null || lore.isEmpty()) {
-			return 0;
-		}
-		for (int i = lore.size() - 1; i >= 0; i--) {
-			String line = lore.get(i) == null ? "" : lore.get(i).replaceAll("\u00a7.", "").toUpperCase(Locale.ROOT);
+		for (String text : lore.reversed()) {
+			String line = Text.strip(text).toUpperCase(Locale.ROOT);
 			if (line.isBlank()) {
 				continue;
 			}
-			if (line.contains("VERY SPECIAL")) {
-				return 5;
-			}
-			if (line.contains("SPECIAL")) {
-				return 3;
-			}
-			if (line.contains("MYTHIC")) {
-				return 22;
-			}
-			if (line.contains("LEGENDARY")) {
-				return 16;
-			}
-			if (line.contains("EPIC")) {
-				return 12;
-			}
-			if (line.contains("UNCOMMON")) {
-				return 5;
-			}
-			if (line.contains("RARE")) {
-				return 8;
-			}
-			if (line.contains("COMMON")) {
-				return 3;
+			for (int i = 0; i < RARITIES.length; i++) {
+				if (line.contains(RARITIES[i])) {
+					return RARITY_POWER[i];
+				}
 			}
 			return 0;
 		}
@@ -1975,70 +1597,44 @@ public final class ProfileViewer {
 			if (KNOWN_BAGS.contains(k) || k.endsWith("_data") && KNOWN_BAGS.contains(k.substring(0, k.length() - 5))) {
 				continue;
 			}
-			JsonElement element = container.get(key);
-			if (element == null || !element.isJsonObject() || !element.getAsJsonObject().has("data")) {
+			JsonObject element = object(container, key);
+			if (element == null || !element.has("data")) {
 				continue;
 			}
-			Bag bag;
 			try {
-				bag = parseBag(prettyBagName(key), element, 9, 9);
-			} catch (RuntimeException e) {
-				continue;
-			}
-			if (!bag.vacant()) {
-				out.add(bag);
+				String name = ItemValue.title(key.replaceAll("(?i)_(contents|data|bag)$", "").replaceAll("\\s", "_"));
+				Bag bag = parseBag(name.isEmpty() ? key : name, element, 9, 9);
+				if (!bag.vacant()) {
+					out.add(bag);
+				}
+			} catch (RuntimeException ignored) {
 			}
 		}
-	}
-
-	private static String prettyBagName(String key) {
-		String k = key.replaceAll("(?i)_(contents|data|bag)$", "").replace('_', ' ').trim();
-		StringBuilder b = new StringBuilder();
-		for (String part : k.split("\\s+")) {
-			if (part.isEmpty()) {
-				continue;
-			}
-			if (b.length() > 0) {
-				b.append(' ');
-			}
-			b.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1).toLowerCase(Locale.ROOT));
-		}
-		return b.length() == 0 ? key : b.toString();
 	}
 
 	private static Dungeon parseDungeons(JsonObject member, JsonObject soopy) {
-		JsonObject dungeons = Json.object(member, "dungeons");
-		JsonObject types = Json.object(dungeons, "dungeon_types");
-		JsonObject cata = Json.object(types, "catacombs");
-		JsonObject master = Json.object(types, "master_catacombs");
-		JsonObject soopyDungeons = Json.object(soopy, "dungeons");
-		double xp = num(cata, "experience");
-		if (xp <= 0d) {
-			xp = num(soopyDungeons, "catacombs_xp");
-		}
+		JsonObject dungeons = object(member, "dungeons");
+		JsonObject types = object(dungeons, "dungeon_types");
+		JsonObject cata = object(types, "catacombs");
+		JsonObject master = object(types, "master_catacombs");
+		JsonObject soopyDungeons = object(soopy, "dungeons");
+		double xp = firstPositive(num(cata, "experience"), num(soopyDungeons, "catacombs_xp"));
 		Skill level = dungeonFrom("Catacombs", xp, soopyDungeons);
-		int secrets = (int) num(dungeons, "secrets");
-		if (secrets == 0) {
-			secrets = (int) num(Json.object(Json.object(member, "player_stats"), "dungeons"), "secrets_found");
-		}
-		if (secrets == 0) {
-			secrets = (int) num(Json.object(member, "player_stats"), "secrets_found");
-		}
-		JsonObject classes = Json.object(dungeons, "player_classes");
+		JsonObject stats = object(member, "player_stats");
+		int secrets = (int) firstNonZero((int) num(dungeons, "secrets"), (int) num(object(stats, "dungeons"), "secrets_found"), num(stats, "secrets_found"));
+		JsonObject classes = object(dungeons, "player_classes");
 		List<Skill> out = new ArrayList<>();
-		out.add(classSkill(classes, "healer", "Healer"));
-		out.add(classSkill(classes, "mage", "Mage"));
-		out.add(classSkill(classes, "berserk", "Berserk"));
-		out.add(classSkill(classes, "archer", "Archer"));
-		out.add(classSkill(classes, "tank", "Tank"));
+		for (String name : new String[] {"Healer", "Mage", "Berserk", "Archer", "Tank"}) {
+			out.add(dungeonFrom(name, num(object(classes, name.toLowerCase(Locale.ROOT)), "experience"), null));
+		}
 		String selected = pretty(string(dungeons, "selected_dungeon_class"));
 		List<Floor> normal = parseFloors(cata, false);
 		List<Floor> masterFloors = parseFloors(master, true);
 		int runs = sumFloors(normal) + sumFloors(masterFloors);
 		if (runs == 0) {
-			runs = sumKeyed(Json.object(cata, "times_played")) + sumKeyed(Json.object(master, "times_played"));
+			runs = sumKeyed(object(cata, "times_played")) + sumKeyed(object(master, "times_played"));
 		}
-		JsonObject perks = Json.object(Json.object(member, "player_data"), "perks");
+		JsonObject perks = object(object(member, "player_data"), "perks");
 		Map<String, Integer> classPerks = Map.of(
 			"Healer", (int) num(perks, "heart_of_gold"),
 			"Mage", (int) num(perks, "cold_efficiency"),
@@ -2050,80 +1646,43 @@ public final class ProfileViewer {
 
 	private static List<Floor> parseFloors(JsonObject type, boolean master) {
 		List<Floor> out = new ArrayList<>();
-		JsonObject completions = Json.object(type, "tier_completions");
-		if (completions == null) {
-			completions = Json.object(type, "milestone_completions");
-		}
-		JsonObject bestS = Json.object(type, "fastest_time_s");
-		JsonObject bestSPlus = Json.object(type, "fastest_time_s_plus");
-		int start = master ? 1 : 0;
-		for (int i = start; i <= 7; i++) {
-			String name = master ? "M" + i : (i == 0 ? "E" : "F" + i);
+		JsonObject completions = firstOf(object(type, "tier_completions"), object(type, "milestone_completions"));
+		JsonObject bestS = object(type, "fastest_time_s");
+		JsonObject bestSPlus = object(type, "fastest_time_s_plus");
+		for (int i = master ? 1 : 0; i <= 7; i++) {
+			String name = i == 0 ? "E" : (master ? "M" : "F") + i;
 			out.add(new Floor(name, keyedInt(completions, i), keyedInt(bestS, i), keyedInt(bestSPlus, i)));
 		}
 		return out;
 	}
 
 	private static int sumFloors(List<Floor> floors) {
-		int total = 0;
-		for (Floor floor : floors) {
-			total += floor.completions();
-		}
-		return total;
+		return floors.stream().mapToInt(Floor::completions).sum();
 	}
 
 	private static int sumKeyed(JsonObject object) {
-		if (object == null) {
-			return 0;
-		}
-		int total = 0;
-		for (String key : object.keySet()) {
-			total += (int) num(object, key);
-		}
-		return total;
+		return object == null ? 0 : object.keySet().stream().mapToInt(key -> (int) num(object, key)).sum();
 	}
 
 	private static int keyedInt(JsonObject object, int key) {
-		if (object == null) {
-			return 0;
-		}
-		String raw = String.valueOf(key);
-		if (object.has(raw)) {
-			return (int) num(object, raw);
-		}
-		return (int) num(object, raw + ".0");
-	}
-
-	private static Skill classSkill(JsonObject classes, String key, String name) {
-		return dungeonFrom(name, num(Json.object(classes, key), "experience"), null);
+		return (int) num(object, object != null && object.has(String.valueOf(key)) ? String.valueOf(key) : key + ".0");
 	}
 
 	private static List<Slayer> parseSlayers(JsonObject member, JsonObject soopy) {
-		JsonObject slayer = Json.object(member, "slayer");
-		JsonObject bosses = Json.object(slayer, "slayer_bosses");
-		if (bosses == null) {
-			bosses = Json.object(member, "slayer_bosses");
-		}
-		if (bosses == null) {
-			bosses = slayer;
-		}
-		JsonObject soopySlayer = Json.object(soopy, "slayer");
+		JsonObject slayer = object(member, "slayer");
+		JsonObject bosses = firstOf(object(slayer, "slayer_bosses"), object(member, "slayer_bosses"), slayer);
+		JsonObject soopySlayer = object(soopy, "slayer");
 		List<Slayer> out = new ArrayList<>();
-		out.add(slayer("Zombie", bosses, soopySlayer, "zombie", SLAYER_ZOMBIE));
-		out.add(slayer("Spider", bosses, soopySlayer, "spider", SLAYER_SPIDER));
-		out.add(slayer("Wolf", bosses, soopySlayer, "wolf", SLAYER_WOLF));
-		out.add(slayer("Enderman", bosses, soopySlayer, "enderman", SLAYER_ENDER));
-		out.add(slayer("Blaze", bosses, soopySlayer, "blaze", SLAYER_BLAZE));
-		out.add(slayer("Vampire", bosses, soopySlayer, "vampire", SLAYER_VAMP));
+		for (String name : new String[] {"Zombie", "Spider", "Wolf", "Enderman", "Blaze", "Vampire"}) {
+			String key = name.toLowerCase(Locale.ROOT);
+			out.add(slayer(name, object(bosses, key), object(soopySlayer, key)));
+		}
 		return out;
 	}
 
 	private static Mining parseMining(JsonObject member, JsonObject extra) {
 		JsonObject tree = firstSkillTree(member, extra);
-		JsonObject core = bestCore(miningCore(member), extra == null ? null : miningCore(extra));
-		if (core == null && extra != null) {
-			core = Json.object(extra, "mining_core");
-		}
+		JsonObject core = firstOf(bestCore(miningCore(member), miningCore(extra)), object(extra, "mining_core"));
 		JsonObject nodes = miningNodes(tree);
 		if (!hasPerkLevels(nodes)) {
 			nodes = nodesOf(core);
@@ -2134,24 +1693,24 @@ public final class ProfileViewer {
 			return Mining.empty();
 		}
 		int fromXp = xp > 0d ? skillFrom("HOTM", xp, HOTM_XP, 10).level() : 0;
-		int listed = (int) num(Json.object(extra, "hotm_level"), "level");
+		int listed = (int) num(object(extra, "hotm_level"), "level");
 		int hotm = fromXp > 0 ? fromXp : Math.max(listed, Math.max(hotmFromPerks(perks), inferHotm(core)));
-		if (hotm == 0 && (Json.bool(core, "received_free_tier") || !perks.isEmpty())) {
+		if (hotm == 0 && (bool(core, "received_free_tier") || !perks.isEmpty())) {
 			hotm = 1;
 		}
 		List<Tree> trees = new ArrayList<>();
 		int inUse = 0;
-		JsonObject saved = Json.object(tree, "nodes");
+		JsonObject saved = object(tree, "nodes");
 		for (int slot = 1; saved != null && slot <= 9; slot++) {
 			String key = slot == 1 ? "mining" : "mining_" + slot;
-			JsonObject map = Json.object(saved, key);
+			JsonObject map = object(saved, key);
 			if (!hasPerkLevels(map)) {
 				continue;
 			}
 			if (map == nodes) {
 				inUse = trees.size();
 			}
-			String name = string(Json.object(tree, key), "custom_name");
+			String name = string(object(tree, key), "custom_name");
 			trees.add(new Tree(name.isBlank() ? "Tree " + slot : name, parsePerks(map)));
 		}
 		return new Mining(hotm, powder(core, "mithril"), powder(core, "gemstone"), powder(core, "glacite"), perks, List.copyOf(trees), inUse);
@@ -2159,37 +1718,30 @@ public final class ProfileViewer {
 
 	private static JsonObject firstSkillTree(JsonObject member, JsonObject extra) {
 		JsonObject tree = skillTree(member);
-		return hasPerkLevels(miningNodes(tree)) || num(Json.object(tree, "experience"), "mining") > 0d ? tree : skillTree(extra);
+		return hasPerkLevels(miningNodes(tree)) || num(object(tree, "experience"), "mining") > 0d ? tree : skillTree(extra);
 	}
 
 	private static JsonObject skillTree(JsonObject member) {
-		JsonObject tree = Json.object(member, "skill_tree");
-		if (tree == null) {
-			tree = Json.object(Json.object(member, "player_data"), "skill_tree");
-		}
-		return tree;
+		return firstOf(object(member, "skill_tree"), object(object(member, "player_data"), "skill_tree"));
 	}
 
 	private static JsonObject miningNodes(JsonObject tree) {
-		JsonObject nodes = Json.object(tree, "nodes");
+		JsonObject nodes = object(tree, "nodes");
 		if (nodes == null) {
 			return null;
 		}
-		int slot = (int) num(Json.object(tree, "selected_skill_tree_slot"), "mining");
+		int slot = (int) num(object(tree, "selected_skill_tree_slot"), "mining");
 		String key = slot <= 1 ? "mining" : "mining_" + slot;
-		JsonObject selected = Json.object(nodes, key);
+		JsonObject selected = object(nodes, key);
 		if (hasPerkLevels(selected)) {
 			return selected;
 		}
-		JsonObject best = Json.object(nodes, "mining");
-		int bestCount = perkCount(best);
+		JsonObject best = object(nodes, "mining");
+		long bestCount = perkCount(best);
 		for (String name : nodes.keySet()) {
-			if (name == null || !name.startsWith("mining")) {
-				continue;
-			}
-			JsonObject map = Json.object(nodes, name);
-			int count = perkCount(map);
-			if (count > bestCount) {
+			JsonObject map = object(nodes, name);
+			long count = perkCount(map);
+			if (name.startsWith("mining") && count > bestCount) {
 				best = map;
 				bestCount = count;
 			}
@@ -2198,49 +1750,21 @@ public final class ProfileViewer {
 	}
 
 	private static double miningXp(JsonObject tree, JsonObject core, JsonObject extra) {
-		double xp = num(Json.object(tree, "experience"), "mining");
-		if (xp > 0d) {
-			return xp;
-		}
-		xp = num(core, "experience");
-		if (xp == 0d) {
-			xp = num(core, "hotm_experience");
-		}
-		if (xp == 0d) {
-			xp = num(Json.object(core, "hotm"), "experience");
-		}
-		if (xp == 0d) {
-			xp = num(Json.object(extra, "hotm_level"), "totalExp");
-		}
-		return xp;
+		double xp = num(object(tree, "experience"), "mining");
+		return xp > 0d ? xp : firstNonZero(num(core, "experience"), num(core, "hotm_experience"), num(object(core, "hotm"), "experience"),
+			num(object(extra, "hotm_level"), "totalExp"));
 	}
 
 	private static boolean hasPerkLevels(JsonObject nodes) {
 		return perkCount(nodes) > 0;
 	}
 
-	private static int perkCount(JsonObject nodes) {
-		if (nodes == null) {
-			return 0;
-		}
-		int count = 0;
-		for (String key : nodes.keySet()) {
-			if (key != null && !key.startsWith("toggle") && nodeLevel(nodes, key) > 0) {
-				count++;
-			}
-		}
-		return count;
+	private static long perkCount(JsonObject nodes) {
+		return nodes == null ? 0 : nodes.keySet().stream().filter(key -> !key.startsWith("toggle") && nodeLevel(nodes, key) > 0).count();
 	}
 
 	private static JsonObject nodesOf(JsonObject core) {
-		JsonObject nodes = Json.object(core, "nodes");
-		if (nodes == null) {
-			nodes = Json.object(core, "perks");
-		}
-		if (nodes == null) {
-			nodes = Json.object(Json.object(core, "hotm"), "nodes");
-		}
-		return nodes;
+		return firstOf(object(core, "nodes"), object(core, "perks"), object(object(core, "hotm"), "nodes"));
 	}
 
 	private static JsonObject bestCore(JsonObject primary, JsonObject extra) {
@@ -2250,60 +1774,41 @@ public final class ProfileViewer {
 		if (!validMining(extra)) {
 			return primary;
 		}
-		long primaryScore = powderScore(primary) + (nodesOf(primary) != null ? 1_000_000_000L : 0L);
-		long extraScore = powderScore(extra) + (nodesOf(extra) != null ? 1_000_000_000L : 0L);
-		return extraScore > primaryScore ? extra : primary;
+		return coreScore(extra) > coreScore(primary) ? extra : primary;
 	}
 
-	private static long powderScore(JsonObject core) {
-		return powder(core, "mithril") + powder(core, "gemstone") + powder(core, "glacite");
+	private static long coreScore(JsonObject core) {
+		return powder(core, "mithril") + powder(core, "gemstone") + powder(core, "glacite") + (nodesOf(core) != null ? 1_000_000_000L : 0L);
 	}
 
 	private static int inferHotm(JsonObject core) {
-		if (core == null) {
-			return 0;
-		}
 		long mithril = powder(core, "mithril");
-		long gemstone = powder(core, "gemstone");
 		long glacite = powder(core, "glacite");
 		long mithrilSpent = (long) num(core, "powder_spent_mithril");
-		long gemSpent = (long) num(core, "powder_spent_gemstone");
 		long glaciteSpent = (long) num(core, "powder_spent_glacite");
-		int hotm = 0;
-		if (Json.bool(core, "received_free_tier") || mithril > 0L || mithrilSpent > 0L) {
-			hotm = 1;
-		}
-		if (mithrilSpent >= 3_000L || mithril >= 12_000L) {
-			hotm = Math.max(hotm, 3);
-		}
-		if (mithrilSpent >= 50_000L) {
-			hotm = Math.max(hotm, 5);
+		if (glaciteSpent >= 50_000L || glacite >= 1_000_000L) {
+			return 10;
 		}
 		if (glacite > 0L || glaciteSpent > 0L) {
-			hotm = Math.max(hotm, 7);
+			return 7;
 		}
-		if (glaciteSpent >= 50_000L || glacite >= 1_000_000L) {
-			hotm = Math.max(hotm, 10);
+		if (mithrilSpent >= 50_000L) {
+			return 5;
 		}
-		return hotm;
+		if (mithrilSpent >= 3_000L || mithril >= 12_000L) {
+			return 3;
+		}
+		return bool(core, "received_free_tier") || mithril > 0L || mithrilSpent > 0L ? 1 : 0;
 	}
 
 	private static JsonObject miningCore(JsonObject member) {
-		JsonObject core = Json.object(member, "mining_core");
-		if (validMining(core)) {
-			return core;
-		}
-		core = Json.object(Json.object(member, "player_data"), "mining_core");
-		if (validMining(core)) {
-			return core;
-		}
-		core = Json.object(member, "hotm");
-		if (validMining(core)) {
-			return core;
-		}
-		core = Json.object(Json.object(member, "player_data"), "hotm");
-		if (validMining(core)) {
-			return core;
+		JsonObject data = object(member, "player_data");
+		for (String key : new String[] {"mining_core", "hotm"}) {
+			for (JsonObject parent : new JsonObject[] {member, data}) {
+				if (validMining(object(parent, key))) {
+					return object(parent, key);
+				}
+			}
 		}
 		return findMining(member, 0);
 	}
@@ -2318,13 +1823,13 @@ public final class ProfileViewer {
 			return null;
 		}
 		for (String key : object.keySet()) {
-			JsonObject child = Json.object(object, key);
+			JsonObject child = object(object, key);
 			if (validMining(child) && ("mining_core".equals(key) || "hotm".equals(key) || child.has("nodes") || child.has("powder_mithril"))) {
 				return child;
 			}
 		}
 		for (String key : object.keySet()) {
-			JsonObject found = findMining(Json.object(object, key), depth + 1);
+			JsonObject found = findMining(object(object, key), depth + 1);
 			if (found != null) {
 				return found;
 			}
@@ -2334,37 +1839,13 @@ public final class ProfileViewer {
 
 	private static long powder(JsonObject core, String kind) {
 		// All powder ever earned: what the tree has spent is part of it, not on top.
-		long earned = (long) num(core, "powder_" + kind);
-		if (earned > 0L) {
-			return earned;
-		}
-		long total = (long) num(core, "powder_" + kind + "_total");
-		if (total > 0L) {
-			return total;
-		}
-		JsonObject nested = Json.object(Json.object(core, "powder"), kind);
-		total = (long) (num(nested, "available") + num(nested, "spent"));
-		if (total > 0L) {
-			return total;
-		}
-		return (long) num(nested, "total");
+		JsonObject nested = object(object(core, "powder"), kind);
+		return (long) firstPositive((long) num(core, "powder_" + kind), (long) num(core, "powder_" + kind + "_total"),
+			(long) (num(nested, "available") + num(nested, "spent")), num(nested, "total"));
 	}
 
 	private static int hotmFromPerks(List<Perk> perks) {
-		int best = 0;
-		if (perks == null) {
-			return 0;
-		}
-		for (Perk perk : perks) {
-			if (perk == null || perk.level() <= 0) {
-				continue;
-			}
-			Integer tier = HOTM_TIER.get(normPerk(perk.id()));
-			if (tier != null) {
-				best = Math.max(best, tier);
-			}
-		}
-		return best;
+		return perks.stream().mapToInt(perk -> HOTM_TIER.getOrDefault(perk.id(), 0)).max().orElse(0);
 	}
 
 	private static List<Perk> parsePerks(JsonObject nodes) {
@@ -2373,153 +1854,67 @@ public final class ProfileViewer {
 			return out;
 		}
 		for (String key : nodes.keySet()) {
-			if (key == null || key.startsWith("toggle") || key.endsWith("_toggle")) {
-				continue;
-			}
 			int level = nodeLevel(nodes, key);
-			if (level <= 0) {
-				continue;
+			if (level > 0 && !key.startsWith("toggle") && !key.endsWith("_toggle")) {
+				out.add(new Perk(normPerk(key), level));
 			}
-			out.add(new Perk(normPerk(key), pretty(key), level));
 		}
 		return List.copyOf(out);
 	}
 
 	private static int nodeLevel(JsonObject nodes, String key) {
-		if (nodes == null || key == null || !nodes.has(key)) {
-			return 0;
-		}
-		JsonElement value = nodes.get(key);
-		if (value == null || value.isJsonNull()) {
-			return 0;
-		}
-		if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
-			return value.getAsBoolean() ? 1 : 0;
-		}
-		return (int) num(nodes, key);
+		return nodes.get(key) instanceof JsonPrimitive value && value.isBoolean() ? (value.getAsBoolean() ? 1 : 0) : (int) num(nodes, key);
 	}
 
-	private static Farming parseFarming(JsonObject member, JsonObject gardenApi) {
-		JsonObject nested = Json.object(member, "garden_player_data");
-		if (nested == null) {
-			nested = Json.object(member, "garden");
-		}
-		JsonObject garden = gardenApi != null ? gardenApi : nested;
-		int visitors = (int) num(garden, "uniqueVisitors");
-		if (visitors == 0) {
-			visitors = (int) num(Json.object(garden, "commission_data"), "unique_npcs_served");
-		}
-		if (visitors == 0) {
-			visitors = (int) num(Json.object(nested, "commission_data"), "unique_npcs_served");
-		}
-		if (visitors == 0) {
-			visitors = (int) num(garden, "unique_visitors");
-		}
-		int level = (int) num(garden, "gardenLevel");
-		if (level <= 0) {
-			double gardenXp = num(garden, "experience");
-			if (gardenXp == 0d) {
-				gardenXp = num(garden, "garden_experience");
-			}
-			if (gardenXp == 0d) {
-				gardenXp = num(nested, "garden_experience");
-			}
-			level = skillFrom("Garden", gardenXp, GARDEN_XP, 15).level();
-		}
-		JsonObject resources = Json.object(garden, "crops");
-		if (resources == null) {
-			resources = Json.object(garden, "resources_collected");
-		}
-		if (resources == null) {
-			resources = Json.object(nested, "resources_collected");
-		}
-		List<Crop> crops = new ArrayList<>();
-		crops.add(crop("Wheat", CROP_WHEAT, cropAmount(resources, "wheat", "WHEAT")));
-		crops.add(crop("Carrot", CROP_CARROT, cropAmount(resources, "carrot", "CARROT_ITEM", "CARROT")));
-		crops.add(crop("Potato", CROP_CARROT, cropAmount(resources, "potato", "POTATO_ITEM", "POTATO")));
-		crops.add(crop("Pumpkin", CROP_WHEAT, cropAmount(resources, "pumpkin", "PUMPKIN")));
-		crops.add(crop("Melon", CROP_MELON, cropAmount(resources, "melon", "MELON", "MELON_SLICE")));
-		crops.add(crop("Mushroom", CROP_WHEAT, cropAmount(resources, "mushroom", "MUSHROOM_COLLECTION", "MUSHROOM")));
-		crops.add(crop("Cocoa", CROP_WART, cropAmount(resources, "cocoaBeans", "cocoa_beans", "INK_SACK:3", "COCOA")));
-		crops.add(crop("Cactus", CROP_CANE, cropAmount(resources, "cactus", "CACTUS")));
-		crops.add(crop("Cane", CROP_CANE, cropAmount(resources, "sugarCane", "sugar_cane", "SUGAR_CANE")));
-		crops.add(crop("Wart", CROP_WART, cropAmount(resources, "netherWart", "nether_wart", "NETHER_STALK", "NETHER_WART")));
-		return new Farming(visitors, level, List.copyOf(crops));
+	/** Harvests by crop, under the names of {@link GardenFishing#CROPS}. */
+	private static Map<String, Crop> parseCrops(JsonObject member) {
+		JsonObject garden = firstOf(object(member, "garden_player_data"), object(member, "garden"));
+		JsonObject resources = firstOf(object(garden, "crops"), object(garden, "resources_collected"));
+		return Map.of(
+			"Wheat", crop(CROP_WHEAT, resources, "wheat", "WHEAT"),
+			"Carrot", crop(CROP_CARROT, resources, "carrot", "CARROT_ITEM", "CARROT"),
+			"Potato", crop(CROP_CARROT, resources, "potato", "POTATO_ITEM", "POTATO"),
+			"Pumpkin", crop(CROP_WHEAT, resources, "pumpkin", "PUMPKIN"),
+			"Melon", crop(CROP_MELON, resources, "melon", "MELON", "MELON_SLICE"),
+			"Mushroom", crop(CROP_WHEAT, resources, "mushroom", "MUSHROOM_COLLECTION", "MUSHROOM"),
+			"Cocoa Beans", crop(CROP_WART, resources, "cocoaBeans", "cocoa_beans", "INK_SACK:3", "COCOA"),
+			"Cactus", crop(CROP_CANE, resources, "cactus", "CACTUS"),
+			"Sugar Cane", crop(CROP_CANE, resources, "sugarCane", "sugar_cane", "SUGAR_CANE"),
+			"Nether Wart", crop(CROP_WART, resources, "netherWart", "nether_wart", "NETHER_STALK", "NETHER_WART")
+		);
 	}
 
-	private static long cropAmount(JsonObject resources, String... keys) {
-		if (resources == null) {
-			return 0L;
-		}
+	private static Crop crop(long[] table, JsonObject resources, String... keys) {
+		long amount = 0L;
 		for (String key : keys) {
-			if (key == null || key.isBlank()) {
-				continue;
-			}
-			double amount = num(resources, key);
-			if (amount == 0d) {
-				amount = num(resources, key.toUpperCase(Locale.ROOT));
-			}
-			if (amount == 0d) {
-				amount = num(resources, key.toLowerCase(Locale.ROOT));
-			}
-			if (amount > 0d) {
-				return (long) amount;
-			}
-		}
-		return 0L;
-	}
-
-	private static Crop crop(String name, long[] table, long amount) {
-		int cap = table.length - 1;
-		int level = 0;
-		for (int i = 1; i < table.length; i++) {
-			if (amount >= table[i]) {
-				level = i;
-			} else {
+			double found = firstNonZero(num(resources, key), num(resources, key.toUpperCase(Locale.ROOT)), num(resources, key.toLowerCase(Locale.ROOT)));
+			if (found > 0d) {
+				amount = (long) found;
 				break;
 			}
 		}
-		float progress = 1f;
-		if (level < cap) {
-			double from = table[level];
-			double to = table[level + 1];
-			progress = to <= from ? 1f : (float) Math.max(0d, Math.min(1d, (amount - from) / (to - from)));
-		}
-		return new Crop(name, amount, level, cap, progress);
+		return new Crop(amount, skillFrom("Crop", amount, table, table.length - 1).level());
+	}
+
+	/** Running totals of a crop's 46 milestones; the last of these steps goes on to the end. */
+	private static long[] milestones(long... steps) {
+		long[] all = Arrays.copyOf(steps, 46);
+		Arrays.fill(all, steps.length, all.length, steps[steps.length - 1]);
+		return Utils.cumulative(all);
 	}
 
 	private static List<Pet> parsePets(JsonObject member) {
 		List<Pet> out = new ArrayList<>();
-		JsonArray pets = Json.array(Json.object(member, "pets_data"), "pets");
-		if (pets == null) {
-			pets = Json.array(member, "pets");
-		}
-		if (pets == null) {
-			return out;
-		}
-		for (JsonElement element : pets) {
-			if (element == null || !element.isJsonObject()) {
-				continue;
-			}
-			JsonObject pet = element.getAsJsonObject();
+		for (JsonObject pet : objects(firstOf(array(object(member, "pets_data"), "pets"), array(member, "pets")))) {
 			String type = string(pet, "type");
 			if (type.isBlank()) {
 				continue;
 			}
-			String tier = pretty(string(pet, "tier"));
-			int level = SkyblockPetLore.level(type, string(pet, "tier"), num(pet, "exp"));
-			String held = string(pet, "heldItem");
-			int candy = (int) num(pet, "candyUsed");
-			out.add(new Pet(pretty(type), type, tier, level, Json.bool(pet, "active"), held, candy, string(pet, "skin"), string(pet, "uniqueId")));
-			int rarity = switch (string(pet, "tier").toUpperCase(Locale.ROOT)) {
-				case "UNCOMMON" -> 1;
-				case "RARE" -> 2;
-				case "EPIC" -> 3;
-				case "LEGENDARY" -> 4;
-				case "MYTHIC" -> 5;
-				default -> 0;
-			};
-			SkyblockLore.request(type.toUpperCase(Locale.ROOT).replace(' ', '_') + ";" + rarity);
+			String tier = string(pet, "tier");
+			int level = SkyblockPetLore.level(type, tier, num(pet, "exp"));
+			out.add(new Pet(pretty(type), type, pretty(tier), level, bool(pet, "active"), string(pet, "heldItem"),
+				(int) num(pet, "candyUsed"), string(pet, "skin"), string(pet, "uniqueId")));
+			SkyblockLore.request(type.toUpperCase(Locale.ROOT).replace(' ', '_') + ";" + Utils.petTierIndex(tier));
 		}
 		out.sort(Comparator.comparing((Pet pet) -> !pet.active()).thenComparing(Pet::name));
 		return out;
@@ -2527,84 +1922,44 @@ public final class ProfileViewer {
 
 	private static List<Collection> parseCollections(JsonObject member) {
 		List<Collection> out = new ArrayList<>();
-		JsonObject collection = Json.object(member, "collection");
-		if (collection == null) {
-			collection = Json.object(member, "collections");
-		}
-		if (collection == null) {
-			collection = Json.object(Json.object(member, "player_data"), "collection");
-		}
+		JsonObject collection = firstOf(object(member, "collection"), object(member, "collections"),
+			object(object(member, "player_data"), "collection"));
 		if (collection == null) {
 			return out;
 		}
-		for (Map.Entry<String, JsonElement> entry : collection.entrySet()) {
-			String id = entry.getKey();
-			if (id == null || id.isBlank() || "unlocked_coll_tiers".equalsIgnoreCase(id)) {
-				continue;
-			}
-			long amount = collectionAmount(entry.getValue());
-			if (amount <= 0L) {
+		for (String id : collection.keySet()) {
+			long amount = collectionAmount(collection, id);
+			if (amount <= 0L || id.isBlank() || "unlocked_coll_tiers".equalsIgnoreCase(id)) {
 				continue;
 			}
 			CollectionDef def = collectionDef(id);
 			out.add(new Collection(id, itemName(id), def.type(), amount, def.max() > 0L && amount >= def.max()));
 		}
 		out.sort(Comparator
-			.comparingInt((Collection row) -> collectionTypeOrder(row.type()))
+			.comparingInt((Collection row) -> COLLECTION_TYPES.indexOf(row.type()))
 			.thenComparing(Comparator.comparingLong(Collection::amount).reversed()));
 		return out;
 	}
 
 	private static CollectionDef collectionDef(String id) {
-		if (id == null || id.isBlank()) {
-			return CollectionDef.NONE;
-		}
-		String key = id.trim().toUpperCase(Locale.ROOT);
-		CollectionDef def = COLLECTION_DEFS.get(key);
-		if (def != null) {
-			return def;
-		}
-		def = COLLECTION_DEFS.get(key.replace('-', ':'));
-		if (def != null) {
-			return def;
-		}
-		return switch (key) {
-			case "MUSHROOM", "RED_MUSHROOM", "BROWN_MUSHROOM" -> COLLECTION_DEFS.getOrDefault("MUSHROOM_COLLECTION", CollectionDef.NONE);
-			case "GEMSTONE", "GEMSTONES" -> COLLECTION_DEFS.getOrDefault("GEMSTONE_COLLECTION", CollectionDef.NONE);
-			case "MITHRIL" -> COLLECTION_DEFS.getOrDefault("MITHRIL_ORE", CollectionDef.NONE);
-			case "NETHER_WART", "NETHERWART" -> COLLECTION_DEFS.getOrDefault("NETHER_STALK", CollectionDef.NONE);
-			case "COCOA", "COCOA_BEANS" -> COLLECTION_DEFS.getOrDefault("INK_SACK:3", CollectionDef.NONE);
-			case "LAPIS", "LAPIS_LAZULI" -> COLLECTION_DEFS.getOrDefault("INK_SACK:4", CollectionDef.NONE);
-			case "GUNPOWDER" -> COLLECTION_DEFS.getOrDefault("SULPHUR", CollectionDef.NONE);
-			default -> CollectionDef.NONE;
-		};
-	}
-
-	private static int collectionTypeOrder(String type) {
-		if (type == null) {
-			return COLLECTION_TYPES.length;
-		}
-		for (int i = 0; i < COLLECTION_TYPES.length; i++) {
-			if (COLLECTION_TYPES[i].equals(type)) {
-				return i;
-			}
-		}
-		return COLLECTION_TYPES.length;
+		String key = id.trim().toUpperCase(Locale.ROOT).replace('-', ':');
+		return COLLECTION_DEFS.getOrDefault(switch (key) {
+			case "MUSHROOM", "RED_MUSHROOM", "BROWN_MUSHROOM" -> "MUSHROOM_COLLECTION";
+			case "GEMSTONE", "GEMSTONES" -> "GEMSTONE_COLLECTION";
+			case "MITHRIL" -> "MITHRIL_ORE";
+			case "NETHER_WART", "NETHERWART" -> "NETHER_STALK";
+			case "COCOA", "COCOA_BEANS" -> "INK_SACK:3";
+			case "LAPIS", "LAPIS_LAZULI" -> "INK_SACK:4";
+			case "GUNPOWDER" -> "SULPHUR";
+			default -> key;
+		}, CollectionDef.NONE);
 	}
 
 	private static Map<String, CollectionDef> collectionDefs() {
 		Map<String, CollectionDef> out = new HashMap<>();
 		for (String line : COLLECTION_META) {
 			String[] bits = line.split("\\|", 3);
-			if (bits.length < 3) {
-				continue;
-			}
-			long max = 0L;
-			try {
-				max = Long.parseLong(bits[2]);
-			} catch (NumberFormatException ignored) {
-			}
-			out.put(bits[1], new CollectionDef(bits[0], max));
+			out.put(bits[1], new CollectionDef(bits[0], Long.parseLong(bits[2])));
 		}
 		return out;
 	}
@@ -2613,111 +1968,56 @@ public final class ProfileViewer {
 		static final CollectionDef NONE = new CollectionDef("OTHER", 0L);
 	}
 
-	private static long collectionAmount(JsonElement value) {
-		if (value == null || value.isJsonNull()) {
-			return 0L;
-		}
-		if (value.isJsonPrimitive()) {
-			return Math.max(0L, (long) num(value.getAsJsonPrimitive()));
-		}
-		if (!value.isJsonObject()) {
-			return 0L;
-		}
-		JsonObject object = value.getAsJsonObject();
-		double amount = num(object, "amount");
-		if (amount <= 0d) {
-			amount = num(object, "collected");
-		}
-		if (amount <= 0d) {
-			amount = num(object, "collection");
-		}
-		if (amount <= 0d) {
-			amount = num(object, "total");
-		}
-		return Math.max(0L, (long) amount);
+	private static long collectionAmount(JsonObject collection, String id) {
+		JsonObject object = object(collection, id);
+		return Math.max(0L, (long) (object == null ? num(collection, id)
+			: firstPositive(num(object, "amount"), num(object, "collected"), num(object, "collection"), num(object, "total"))));
 	}
 
 	private static JsonElement bagOf(JsonObject inventory, JsonObject member, String name) {
-		JsonObject bags = Json.object(inventory, "bag_contents");
-		if (bags == null) {
-			bags = Json.object(member, "bag_contents");
-		}
-		if (bags != null && bags.has(name)) {
-			return bags.get(name);
-		}
-		return first(inventory, member, name);
+		JsonObject bags = firstOf(object(inventory, "bag_contents"), object(member, "bag_contents"));
+		return bags != null && bags.has(name) ? bags.get(name) : first(inventory, member, name);
 	}
 
 	private static JsonElement first(JsonObject primary, JsonObject fallback, String key) {
-		if (primary != null && primary.has(key)) {
-			return primary.get(key);
-		}
-		if (fallback != null && fallback.has(key)) {
-			return fallback.get(key);
-		}
-		if (primary != null && primary.has(key + "_data")) {
-			return primary.get(key + "_data");
-		}
-		if (fallback != null && fallback.has(key + "_data")) {
-			return fallback.get(key + "_data");
+		for (String name : new String[] {key, key + "_data"}) {
+			for (JsonObject parent : new JsonObject[] {primary, fallback}) {
+				if (parent != null && parent.has(name)) {
+					return parent.get(name);
+				}
+			}
 		}
 		return null;
 	}
 
 	private static List<Bag> parseEnder(JsonObject inventory, JsonObject member) {
-		JsonElement element = first(inventory, member, "ender_chest_contents");
-		if (element == null) {
-			element = first(inventory, member, "enderchest_contents");
-		}
-		if (element == null) {
-			element = named(inventory, member, "ender_chest", "enderchest");
-		}
-		Bag all = parseBag("Ender Chest", element, 9, 45);
-		if (all.vacant()) {
-			return List.of();
-		}
-		return paginate(all, 45, "Ender");
+		Bag all = parseBag("Ender Chest", firstOf(first(inventory, member, "ender_chest_contents"), first(inventory, member, "enderchest_contents"),
+			named(inventory, member, "ender_chest", "enderchest")), 9, 45);
+		return all.vacant() ? List.of() : paginate(all, 45, "Ender");
 	}
 
 	private static List<Bag> parseBackpacks(JsonObject inventory, JsonObject member) {
 		List<Bag> out = new ArrayList<>();
-		JsonObject bags = Json.object(inventory, "backpack_contents");
-		if (bags == null) {
-			bags = Json.object(member, "backpack_contents");
-		}
-		if (bags == null) {
-			bags = Json.object(inventory, "backpacks");
-		}
-		if (bags == null) {
-			bags = Json.object(member, "backpacks");
-		}
+		JsonObject bags = firstOf(object(inventory, "backpack_contents"), object(member, "backpack_contents"),
+			object(inventory, "backpacks"), object(member, "backpacks"));
 		if (bags != null) {
 			List<String> keys = new ArrayList<>(bags.keySet());
-			keys.sort((a, b) -> Integer.compare(indexKey(a), indexKey(b)));
-			int n = 1;
+			keys.sort(Comparator.comparingInt(ProfileViewer::indexKey));
 			for (String key : keys) {
-				if (key != null && key.toLowerCase(Locale.ROOT).contains("icon")) {
-					continue;
-				}
-				Bag bag = parseBag("Backpack " + n, bags.get(key), 9, 45);
-				if (!bag.vacant()) {
-					out.add(bag);
-					n++;
+				if (!key.toLowerCase(Locale.ROOT).contains("icon")) {
+					addBackpack(out, bags.get(key));
 				}
 			}
 		}
 		if (out.isEmpty()) {
-			for (JsonObject parent : new JsonObject[]{inventory, member}) {
+			for (JsonObject parent : new JsonObject[] {inventory, member}) {
 				if (parent == null) {
 					continue;
 				}
 				for (String key : parent.keySet()) {
-					if (!backpackKey(key)) {
-						continue;
-					}
-					Bag bag = parseBag("Backpack " + (out.size() + 1), parent.get(key), 9, 45);
-					if (!bag.vacant()) {
-						out.add(bag);
+					String lower = key.toLowerCase(Locale.ROOT);
+					if (lower.contains("backpack") && lower.contains("content") && !lower.contains("icon")) {
+						addBackpack(out, parent.get(key));
 					}
 				}
 			}
@@ -2725,8 +2025,15 @@ public final class ProfileViewer {
 		return out;
 	}
 
+	private static void addBackpack(List<Bag> out, JsonElement element) {
+		Bag bag = parseBag("Backpack " + (out.size() + 1), element, 9, 45);
+		if (!bag.vacant()) {
+			out.add(bag);
+		}
+	}
+
 	private static JsonElement named(JsonObject primary, JsonObject fallback, String... needles) {
-		for (JsonObject parent : new JsonObject[]{primary, fallback}) {
+		for (JsonObject parent : new JsonObject[] {primary, fallback}) {
 			if (parent == null) {
 				continue;
 			}
@@ -2742,25 +2049,10 @@ public final class ProfileViewer {
 		return null;
 	}
 
-	private static boolean backpackKey(String key) {
-		if (key == null) {
-			return false;
-		}
-		String lower = key.toLowerCase(Locale.ROOT);
-		if (lower.contains("icon")) {
-			return false;
-		}
-		return lower.contains("backpack_contents")
-			|| lower.contains("backpack_content")
-			|| (lower.contains("backpack") && lower.contains("content"));
-	}
-
 	private static int indexKey(String key) {
-		if (key == null) {
-			return Integer.MAX_VALUE;
-		}
+		String digits = key.replaceAll("[^0-9]", "");
 		try {
-			return Integer.parseInt(key.replaceAll("[^0-9]", "").isBlank() ? "999" : key.replaceAll("[^0-9]", ""));
+			return digits.isEmpty() ? 999 : Integer.parseInt(digits);
 		} catch (NumberFormatException ignored) {
 			return Integer.MAX_VALUE;
 		}
@@ -2772,12 +2064,10 @@ public final class ProfileViewer {
 			return List.of(new Bag(label, bag.columns(), bag.slots()));
 		}
 		List<Bag> pages = new ArrayList<>();
-		int pagesN = (int) Math.ceil(size / (double) pageSize);
-		for (int p = 0; p < pagesN; p++) {
+		for (int p = 0; p * pageSize < size; p++) {
 			List<SlotItem> slice = new ArrayList<>();
 			for (int i = 0; i < pageSize; i++) {
-				SlotItem item = bag.at(p * pageSize + i);
-				slice.add(item.at(i));
+				slice.add(bag.at(p * pageSize + i).at(i));
 			}
 			pages.add(new Bag(label + " " + (p + 1), bag.columns(), List.copyOf(slice)));
 		}
@@ -2789,12 +2079,10 @@ public final class ProfileViewer {
 			return Bag.empty(name, columns, fallbackSize);
 		}
 		CompoundTag tag = readNbt(Json.data(element));
-		if (tag == null && element.isJsonObject()) {
-			tag = readNbt(Json.data(element.getAsJsonObject().get("data")));
+		if (tag == null && element instanceof JsonObject object) {
+			tag = readNbt(Json.data(object.get("data")));
 		}
-		List<SlotItem> raw = parseSlotList(tag);
-		int size = paddedSize(raw, fallbackSize, columns);
-		return new Bag(name, columns, padSlots(raw, size));
+		return new Bag(name, columns, padSlots(parseSlotList(tag), fallbackSize, columns));
 	}
 
 	private static List<SlotItem> parseSlotList(CompoundTag root) {
@@ -2802,13 +2090,7 @@ public final class ProfileViewer {
 		if (root == null) {
 			return out;
 		}
-		Tag items = root.get("i");
-		if (items == null) {
-			items = root.get("Items");
-		}
-		if (items == null) {
-			items = root.get("items");
-		}
+		Tag items = firstOf(root.get("i"), root.get("Items"), root.get("items"));
 		if (items == null && looksLikeItem(root)) {
 			SlotItem item = slotItem(root, 0);
 			if (!item.empty()) {
@@ -2825,13 +2107,11 @@ public final class ProfileViewer {
 			return out;
 		}
 		for (int i = 0; i < list.size() && i < 512; i++) {
-			Tag child = list.get(i);
-			if (!(child instanceof CompoundTag compound) || compound.isEmpty()) {
-				continue;
-			}
-			SlotItem item = slotItem(compound, i);
-			if (!item.empty()) {
-				out.add(item);
+			if (list.get(i) instanceof CompoundTag compound) {
+				SlotItem item = slotItem(compound, i);
+				if (!item.empty()) {
+					out.add(item);
+				}
 			}
 		}
 		return out;
@@ -2843,25 +2123,28 @@ public final class ProfileViewer {
 		}
 		int slot = index;
 		if (compound.contains("Slot")) {
-			slot = (int) num(compound, "Slot");
+			slot = (int) compound.getDoubleOr("Slot", 0d);
 		} else if (compound.contains("slot")) {
-			slot = (int) num(compound, "slot");
+			slot = (int) compound.getDoubleOr("slot", 0d);
 		}
-		String id = itemId(compound);
-		List<String> lore = itemLore(compound);
-		String name = itemDisplayName(compound);
+		CompoundTag extra = extraAttributes(compound);
+		String id = extra.getStringOr("id", "");
+		if (id.isBlank()) {
+			id = compound.getStringOr("id", "");
+		}
+		String name = display(compound).getStringOr("Name", "");
+		name = unwrapText(name.isBlank() ? components(compound).getStringOr("minecraft:custom_name", "") : name);
 		if (name.isBlank()) {
 			name = itemLabel(compound);
 		}
-		if ((id == null || id.isBlank()) && (name == null || name.isBlank())) {
+		if (id.isBlank() && name.isBlank()) {
 			return SlotItem.empty(slot);
 		}
-		int count = Math.max(1, (int) num(compound, "Count"));
-		if (count == 1) {
-			count = Math.max(1, (int) num(compound, "count"));
+		int count = (int) compound.getDoubleOr("Count", 0d);
+		if (count <= 1) {
+			count = Math.max(1, (int) compound.getDoubleOr("count", 0d));
 		}
-		String valueId = valueId(id == null ? "" : id, extraAttributes(compound));
-		return new SlotItem(slot, id == null ? "" : id, name, count, lore, valueId, look(compound));
+		return new SlotItem(slot, id, name, count, itemLore(compound), valueId(id, extra), look(compound));
 	}
 
 	private static Look look(CompoundTag item) {
@@ -2907,57 +2190,35 @@ public final class ProfileViewer {
 	}
 
 	private static CompoundTag extraAttributes(CompoundTag tag) {
-		CompoundTag extra = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("ExtraAttributes");
-		if (extra.isEmpty()) {
-			extra = tag.getCompoundOrEmpty("ExtraAttributes");
-		}
-		if (extra.isEmpty()) {
-			extra = tag.getCompoundOrEmpty("components").getCompoundOrEmpty("minecraft:custom_data");
-		}
-		if (extra.isEmpty()) {
-			extra = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("components").getCompoundOrEmpty("minecraft:custom_data");
-		}
-		return extra;
+		CompoundTag inner = tag.getCompoundOrEmpty("tag");
+		return firstFilled(inner.getCompoundOrEmpty("ExtraAttributes"), tag.getCompoundOrEmpty("ExtraAttributes"),
+			tag.getCompoundOrEmpty("components").getCompoundOrEmpty("minecraft:custom_data"),
+			inner.getCompoundOrEmpty("components").getCompoundOrEmpty("minecraft:custom_data"));
 	}
 
-	private static String itemId(CompoundTag tag) {
-		CompoundTag extra = extraAttributes(tag);
-		String id = extra.getStringOr("id", "");
-		if (!id.isBlank()) {
-			return id;
-		}
-		return tag.getStringOr("id", "");
+	private static CompoundTag display(CompoundTag tag) {
+		return firstFilled(tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("display"), tag.getCompoundOrEmpty("display"));
 	}
 
-	private static String itemDisplayName(CompoundTag tag) {
-		CompoundTag display = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("display");
-		if (display.isEmpty()) {
-			display = tag.getCompoundOrEmpty("display");
-		}
-		String name = display.getStringOr("Name", "");
-		if (name.isBlank()) {
-			CompoundTag components = tag.getCompoundOrEmpty("components");
-			if (components.isEmpty()) {
-				components = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("components");
+	private static CompoundTag components(CompoundTag tag) {
+		return firstFilled(tag.getCompoundOrEmpty("components"), tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("components"));
+	}
+
+	/** The first tag with something in it, else the last one. */
+	private static CompoundTag firstFilled(CompoundTag... tags) {
+		for (CompoundTag tag : tags) {
+			if (!tag.isEmpty()) {
+				return tag;
 			}
-			name = components.getStringOr("minecraft:custom_name", "");
 		}
-		return unwrapText(name);
+		return tags[tags.length - 1];
 	}
 
 	private static List<String> itemLore(CompoundTag tag) {
 		List<String> out = new ArrayList<>();
-		CompoundTag display = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("display");
-		if (display.isEmpty()) {
-			display = tag.getCompoundOrEmpty("display");
-		}
-		addLore(out, display.get("Lore"));
+		addLore(out, display(tag).get("Lore"));
 		if (out.isEmpty()) {
-			CompoundTag components = tag.getCompoundOrEmpty("components");
-			if (components.isEmpty()) {
-				components = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("components");
-			}
-			addLore(out, components.get("minecraft:lore"));
+			addLore(out, components(tag).get("minecraft:lore"));
 		}
 		return List.copyOf(out);
 	}
@@ -2967,24 +2228,15 @@ public final class ProfileViewer {
 			return;
 		}
 		for (int i = 0; i < list.size() && out.size() < 64; i++) {
-			Tag line = list.get(i);
-			if (line == null) {
-				out.add("");
-				continue;
-			}
-			out.add(unwrapText(line.asString().orElse("")));
+			out.add(unwrapText(list.get(i).asString().orElse("")));
 		}
 	}
 
 	private static String unwrapText(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return "";
-		}
 		String text = raw.trim();
 		if (text.startsWith("{") && text.contains("\"text\"")) {
 			try {
-				JsonElement element = JsonParser.parseString(text);
-				return unwrapJson(element);
+				return unwrapJson(JsonParser.parseString(text));
 			} catch (Exception ignored) {
 			}
 		}
@@ -2995,96 +2247,68 @@ public final class ProfileViewer {
 	}
 
 	private static String unwrapJson(JsonElement element) {
-		if (element == null || element.isJsonNull()) {
-			return "";
-		}
 		if (element.isJsonPrimitive()) {
 			return element.getAsString();
 		}
-		if (element.isJsonArray()) {
-			StringBuilder out = new StringBuilder();
-			for (JsonElement child : element.getAsJsonArray()) {
+		StringBuilder out = new StringBuilder();
+		if (element instanceof JsonArray array) {
+			for (JsonElement child : array) {
 				out.append(unwrapJson(child));
 			}
-			return out.toString();
-		}
-		if (!element.isJsonObject()) {
-			return "";
-		}
-		JsonObject object = element.getAsJsonObject();
-		StringBuilder out = new StringBuilder();
-		if (object.has("text")) {
+		} else if (element instanceof JsonObject object) {
 			out.append(string(object, "text"));
-		}
-		if (object.has("extra") && object.get("extra").isJsonArray()) {
-			for (JsonElement child : object.getAsJsonArray("extra")) {
-				out.append(unwrapJson(child));
+			if (object.get("extra") instanceof JsonArray extra) {
+				out.append(unwrapJson(extra));
 			}
 		}
 		return out.toString();
 	}
 
 	private static String valueId(String id, CompoundTag extra) {
-		String raw = id == null ? "" : id.trim();
-		if (extra != null && !extra.isEmpty()) {
-			if ("ENCHANTED_BOOK".equalsIgnoreCase(raw) || "minecraft:enchanted_book".equalsIgnoreCase(raw)) {
-				CompoundTag enchants = extra.getCompoundOrEmpty("enchantments");
-				String best = "";
-				int bestLevel = -1;
-				for (String key : enchants.keySet()) {
-					int level = (int) num(enchants, key);
-					if (level >= bestLevel && key != null && !key.isBlank()) {
-						bestLevel = level;
-						best = "ENCHANTMENT_" + key.toUpperCase(Locale.ROOT) + ";" + level;
-					}
-				}
-				if (!best.isBlank()) {
-					return best;
+		String raw = id.trim();
+		if ("ENCHANTED_BOOK".equalsIgnoreCase(raw) || "minecraft:enchanted_book".equalsIgnoreCase(raw)) {
+			CompoundTag enchants = extra.getCompoundOrEmpty("enchantments");
+			String best = "";
+			int bestLevel = -1;
+			for (String key : enchants.keySet()) {
+				int level = (int) enchants.getDoubleOr(key, 0d);
+				if (level >= bestLevel && !key.isBlank()) {
+					bestLevel = level;
+					best = "ENCHANTMENT_" + key.toUpperCase(Locale.ROOT) + ";" + level;
 				}
 			}
-			String petInfo = extra.getStringOr("petInfo", "");
-			if (!petInfo.isBlank()) {
-				try {
-					JsonObject pet = JsonParser.parseString(petInfo).getAsJsonObject();
-					String type = string(pet, "type");
-					if (!type.isBlank()) {
-						return type.toUpperCase(Locale.ROOT) + ";" + Utils.petTierIndex(string(pet, "tier"));
-					}
-				} catch (Exception ignored) {
+			if (!best.isEmpty()) {
+				return best;
+			}
+		}
+		String petInfo = extra.getStringOr("petInfo", "");
+		if (!petInfo.isBlank()) {
+			try {
+				JsonObject pet = JsonParser.parseString(petInfo).getAsJsonObject();
+				String type = string(pet, "type");
+				if (!type.isBlank()) {
+					return type.toUpperCase(Locale.ROOT) + ";" + Utils.petTierIndex(string(pet, "tier"));
 				}
+			} catch (Exception ignored) {
 			}
 		}
 		return raw;
 	}
 
-	private static int paddedSize(List<SlotItem> raw, int fallback, int columns) {
-		int max = -1;
+	/** One item per slot, as many as the items need but at least {@code fallback} and only full rows. */
+	private static List<SlotItem> padSlots(List<SlotItem> raw, int fallback, int columns) {
+		int used = fallback;
 		for (SlotItem item : raw) {
-			if (item != null && item.slot() > max) {
-				max = item.slot();
-			}
+			used = Math.max(used, item.slot() + 1);
 		}
-		int size = max >= 0 ? max + 1 : 0;
-		if (size < fallback) {
-			size = fallback;
-		}
-		int cols = Math.max(1, columns);
-		if (size % cols != 0) {
-			size += cols - (size % cols);
-		}
-		return Math.min(512, size);
-	}
-
-	private static List<SlotItem> padSlots(List<SlotItem> raw, int size) {
-		SlotItem[] slots = new SlotItem[size];
-		for (int i = 0; i < size; i++) {
+		SlotItem[] slots = new SlotItem[Math.min(512, Math.ceilDiv(used, columns) * columns)];
+		for (int i = 0; i < slots.length; i++) {
 			slots[i] = SlotItem.empty(i);
 		}
 		for (SlotItem item : raw) {
-			if (item == null || item.slot() < 0 || item.slot() >= size) {
-				continue;
+			if (item.slot() >= 0 && item.slot() < slots.length) {
+				slots[item.slot()] = item;
 			}
-			slots[item.slot()] = item;
 		}
 		return List.of(slots);
 	}
@@ -3098,62 +2322,37 @@ public final class ProfileViewer {
 	}
 
 	private static String itemLabel(CompoundTag tag) {
-		CompoundTag extra = tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("ExtraAttributes");
-		if (extra.isEmpty()) {
-			extra = tag.getCompoundOrEmpty("ExtraAttributes");
-		}
-		if (extra.isEmpty()) {
-			CompoundTag components = tag.getCompoundOrEmpty("components");
-			extra = components.getCompoundOrEmpty("minecraft:custom_data");
-		}
-		String id = extra.getStringOr("id", "");
-		if (!id.isBlank()) {
-			return itemName(id);
-		}
-		String vanilla = tag.getStringOr("id", "");
-		return vanilla.isBlank() ? "" : pretty(vanilla.replace("minecraft:", ""));
+		String id = firstFilled(tag.getCompoundOrEmpty("tag").getCompoundOrEmpty("ExtraAttributes"), tag.getCompoundOrEmpty("ExtraAttributes"),
+			tag.getCompoundOrEmpty("components").getCompoundOrEmpty("minecraft:custom_data")).getStringOr("id", "");
+		return id.isBlank() ? pretty(tag.getStringOr("id", "")) : itemName(id);
 	}
 
 	private static String itemName(String id) {
 		SkyblockItems.Entry entry = SkyblockItems.get(id);
-		if (entry != null && entry.name() != null && !entry.name().isBlank()) {
-			return entry.name();
-		}
-		return pretty(id);
+		return entry != null && entry.name() != null && !entry.name().isBlank() ? entry.name() : pretty(id);
 	}
 
-	private static Skill skill(String name, double xp, int cap, JsonObject soopySkills) {
-		return skill(name, xp, cap, SKILL_XP, true, soopySkills);
-	}
-
-	private static Skill skill(String name, double xp, int cap, long[] table, boolean overflow, JsonObject soopySkills) {
-		Skill computed = skillFrom(name, xp, table, cap, overflow ? Overflow.SKILL : Overflow.NONE);
-		JsonObject soopy = Json.object(soopySkills, name.toLowerCase(Locale.ROOT));
-		int soopyLevel = (int) num(Json.object(soopy, "over60"), "level");
-		if (soopyLevel <= 0) {
-			soopyLevel = (int) num(soopy, "level");
+	private static Skill skill(String name, int cap, long[] table, Overflow overflow, JsonObject experience, JsonObject member, JsonObject soopySkills) {
+		String key = name.toLowerCase(Locale.ROOT);
+		JsonObject soopy = object(soopySkills, key);
+		double soopyXp = num(soopy, "xp");
+		double xp = firstNonZero(num(experience, "SKILL_" + key.toUpperCase(Locale.ROOT)),
+			num(member, "experience_skill_" + ("social".equals(key) ? "social2" : key)), soopyXp);
+		Skill computed = skillFrom(name, xp, table, cap, overflow);
+		JsonObject over60 = object(soopy, "over60");
+		int soopyLevel = (int) firstPositive((int) num(over60, "level"), num(soopy, "level"));
+		if (soopyLevel <= computed.level()) {
+			return computed;
 		}
-		if (soopyLevel > computed.level()) {
-			double soopyXp = num(soopy, "xp");
-			float progress = (float) num(Json.object(soopy, "over60"), "progress");
-			if (progress <= 0f) {
-				progress = (float) num(soopy, "progress");
-			}
-			return new Skill(name, soopyLevel, cap, xp > 0d ? xp : soopyXp, Math.max(0f, Math.min(1f, progress)));
-		}
-		return computed;
+		float progress = (float) firstPositive((float) num(over60, "progress"), num(soopy, "progress"));
+		return new Skill(name, soopyLevel, cap, xp > 0d ? xp : soopyXp, Math.clamp(progress, 0f, 1f));
 	}
 
 	private static Skill dungeonFrom(String name, double xp, JsonObject soopyDungeons) {
 		Skill computed = skillFrom(name, xp, CATA_XP, 50, Overflow.DUNGEON);
-		if ("Catacombs".equals(name)) {
-			double listed = num(soopyDungeons, "catacombs_level");
-			int soopyLevel = (int) Math.floor(listed);
-			if (soopyLevel > computed.level()) {
-				return new Skill(name, soopyLevel, 50, xp, (float) Math.max(0d, Math.min(1d, listed - soopyLevel)));
-			}
-		}
-		return computed;
+		double listed = num(soopyDungeons, "catacombs_level");
+		int soopyLevel = (int) Math.floor(listed);
+		return soopyLevel > computed.level() ? new Skill(name, soopyLevel, 50, xp, (float) Math.clamp(listed - soopyLevel, 0d, 1d)) : computed;
 	}
 
 	private static Skill skillFrom(String name, double xp, long[] table, int cap) {
@@ -3161,26 +2360,22 @@ public final class ProfileViewer {
 	}
 
 	private static Skill skillFrom(String name, double xp, long[] table, int cap, Overflow overflow) {
-		int highest = table == null ? 0 : table.length - 1;
+		int highest = table.length - 1;
 		int level = 0;
-		for (int i = 1; i <= highest; i++) {
-			if (xp >= table[i]) {
-				level = i;
-			} else {
-				break;
-			}
+		while (level < highest && xp >= table[level + 1]) {
+			level++;
 		}
 		float progress = 1f;
 		if (level < highest) {
 			double from = table[level];
 			double to = table[level + 1];
-			progress = to <= from ? 1f : (float) Math.max(0d, Math.min(1d, (xp - from) / (to - from)));
+			progress = to <= from ? 1f : (float) Math.clamp((xp - from) / (to - from), 0d, 1d);
 		} else if (overflow == Overflow.DUNGEON) {
 			double extra = Math.max(0d, xp - table[highest]);
 			int more = (int) Math.floor(extra / CATA_OVERFLOW);
 			level += more;
 			progress = (float) ((extra - more * (double) CATA_OVERFLOW) / CATA_OVERFLOW);
-		} else if (overflow == Overflow.SKILL && highest >= 2) {
+		} else if (overflow == Overflow.SKILL) {
 			double extra = Math.max(0d, xp - table[highest]);
 			double step = table[highest] - table[highest - 1];
 			int safety = 0;
@@ -3189,7 +2384,7 @@ public final class ProfileViewer {
 				level++;
 				step += 300_000d;
 			}
-			progress = step <= 0d ? 1f : (float) Math.max(0d, Math.min(1d, extra / step));
+			progress = (float) Math.clamp(extra / step, 0d, 1d);
 		}
 		if (overflow == Overflow.NONE) {
 			level = Math.min(level, cap);
@@ -3197,49 +2392,31 @@ public final class ProfileViewer {
 		return new Skill(name, level, cap, xp, progress);
 	}
 
-	private static Slayer slayer(String name, JsonObject bosses, JsonObject soopySlayer, String key, int[] table) {
-		JsonObject boss = Json.object(bosses, key);
-		double xp = num(boss, "xp");
-		if (xp <= 0d) {
-			xp = num(Json.object(soopySlayer, key), "xp");
-		}
-		int level = slayerLevel(xp, table);
-		level = Math.max(level, claimedSlayer(boss));
-		JsonObject extra = Json.object(soopySlayer, key);
-		level = Math.max(level, (int) num(extra, "level"));
-		level = Math.max(level, (int) num(extra, "claimed_level"));
-		return new Slayer(name, level, xp);
+	private static Slayer slayer(String name, JsonObject boss, JsonObject soopy) {
+		double xp = firstPositive(num(boss, "xp"), num(soopy, "xp"));
+		int level = Math.max(slayerLevel(xp, slayerTable(name)), claimedSlayer(boss));
+		return new Slayer(name, Math.max(level, (int) Math.max(num(soopy, "level"), num(soopy, "claimed_level"))), xp);
 	}
 
 	private static int slayerLevel(double xp, int[] table) {
 		int level = 0;
-		if (table == null) {
-			return 0;
-		}
-		for (int i = 0; i < table.length; i++) {
-			if (xp >= table[i]) {
-				level = i + 1;
-			} else {
-				break;
-			}
+		while (level < table.length && xp >= table[level]) {
+			level++;
 		}
 		return level;
 	}
 
 	private static int claimedSlayer(JsonObject boss) {
 		int best = (int) num(boss, "claimed_level");
-		JsonObject claimed = Json.object(boss, "claimed_levels");
+		JsonObject claimed = object(boss, "claimed_levels");
 		if (claimed == null) {
 			return best;
 		}
 		for (String key : claimed.keySet()) {
-			if (key == null || !claimedOn(claimed, key)) {
-				continue;
-			}
-			String digits = key.replaceAll("\\D+", "");
-			if (!digits.isEmpty()) {
+			if (claimed.get(key) instanceof JsonPrimitive value
+				&& (value.isNumber() ? value.getAsDouble() > 0d : "true".equalsIgnoreCase(value.getAsString()))) {
 				try {
-					best = Math.max(best, Integer.parseInt(digits));
+					best = Math.max(best, Integer.parseInt(key.replaceAll("\\D+", "")));
 				} catch (NumberFormatException ignored) {
 				}
 			}
@@ -3247,54 +2424,25 @@ public final class ProfileViewer {
 		return best;
 	}
 
-	private static boolean claimedOn(JsonObject claimed, String key) {
-		if (claimed == null || key == null || !claimed.has(key)) {
-			return false;
-		}
-		JsonElement value = claimed.get(key);
-		if (value == null || !value.isJsonPrimitive()) {
-			return false;
-		}
-		JsonPrimitive primitive = value.getAsJsonPrimitive();
-		if (primitive.isBoolean()) {
-			return primitive.getAsBoolean();
-		}
-		if (primitive.isNumber()) {
-			return primitive.getAsDouble() > 0d;
-		}
-		return "true".equalsIgnoreCase(primitive.getAsString());
-	}
-
-	private static double skillXp(JsonObject experience, JsonObject member, JsonObject soopySkills, String soopyKey, String modern, String legacy) {
-		double xp = num(experience, modern);
-		if (xp == 0d) {
-			xp = num(member, legacy);
-		}
-		if (xp == 0d) {
-			xp = num(Json.object(soopySkills, soopyKey), "xp");
-		}
-		return xp;
-	}
-
 	private static JsonObject memberIn(JsonObject profile, String compact) {
-		JsonObject members = Json.object(profile, "members");
+		JsonObject members = object(profile, "members");
 		if (members == null) {
 			return null;
 		}
-		JsonObject direct = Json.object(members, compact);
+		JsonObject direct = object(members, compact);
 		if (direct != null) {
 			return direct;
 		}
 		for (Map.Entry<String, JsonElement> entry : members.entrySet()) {
-			if (compact(entry.getKey()).equals(compact) && entry.getValue() != null && entry.getValue().isJsonObject()) {
-				return entry.getValue().getAsJsonObject();
+			if (compact(entry.getKey()).equals(compact) && entry.getValue() instanceof JsonObject member) {
+				return member;
 			}
 		}
 		return null;
 	}
 
 	private static CompoundTag readNbt(String data) {
-		if (data == null || data.isBlank()) {
+		if (data.isBlank()) {
 			return null;
 		}
 		String trimmed = data.trim();
@@ -3337,57 +2485,6 @@ public final class ProfileViewer {
 		}
 	}
 
-	private static String string(JsonObject object, String key) {
-		if (object == null || key == null || !object.has(key)) {
-			return "";
-		}
-		JsonElement value = object.get(key);
-		if (value == null || !value.isJsonPrimitive()) {
-			return "";
-		}
-		return value.getAsString();
-	}
-
-	private static double num(JsonObject object, String key) {
-		if (object == null || key == null || !object.has(key)) {
-			return 0d;
-		}
-		JsonElement value = object.get(key);
-		if (value == null || !value.isJsonPrimitive()) {
-			return 0d;
-		}
-		JsonPrimitive primitive = value.getAsJsonPrimitive();
-		return num(primitive);
-	}
-
-	private static double num(JsonPrimitive primitive) {
-		if (primitive == null) {
-			return 0d;
-		}
-		if (primitive.isNumber()) {
-			return primitive.getAsDouble();
-		}
-		if (primitive.isString()) {
-			try {
-				return Double.parseDouble(primitive.getAsString());
-			} catch (NumberFormatException ignored) {
-				return 0d;
-			}
-		}
-		return 0d;
-	}
-
-	private static double num(CompoundTag tag, String key) {
-		if (tag == null || key == null || !tag.contains(key)) {
-			return 0d;
-		}
-		try {
-			return tag.getDoubleOr(key, tag.getIntOr(key, 0));
-		} catch (Exception ignored) {
-			return 0d;
-		}
-	}
-
 	private static volatile Map<String, Double> PRICES = Map.of();
 	private static volatile long pricesAt;
 
@@ -3402,12 +2499,12 @@ public final class ProfileViewer {
 			Map<String, Double> next = new ConcurrentHashMap<>(PRICES);
 			List<CompletableFuture<Void>> jobs = new ArrayList<>();
 			jobs.add(getJsonAsync("https://api.hypixel.net/v2/skyblock/bazaar").thenAccept(root -> {
-				JsonObject products = Json.object(root, "products");
+				JsonObject products = object(root, "products");
 				if (products == null) {
 					return;
 				}
 				for (String id : products.keySet()) {
-					JsonObject quick = Json.object(Json.object(products, id), "quick_status");
+					JsonObject quick = object(object(products, id), "quick_status");
 					double sell = num(quick, "sellPrice");
 					double buy = num(quick, "buyPrice");
 					double value = buy > 0 ? buy : sell;
@@ -3437,37 +2534,23 @@ public final class ProfileViewer {
 			}
 			for (String id : bins.keySet()) {
 				double value = num(bins, id);
-				if (value <= 0d) {
-					continue;
+				if (value > 0d) {
+					next.merge(id.toUpperCase(Locale.ROOT), value, Math::max);
 				}
-				String key = id.toUpperCase(Locale.ROOT);
-				next.merge(key, value, Math::max);
 			}
 		});
 	}
 
 	private static double bagWorth(Bag bag) {
-		if (bag == null || bag.slots() == null) {
-			return 0d;
-		}
 		double total = 0d;
 		for (SlotItem item : bag.slots()) {
-			if (item == null || item.empty()) {
-				continue;
-			}
 			total += priceOf(item.priceId()) * Math.max(1, item.count());
 		}
 		return total;
 	}
 
 	private static double sackWorth(JsonObject member, JsonObject inventory) {
-		JsonObject sacks = Json.object(member, "sacks_counts");
-		if (sacks == null) {
-			sacks = Json.object(inventory, "sacks_counts");
-		}
-		if (sacks == null) {
-			sacks = Json.object(Json.object(member, "sacks"), "counts");
-		}
+		JsonObject sacks = firstOf(object(member, "sacks_counts"), object(inventory, "sacks_counts"), object(object(member, "sacks"), "counts"));
 		if (sacks == null) {
 			return 0d;
 		}
@@ -3479,22 +2562,18 @@ public final class ProfileViewer {
 	}
 
 	private static double essenceWorth(JsonObject currencies) {
-		JsonObject essence = Json.object(currencies, "essence");
+		JsonObject essence = object(currencies, "essence");
 		if (essence == null) {
 			return 0d;
 		}
 		double total = 0d;
 		for (String key : essence.keySet()) {
-			JsonObject entry = Json.object(essence, key);
+			JsonObject entry = object(essence, key);
 			double amount = entry != null ? num(entry, "current") : num(essence, key);
-			if (amount <= 0d) {
-				continue;
+			if (amount > 0d) {
+				String id = key.toUpperCase(Locale.ROOT);
+				total += priceOf(id.startsWith("ESSENCE") ? id : "ESSENCE_" + id) * amount;
 			}
-			String id = key.toUpperCase(Locale.ROOT);
-			if (!id.startsWith("ESSENCE")) {
-				id = "ESSENCE_" + id;
-			}
-			total += priceOf(id) * amount;
 		}
 		return total;
 	}
@@ -3531,50 +2610,30 @@ public final class ProfileViewer {
 			key = key.substring(3);
 		}
 		Double value = lookupPrice(key);
-		if (value != null) {
-			return value;
-		}
-		if (key.startsWith("STARRED_")) {
+		if (value == null && key.startsWith("STARRED_")) {
 			value = lookupPrice(key.substring(8));
-			if (value != null) {
-				return value;
-			}
 		}
-		int plus = key.indexOf('+');
-		if (plus > 0) {
-			value = lookupPrice(key.substring(0, plus));
-			if (value != null) {
-				return value;
-			}
+		if (value == null && key.indexOf('+') > 0) {
+			value = lookupPrice(key.substring(0, key.indexOf('+')));
 		}
-		int dash = key.indexOf('-');
-		if (dash > 0) {
-			value = lookupPrice(key.substring(0, dash));
-			if (value != null) {
-				return value;
-			}
+		if (value == null && key.indexOf('-') > 0) {
+			value = lookupPrice(key.substring(0, key.indexOf('-')));
 		}
-		return 0d;
+		return value == null ? 0d : value;
 	}
 
 	private static Double lookupPrice(String key) {
-		if (key == null || key.isBlank()) {
+		if (key.isBlank()) {
 			return null;
 		}
 		Double value = PRICES.get(key);
-		if (value != null) {
-			return value;
-		}
-		if (key.contains(":")) {
+		if (value == null && key.contains(":")) {
 			value = PRICES.get(key.replace(':', ';'));
-			if (value != null) {
-				return value;
-			}
 		}
-		if (key.startsWith("PET_")) {
-			return PRICES.get(key.substring(4));
+		if (value == null) {
+			value = PRICES.get(key.startsWith("PET_") ? key.substring(4) : "PET_" + key);
 		}
-		return PRICES.get("PET_" + key);
+		return value;
 	}
 
 	private static double skyhelperNetworth(JsonObject member, double bank) {
@@ -3594,18 +2653,13 @@ public final class ProfileViewer {
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(body.toString()))
 				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			if (response.statusCode() < 200 || response.statusCode() >= 300) {
+			HttpResponse<String> response = SkyblockPvApi.HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+			if (response.statusCode() / 100 != 2) {
 				Stray.LOGGER.warn("SkyHelper networth returned HTTP {}", response.statusCode());
 				return 0d;
 			}
 			JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
-			JsonObject nw = Json.object(root, "networth");
-			double total = num(nw, "networth");
-			if (total <= 0d) {
-				total = num(root, "networth");
-			}
-			return total;
+			return firstPositive(num(object(root, "networth"), "networth"), num(root, "networth"));
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("SkyHelper networth lookup failed", exception);
 			return 0d;
@@ -3613,64 +2667,26 @@ public final class ProfileViewer {
 	}
 
 	private static void applySkyhelper(int gen, String compact, JsonObject root) {
-		if (stale(gen) || !isHypixelProfiles(root)) {
-			return;
-		}
 		Snapshot current = snapshot;
-		if (current == null || current.profiles().isEmpty() || compact == null) {
+		if (stale(gen) || current.profiles().isEmpty()) {
 			return;
 		}
 		Profile selected = current.current();
-		if (selected == null) {
-			return;
-		}
-		JsonObject profile = dumpProfile(root, selected.id());
-		JsonObject member = memberIn(profile, compact);
-		double bank = num(Json.object(profile, "banking"), "balance");
-		if (bank <= 0d) {
-			bank = selected.bank();
-		}
-		double net = skyhelperNetworth(member, bank);
+		List<JsonObject> found = dumpProfiles(root, selected.id());
+		JsonObject profile = found.isEmpty() ? null : found.getFirst();
+		double bank = firstPositive(num(object(profile, "banking"), "balance"), selected.bank());
+		double net = skyhelperNetworth(memberIn(profile, compact), bank);
 		if (net <= 0d || stale(gen)) {
 			return;
 		}
 		current = snapshot;
-		if (current == null || current.profiles().isEmpty()) {
-			return;
-		}
-		List<Profile> next = new ArrayList<>();
-		for (Profile profileRow : current.profiles()) {
-			if (profileRow != null && selected.id().equalsIgnoreCase(profileRow.id())) {
-				double items = Math.max(0d, net - profileRow.purse() - profileRow.bank());
-				next.add(profileRow.withNetworth(items, net));
-			} else {
-				next.add(profileRow);
-			}
-		}
-		if (!next.isEmpty()) {
-			snapshot = current.withProfiles(next);
-		}
-	}
-
-	private static JsonObject dumpProfile(JsonObject root, String profileId) {
-		if (!isHypixelProfiles(root)) {
-			return null;
-		}
-		String want = compact(profileId);
-		for (JsonElement element : root.getAsJsonArray("profiles")) {
-			if (element == null || !element.isJsonObject()) {
-				continue;
-			}
-			JsonObject profile = element.getAsJsonObject();
-			if (want.isBlank() || want.equals(compact(string(profile, "profile_id")))) {
-				return profile;
-			}
-		}
-		return null;
+		List<Profile> next = new ArrayList<>(current.profiles());
+		next.replaceAll(row -> selected.id().equalsIgnoreCase(row.id()) ? row.withNetworth(Math.max(0d, net - row.purse() - row.bank()), net) : row);
+		snapshot = current.withProfiles(next);
 	}
 
 	private static String normPerk(String id) {
-		return id == null ? "" : id.trim().toLowerCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+		return id.trim().toLowerCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
 	}
 
 	private static boolean samePerk(String have, String want) {
@@ -3682,144 +2698,74 @@ public final class ProfileViewer {
 		return left.equals(right) || perkAlias(left).equals(right) || perkAlias(right).equals(left);
 	}
 
-	public static String perkAlias(String id) {
-		return switch (normPerk(id)) {
-			case "speedy_mineman" -> "mining_speed_2";
-			case "mining_speed_2" -> "speedy_mineman";
-			case "fortunate_mineman" -> "mining_fortune_2";
-			case "mining_fortune_2" -> "fortunate_mineman";
-			case "gifts_from_above" -> "gifts_from_the_departed";
-			case "gifts_from_the_departed" -> "gifts_from_above";
-			case "pickobulus" -> "pickaxe_toss";
-			case "pickaxe_toss" -> "pickobulus";
-			case "sky_mall" -> "daily_effect";
-			case "daily_effect" -> "sky_mall";
-			case "luck_of_the_cave" -> "random_event";
-			case "random_event" -> "luck_of_the_cave";
-			case "seasoned_mineman" -> "mining_experience";
-			case "mining_experience" -> "seasoned_mineman";
-			case "gem_lover" -> "fortunate";
-			case "fortunate" -> "gem_lover";
-			case "special_0" -> "core_of_the_mountain";
-			case "core_of_the_mountain" -> "special_0";
-			case "quick_forge" -> "forge_time";
-			case "forge_time" -> "quick_forge";
-			case "warm_heart" -> "warm_hearted";
-			case "warm_hearted" -> "warm_heart";
-			case "dead_mans_chest" -> "hungry_for_more";
-			case "hungry_for_more" -> "dead_mans_chest";
-			default -> normPerk(id);
-		};
+	private static String perkAlias(String id) {
+		String key = normPerk(id);
+		return PERK_ALIASES.getOrDefault(key, key);
+	}
+
+	private static Map<String, String> perkAliases() {
+		Map<String, String> out = new HashMap<>();
+		for (String[] pair : new String[][] {
+			{"speedy_mineman", "mining_speed_2"}, {"fortunate_mineman", "mining_fortune_2"}, {"gifts_from_above", "gifts_from_the_departed"},
+			{"pickobulus", "pickaxe_toss"}, {"sky_mall", "daily_effect"}, {"luck_of_the_cave", "random_event"},
+			{"seasoned_mineman", "mining_experience"}, {"gem_lover", "fortunate"}, {"special_0", "core_of_the_mountain"},
+			{"quick_forge", "forge_time"}, {"warm_heart", "warm_hearted"}, {"dead_mans_chest", "hungry_for_more"}
+		}) {
+			out.put(pair[0], pair[1]);
+			out.put(pair[1], pair[0]);
+		}
+		return Map.copyOf(out);
 	}
 
 	private static Map<String, Integer> hotmTiers() {
+		// The perks of tier 1 to 10.
+		String[][] tiers = {
+			{"mining_speed"},
+			{"mining_speed_boost", "precision_mining", "mining_fortune", "titanium_insanium", "pickaxe_toss", "pickobulus"},
+			{"random_event", "luck_of_the_cave", "efficient_miner", "forge_time", "quick_forge"},
+			{"daily_effect", "sky_mall", "old_school", "professional", "mole", "fortunate", "gem_lover", "mining_experience", "seasoned_mineman",
+				"front_loaded"},
+			{"daily_grind", "special_0", "core_of_the_mountain", "daily_powder"},
+			{"anomalous_desire", "blockhead", "subterranean_fisher", "keep_it_cool", "lonesome_miner", "great_explorer", "maniac_miner"},
+			{"mining_speed_2", "speedy_mineman", "powder_buff", "mining_fortune_2", "fortunate_mineman"},
+			{"miners_blessing", "no_stone_unturned", "strong_arm", "steady_hand", "warm_hearted", "warm_heart", "surveyor", "mineshaft_mayhem"},
+			{"metal_head", "rags_to_riches", "eager_adventurer"},
+			{"gemstone_infusion", "crystalline", "gifts_from_the_departed", "gifts_from_above", "mining_master", "hungry_for_more",
+				"dead_mans_chest", "vanguard_seeker", "sheer_force"}
+		};
 		Map<String, Integer> out = new HashMap<>();
-		out.put("mining_speed", 1);
-		out.put("mining_speed_boost", 2);
-		out.put("precision_mining", 2);
-		out.put("mining_fortune", 2);
-		out.put("titanium_insanium", 2);
-		out.put("pickaxe_toss", 2);
-		out.put("pickobulus", 2);
-		out.put("random_event", 3);
-		out.put("luck_of_the_cave", 3);
-		out.put("efficient_miner", 3);
-		out.put("forge_time", 3);
-		out.put("quick_forge", 3);
-		out.put("daily_effect", 4);
-		out.put("sky_mall", 4);
-		out.put("old_school", 4);
-		out.put("professional", 4);
-		out.put("mole", 4);
-		out.put("fortunate", 4);
-		out.put("gem_lover", 4);
-		out.put("mining_experience", 4);
-		out.put("seasoned_mineman", 4);
-		out.put("front_loaded", 4);
-		out.put("daily_grind", 5);
-		out.put("special_0", 5);
-		out.put("core_of_the_mountain", 5);
-		out.put("daily_powder", 5);
-		out.put("anomalous_desire", 6);
-		out.put("blockhead", 6);
-		out.put("subterranean_fisher", 6);
-		out.put("keep_it_cool", 6);
-		out.put("lonesome_miner", 6);
-		out.put("great_explorer", 6);
-		out.put("maniac_miner", 6);
-		out.put("mining_speed_2", 7);
-		out.put("speedy_mineman", 7);
-		out.put("powder_buff", 7);
-		out.put("mining_fortune_2", 7);
-		out.put("fortunate_mineman", 7);
-		out.put("miners_blessing", 8);
-		out.put("no_stone_unturned", 8);
-		out.put("strong_arm", 8);
-		out.put("steady_hand", 8);
-		out.put("warm_hearted", 8);
-		out.put("warm_heart", 8);
-		out.put("surveyor", 8);
-		out.put("mineshaft_mayhem", 8);
-		out.put("metal_head", 9);
-		out.put("rags_to_riches", 9);
-		out.put("eager_adventurer", 9);
-		out.put("gemstone_infusion", 10);
-		out.put("crystalline", 10);
-		out.put("gifts_from_the_departed", 10);
-		out.put("gifts_from_above", 10);
-		out.put("mining_master", 10);
-		out.put("hungry_for_more", 10);
-		out.put("dead_mans_chest", 10);
-		out.put("vanguard_seeker", 10);
-		out.put("sheer_force", 10);
+		for (int i = 0; i < tiers.length; i++) {
+			for (String perk : tiers[i]) {
+				out.put(perk, i + 1);
+			}
+		}
 		return Map.copyOf(out);
 	}
 
 	private static long statCount(JsonObject stats, String key) {
-		if (stats == null || key == null || !stats.has(key)) {
-			return 0L;
-		}
-		JsonElement value = stats.get(key);
-		if (value == null || value.isJsonNull()) {
-			return 0L;
-		}
-		if (value.isJsonPrimitive()) {
+		JsonObject object = object(stats, key);
+		if (object == null) {
 			return (long) num(stats, key);
 		}
-		if (!value.isJsonObject()) {
-			return 0L;
-		}
-		JsonObject object = value.getAsJsonObject();
 		double total = num(object, "total");
 		if (total > 0d) {
 			return (long) total;
 		}
 		double sum = 0d;
 		for (String name : object.keySet()) {
-			JsonElement child = object.get(name);
-			if (child != null && child.isJsonPrimitive()) {
-				sum += num(object, name);
-			}
+			sum += num(object, name);
 		}
 		return (long) sum;
 	}
 
 	private static String pretty(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return "";
-		}
 		String cleaned = raw.replace("minecraft:", "").replace('_', ' ').trim();
 		StringBuilder out = new StringBuilder(cleaned.length());
 		boolean cap = true;
 		for (int i = 0; i < cleaned.length(); i++) {
 			char ch = cleaned.charAt(i);
-			if (ch == ' ') {
-				out.append(ch);
-				cap = true;
-				continue;
-			}
 			out.append(cap ? Character.toUpperCase(ch) : Character.toLowerCase(ch));
-			cap = false;
+			cap = ch == ' ';
 		}
 		return out.toString();
 	}
@@ -3829,11 +2775,11 @@ public final class ProfileViewer {
 	}
 
 	private static String compact(UUID uuid) {
-		return uuid == null ? "" : uuid.toString().replace("-", "").toLowerCase(Locale.ROOT);
+		return compact(uuid.toString());
 	}
 
 	private static String compact(String value) {
-		return value == null ? "" : value.replace("-", "").toLowerCase(Locale.ROOT);
+		return value.replace("-", "").toLowerCase(Locale.ROOT);
 	}
 
 	private static UUID uuidOf(String raw) {
@@ -3842,43 +2788,18 @@ public final class ProfileViewer {
 			return null;
 		}
 		try {
-			return UUID.fromString(
-				compact.substring(0, 8) + "-"
-					+ compact.substring(8, 12) + "-"
-					+ compact.substring(12, 16) + "-"
-					+ compact.substring(16, 20) + "-"
-					+ compact.substring(20)
-			);
+			return UUID.fromString(SkyblockPvApi.dashed(compact));
 		} catch (IllegalArgumentException ignored) {
 			return null;
 		}
 	}
 
 	private static UUID uuidOf(Minecraft client) {
-		if (client == null) {
-			return null;
-		}
-		Player player = client.player;
-		if (player != null) {
-			return player.getUUID();
-		}
-		if (client.getUser() != null) {
-			return client.getUser().getProfileId();
-		}
-		return null;
+		return client.player != null ? client.player.getUUID() : client.getUser().getProfileId();
 	}
 
 	private static String localName(Minecraft client) {
-		if (client == null) {
-			return "";
-		}
-		if (client.player != null) {
-			return client.player.getGameProfile().name();
-		}
-		if (client.getUser() != null) {
-			return client.getUser().getName();
-		}
-		return "";
+		return client.player != null ? client.player.getGameProfile().name() : client.getUser().getName();
 	}
 
 	private static boolean stale(int gen) {
@@ -3895,14 +2816,14 @@ public final class ProfileViewer {
 	}
 
 	private static JsonObject soopyMember(JsonObject soopy, String profileId, String cute, String compact) {
-		JsonObject profiles = Json.object(Json.object(soopy, "data"), "profiles");
+		JsonObject profiles = object(object(soopy, "data"), "profiles");
 		if (profiles == null) {
 			return null;
 		}
-		JsonObject match = Json.object(profiles, compact(profileId));
-		if (match == null && cute != null && !cute.isBlank()) {
+		JsonObject match = object(profiles, compact(profileId));
+		if (match == null && !cute.isBlank()) {
 			for (String key : profiles.keySet()) {
-				JsonObject profile = Json.object(profiles, key);
+				JsonObject profile = object(profiles, key);
 				if (cute.equalsIgnoreCase(string(profile, "cute_name"))) {
 					match = profile;
 					break;
@@ -3910,84 +2831,36 @@ public final class ProfileViewer {
 			}
 		}
 		if (match == null) {
-			JsonObject stats = Json.object(Json.object(soopy, "data"), "stats");
-			match = Json.object(profiles, string(stats, "currentProfileId"));
+			match = object(profiles, string(object(object(soopy, "data"), "stats"), "currentProfileId"));
 		}
-		return Json.object(Json.object(match, "members"), compact);
+		return object(object(match, "members"), compact);
 	}
 
 	private static double skyhelperNetworth(JsonObject member) {
-		JsonObject nw = Json.object(member, "skyhelperNetworth");
-		if (nw == null) {
-			nw = Json.object(member, "networth");
-		}
-		double total = num(nw, "total");
-		if (total <= 0d) {
-			total = num(nw, "networth");
-		}
-		return total;
+		JsonObject nw = firstOf(object(member, "skyhelperNetworth"), object(member, "networth"));
+		return firstPositive(num(nw, "total"), num(nw, "networth"));
 	}
 
 	private static boolean skyhelperHasCoins(JsonObject member) {
-		JsonObject cats = Json.object(Json.object(member, "skyhelperNetworth"), "categories");
-		return num(Json.object(cats, "coins"), "total") > 0d;
+		JsonObject cats = object(object(member, "skyhelperNetworth"), "categories");
+		return num(object(cats, "coins"), "total") > 0d;
 	}
 
 	private static String taggedName(String name, JsonObject soopyPlayer, Profile profile) {
-		String raw = name == null || name.isBlank() ? "?" : name;
-		JsonObject stats = Json.object(Json.object(soopyPlayer, "data"), "stats");
-		String prefix = string(stats, "nameWithPrefix");
-		if (prefix.isBlank()) {
-			prefix = string(stats, "prefixCalculated") + raw;
-		}
-		if (prefix.isBlank()) {
-			prefix = raw;
-		}
-		int level = profile == null ? 0 : profile.skyblockLevel();
-		if (level <= 0) {
-			return prefix;
-		}
-		return "§8[" + levelColor(level) + level + "§8] " + prefix;
+		String raw = name.isBlank() ? "?" : name;
+		JsonObject stats = object(object(soopyPlayer, "data"), "stats");
+		return withLevel(profile, Text.firstNonBlank(string(stats, "nameWithPrefix"), string(stats, "prefixCalculated") + raw));
 	}
 
+	/** The name with the profile's SkyBlock level in front, if it has one. */
+	private static String withLevel(Profile profile, String name) {
+		int level = profile.skyblockLevel();
+		return level <= 0 ? name : "§8[" + levelColor(level) + level + "§8] " + name;
+	}
+
+	/** The colour of a SkyBlock level: another one every 40 levels up to 480. */
 	public static String levelColor(int level) {
-		if (level >= 480) {
-			return "§4";
-		}
-		if (level >= 440) {
-			return "§c";
-		}
-		if (level >= 400) {
-			return "§6";
-		}
-		if (level >= 360) {
-			return "§5";
-		}
-		if (level >= 320) {
-			return "§d";
-		}
-		if (level >= 280) {
-			return "§9";
-		}
-		if (level >= 240) {
-			return "§3";
-		}
-		if (level >= 200) {
-			return "§b";
-		}
-		if (level >= 160) {
-			return "§2";
-		}
-		if (level >= 120) {
-			return "§a";
-		}
-		if (level >= 80) {
-			return "§e";
-		}
-		if (level >= 40) {
-			return "§f";
-		}
-		return "§7";
+		return LEVEL_COLORS[Math.clamp(level / 40, 0, LEVEL_COLORS.length - 1)];
 	}
 
 	private record Resolved(String name, UUID uuid, String skinValue, String skinSignature) {

@@ -8,6 +8,7 @@ import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.TextMetrics;
 import dev.stray.client.ui.Anim;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.util.Json;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 /**
@@ -37,11 +39,24 @@ public final class DevTag {
 	public static final int SAME = -1;
 
 	/** Font id (as stored) to its name in the editor. */
-	public static final Map<String, String> FONTS = new LinkedHashMap<>();
+	public static final Map<String, String> FONTS = table(
+		"stray", "Stray bold", "medium", "Stray", "inter", "Inter",
+		"nunito", "Nunito", "mono", "Mono", "dejavu", "DejaVu",
+		"dejavu_bold", "DejaVu bold", "pixel", "Pixel", "minecraft", "Minecraft"
+	);
 	/** Animation id (as stored) to its name in the editor. */
-	public static final Map<String, String> ANIMS = new LinkedHashMap<>();
+	public static final Map<String, String> ANIMS = table(
+		"none", "None", "shine", "Shine", "flow", "Flow", "rainbow", "Rainbow",
+		"pulse", "Pulse", "wave", "Wave", "typing", "Typing", "glitch", "Glitch"
+	);
 	/** Stray's icons, written as :name: on either side of the title. */
-	public static final Map<String, String> ICONS = new LinkedHashMap<>();
+	public static final Map<String, String> ICONS = table(
+		"cat", MenuFont.CAT, "code", "\uE86F", "terminal", "\uEB8E", "bug", "\uE868", "paw", "\uE91D",
+		"bolt", "\uEA0B", "fire", "\uEF55", "star", "\uE838", "sparkle", "\uE65F", "heart", "\uE87D",
+		"diamond", "\uEAD5", "verified", "\uEF76", "shield", "\uE9E0", "swords", "\uF889", "rocket", "\uEB9B",
+		"moon", "\uEF44", "snow", "\uEB3B", "leaf", "\uEA35", "music", "\uE405", "eye", "\uE8F4",
+		"dice", "\uEB40"
+	);
 
 	private static final float ICON = 10f;
 	private static final float GAP = 3f;
@@ -49,47 +64,12 @@ public final class DevTag {
 	private static final Style MONO = Style.EMPTY.withFont(new FontDescription.Resource(Stray.id("anonymous_pro")));
 	private static final String GLITCH = "#%&/<>?!*+=$@01";
 
-	static {
-		FONTS.put("stray", "Stray bold");
-		FONTS.put("medium", "Stray");
-		FONTS.put("inter", "Inter");
-		FONTS.put("nunito", "Nunito");
-		FONTS.put("mono", "Mono");
-		FONTS.put("dejavu", "DejaVu");
-		FONTS.put("dejavu_bold", "DejaVu bold");
-		FONTS.put("pixel", "Pixel");
-		FONTS.put("minecraft", "Minecraft");
-
-		ANIMS.put("none", "None");
-		ANIMS.put("shine", "Shine");
-		ANIMS.put("flow", "Flow");
-		ANIMS.put("rainbow", "Rainbow");
-		ANIMS.put("pulse", "Pulse");
-		ANIMS.put("wave", "Wave");
-		ANIMS.put("typing", "Typing");
-		ANIMS.put("glitch", "Glitch");
-
-		ICONS.put("cat", MenuFont.CAT);
-		ICONS.put("code", "\uE86F");
-		ICONS.put("terminal", "\uEB8E");
-		ICONS.put("bug", "\uE868");
-		ICONS.put("paw", "\uE91D");
-		ICONS.put("bolt", "\uEA0B");
-		ICONS.put("fire", "\uEF55");
-		ICONS.put("star", "\uE838");
-		ICONS.put("sparkle", "\uE65F");
-		ICONS.put("heart", "\uE87D");
-		ICONS.put("diamond", "\uEAD5");
-		ICONS.put("verified", "\uEF76");
-		ICONS.put("shield", "\uE9E0");
-		ICONS.put("swords", "\uF889");
-		ICONS.put("rocket", "\uEB9B");
-		ICONS.put("moon", "\uEF44");
-		ICONS.put("snow", "\uEB3B");
-		ICONS.put("leaf", "\uEA35");
-		ICONS.put("music", "\uE405");
-		ICONS.put("eye", "\uE8F4");
-		ICONS.put("dice", "\uEB40");
+	private static Map<String, String> table(String... pairs) {
+		Map<String, String> out = new LinkedHashMap<>();
+		for (int i = 0; i < pairs.length; i += 2) {
+			out.put(pairs[i], pairs[i + 1]);
+		}
+		return out;
 	}
 
 	/** Everything the title is made of. */
@@ -128,8 +108,8 @@ public final class DevTag {
 
 		static Look read(JsonObject json) {
 			Look look = new Look();
-			look.text = string(json, "text");
-			look.font = FONTS.containsKey(string(json, "font")) ? string(json, "font") : "stray";
+			look.text = Json.string(json, "text");
+			look.font = FONTS.containsKey(Json.string(json, "font")) ? Json.string(json, "font") : "stray";
 			look.colors = new ArrayList<>();
 			if (json.has("colors") && json.get("colors").isJsonArray()) {
 				for (JsonElement element : json.getAsJsonArray("colors")) {
@@ -142,12 +122,12 @@ public final class DevTag {
 			if (look.colors.isEmpty()) {
 				look.colors.add(0xFFFFFF);
 			}
-			look.anim = ANIMS.containsKey(string(json, "anim")) ? string(json, "anim") : "none";
+			look.anim = ANIMS.containsKey(Json.string(json, "anim")) ? Json.string(json, "anim") : "none";
 			look.speed = json.has("speed") ? Mth.clamp(json.get("speed").getAsFloat(), 0.25f, 3f) : 1f;
-			look.left = string(json, "left");
-			look.leftRgb = rgb(string(json, "leftRgb"));
-			look.right = string(json, "right");
-			look.rightRgb = rgb(string(json, "rightRgb"));
+			look.left = Json.string(json, "left");
+			look.leftRgb = rgb(Json.string(json, "leftRgb"));
+			look.right = Json.string(json, "right");
+			look.rightRgb = rgb(Json.string(json, "rightRgb"));
 			return look;
 		}
 	}
@@ -193,19 +173,20 @@ public final class DevTag {
 	}
 
 	public static float width(Font font, Look look) {
-		float w = 0f;
-		for (Cell cell : cells(font, look.text, look.font)) {
-			w += cell.width;
-		}
-		return w + sideWidth(font, look.left) + sideWidth(font, look.right);
+		return width(cells(font, look.text, look.font)) + sideWidth(font, look.left) + sideWidth(font, look.right);
 	}
 
 	private static float sideWidth(Font font, String side) {
+		float w = width(side(font, side));
+		return w == 0f ? 0f : w + GAP;
+	}
+
+	private static float width(List<Cell> cells) {
 		float w = 0f;
-		for (Cell cell : side(font, side)) {
+		for (Cell cell : cells) {
 			w += cell.width;
 		}
-		return w == 0f ? 0f : w + GAP;
+		return w;
 	}
 
 	/** Draws the title from {@code x} with the middle of its capitals at {@code midY}. */
@@ -220,10 +201,7 @@ public final class DevTag {
 			// Types out, stays a while, then starts over.
 			typed = Math.min(count, (int) (time * 8.0 % (count + 20)));
 		}
-		for (Cell cell : left) {
-			drawCell(graphics, font, cell, x, midY, sideColor(look, look.leftRgb, 0f, time), alpha);
-			x += cell.width;
-		}
+		x = drawSide(graphics, font, left, x, midY, sideColor(look, look.leftRgb, 0f, time), alpha);
 		x += left.isEmpty() ? 0f : GAP;
 		for (int i = 0; i < count; i++) {
 			Cell cell = text.get(i);
@@ -235,9 +213,8 @@ public final class DevTag {
 			} else if ("glitch".equals(look.anim)) {
 				// Now and then a few characters flip to another one for a moment.
 				int step = (int) (time * 12.0 % 36000.0);
-				int roll = Math.floorMod(new java.util.Random(step * 31L + i * 7919L).nextInt(), 100);
-				boolean burst = step % 18 < 4;
-				if (burst && roll < 35 && !cell.glyph.getString().isBlank()) {
+				int roll = Math.floorMod(new Random(step * 31L + i * 7919L).nextInt(), 100);
+				if (step % 18 < 4 && roll < 35 && !cell.glyph.getString().isBlank()) {
 					Cell odd = cell(font, GLITCH.charAt(roll % GLITCH.length()), look.font);
 					drawCell(graphics, font, odd, x + (cell.width - odd.width) * 0.5f, midY + (roll % 3 - 1) * 0.6f, mix(color, 0xFFFFFF, 0.5f), alpha);
 					x += cell.width;
@@ -250,10 +227,15 @@ public final class DevTag {
 			x += cell.width;
 		}
 		x += right.isEmpty() ? 0f : GAP;
-		for (Cell cell : right) {
-			drawCell(graphics, font, cell, x, midY, sideColor(look, look.rightRgb, 1f, time), alpha);
+		drawSide(graphics, font, right, x, midY, sideColor(look, look.rightRgb, 1f, time), alpha);
+	}
+
+	private static float drawSide(GuiGraphicsExtractor graphics, Font font, List<Cell> cells, float x, float midY, int rgb, float alpha) {
+		for (Cell cell : cells) {
+			drawCell(graphics, font, cell, x, midY, rgb, alpha);
 			x += cell.width;
 		}
+		return x;
 	}
 
 	private static void drawCell(GuiGraphicsExtractor graphics, Font font, Cell cell, float x, float midY, int rgb, float alpha) {
@@ -373,11 +355,6 @@ public final class DevTag {
 	public static int rgb(String hex) {
 		String raw = hex == null ? "" : hex.trim().replace("#", "");
 		return raw.matches("[0-9a-fA-F]{6}") ? Integer.parseInt(raw, 16) : SAME;
-	}
-
-	private static String string(JsonObject json, String key) {
-		JsonElement value = json.get(key);
-		return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
 	}
 
 	/** Whether this account may open the admin panel. Only hides the command: stray.gay checks for real. */

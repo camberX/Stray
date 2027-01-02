@@ -1,11 +1,23 @@
 package dev.stray.client.mixin;
 
+import dev.stray.Edition;
+import dev.stray.client.EditionGate;
+import dev.stray.client.dungeon.LeapMenu;
+import dev.stray.client.dungeon.LeapMenuView;
+import dev.stray.client.dungeon.terminal.TerminalSession;
+import dev.stray.client.menu.StorageOverlay;
+import dev.stray.client.render.TitleBackdrop;
 import dev.stray.client.ui.ContainerChrome;
+import dev.stray.client.ui.LoadingLook;
 import dev.stray.client.ui.MenuChrome;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -17,24 +29,24 @@ public abstract class ScreenMixin {
 
 	@Inject(method = "extractRenderStateWithTooltipAndSubtitles", at = @At("HEAD"), cancellable = true)
 	private void stray$hideDefaultLoadouts(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-		if (dev.stray.client.EditionGate.hideDefaultChest((Screen) (Object) this)) {
+		Screen self = (Screen) (Object) this;
+		if (EditionGate.hideDefaultChest(self)) {
 			ci.cancel();
 			return;
 		}
 		dev.stray.client.ui.MenuLayouts.arrange((Screen) (Object) this);
 		// A terminal we draw ourselves: skip the whole vanilla chest (background, themed
 		// chest, slots, title), not just its contents, so nothing shows behind our window.
-		Screen self = (Screen) (Object) this;
 		// The leap menu: the same, so the themed chest (its panel and empty slots) and the
 		// vanilla dim don't show behind the cards. The leap menu draws its own background.
-		if (dev.stray.client.dungeon.LeapMenu.isLeapMenu(self)) {
-			dev.stray.client.dungeon.LeapMenu.updateLeapMenu();
-			dev.stray.client.dungeon.LeapMenuView.render(graphics, self.width, self.height);
+		if (LeapMenu.isLeapMenu(self)) {
+			LeapMenu.updateLeapMenu();
+			LeapMenuView.render(graphics, self.width, self.height);
 			ci.cancel();
 			return;
 		}
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.terminal.TerminalSession.handles(self)) {
-			dev.stray.client.dungeon.terminal.TerminalSession.render(graphics, self.width, self.height, mouseX, mouseY);
+		if (!Edition.LEGIT && TerminalSession.handles(self)) {
+			TerminalSession.render(graphics, self.width, self.height, mouseX, mouseY);
 			ci.cancel();
 		}
 	}
@@ -74,32 +86,28 @@ public abstract class ScreenMixin {
 	}
 
 	/** The storage overlay draws its own windows, so no chest (vanilla or themed) goes behind it. */
-	@org.spongepowered.asm.mixin.Unique
+	@Unique
 	private boolean stray$storageOverlay() {
-		return (Object) this instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> container
-			&& dev.stray.client.menu.StorageOverlay.handles(container);
+		return (Object) this instanceof AbstractContainerScreen<?> container
+			&& StorageOverlay.handles(container);
 	}
 
 	@Inject(method = "extractPanorama", at = @At("HEAD"), cancellable = true)
 	private void stray$starfield(GuiGraphicsExtractor graphics, float delta, CallbackInfo ci) {
 		Screen self = (Screen) (Object) this;
-		if (dev.stray.client.ui.LoadingLook.applies(self)) {
-			dev.stray.client.ui.LoadingLook.background(graphics, self);
+		if (LoadingLook.applies(self)) {
+			LoadingLook.background(graphics, self);
 			ci.cancel();
-			return;
+		} else if (MenuChrome.applies(self) && MenuChrome.outOfWorld()) {
+			MenuChrome.sky(graphics, width, height);
+			ci.cancel();
 		}
-		if (!MenuChrome.applies(self) || !MenuChrome.outOfWorld()) {
-			return;
-		}
-		MenuChrome.sky(graphics, width, height);
-		ci.cancel();
 	}
 
 	@Inject(method = "extractBlurredBackground", at = @At("HEAD"), cancellable = true)
 	private void stray$sharpStars(GuiGraphicsExtractor graphics, CallbackInfo ci) {
-		Screen self = (Screen) (Object) this;
 		// uid? menus have no blur behind them, in the world either.
-		if (MenuChrome.applies(self)) {
+		if (MenuChrome.applies((Screen) (Object) this)) {
 			ci.cancel();
 		}
 	}
@@ -110,13 +118,13 @@ public abstract class ScreenMixin {
 		if (!MenuChrome.applies(self)) {
 			return;
 		}
-		if (dev.stray.client.ui.LoadingLook.applies(self)) {
+		if (LoadingLook.applies(self)) {
 			// The game leaves the panorama out while a world is loaded, except on these two.
-			if (!MenuChrome.outOfWorld() && !(self instanceof net.minecraft.client.gui.screens.LevelLoadingScreen) && !(self instanceof net.minecraft.client.gui.screens.GenericMessageScreen)) {
-				dev.stray.client.ui.LoadingLook.background(graphics, self);
+			if (!MenuChrome.outOfWorld() && !(self instanceof LevelLoadingScreen) && !(self instanceof GenericMessageScreen)) {
+				LoadingLook.background(graphics, self);
 			}
 		} else if (!MenuChrome.outOfWorld()) {
-			dev.stray.client.render.TitleBackdrop.overWorld(graphics, width, height);
+			TitleBackdrop.overWorld(graphics, width, height);
 		}
 		ci.cancel();
 	}

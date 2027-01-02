@@ -81,14 +81,10 @@ public final class SwingTrail {
 	 */
 	public static void onItemSubmit(PoseStack pose) {
 		Pending p = pending;
-		if (p == null) {
-			return;
-		}
 		pending = null;
-		if (System.nanoTime() - p.at > 50_000_000L) {
-			return;
+		if (p != null && System.nanoTime() - p.at <= 50_000_000L) {
+			onHeldItem(pose, p);
 		}
-		onHeldItem(pose, p.collector, p.swing, p.leftHand, p.stack);
 	}
 
 	/**
@@ -111,28 +107,25 @@ public final class SwingTrail {
 		lastProgress = progress;
 	}
 
-	private static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config != null && config.swingTrail;
-	}
-
 	/**
 	 * Called right before the main hand's item is drawn in first person, with its pose. Adds a
 	 * point while a swing plays and draws the ribbon.
 	 */
-	private static void onHeldItem(PoseStack pose, SubmitNodeCollector collector, float swingProgress, boolean leftHand, ItemStack stack) {
-		if (!enabled() || pose == null || collector == null) {
+	private static void onHeldItem(PoseStack pose, Pending item) {
+		SubmitNodeCollector collector = item.collector;
+		StrayConfig config = StrayConfig.get();
+		if (!config.swingTrail || pose == null || collector == null) {
 			POINTS.clear();
 			return;
 		}
 		long now = System.nanoTime();
-		measure(swingProgress, now);
-		float life = LIFE * swingSeconds * Math.max(0.5f, Math.min(2f, StrayConfig.get().swingTrailLength / 100f));
-		if (swingProgress > 0f && swingProgress < 1f) {
-			float[] shape = shape(stack);
+		measure(item.swing, now);
+		float life = LIFE * swingSeconds * Math.clamp(config.swingTrailLength / 100f, 0.5f, 2f);
+		if (item.swing > 0f && item.swing < 1f) {
+			float[] shape = shape(item.stack);
 			Matrix4f m = new Matrix4f(pose.last().pose());
 			// The first-person transform of handheld and flat items (vanilla's item models).
-			float side = leftHand ? -1f : 1f;
+			float side = item.leftHand ? -1f : 1f;
 			m.translate(side * 1.13f / 16f, 3.2f / 16f, 1.13f / 16f);
 			m.rotateXYZ(0f, side * -90f * DEG, side * 25f * DEG);
 			m.scale(0.68f);
@@ -151,10 +144,10 @@ public final class SwingTrail {
 			return;
 		}
 		Point[] pts = POINTS.toArray(new Point[0]);
-		int accent = CombatColors.rgb(StrayConfig.get().swingTrailAccent, StrayConfig.get().swingTrailRgb);
+		int accent = CombatColors.rgb(config.swingTrailAccent, config.swingTrailRgb);
 		float lifeNanos = life * 1.0e9f;
 		collector.submitCustomGeometry(new PoseStack(), RenderTypes.debugQuads(), (p, out) -> draw(p, out, pts, now, lifeNanos, accent, 1f));
-		if (StrayConfig.get().swingTrailGlow) {
+		if (config.swingTrailGlow) {
 			// The same ribbon again, added on top of what is behind it: it glows, no bigger.
 			collector.submitCustomGeometry(new PoseStack(), RenderTypes.lightning(), (p, out) -> draw(p, out, pts, now, lifeNanos, accent, 0.55f));
 		}
@@ -175,8 +168,7 @@ public final class SwingTrail {
 				int k = i * STEPS + s;
 				tips[k] = spline(a.tip, b.tip, c.tip, d.tip, t);
 				mids[k] = spline(a.mid, b.mid, c.mid, d.mid, t);
-				float at = b.at + (c.at - b.at) * t;
-				fade[k] = life(now, at, lifeNanos);
+				fade[k] = life(now, b.at + (c.at - b.at) * t, lifeNanos);
 			}
 		}
 		Point last = pts[pts.length - 1];
@@ -197,16 +189,15 @@ public final class SwingTrail {
 				Vector3f b1 = lerp(tips[k], mids[k], ROWS[r]);
 				Vector3f a1 = lerp(tips[k - 1], mids[k - 1], ROWS[r]);
 				quad(out, p, a0, b0, b1, a1,
-					color(accent, ROW_ALPHA[r - 1] * fa), color(accent, ROW_ALPHA[r - 1] * fb),
-					color(accent, ROW_ALPHA[r] * fb), color(accent, ROW_ALPHA[r] * fa));
+					CombatColors.argb(accent, ROW_ALPHA[r - 1] * fa), CombatColors.argb(accent, ROW_ALPHA[r - 1] * fb),
+					CombatColors.argb(accent, ROW_ALPHA[r] * fb), CombatColors.argb(accent, ROW_ALPHA[r] * fa));
 			}
 		}
 	}
 
 	/** 1 for a fresh point, easing to 0 at the end of its life. */
 	private static float life(long now, float at, float lifeNanos) {
-		float t = 1f - (now - at) / lifeNanos;
-		t = Math.max(0f, Math.min(1f, t));
+		float t = Math.clamp(1f - (now - at) / lifeNanos, 0f, 1f);
 		return t * t;
 	}
 
@@ -217,22 +208,19 @@ public final class SwingTrail {
 		out.addVertex(p, d.x, d.y, d.z).setColor(cd);
 	}
 
-	private static int color(int rgb, float alpha) {
-		return (Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f) << 24) | rgb;
-	}
-
 	private static Vector3f lerp(Vector3f a, Vector3f b, float t) {
 		return new Vector3f(a).lerp(b, t);
 	}
 
 	/** Catmull-Rom between b and c. */
 	private static Vector3f spline(Vector3f a, Vector3f b, Vector3f c, Vector3f d, float t) {
+		return new Vector3f(spline(a.x, b.x, c.x, d.x, t), spline(a.y, b.y, c.y, d.y, t), spline(a.z, b.z, c.z, d.z, t));
+	}
+
+	private static float spline(float a, float b, float c, float d, float t) {
 		float t2 = t * t;
 		float t3 = t2 * t;
-		return new Vector3f(
-			0.5f * (2f * b.x + (c.x - a.x) * t + (2f * a.x - 5f * b.x + 4f * c.x - d.x) * t2 + (3f * b.x - a.x - 3f * c.x + d.x) * t3),
-			0.5f * (2f * b.y + (c.y - a.y) * t + (2f * a.y - 5f * b.y + 4f * c.y - d.y) * t2 + (3f * b.y - a.y - 3f * c.y + d.y) * t3),
-			0.5f * (2f * b.z + (c.z - a.z) * t + (2f * a.z - 5f * b.z + 4f * c.z - d.z) * t2 + (3f * b.z - a.z - 3f * c.z + d.z) * t3));
+		return 0.5f * (2f * b + (c - a) * t + (2f * a - 5f * b + 4f * c - d) * t2 + (3f * b - a - 3f * c + d) * t3);
 	}
 
 	/**
@@ -257,7 +245,7 @@ public final class SwingTrail {
 				shape = fromSprite(material.sprite().contents());
 			}
 		} catch (RuntimeException ignored) {
-			shape = FALLBACK;
+			// Stays the fallback.
 		}
 		SHAPES.put(key, shape);
 		return shape;
@@ -266,9 +254,6 @@ public final class SwingTrail {
 	private static float[] fromSprite(SpriteContents sprite) {
 		int w = sprite.width();
 		int h = sprite.height();
-		if (w <= 0 || h <= 0) {
-			return FALLBACK;
-		}
 		int top = -1;
 		int bottom = -1;
 		for (int y = 0; y < h; y++) {
@@ -305,6 +290,6 @@ public final class SwingTrail {
 				count++;
 			}
 		}
-		return count == 0 ? w * 0.5f : sum / count;
+		return sum / count;
 	}
 }

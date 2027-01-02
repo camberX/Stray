@@ -2,17 +2,22 @@ package dev.stray.client.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.ui.ClickGui;
+import dev.stray.client.ui.CommandShortcuts;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.Json;
+import dev.stray.client.util.SafeFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
+import java.awt.Desktop;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -65,8 +70,7 @@ public final class ConfigStore {
 						return;
 					}
 					String name = file.getFileName().toString();
-					name = name.substring(0, name.length() - 5);
-					out.add(new Entry(name, number(wrap, "saved"), (int) number(wrap, "featuresOn"), (int) number(wrap, "accent")));
+					out.add(new Entry(name.substring(0, name.length() - 5), number(wrap, "saved"), (int) number(wrap, "featuresOn"), (int) number(wrap, "accent")));
 				});
 			} catch (IOException exception) {
 				Stray.LOGGER.warn("Could not list Stray configs", exception);
@@ -109,18 +113,8 @@ public final class ConfigStore {
 		}
 		StrayConfig config = StrayConfig.get();
 		JsonObject settings = config.toJson();
-		for (String key : PERSONAL) {
-			settings.remove(key);
-		}
-		JsonObject wrap = new JsonObject();
-		wrap.addProperty("strayConfig", FORMAT);
-		wrap.addProperty("saved", System.currentTimeMillis());
-		wrap.addProperty("featuresOn", featuresOn());
-		wrap.addProperty("accent", config.signatureAccent & 0xFFFFFF);
-		wrap.add("settings", settings);
 		try {
-			Files.createDirectories(DIR);
-			dev.stray.client.util.SafeFiles.write(file(name), GSON.toJson(wrap));
+			write(name, settings, featuresOn(), config.signatureAccent & 0xFFFFFF);
 		} catch (IOException exception) {
 			Stray.LOGGER.warn("Could not save Stray config " + name, exception);
 			return "Couldn't save " + name;
@@ -153,32 +147,18 @@ public final class ConfigStore {
 
 	/** Saves a config from the clipboard (one Copy made, or a whole stray.json). */
 	public static String importClipboard() {
-		Minecraft client = Minecraft.getInstance();
-		String text = client.keyboardHandler.getClipboard();
-		JsonObject wrap;
+		String text = Minecraft.getInstance().keyboardHandler.getClipboard();
+		JsonObject wrap = null;
 		try {
-			JsonElement parsed = JsonParser.parseString(text == null ? "" : text.trim());
-			wrap = parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
-		} catch (RuntimeException exception) {
-			wrap = null;
+			wrap = parse(text == null ? "" : text.trim());
+		} catch (RuntimeException ignored) {
 		}
 		JsonObject settings = wrap == null ? null : settingsOf(wrap);
 		if (settings == null || StrayConfig.decode(settings.deepCopy(), new boolean[1]) == null) {
 			return "The clipboard has no Stray config";
 		}
-		for (String key : PERSONAL) {
-			settings.remove(key);
-		}
-		String name = freeName("imported");
-		JsonObject out = new JsonObject();
-		out.addProperty("strayConfig", FORMAT);
-		out.addProperty("saved", System.currentTimeMillis());
-		out.addProperty("featuresOn", (int) number(wrap, "featuresOn"));
-		out.addProperty("accent", (int) number(wrap, "accent"));
-		out.add("settings", settings);
 		try {
-			Files.createDirectories(DIR);
-			dev.stray.client.util.SafeFiles.write(file(name), GSON.toJson(out));
+			write(freeName("imported"), settings, (int) number(wrap, "featuresOn"), (int) number(wrap, "accent"));
 		} catch (IOException exception) {
 			return "Couldn't save the imported config";
 		}
@@ -198,7 +178,7 @@ public final class ConfigStore {
 			return "There's already a config called " + to;
 		}
 		try {
-			Files.move(file(from), file(to), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+			Files.move(file(from), file(to), StandardCopyOption.REPLACE_EXISTING);
 		} catch (IOException exception) {
 			return "Couldn't rename " + from;
 		}
@@ -228,9 +208,9 @@ public final class ConfigStore {
 		Path file = file(name);
 		boolean gone;
 		try {
-			gone = java.awt.Desktop.isDesktopSupported()
-				&& java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.MOVE_TO_TRASH)
-				&& java.awt.Desktop.getDesktop().moveToTrash(file.toFile());
+			gone = Desktop.isDesktopSupported()
+				&& Desktop.getDesktop().isSupported(Desktop.Action.MOVE_TO_TRASH)
+				&& Desktop.getDesktop().moveToTrash(file.toFile());
 		} catch (RuntimeException exception) {
 			gone = false;
 		}
@@ -263,10 +243,21 @@ public final class ConfigStore {
 
 	/** Features switched on right now (what the menu's status line counts). */
 	public static int featuresOn() {
-		return dev.stray.client.ui.ClickGui.featuresOn();
+		return ClickGui.featuresOn();
 	}
 
 	// ------------------------------------------------------------------ internals
+
+	private static void write(String name, JsonObject settings, int featuresOn, int accent) throws IOException {
+		PERSONAL.forEach(settings::remove);
+		JsonObject wrap = new JsonObject();
+		wrap.addProperty("strayConfig", FORMAT);
+		wrap.addProperty("saved", System.currentTimeMillis());
+		wrap.addProperty("featuresOn", featuresOn);
+		wrap.addProperty("accent", accent);
+		wrap.add("settings", settings);
+		SafeFiles.write(file(name), GSON.toJson(wrap));
+	}
 
 	private static String apply(JsonObject incoming) {
 		StrayConfig current = StrayConfig.get();
@@ -286,8 +277,7 @@ public final class ConfigStore {
 		}
 		StrayConfig.replace(next);
 		Theme.refresh();
-		dev.stray.client.ui.CommandShortcuts.sync();
-		UnloadState.markDirty();
+		CommandShortcuts.sync();
 		return null;
 	}
 
@@ -304,8 +294,9 @@ public final class ConfigStore {
 	}
 
 	private static JsonObject settingsOf(JsonObject wrap) {
-		if (wrap.has("settings") && wrap.get("settings").isJsonObject()) {
-			return wrap.getAsJsonObject("settings").deepCopy();
+		JsonObject settings = Json.object(wrap, "settings");
+		if (settings != null) {
+			return settings.deepCopy();
 		}
 		// A plain stray.json pasted in works too.
 		return wrap.has("strayConfig") ? null : wrap.deepCopy();
@@ -316,19 +307,19 @@ public final class ConfigStore {
 		if (root.isEmpty()) {
 			root = "config";
 		}
-		if (!Files.exists(file(root))) {
-			return root;
+		String next = root;
+		for (int i = 2; Files.exists(file(next)); i++) {
+			next = clean(root + " " + i);
 		}
-		for (int i = 2; ; i++) {
-			String next = clean(root + " " + i);
-			if (!Files.exists(file(next))) {
-				return next;
-			}
-		}
+		return next;
 	}
 
 	private static Path file(String name) {
 		return DIR.resolve(clean(name) + ".json");
+	}
+
+	private static JsonObject parse(String text) {
+		return JsonParser.parseString(text) instanceof JsonObject json ? json : null;
 	}
 
 	private static JsonObject read(Path file) {
@@ -336,8 +327,7 @@ public final class ConfigStore {
 			return null;
 		}
 		try {
-			JsonElement parsed = JsonParser.parseString(Files.readString(file));
-			return parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
+			return parse(Files.readString(file));
 		} catch (IOException | RuntimeException exception) {
 			Stray.LOGGER.warn("Could not read Stray config " + file.getFileName(), exception);
 			return null;

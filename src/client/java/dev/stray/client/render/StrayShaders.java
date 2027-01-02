@@ -1,6 +1,8 @@
 package dev.stray.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.stray.Stray;
+import dev.stray.client.mixin.LoadingOverlayAccessor;
 import net.minecraft.client.Minecraft;
 
 /**
@@ -25,13 +27,7 @@ public final class StrayShaders {
 	 * resources are in, so the title screen under it can already use the shaders.
 	 */
 	private static boolean reloading(Object overlay) {
-		if (overlay == null) {
-			return false;
-		}
-		if (overlay instanceof dev.stray.client.mixin.LoadingOverlayAccessor loading) {
-			return loading.stray$fadeOutStart() < 0L;
-		}
-		return true;
+		return overlay != null && !(overlay instanceof LoadingOverlayAccessor loading && loading.stray$fadeOutStart() >= 0L);
 	}
 
 	public static boolean ready() {
@@ -61,7 +57,7 @@ public final class StrayShaders {
 		}
 		// The files can show up before the reload has rebuilt the shader cache (most of all with
 		// Remove Reloading Screen), so also check the shader really compiles now.
-		if (!com.mojang.blaze3d.systems.RenderSystem.isOnRenderThread() || !RoundRect.compiles()) {
+		if (!RenderSystem.isOnRenderThread() || !RoundRect.compiles()) {
 			return false;
 		}
 		ready = true;

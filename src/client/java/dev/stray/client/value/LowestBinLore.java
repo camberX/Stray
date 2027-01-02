@@ -13,6 +13,7 @@ import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.JsonOps;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.util.Text;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.ByteTag;
@@ -23,6 +24,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.ShortTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ItemLore;
@@ -34,14 +36,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Lowest BIN in the lore: the cheapest BIN on the auction house for the hovered item, matched on
@@ -114,49 +119,42 @@ public final class LowestBinLore {
 		String key = extra + "#" + stack.getCount();
 		Entry entry = CACHE.get(key);
 		long now = System.currentTimeMillis();
-		boolean stale = entry == null
-			|| (entry.state == State.FAILED && now - entry.at > RETRY_MS)
-			|| (entry.state != State.PENDING && entry.state != State.FAILED && now - entry.at > FRESH_MS);
-		if (stale) {
+		if (entry == null || entry.state != State.PENDING && now - entry.at > (entry.state == State.FAILED ? RETRY_MS : FRESH_MS)) {
 			want(key, stack, extra);
 			pump();
 		}
 		if (entry == null || entry.state == State.PENDING) {
-			return withLines(lines, List.of(grey("Lowest BIN: checking...")));
+			return withLine(lines, grey("Lowest BIN: checking..."));
 		}
 		if (entry.state != State.DONE) {
 			// Not an auction house item (Bazaar items, most books), or Coflnet didn't answer.
 			return null;
 		}
-		List<Component> add = new ArrayList<>();
-		if (entry.exact && entry.lbin > 0) {
-			add.add(Component.literal("Lowest BIN: ").withStyle(ChatFormatting.GOLD)
-				.append(Component.literal(coins(entry.lbin)).withStyle(ChatFormatting.YELLOW)));
-		} else if (entry.medianExact && entry.median > 0) {
-			add.add(Component.literal("Avg sold: ").withStyle(ChatFormatting.GOLD)
-				.append(Component.literal(coins(entry.median)).withStyle(ChatFormatting.YELLOW))
-				.append(Component.literal(" (no exact BIN)").withStyle(ChatFormatting.DARK_GRAY)));
-		} else {
-			// Coflnet's "closest match" can be a cheaper build (a 1.3B Hyperion for a 3B one), so the
-			// past week's sales are compared here, and without any the item's parts are added up.
-			Estimate estimate = estimate(key, stack, data);
-			if (estimate == null) {
-				add.add(grey("Est. value: checking past sales..."));
-			} else if (estimate.value <= 0) {
-				add.add(grey("Lowest BIN: no exact match or recent sales"));
-			} else {
-				String sales = estimate.sales + (estimate.exact ? " matching" : " similar") + (estimate.sales == 1 ? " sale" : " sales") + " this week";
-				add.add(Component.literal(estimate.exact ? "Avg sold: " : "Est. value: ").withStyle(ChatFormatting.GOLD)
-					.append(Component.literal(coins(Math.round(estimate.value))).withStyle(ChatFormatting.YELLOW))
-					.append(Component.literal(estimate.sales > 0 ? " (" + sales + ")"
-						: estimate.from.failed() ? " (from its parts)" : " (no sales like it, from its parts)").withStyle(ChatFormatting.DARK_GRAY)));
-			}
-		}
+		List<Component> out = withLine(lines, price(entry, key, stack, data));
 		InputConstants.Key bound = OdinClicks.parseKey(StrayConfig.get().pastSalesKey);
 		if (bound != InputConstants.UNKNOWN) {
-			add.add(grey("[" + OdinClicks.keyLabel(bound) + "] past sales"));
+			out.add(grey("[" + OdinClicks.keyLabel(bound) + "] past sales"));
 		}
-		return withLines(lines, add);
+		return out;
+	}
+
+	private static Component price(Entry entry, String key, ItemStack stack, CustomData data) {
+		if (entry.exact && entry.lbin > 0) {
+			return priced("Lowest BIN: ", entry.lbin);
+		}
+		if (entry.medianExact && entry.median > 0) {
+			return priced("Avg sold: ", entry.median).append(grey(" (no exact BIN)"));
+		}
+		// Coflnet's "closest match" can be a cheaper build (a 1.3B Hyperion for a 3B one), so the
+		// past week's sales are compared here, and without any the item's parts are added up.
+		Estimate estimate = estimate(key, stack, data);
+		if (estimate == null || estimate.value <= 0) {
+			return grey(estimate == null ? "Est. value: checking past sales..." : "Lowest BIN: no exact match or recent sales");
+		}
+		String from = estimate.sales > 0
+			? estimate.sales + (estimate.exact ? " matching" : " similar") + (estimate.sales == 1 ? " sale" : " sales") + " this week"
+			: estimate.from.failed() ? "from its parts" : "no sales like it, from its parts";
+		return priced(estimate.exact ? "Avg sold: " : "Est. value: ", Math.round(estimate.value)).append(grey(" (" + from + ")"));
 	}
 
 	/** The item whose tooltip was last drawn, and when: the one under the mouse, in any menu. */
@@ -236,23 +234,28 @@ public final class LowestBinLore {
 		ItemLore lore = stack.get(DataComponents.LORE);
 		if (lore != null) {
 			for (Component line : lore.lines()) {
-				String text = line.getString().replaceAll("\u00A7.", "").trim();
+				String text = Text.strip(line.getString()).trim();
 				if (!text.isEmpty()) {
 					last = text;
 				}
 			}
 		}
-		String name = stack.getHoverName().getString().replaceAll("\u00A7.", "").trim();
+		String name = Text.strip(stack.getHoverName().getString()).trim();
 		ItemValue.Result result = ItemValue.of(prices, extra, name, last, stack.getCount(), ItemValue.RESALE, true);
 		return result == null ? 0 : result.total();
 	}
 
-	private static List<Component> withLines(List<Component> lines, List<Component> add) {
-		List<Component> out = new ArrayList<>(lines.size() + add.size() + 1);
+	private static List<Component> withLine(List<Component> lines, Component line) {
+		List<Component> out = new ArrayList<>(lines.size() + 2);
 		out.addAll(lines);
 		out.add(Component.empty());
-		out.addAll(add);
+		out.add(line);
 		return out;
+	}
+
+	private static MutableComponent priced(String label, long value) {
+		return Component.literal(label).withStyle(ChatFormatting.GOLD)
+			.append(Component.literal(coins(value)).withStyle(ChatFormatting.YELLOW));
 	}
 
 	private static Component grey(String text) {
@@ -320,33 +323,18 @@ public final class LowestBinLore {
 			.POST(HttpRequest.BodyPublishers.ofString(next.body))
 			.build();
 		HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).whenComplete((response, error) -> {
-			long now = System.currentTimeMillis();
-			nextAt = now + SPACING_MS;
-			if (error != null || response == null) {
-				CACHE.put(next.key, Entry.of(State.FAILED));
-			} else if (response.statusCode() == 429) {
-				nextAt = now + RATE_LIMIT_MS;
-				CACHE.put(next.key, Entry.of(State.FAILED));
-			} else if (response.statusCode() != 200) {
-				CACHE.put(next.key, Entry.of(State.FAILED));
-			} else {
-				CACHE.put(next.key, parse(response.body()));
-			}
+			int status = response == null ? 0 : response.statusCode();
+			nextAt = System.currentTimeMillis() + (status == 429 ? RATE_LIMIT_MS : SPACING_MS);
+			CACHE.put(next.key, status == 200 ? parse(response.body()) : Entry.of(State.FAILED));
 			inFlight = false;
 		});
 	}
 
 	private static Entry parse(String body) {
 		try {
-			JsonElement root = JsonParser.parseString(body);
-			if (!root.isJsonArray()) {
+			if (!(JsonParser.parseString(body) instanceof JsonArray array) || array.isEmpty() || !(array.get(0) instanceof JsonObject price)) {
 				return Entry.of(State.NONE);
 			}
-			JsonArray array = root.getAsJsonArray();
-			if (array.isEmpty() || !array.get(0).isJsonObject()) {
-				return Entry.of(State.NONE);
-			}
-			JsonObject price = array.get(0).getAsJsonObject();
 			long lbin = number(price, "lbin");
 			long median = number(price, "median");
 			if (lbin <= 0 && median <= 0) {
@@ -375,17 +363,11 @@ public final class LowestBinLore {
 	}
 
 	private static Set<String> split(String list) {
-		Set<String> out = new TreeSet<>();
-		for (String part : list.split(",")) {
-			if (!part.isBlank()) {
-				out.add(part.trim());
-			}
-		}
-		return out;
+		return Arrays.stream(list.split(",")).map(String::trim).filter(part -> !part.isBlank()).collect(Collectors.toSet());
 	}
 
 	private static Set<String> attrs(String list) {
-		Set<String> out = new TreeSet<>();
+		Set<String> out = new HashSet<>();
 		Matcher m = ATTR.matcher(list);
 		while (m.find()) {
 			out.add(m.group(1).trim() + "=" + m.group(2).trim());
@@ -405,14 +387,14 @@ public final class LowestBinLore {
 
 	static String coins(long value) {
 		if (value >= 1_000_000_000L) {
-			return String.format(java.util.Locale.ROOT, "%.2fB", value / 1e9);
+			return String.format(Locale.ROOT, "%.2fB", value / 1e9);
 		}
 		if (value >= 1_000_000L) {
-			return String.format(java.util.Locale.ROOT, "%.2fM", value / 1e6);
+			return String.format(Locale.ROOT, "%.2fM", value / 1e6);
 		}
 		if (value >= 10_000L) {
-			return String.format(java.util.Locale.ROOT, "%.1fk", value / 1e3);
+			return String.format(Locale.ROOT, "%.1fk", value / 1e3);
 		}
-		return String.format(java.util.Locale.ROOT, "%,d", value);
+		return String.format(Locale.ROOT, "%,d", value);
 	}
 }

@@ -1,17 +1,25 @@
 package dev.stray.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuSampler;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
 import dev.stray.Stray;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.resources.Identifier;
 import org.joml.Matrix3x2f;
 
 /**
@@ -68,47 +76,40 @@ public final class RoundRect {
 		float u = (w / h) * v;
 		Matrix3x2f pose = new Matrix3x2f(g.pose());
 		ScreenRectangle scissor = g.scissorStack.peek();
-		ScreenRectangle bounds = new ScreenRectangle((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(w + 1), (int) Math.ceil(h + 1)).transformMaxBounds(pose);
-		if (scissor != null) {
-			bounds = scissor.intersection(bounds);
-			if (bounds == null) {
-				return;
-			}
+		ScreenRectangle bounds = GuiDraw.bounds((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(w + 1), (int) Math.ceil(h + 1), pose, scissor);
+		if (bounds == null) {
+			return;
 		}
 		if (!StrayShaders.ready()) {
 			// Resources still loading: a plain rectangle, no custom shader.
 			GuiDraw.fill(g, x, y, w, h, tl);
 			return;
 		}
-		ensurePipeline();
-		g.guiRenderState.addGuiElement(new State(pipeline, pose, x, y, x + w, y + h, u, v, tl, tr, br, bl, scissor, bounds));
+		g.guiRenderState.addGuiElement(new Quad(pipeline(), TextureSetup.noTexture(), pose, x, y, x + w, y + h, -u, -v, u, v, tl, tr, br, bl, scissor, bounds));
 	}
 
 	/**
 	 * A texture tinted by a gradient: the GUI's textured pipeline multiplies the texture by the
 	 * vertex colors, so a white logo takes on whatever two-tone gradient the corners get.
 	 */
-	public static void texture(GuiGraphicsExtractor g, net.minecraft.resources.Identifier id, float x, float y, float w, float h, int tl, int tr, int br, int bl) {
-		net.minecraft.client.renderer.texture.AbstractTexture tex = net.minecraft.client.Minecraft.getInstance().getTextureManager().getTexture(id);
-		com.mojang.renderpearl.api.textures.GpuTextureView view = tex == null ? null : tex.getTextureView();
+	public static void texture(GuiGraphicsExtractor g, Identifier id, float x, float y, float w, float h, int tl, int tr, int br, int bl) {
+		AbstractTexture tex = Minecraft.getInstance().getTextureManager().getTexture(id);
+		GpuTextureView view = tex == null ? null : tex.getTextureView();
 		if (view == null || w <= 0f || h <= 0f) {
 			return;
 		}
 		Matrix3x2f pose = new Matrix3x2f(g.pose());
 		ScreenRectangle scissor = g.scissorStack.peek();
-		ScreenRectangle bounds = new ScreenRectangle((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(w + 1), (int) Math.ceil(h + 1)).transformMaxBounds(pose);
-		if (scissor != null) {
-			bounds = scissor.intersection(bounds);
-			if (bounds == null) {
-				return;
-			}
+		ScreenRectangle bounds = GuiDraw.bounds((int) Math.floor(x), (int) Math.floor(y), (int) Math.ceil(w + 1), (int) Math.ceil(h + 1), pose, scissor);
+		if (bounds == null) {
+			return;
 		}
-		com.mojang.renderpearl.api.textures.GpuSampler sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache()
-			.getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.LINEAR);
-		g.guiRenderState.addGuiElement(new Textured(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, TextureSetup.singleTexture(view, sampler), pose, x, y, x + w, y + h, tl, tr, br, bl, scissor, bounds));
+		GpuSampler sampler = RenderSystem.getSamplerCache()
+			.getClampToEdge(FilterMode.LINEAR);
+		g.guiRenderState.addGuiElement(new Quad(RenderPipelines.GUI_TEXTURED, TextureSetup.singleTexture(view, sampler), pose, x, y, x + w, y + h, 0f, 0f, 1f, 1f, tl, tr, br, bl, scissor, bounds));
 	}
 
-	private record Textured(
+	private record Quad(
 		RenderPipeline pipeline,
 		TextureSetup textureSetup,
 		Matrix3x2f pose,
@@ -116,6 +117,10 @@ public final class RoundRect {
 		float y0,
 		float x1,
 		float y1,
+		float u0,
+		float v0,
+		float u1,
+		float v1,
 		int tl,
 		int tr,
 		int br,
@@ -125,10 +130,7 @@ public final class RoundRect {
 	) implements GuiElementRenderState {
 		@Override
 		public void buildVertices(VertexConsumer out) {
-			out.addVertexWith2DPose(pose, x0, y0).setUv(0f, 0f).setColor(tl);
-			out.addVertexWith2DPose(pose, x0, y1).setUv(0f, 1f).setColor(bl);
-			out.addVertexWith2DPose(pose, x1, y1).setUv(1f, 1f).setColor(br);
-			out.addVertexWith2DPose(pose, x1, y0).setUv(1f, 0f).setColor(tr);
+			quad(out, pose, x0, y0, x1, y1, u0, v0, u1, v1, tl, tr, br, bl);
 		}
 	}
 
@@ -141,72 +143,18 @@ public final class RoundRect {
 		ScreenRectangle scissor = g.scissorStack.peek();
 		ScreenRectangle bounds = GuiDraw.boxBounds(boxes, count, pose, scissor);
 		if (bounds != null) {
-			ensurePipeline();
-			g.guiRenderState.addGuiElement(new Fills(pipeline, pose, boxes, count, radius, color, scissor, bounds));
+			g.guiRenderState.addGuiElement(new Cards(pipeline(), pose, boxes, count, radius, color, 0, scissor, bounds));
 		}
 		return true;
 	}
 
-	private record Fills(
-		RenderPipeline pipeline,
-		Matrix3x2f pose,
-		float[] boxes,
-		int count,
-		float radius,
-		int color,
-		ScreenRectangle scissorArea,
-		ScreenRectangle bounds
-	) implements GuiElementRenderState {
-		@Override
-		public void buildVertices(VertexConsumer out) {
-			for (int i = 0; i < count * 4; i += 4) {
-				float x0 = boxes[i], y0 = boxes[i + 1], w = boxes[i + 2], h = boxes[i + 3];
-				if (w <= 0f || h <= 0f) {
-					continue;
-				}
-				float v = 1f + Math.min(1f, Math.min(radius, Math.min(w, h) * 0.5f) / (h * 0.5f));
-				float u = (w / h) * v;
-				out.addVertexWith2DPose(pose, x0, y0).setUv(-u, -v).setColor(color);
-				out.addVertexWith2DPose(pose, x0, y0 + h).setUv(-u, v).setColor(color);
-				out.addVertexWith2DPose(pose, x0 + w, y0 + h).setUv(u, v).setColor(color);
-				out.addVertexWith2DPose(pose, x0 + w, y0).setUv(u, -v).setColor(color);
-			}
-		}
-
-		@Override
-		public TextureSetup textureSetup() {
-			return TextureSetup.noTexture();
-		}
-	}
-
-	private record State(
-		RenderPipeline pipeline,
-		Matrix3x2f pose,
-		float x0,
-		float y0,
-		float x1,
-		float y1,
-		float u,
-		float v,
-		int tl,
-		int tr,
-		int br,
-		int bl,
-		ScreenRectangle scissorArea,
-		ScreenRectangle bounds
-	) implements GuiElementRenderState {
-		@Override
-		public void buildVertices(VertexConsumer out) {
-			out.addVertexWith2DPose(pose, x0, y0).setUv(-u, -v).setColor(tl);
-			out.addVertexWith2DPose(pose, x0, y1).setUv(-u, v).setColor(bl);
-			out.addVertexWith2DPose(pose, x1, y1).setUv(u, v).setColor(br);
-			out.addVertexWith2DPose(pose, x1, y0).setUv(u, -v).setColor(tr);
-		}
-
-		@Override
-		public TextureSetup textureSetup() {
-			return TextureSetup.noTexture();
-		}
+	/** The four vertices of a quad, corner colors clockwise from the top-left. */
+	static void quad(VertexConsumer out, Matrix3x2f pose, float x0, float y0, float x1, float y1,
+		float u0, float v0, float u1, float v1, int tl, int tr, int br, int bl) {
+		out.addVertexWith2DPose(pose, x0, y0).setUv(u0, v0).setColor(tl);
+		out.addVertexWith2DPose(pose, x0, y1).setUv(u0, v1).setColor(bl);
+		out.addVertexWith2DPose(pose, x1, y1).setUv(u1, v1).setColor(br);
+		out.addVertexWith2DPose(pose, x1, y0).setUv(u1, v0).setColor(tr);
 	}
 
 	/**
@@ -244,22 +192,18 @@ public final class RoundRect {
 		ScreenRectangle scissor = g.scissorStack.peek();
 		int left = (int) Math.floor(minX);
 		int top = (int) Math.floor(minY);
-		ScreenRectangle bounds = new ScreenRectangle(left, top, (int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top).transformMaxBounds(pose);
-		if (scissor != null) {
-			bounds = scissor.intersection(bounds);
-			if (bounds == null) {
-				return;
-			}
+		ScreenRectangle bounds = GuiDraw.bounds(left, top, (int) Math.ceil(maxX) - left, (int) Math.ceil(maxY) - top, pose, scissor);
+		if (bounds != null) {
+			g.guiRenderState.addGuiElement(new Cards(pipeline(), pose, boxes, at.length / 2, radius, fill, line, scissor, bounds));
 		}
-		ensurePipeline();
-		g.guiRenderState.addGuiElement(new Cards(pipeline, pose, boxes, radius, fill, line, scissor, bounds));
 	}
 
-	/** boxes: x, y, width, height of each. */
+	/** boxes: x, y, width, height of each; no outline with a line colour of 0. */
 	private record Cards(
 		RenderPipeline pipeline,
 		Matrix3x2f pose,
 		float[] boxes,
+		int count,
 		float radius,
 		int fill,
 		int line,
@@ -268,25 +212,24 @@ public final class RoundRect {
 	) implements GuiElementRenderState {
 		@Override
 		public void buildVertices(VertexConsumer out) {
-			for (int i = 0; i < boxes.length; i += 4) {
+			for (int i = 0; i < count * 4; i += 4) {
 				if (boxes[i + 2] > 0f && boxes[i + 3] > 0f) {
-					quad(out, i, 1f, fill);
-					quad(out, i, 3f, line);
+					card(out, i, 1f, fill);
+					if (line != 0) {
+						card(out, i, 3f, line);
+					}
 				}
 			}
 		}
 
-		private void quad(VertexConsumer out, int i, float kind, int color) {
+		private void card(VertexConsumer out, int i, float kind, int color) {
 			float x0 = boxes[i];
 			float y0 = boxes[i + 1];
 			float w = boxes[i + 2];
 			float h = boxes[i + 3];
 			float v = kind + Math.min(1f, Math.min(radius, Math.min(w, h) * 0.5f) / (h * 0.5f));
 			float u = w / h * v;
-			out.addVertexWith2DPose(pose, x0, y0).setUv(-u, -v).setColor(color);
-			out.addVertexWith2DPose(pose, x0, y0 + h).setUv(-u, v).setColor(color);
-			out.addVertexWith2DPose(pose, x0 + w, y0 + h).setUv(u, v).setColor(color);
-			out.addVertexWith2DPose(pose, x0 + w, y0).setUv(u, -v).setColor(color);
+			quad(out, pose, x0, y0, x0 + w, y0 + h, -u, -v, u, v, color, color, color, color);
 		}
 
 		@Override
@@ -303,8 +246,7 @@ public final class RoundRect {
 	static boolean compiles() {
 		//? if >=26.3 {
 		try {
-			ensurePipeline();
-			return com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(pipeline) != null;
+			return com.mojang.blaze3d.systems.RenderSystem.getCompiledPipelineNullable(pipeline()) != null;
 		} catch (RuntimeException e) {
 			return false;
 		}
@@ -312,32 +254,30 @@ public final class RoundRect {
 		/*return true;*///?}
 	}
 
-	private static synchronized void ensurePipeline() {
-		if (pipeline != null) {
-			return;
+	private static synchronized RenderPipeline pipeline() {
+		if (pipeline == null) {
+			pipeline = RenderPipeline.builder()
+				.withLocation(Stray.id("pipeline/gui_round_rect"))
+				.withVertexShader(Stray.id("core/gui_round_rect"))
+				.withFragmentShader(Stray.id("core/gui_round_rect"))
+				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
+				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+				.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+				.withPrimitiveTopology(PrimitiveTopology.QUADS)
+				.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+				.build();
 		}
-		pipeline = RenderPipeline.builder()
-			.withLocation(Stray.id("pipeline/gui_round_rect"))
-			.withVertexShader(Stray.id("core/gui_round_rect"))
-			.withFragmentShader(Stray.id("core/gui_round_rect"))
-			.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-			.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-			.withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-			.withPrimitiveTopology(PrimitiveTopology.QUADS)
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.build();
+		return pipeline;
 	}
 
 	public static int mix(int a, int b, float t) {
 		t = Math.max(0f, Math.min(1f, t));
-		int aa = (a >>> 24) & 0xFF;
-		int ar = (a >> 16) & 0xFF;
-		int ag = (a >> 8) & 0xFF;
-		int ab = a & 0xFF;
-		int ba = (b >>> 24) & 0xFF;
-		int br = (b >> 16) & 0xFF;
-		int bg = (b >> 8) & 0xFF;
-		int bb = b & 0xFF;
-		return (Math.round(aa + (ba - aa) * t) << 24) | (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+		return mix(a, b, 24, t) | mix(a, b, 16, t) | mix(a, b, 8, t) | mix(a, b, 0, t);
+	}
+
+	private static int mix(int a, int b, int shift, float t) {
+		int from = (a >>> shift) & 0xFF;
+		int to = (b >>> shift) & 0xFF;
+		return Math.round(from + (to - from) * t) << shift;
 	}
 }

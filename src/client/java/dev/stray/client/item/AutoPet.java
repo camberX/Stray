@@ -11,9 +11,11 @@ import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.autoleap.AutoRag;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.ui.AutoPetScreen;
 import dev.stray.client.util.Chat;
-import net.fabricmc.loader.api.FabricLoader;
+import dev.stray.client.util.Json;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponentType;
@@ -21,16 +23,15 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -46,10 +47,6 @@ public final class AutoPet {
 	/** "Pets", "(1/3) Pets", "Pets (1/3)": your own pets menu, not someone else's or a search. */
 	private static final Pattern TITLE = Pattern.compile("(?:\\((\\d+)/(\\d+)\\) )?Pets(?: \\((\\d+)/(\\d+)\\))?");
 	private static final Pattern LEVEL = Pattern.compile("\\[Lvl \\d+] ");
-	/** The page must look the same this many ticks before it's read (it can fill in late). */
-	private static final int SETTLED = 3;
-	/** After the pets menu closes, wait this long for the next page before going back. */
-	private static final int RETURN_TICKS = 10;
 
 	public static final class Pet {
 		/** "[Lvl 100] Golden Dragon". */
@@ -75,13 +72,7 @@ public final class AutoPet {
 	private static long pendingAt;
 	private static ClientLevel lastLevel;
 
-	private static int lastPrint;
-	private static int settled;
-	private static int readPrint;
-	/** Opened from the setup screen: go back to it once the pets menu closes. */
-	private static boolean returning;
-	private static boolean sawMenu;
-	private static int closedTicks;
+	private static final MenuWatch MENU = new MenuWatch("Auto Pet: the pets", () -> new AutoPetScreen(null));
 
 	private AutoPet() {
 	}
@@ -95,44 +86,25 @@ public final class AutoPet {
 		return setup;
 	}
 
-	private static Path file() {
-		return FabricLoader.getInstance().getConfigDir().resolve("stray").resolve("autopet.json");
-	}
-
 	private static void load() {
 		setup = new Setup();
-		Path path = file();
-		if (!Files.isRegularFile(path)) {
+		Setup read = ChatTrigger.read("pet", ChatTrigger.file("pet"), GSON, Setup.class);
+		if (read == null) {
 			return;
 		}
-		try {
-			Setup read = GSON.fromJson(Files.readString(path), Setup.class);
-			if (read == null) {
-				return;
-			}
-			setup.triggers = ChatTrigger.valid(read.triggers);
-			if (read.pets != null) {
-				read.pets.forEach((key, pet) -> {
-					if (key != null && pet != null && pet.name != null) {
-						setup.pets.put(key, pet);
-					}
-				});
-			}
-			setup.pages = Math.max(1, read.pages);
-		} catch (Exception exception) {
-			Stray.LOGGER.warn("Could not read the auto pet setup", exception);
+		setup.triggers = ChatTrigger.valid(read.triggers);
+		if (read.pets != null) {
+			read.pets.forEach((key, pet) -> {
+				if (key != null && pet != null && pet.name != null) {
+					setup.pets.put(key, pet);
+				}
+			});
 		}
+		setup.pages = Math.max(1, read.pages);
 	}
 
 	public static void save() {
-		if (setup == null) {
-			return;
-		}
-		try {
-			dev.stray.client.util.SafeFiles.write(file(), GSON.toJson(setup));
-		} catch (IOException exception) {
-			Stray.LOGGER.warn("Could not save the auto pet setup", exception);
-		}
+		ChatTrigger.save("pet", GSON, setup);
 	}
 
 	/** The pets menu pages read so far. */
@@ -163,17 +135,21 @@ public final class AutoPet {
 
 	/** The item to draw for a saved pet; empty when it isn't known (any more). */
 	public static ItemStack icon(String key) {
-		ItemStack cached = ICONS.get(key);
-		if (cached != null) {
-			return cached;
-		}
 		Pet pet = setup().pets.get(key);
-		if (pet == null || pet.icon == null || Minecraft.getInstance().level == null) {
-			return ItemStack.EMPTY;
+		return icon(ICONS, key, pet == null ? null : pet.icon);
+	}
+
+	/** The icon under {@code key}, decoded from the setup file the first time. */
+	static <K> ItemStack icon(Map<K, ItemStack> icons, K key, JsonElement saved) {
+		ItemStack icon = icons.get(key);
+		if (icon == null) {
+			if (saved == null || Minecraft.getInstance().level == null) {
+				return ItemStack.EMPTY;
+			}
+			icon = decode(saved);
+			icons.put(key, icon);
 		}
-		ItemStack stack = decode(pet.icon);
-		ICONS.put(key, stack);
-		return stack;
+		return icon;
 	}
 
 	// ---------------------------------------------------------------- reading the menu
@@ -185,16 +161,13 @@ public final class AutoPet {
 			return "";
 		}
 		for (String field : new String[] {"uuid", "uniqueId"}) {
-			String id = string(info, field);
+			String id = Json.string(info, field);
 			if (!id.isBlank()) {
 				return id;
 			}
 		}
 		String uuid = ItemIds.uuidOf(stack);
-		if (uuid != null && !uuid.isBlank()) {
-			return uuid;
-		}
-		return string(info, "type") + ":" + string(info, "tier");
+		return uuid != null ? uuid : Json.string(info, "type") + ":" + Json.string(info, "tier");
 	}
 
 	private static JsonObject petInfo(ItemStack stack) {
@@ -212,11 +185,6 @@ public final class AutoPet {
 		}
 	}
 
-	private static String string(JsonObject json, String field) {
-		JsonElement value = json.get(field);
-		return value == null || !value.isJsonPrimitive() ? "" : value.getAsString();
-	}
-
 	private static String name(ItemStack stack) {
 		boolean prior = ItemAppearance.suppress();
 		try {
@@ -228,75 +196,104 @@ public final class AutoPet {
 
 	/** From the setup screen's button: opens the pets menu and comes back when you close it. */
 	public static void openPetsMenu() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) {
-			return;
+		MENU.open("pets", () -> { });
+	}
+
+	/** Follows a menu that is read while it's open, and goes back to the setup screen that opened it. */
+	static final class MenuWatch {
+		/** The page must look the same this many ticks before it's read (it can fill in late). */
+		private static final int SETTLED = 3;
+		/** After the menu closes, wait this long for the next page before going back. */
+		private static final int RETURN_TICKS = 10;
+
+		private final String menuName;
+		private final Supplier<Screen> setupScreen;
+		private int lastPrint;
+		private int settled;
+		private int readPrint;
+		/** Opened from the setup screen: go back to it once the menu closes. */
+		boolean returning;
+		private boolean sawMenu;
+		private int closedTicks;
+
+		/** {@code menuName}: for the message when it doesn't open, "Auto Pet: the pets". */
+		MenuWatch(String menuName, Supplier<Screen> setupScreen) {
+			this.menuName = menuName;
+			this.setupScreen = setupScreen;
 		}
-		client.gui.setScreen(null);
-		returning = true;
-		sawMenu = false;
-		closedTicks = 0;
-		client.player.connection.sendCommand("pets");
+
+		void open(String command, Runnable beforeCommand) {
+			Minecraft client = Minecraft.getInstance();
+			if (client.player == null) {
+				return;
+			}
+			client.gui.setScreen(null);
+			returning = true;
+			sawMenu = false;
+			closedTicks = 0;
+			beforeCommand.run();
+			client.player.connection.sendCommand(command);
+		}
+
+		/** Each tick the menu is open: true when its page has filled in and wasn't read yet. */
+		boolean settled(AbstractContainerMenu menu) {
+			sawMenu = true;
+			closedTicks = 0;
+			int print = print(menu);
+			settled = print == lastPrint ? settled + 1 : 0;
+			lastPrint = print;
+			if (settled < SETTLED || print == readPrint) {
+				return false;
+			}
+			readPrint = print;
+			return true;
+		}
+
+		/** Each tick the menu isn't open. */
+		void closed(Minecraft client) {
+			settled = 0;
+			readPrint = 0;
+			if (!returning) {
+				return;
+			}
+			if (client.gui.screen() != null) {
+				// Something else was opened instead.
+				returning = false;
+				return;
+			}
+			// Not opened yet: the server can take a while. Closed: maybe the next page is coming.
+			if (++closedTicks >= (sawMenu ? RETURN_TICKS : 100)) {
+				returning = false;
+				if (sawMenu) {
+					client.gui.setScreen(setupScreen.get());
+				} else {
+					message("§c" + menuName + " menu didn't open.");
+				}
+			}
+		}
 	}
 
 	/** END_CLIENT_TICK: reads the pets menu while it's open. Only looks, never clicks. */
 	public static void tick(Minecraft client) {
 		LocalPlayer player = client.player;
 		if (player == null) {
-			returning = false;
+			MENU.returning = false;
 			return;
 		}
 		Matcher title = client.gui.screen() == null || player.containerMenu == player.inventoryMenu || !SkyblockLocation.inSkyblock ? null
 			: TITLE.matcher(OdinClicks.noControlCodes(client.gui.screen().getTitle().getString()).trim());
 		if (title == null || !title.matches()) {
-			settled = 0;
-			readPrint = 0;
-			comeBack(client);
-			return;
-		}
-		sawMenu = true;
-		closedTicks = 0;
-		AbstractContainerMenu menu = player.containerMenu;
-		int print = print(menu);
-		settled = print == lastPrint ? settled + 1 : 0;
-		lastPrint = print;
-		if (settled < SETTLED || print == readPrint) {
-			return;
-		}
-		readPrint = print;
-		read(client, menu, number(title, 1, 3), number(title, 2, 4));
-	}
-
-	private static void comeBack(Minecraft client) {
-		if (!returning) {
-			return;
-		}
-		if (client.gui.screen() != null) {
-			// Something else was opened instead.
-			returning = false;
-			return;
-		}
-		// Not opened yet: the server can take a while. Closed: maybe the next page is coming.
-		if (++closedTicks >= (sawMenu ? RETURN_TICKS : 100)) {
-			returning = false;
-			if (sawMenu) {
-				client.gui.setScreen(new dev.stray.client.ui.AutoPetScreen(null));
-			} else {
-				message("§cAuto Pet: the pets menu didn't open.");
-			}
+			MENU.closed(client);
+		} else if (MENU.settled(player.containerMenu)) {
+			read(player.containerMenu, number(title, 1, 3), number(title, 2, 4));
 		}
 	}
 
 	private static int number(Matcher title, int group, int other) {
-		String text = title.group(group) != null ? title.group(group) : title.group(other);
-		try {
-			return text == null ? 1 : Math.max(1, Integer.parseInt(text));
-		} catch (NumberFormatException ignored) {
-			return 1;
-		}
+		return Math.max(1, AutoLoadout.number(title.group(group) != null ? title.group(group) : title.group(other)));
 	}
 
-	static int print(AbstractContainerMenu menu) {
+	private static int print(AbstractContainerMenu menu) {
 		int hash = 1;
 		for (int i = 0; i < menu.slots.size() - 36; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
@@ -305,7 +302,7 @@ public final class AutoPet {
 		return hash;
 	}
 
-	private static void read(Minecraft client, AbstractContainerMenu menu, int page, int pages) {
+	private static void read(AbstractContainerMenu menu, int page, int pages) {
 		Map<String, Pet> found = new LinkedHashMap<>();
 		for (int i = 0; i < menu.slots.size() - 36; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
@@ -316,7 +313,7 @@ public final class AutoPet {
 			}
 			Pet pet = new Pet();
 			pet.name = name;
-			pet.tier = string(info, "tier");
+			pet.tier = Json.string(info, "tier");
 			pet.page = page;
 			pet.slot = i;
 			ItemStack icon = iconOf(stack);
@@ -337,23 +334,18 @@ public final class AutoPet {
 		setup.pets.putAll(found);
 		setup.pages = pages;
 		List<Map.Entry<String, Pet>> order = new ArrayList<>(setup.pets.entrySet());
-		order.sort(java.util.Comparator.<Map.Entry<String, Pet>>comparingInt(entry -> entry.getValue().page).thenComparingInt(entry -> entry.getValue().slot));
+		order.sort(Comparator.<Map.Entry<String, Pet>>comparingInt(entry -> entry.getValue().page).thenComparingInt(entry -> entry.getValue().slot));
 		setup.pets.clear();
 		order.forEach(entry -> setup.pets.put(entry.getKey(), entry.getValue()));
 		save();
-		if (first && (returning || StrayConfig.get().autoPet)) {
+		if (first && (MENU.returning || StrayConfig.get().autoPet)) {
 			message("Auto Pet: saved " + found.size() + (found.size() == 1 ? " pet" : " pets")
 				+ (pages > 1 ? " from page " + page + " of " + pages + (pagesSeen() < pages ? ". Open the other pages to save those too." : ".") : "."));
 		}
 	}
 
 	private static boolean used(String key) {
-		for (ChatTrigger trigger : setup().triggers) {
-			if (key.equals(trigger.pick)) {
-				return true;
-			}
-		}
-		return false;
+		return setup().triggers.stream().anyMatch(trigger -> key.equals(trigger.pick));
 	}
 
 	/** An icon as saved in the setup file; needs a world. */

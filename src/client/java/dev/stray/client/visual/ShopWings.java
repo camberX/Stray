@@ -69,5 +69,4 @@ public final class ShopWings {
 	public static Wings get(UUID uuid) {
 		return uuid == null ? null : WINGS.get(uuid);
 	}
-
 }

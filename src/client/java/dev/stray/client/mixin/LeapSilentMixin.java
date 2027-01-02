@@ -1,6 +1,8 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.dungeon.autoleap.InstantLeap;
 import dev.stray.client.dungeon.autoleap.LeapRunner;
+import dev.stray.client.menu.AutoHarp;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
@@ -20,7 +22,7 @@ public class LeapSilentMixin {
 	@Inject(method = "handleOpenScreen", cancellable = true, require = 0, at = @At(value = "INVOKE",
 		target = "Lnet/minecraft/client/gui/screens/MenuScreens;create(Lnet/minecraft/world/inventory/MenuType;Lnet/minecraft/client/Minecraft;ILnet/minecraft/network/chat/Component;)V"))
 	private void stray$silentLeap(ClientboundOpenScreenPacket packet, CallbackInfo ci) {
-		if (LeapRunner.onOpenScreen(packet) || dev.stray.client.dungeon.autoleap.InstantLeap.onOpenScreen(packet)) {
+		if (LeapRunner.onOpenScreen(packet) || InstantLeap.onOpenScreen(packet)) {
 			ci.cancel();
 		}
 	}
@@ -29,14 +31,14 @@ public class LeapSilentMixin {
 	@Inject(method = "handleContainerContent", require = 0, at = @At("TAIL"))
 	private void stray$leapItems(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
 		LeapRunner.onMenuItems(packet.containerId());
-		dev.stray.client.dungeon.autoleap.InstantLeap.onMenuItems(packet.containerId());
-		dev.stray.client.menu.AutoHarp.observe(packet.containerId());
+		InstantLeap.onMenuItems(packet.containerId());
+		AutoHarp.observe(packet.containerId());
 	}
 
 	@Inject(method = "handleContainerSetSlot", require = 0, at = @At("TAIL"))
 	private void stray$leapSlot(ClientboundContainerSetSlotPacket packet, CallbackInfo ci) {
 		LeapRunner.onMenuItems(packet.getContainerId());
-		dev.stray.client.dungeon.autoleap.InstantLeap.onMenuItems(packet.getContainerId());
-		dev.stray.client.menu.AutoHarp.observe(packet.getContainerId());
+		InstantLeap.onMenuItems(packet.getContainerId());
+		AutoHarp.observe(packet.getContainerId());
 	}
 }

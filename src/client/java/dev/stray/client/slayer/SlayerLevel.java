@@ -97,40 +97,31 @@ public final class SlayerLevel {
 	}
 
 	private static long stored(SlayerType type) {
-		return settings().levelXp.getOrDefault(key() + "/" + type.dataKey, -1L);
+		return settings().levelXp.getOrDefault(key() + "/" + type.name(), -1L);
 	}
 
 	private static void store(SlayerType type, long xp) {
-		Long old = settings().levelXp.put(key() + "/" + type.dataKey, xp);
+		Long old = settings().levelXp.put(key() + "/" + type.name(), xp);
 		if (old == null || old != xp) {
 			StrayConfig.get().save();
 		}
 	}
 
 	private static SlayerType byMob(String mob) {
-		return switch (mob.toLowerCase(Locale.ROOT)) {
-			case "zombie" -> SlayerType.REVENANT;
-			case "spider" -> SlayerType.TARANTULA;
-			case "wolf" -> SlayerType.SVEN;
-			case "enderman" -> SlayerType.VOID;
-			case "blaze" -> SlayerType.INFERNO;
-			case "vampire" -> SlayerType.VAMPIRE;
-			default -> null;
-		};
+		for (SlayerType type : SlayerType.values()) {
+			if (type.mob.equalsIgnoreCase(mob)) {
+				return type;
+			}
+		}
+		return null;
 	}
 
-	private static String mob(SlayerType type) {
-		return switch (type) {
-			case REVENANT -> "Zombie";
-			case TARANTULA -> "Spider";
-			case SVEN -> "Wolf";
-			case VOID -> "Enderman";
-			case INFERNO -> "Blaze";
-			case VAMPIRE -> "Vampire";
-		};
+	/** The XP each level of a slayer takes, empty for null. */
+	private static int[] table(SlayerType type) {
+		return type == null ? new int[0] : ProfileViewer.slayerTable(type.mob);
 	}
 
-	static int baseXp(SlayerType type, int tier) {
+	private static int baseXp(SlayerType type, int tier) {
 		return tier < 1 || tier > 5 ? 0 : (type == SlayerType.VAMPIRE ? VAMPIRE_XP : BOSS_XP)[tier - 1];
 	}
 
@@ -151,8 +142,8 @@ public final class SlayerLevel {
 		if (next.find()) {
 			SlayerType type = byMob(next.group(1));
 			int level = Integer.parseInt(next.group(2));
-			int[] table = type == null ? null : ProfileViewer.slayerTable(mob(type));
-			if (table != null && level < table.length) {
+			int[] table = table(type);
+			if (level < table.length) {
 				onBoss(type, table[level] - Long.parseLong(next.group(3).replace(",", "")), false);
 			}
 			return;
@@ -161,8 +152,8 @@ public final class SlayerLevel {
 		if (up.find()) {
 			SlayerType type = byMob(up.group(1));
 			int level = Integer.parseInt(up.group(2));
-			int[] table = type == null ? null : ProfileViewer.slayerTable(mob(type));
-			if (table != null && level >= 1 && level <= table.length) {
+			int[] table = table(type);
+			if (level >= 1 && level <= table.length) {
 				// This line has no number: count the boss, the next one gives the exact XP.
 				long old = stored(type);
 				long guess = old < 0 ? 0 : old + Math.round(baseXp(type, tierOf(type)) * multiplier());
@@ -175,9 +166,8 @@ public final class SlayerLevel {
 		Matcher max = MAXED.matcher(text);
 		if (max.find()) {
 			SlayerType type = byMob(max.group(1));
-			int[] table = type == null ? null : ProfileViewer.slayerTable(mob(type));
-			if (table != null) {
-				store(type, Math.max(stored(type), table[table.length - 1]));
+			if (type != null) {
+				store(type, Math.max(stored(type), table(type)[table(type).length - 1]));
 			}
 		}
 	}
@@ -220,12 +210,13 @@ public final class SlayerLevel {
 	// ---------------------------------------------------------------- tick
 
 	public static void tick(Minecraft client) {
-		if (SlayerApi.type() != null) {
-			if (lastType != SlayerApi.type() || lastTier != SlayerApi.tier()) {
+		SlayerType type = SlayerApi.type();
+		if (type != null) {
+			if (lastType != type || lastTier != SlayerApi.tier()) {
 				// Another boss or tier has its own pace.
 				CLAIMS.clear();
 			}
-			lastType = SlayerApi.type();
+			lastType = type;
 			lastTier = SlayerApi.tier();
 			lastQuestMs = System.currentTimeMillis();
 		}
@@ -245,9 +236,9 @@ public final class SlayerLevel {
 			if (xp == null || !key.equals(key())) {
 				return;
 			}
-			for (SlayerType type : SlayerType.values()) {
+			for (SlayerType each : SlayerType.values()) {
 				// XP only goes up, so the higher number is the newer one.
-				store(type, Math.max(stored(type), xp.getOrDefault(mob(type), 0L)));
+				store(each, Math.max(stored(each), xp.getOrDefault(each.mob, 0L)));
 			}
 		}));
 	}
@@ -269,10 +260,7 @@ public final class SlayerLevel {
 	}
 
 	private static long eta(long bosses) {
-		if (CLAIMS.size() < 2 || bosses <= 0) {
-			return -1;
-		}
-		return (CLAIMS.peekLast() - CLAIMS.peekFirst()) / (CLAIMS.size() - 1) * bosses;
+		return CLAIMS.size() < 2 || bosses <= 0 ? -1 : (CLAIMS.peekLast() - CLAIMS.peekFirst()) / (CLAIMS.size() - 1) * bosses;
 	}
 
 	public static Snapshot snapshot() {
@@ -288,7 +276,7 @@ public final class SlayerLevel {
 
 	/** The snapshot for an amount of XP (also the HUD editor's sample). */
 	public static Snapshot snapshot(SlayerType type, int tier, long xp, double multiplier, String from, boolean loading) {
-		int[] table = ProfileViewer.slayerTable(mob(type));
+		int[] table = table(type);
 		int level = 0;
 		while (level < table.length && xp >= table[level]) {
 			level++;

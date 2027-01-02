@@ -20,25 +20,11 @@ public final class DoorTile extends Tile {
 		super(x, z);
 		this.type = type;
 		this.grid = grid;
-		int row = row();
-		int column = column();
-		List<Integer> out = new ArrayList<>(2);
-		if ((row & 1) == 0) {
-			if (column - 1 >= 0) {
-				out.add(row * 11 + column - 1);
-			}
-			if (column + 1 <= 10) {
-				out.add(row * 11 + column + 1);
-			}
-		} else {
-			if (row - 1 >= 0) {
-				out.add((row - 1) * 11 + column);
-			}
-			if (row + 1 <= 10) {
-				out.add((row + 1) * 11 + column);
-			}
-		}
-		roomTileIndices = out.stream().mapToInt(Integer::intValue).toArray();
+		boolean alongRow = (row() & 1) == 0;
+		int at = alongRow ? column() : row();
+		int step = alongRow ? 1 : 11;
+		int index = row() * 11 + column();
+		roomTileIndices = at <= 0 ? new int[]{index + step} : at >= 10 ? new int[]{index - step} : new int[]{index - step, index + step};
 	}
 
 	public List<RoomTile> roomTiles() {
@@ -66,23 +52,11 @@ public final class DoorTile extends Tile {
 		if (type == DoorType.WITHER || DungeonTree.isFairy(this)) {
 			return opened && state != RoomState.UNDISCOVERED ? c.dungeonMapColorOpenWitherDoor : c.dungeonMapColorWitherDoor;
 		}
-		List<RoomTile> colored = new ArrayList<>(2);
-		for (RoomTile room : roomTiles()) {
-			if (room.data.type() != RoomType.NORMAL) {
-				colored.add(room);
-			}
-		}
-		RoomTile pick = null;
+		List<RoomTile> colored = roomTiles();
+		colored.removeIf(room -> room.data.type() == RoomType.NORMAL);
 		if (colored.size() == 2) {
-			for (RoomTile room : colored) {
-				if (room.data.type() != RoomType.FAIRY) {
-					pick = room;
-					break;
-				}
-			}
-		} else if (!colored.isEmpty()) {
-			pick = colored.get(0);
+			colored.removeIf(room -> room.data.type() == RoomType.FAIRY);
 		}
-		return pick != null ? pick.color() : c.dungeonMapColorRoomDoor;
+		return colored.isEmpty() ? c.dungeonMapColorRoomDoor : colored.get(0).color();
 	}
 }

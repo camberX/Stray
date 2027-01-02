@@ -31,18 +31,17 @@ public final class BreakProgress {
 	/** ClientboundBlockDestructionPacket: stage 0..9, anything else clears it. */
 	public static void onDestruction(BlockPos pos, int stage) {
 		Minecraft client = Minecraft.getInstance();
-		if (!(client.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
-			return;
+		if (client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(pos)) {
+			serverPos = pos.immutable();
+			serverStage = stage >= 0 && stage <= 9 ? stage : -1;
+			serverAt = System.currentTimeMillis();
 		}
-		serverPos = pos.immutable();
-		serverStage = stage >= 0 && stage <= 9 ? stage : -1;
-		serverAt = System.currentTimeMillis();
 	}
 
 	private static float progress(Minecraft client, BlockPos pos) {
 		float own = 0f;
-		if (client.gameMode != null && client.gameMode.isDestroying()
-			&& client.gameMode instanceof MultiPlayerGameModeAccessor access && pos.equals(access.stray$destroyBlockPos())) {
+		if (client.gameMode instanceof MultiPlayerGameModeAccessor access && client.gameMode.isDestroying()
+			&& pos.equals(access.stray$destroyBlockPos())) {
 			own = access.stray$destroyProgress();
 		}
 		float server = 0f;
@@ -54,10 +53,8 @@ public final class BreakProgress {
 
 	private static void draw() {
 		Minecraft client = Minecraft.getInstance();
-		if (!StrayConfig.get().breakProgress || client.player == null || client.gui.hud.isHidden()) {
-			return;
-		}
-		if (client.hitResult == null || client.hitResult.getType() != HitResult.Type.BLOCK || !(client.hitResult instanceof BlockHitResult hit)) {
+		if (!StrayConfig.get().breakProgress || client.player == null || client.gui.hud.isHidden()
+			|| !(client.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
 			return;
 		}
 		BlockPos pos = hit.getBlockPos();

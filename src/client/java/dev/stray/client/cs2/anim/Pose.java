@@ -12,9 +12,9 @@ import java.util.List;
  * (x forward, y left, z up) with the camera at the origin.
  */
 public final class Pose {
-	public final NmSkeleton viewmodel;
-	public final NmSkeleton knifeSkeleton;
-	public final S2Model knife;
+	private final NmSkeleton viewmodel;
+	private final NmSkeleton knifeSkeleton;
+	private final S2Model knife;
 	/** Model-space viewmodel bones. */
 	public final Matrix4f[] vm;
 	/** Per knife model bone: view-space transform for vertices at bind pose (anim * inverse bind). */
@@ -24,9 +24,6 @@ public final class Pose {
 	public final int wpn;
 	public final int handR;
 	public final int lowerArmR;
-	public final int upperArmR;
-	/** Middle of the knife's handle in its bind pose (the handle runs from the mesh's lowest z up to the grip at z 0.5). */
-	public final org.joml.Vector3f handle;
 
 	public Pose(NmSkeleton viewmodel, NmSkeleton knifeSkeleton, S2Model knife) {
 		this.viewmodel = viewmodel;
@@ -43,37 +40,34 @@ public final class Pose {
 		Matrix4f[] bind = new Matrix4f[skin.length];
 		for (int i = 0; i < skin.length; i++) {
 			skin[i] = new Matrix4f();
+			knifeInvBind[i] = new Matrix4f();
+			knifeTrackForModelBone[i] = -1;
 			if (i >= bones.size()) {
-				bind[i] = new Matrix4f();
-				knifeInvBind[i] = new Matrix4f();
-				knifeTrackForModelBone[i] = -1;
 				continue;
 			}
 			S2Model.Bone b = bones.get(i);
-			Matrix4f local = local(b.pos[0], b.pos[1], b.pos[2], b.quat[0], b.quat[1], b.quat[2], b.quat[3], 1f);
+			Matrix4f local = local(b);
 			bind[i] = b.parent >= 0 && b.parent < i ? new Matrix4f(bind[b.parent]).mul(local) : local;
-			knifeInvBind[i] = new Matrix4f(bind[i]).invert();
-			knifeTrackForModelBone[i] = knifeSkeleton == null ? -1 : knifeSkeleton.bone(b.name);
-		}
-		float minZ = 0f;
-		for (S2Model.Part part : knife.parts) {
-			for (int i = 0; i < part.vertexCount; i++) {
-				minZ = Math.min(minZ, part.pos[i * 3 + 2]);
+			knifeInvBind[i].set(bind[i]).invert();
+			if (knifeSkeleton != null) {
+				knifeTrackForModelBone[i] = knifeSkeleton.bone(b.name);
 			}
 		}
-		handle = new org.joml.Vector3f(0f, 0f, (minZ + 0.5f) / 2f);
 		wpn = viewmodel.bone("wpn");
 		handR = viewmodel.bone("hand_R");
 		lowerArmR = viewmodel.bone("arm_lower_R");
-		upperArmR = viewmodel.bone("arm_upper_R");
 	}
 
-	static Matrix4f local(float x, float y, float z, float qx, float qy, float qz, float qw, float s) {
+	private static Matrix4f local(float x, float y, float z, float qx, float qy, float qz, float qw, float s) {
 		return new Matrix4f().translation(x, y, z).rotate(new Quaternionf(qx, qy, qz, qw).normalize()).scale(s);
 	}
 
 	private static Matrix4f local(float[] t) {
 		return local(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7]);
+	}
+
+	private static Matrix4f local(S2Model.Bone b) {
+		return local(b.pos[0], b.pos[1], b.pos[2], b.quat[0], b.quat[1], b.quat[2], b.quat[3], 1f);
 	}
 
 	/** Reference pose (no clip). */
@@ -92,27 +86,20 @@ public final class Pose {
 		int f1 = Math.min(clip.frames - 1, f0 + 1);
 		float a = t - f0;
 		float[][] vmPose = blend(clip.frame(f0), clip.frame(f1), a);
-		float[][] knifePose = null;
+		// The clip for the knife's own bones: the one for its skeleton, else the first.
+		NmClip knifeClip = clip.secondary.isEmpty() ? null : clip.secondary.get(0);
 		for (NmClip sec : clip.secondary) {
-			if (knifeSkeleton != null && sec.skeleton.equalsIgnoreCase(knifeSkeletonId())) {
-				knifePose = blend(sec.frame(f0), sec.frame(f1), a);
+			if (knifeSkeleton != null && sec.skeleton.equalsIgnoreCase(knifeSkeletonId)) {
+				knifeClip = sec;
 			}
 		}
-		if (knifePose == null && !clip.secondary.isEmpty()) {
-			NmClip sec = clip.secondary.get(0);
-			knifePose = blend(sec.frame(f0), sec.frame(f1), a);
-		}
-		apply(vmPose, knifePose);
+		apply(vmPose, knifeClip == null ? null : blend(knifeClip.frame(f0), knifeClip.frame(f1), a));
 	}
 
-	private String id;
-
-	private String knifeSkeletonId() {
-		return id == null ? "" : id;
-	}
+	private String knifeSkeletonId = "";
 
 	public Pose withKnifeSkeletonId(String id) {
-		this.id = id;
+		knifeSkeletonId = id == null ? "" : id;
 		return this;
 	}
 
@@ -140,8 +127,7 @@ public final class Pose {
 	private void apply(float[][] vmPose, float[][] knifePose) {
 		int n = viewmodel.names.length;
 		for (int i = 0; i < n; i++) {
-			float[] t = vmPose != null && i < vmPose.length ? vmPose[i] : viewmodel.reference[i];
-			Matrix4f l = local(t);
+			Matrix4f l = local(vmPose != null && i < vmPose.length ? vmPose[i] : viewmodel.reference[i]);
 			int p = viewmodel.parents[i];
 			if (p >= 0 && p < i) {
 				vm[i].set(vm[p]).mul(l);
@@ -157,11 +143,8 @@ public final class Pose {
 			int track = knifeTrackForModelBone[i];
 			if (knifePose != null && track >= 0 && track < knifePose.length) {
 				l = local(knifePose[track]);
-			} else if (i < bones.size()) {
-				S2Model.Bone b = bones.get(i);
-				l = local(b.pos[0], b.pos[1], b.pos[2], b.quat[0], b.quat[1], b.quat[2], b.quat[3], 1f);
 			} else {
-				l = new Matrix4f();
+				l = i < bones.size() ? local(bones.get(i)) : new Matrix4f();
 			}
 			int p = i < bones.size() ? bones.get(i).parent : -1;
 			model[i] = p >= 0 && p < i ? new Matrix4f(model[p]).mul(l) : new Matrix4f(root).mul(l);

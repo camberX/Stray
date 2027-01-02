@@ -15,26 +15,19 @@ public final class MediaKeys {
 	}
 
 	public static boolean windows() {
-		String os = System.getProperty("os.name", "");
-		return os.toLowerCase().contains("win");
+		return System.getProperty("os.name", "").toLowerCase().contains("win");
 	}
 
-	public static boolean playPause() {
-		return tap(VK_PLAY) || runPlayerctl("play-pause");
-	}
-
-	public static boolean next() {
-		return tap(VK_NEXT) || runPlayerctl("next");
-	}
-
-	public static boolean previous() {
-		return tap(VK_PREV) || runPlayerctl("previous");
+	/** Presses the media key for an action ("next", "prev", else play / pause), on Linux through playerctl. */
+	static boolean press(String action) {
+		return windows() ? tap(switch (action) {
+			case "next" -> VK_NEXT;
+			case "prev" -> VK_PREV;
+			default -> VK_PLAY;
+		}) : playerctl(action);
 	}
 
 	private static boolean tap(byte vk) {
-		if (!windows()) {
-			return false;
-		}
 		User32Keys api = api();
 		if (api == null) {
 			return false;
@@ -50,26 +43,22 @@ public final class MediaKeys {
 	}
 
 	private static User32Keys api() {
-		if (keys != null) {
-			return keys;
+		if (keys == null) {
+			try {
+				keys = Native.load("user32", User32Keys.class);
+			} catch (Throwable throwable) {
+				Stray.LOGGER.debug("Could not load user32 for media keys", throwable);
+			}
 		}
-		if (!windows()) {
-			return null;
-		}
-		try {
-			keys = Native.load("user32", User32Keys.class);
-			return keys;
-		} catch (Throwable throwable) {
-			Stray.LOGGER.debug("Could not load user32 for media keys", throwable);
-			return null;
-		}
+		return keys;
 	}
 
-	private static boolean runPlayerctl(String verb) {
-		if (windows()) {
-			return false;
-		}
-		return MediaProcesses.run(new String[]{"playerctl", verb}, 400) != null;
+	static boolean playerctl(String action) {
+		return MediaProcesses.run(400, "playerctl", switch (action) {
+			case "next" -> "next";
+			case "prev" -> "previous";
+			default -> "play-pause";
+		}) != null;
 	}
 
 	public interface User32Keys extends StdCallLibrary {

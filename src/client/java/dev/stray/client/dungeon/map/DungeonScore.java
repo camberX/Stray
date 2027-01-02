@@ -12,6 +12,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -102,7 +103,7 @@ public final class DungeonScore {
 			}
 			String line = Text.strip(name.getString());
 			// Most lines are players; only "name: value" ones matter here.
-			if (line.indexOf(": ") < 0) {
+			if (!line.contains(": ")) {
 				continue;
 			}
 			found = number(FOUND, line, found);
@@ -162,7 +163,7 @@ public final class DungeonScore {
 	}
 
 	private static int floor() {
-		return Math.max(0, Math.min(7, SkyblockLocation.dungeonFloor));
+		return Math.clamp(SkyblockLocation.dungeonFloor, 0, 7);
 	}
 
 	private static void calculate() {
@@ -175,13 +176,9 @@ public final class DungeonScore {
 		int deathLoss = Math.max(0, deaths * 2 - 1);
 		int open = Math.max(0, Math.max(puzzles, puzzlesDone + puzzlesFailed) - puzzlesDone);
 		secretsScore = (int) Math.floor(Math.max(0, Math.min(40, secretPart / needed() / 100.0 * 40.0)));
-		clearScore = (int) (part * 60) + clampSkill(20 + (int) (part * 80) - open * 10 - deathLoss);
-		fullClearScore = 60 + clampSkill(100 - puzzlesFailed * 10 - deathLoss);
+		clearScore = (int) (part * 60) + Math.clamp(20 + (int) (part * 80) - open * 10 - deathLoss, 20, 100);
+		fullClearScore = 60 + Math.clamp(100 - puzzlesFailed * 10 - deathLoss, 20, 100);
 		score = secretsScore + clearScore + bonus + speed;
-	}
-
-	private static int clampSkill(int value) {
-		return Math.max(20, Math.min(100, value));
 	}
 
 	/** Points lost for being {@code over} percent past the time limit. */
@@ -230,7 +227,7 @@ public final class DungeonScore {
 			watcherDone = true;
 			return;
 		}
-		String text = plain.toLowerCase(java.util.Locale.ROOT);
+		String text = plain.toLowerCase(Locale.ROOT);
 		if (text.contains("blaze done")) {
 			blazeDone = true;
 		}
@@ -248,7 +245,7 @@ public final class DungeonScore {
 	}
 
 	private static boolean says(String said, List<String> any) {
-		return !said.isEmpty() && any.stream().anyMatch(said::contains);
+		return any.stream().anyMatch(said::contains);
 	}
 
 	/** The mimic is the only baby zombie that dies in a floor 6 or 7 clear. */

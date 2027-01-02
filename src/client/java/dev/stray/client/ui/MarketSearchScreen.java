@@ -13,9 +13,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Search for the auction house and the bazaar: suggestions with prices while you type, stars and
@@ -135,13 +135,12 @@ public final class MarketSearchScreen extends SubScreen {
 	protected boolean keyFirst(KeyEvent event) {
 		if (event.key() == InputConstants.KEY_DOWN) {
 			picked = Math.min(picked + 1, rows() - 1);
-			return true;
-		}
-		if (event.key() == InputConstants.KEY_UP) {
+		} else if (event.key() == InputConstants.KEY_UP) {
 			picked = Math.max(picked - 1, query.get().isBlank() ? 0 : -1);
-			return true;
+		} else {
+			return false;
 		}
-		return false;
+		return true;
 	}
 
 	private int rows() {
@@ -161,18 +160,11 @@ public final class MarketSearchScreen extends SubScreen {
 			shown = MarketIndex.find(all, text, MarketSearch.RECENT);
 		} else {
 			List<String> recent = MarketSearch.recent(bazaar);
-			List<MarketIndex.Entry> known = new ArrayList<>();
-			for (String name : recent) {
-				MarketIndex.Entry entry = MarketIndex.byName(all, name);
-				if (entry != null) {
-					known.add(entry);
-				}
-			}
+			shown = recent.stream().map(name -> MarketIndex.byName(all, name)).filter(Objects::nonNull).toList();
 			// While the prices load, or for free text only, the names alone are still useful.
-			if (known.isEmpty()) {
+			if (shown.isEmpty()) {
 				recentText = List.copyOf(recent);
 			}
-			shown = known;
 		}
 		picked = Math.min(picked, Math.max(0, rows() - 1));
 	}
@@ -197,15 +189,16 @@ public final class MarketSearchScreen extends SubScreen {
 		}
 		y += 18f + 8f;
 
-		String typedText = query.get().trim();
 		float bw = buttonWidth("Search typed text");
 		String text = text(picked);
 		if (!text.isBlank()) {
-			SearchText.Lines lines = sign != null ? lines(text) : null;
-			String note = lines != null && lines.cut() ? " (shortened)" : "";
-			text(fit("Enter: " + (lines == null ? text : lines.joined()) + note, w - bw - 10f), x, y, BUTTON, MUTED);
+			if (sign != null) {
+				SearchText.Lines lines = lines(text);
+				text = lines.joined() + (lines.cut() ? " (shortened)" : "");
+			}
+			text(fit("Enter: " + text, w - bw - 10f), x, y, BUTTON, MUTED);
 		}
-		button("Search typed text", x + w - bw, y, Style.PRIMARY, typedText.isEmpty() ? null : () -> search(-1));
+		button("Search typed text", x + w - bw, y, Style.PRIMARY, query.get().trim().isEmpty() ? null : () -> search(-1));
 		return y + BUTTON;
 	}
 
@@ -270,20 +263,20 @@ public final class MarketSearchScreen extends SubScreen {
 		text("Stars", x, y, 18f, MUTED);
 		float at = x + textWidth("Stars") + 8f;
 		for (int k = 1; k <= 10; k++) {
-			star(k, stars, at, y);
+			star(k, at, y);
 			at += 18f;
 		}
 		chip("Max level pets", x + w - chipWidth("Max level pets"), y, maxLevel, () -> maxLevel = !maxLevel);
 	}
 
-	private void star(int k, int now, float x, float y) {
+	private void star(int k, float x, float y) {
 		float size = 16f;
-		boolean on = k <= now;
 		SignatureLook.control(graphics, x, y + 1f, size, size, hovered(x, y + 1f, size, size), false);
 		String glyph = SearchText.star(k);
-		int color = !on ? FAINT : k <= 5 ? STAR_GOLD : STAR_RED;
+		int color = k > stars ? FAINT : k <= 5 ? STAR_GOLD : STAR_RED;
 		GuiDraw.text(graphics, font, Component.literal(glyph), x + (size - font.width(glyph) + 1f) * 0.5f, y + 5f, color, false);
-		hit(x, y + 1f, size, size, () -> stars = now == k ? 0 : k);
+		int next = k == stars ? 0 : k;
+		hit(x, y + 1f, size, size, () -> stars = next);
 	}
 
 	private static int color(String tier) {

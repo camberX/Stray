@@ -59,12 +59,9 @@ public final class GreenhouseLayout {
 	}
 
 	public static boolean occupied(int[][] grid) {
-		if (grid == null) {
-			return false;
-		}
-		for (int x = 0; x < GRID; x++) {
-			for (int z = 0; z < GRID; z++) {
-				if (grid[x][z] != -1) {
+		for (int[] row : grid) {
+			for (int cell : row) {
+				if (cell != -1) {
 					return true;
 				}
 			}
@@ -76,18 +73,13 @@ public final class GreenhouseLayout {
 	 * Pulls the layout code out of a designer link, a share link, or a bare code.
 	 * Both sites put the code in a {@code layout} query parameter.
 	 */
-	public static String extractCode(String clipboard) {
-		if (clipboard == null) {
-			return "";
-		}
+	private static String extractCode(String clipboard) {
 		String trimmed = clipboard.strip();
-		int layoutIndex = trimmed.indexOf("layout=");
-		if (layoutIndex >= 0) {
-			return endOfCode(trimmed.substring(layoutIndex + "layout=".length()));
-		}
-		int shareIndex = trimmed.indexOf("/share/");
-		if (shareIndex >= 0) {
-			return endOfCode(trimmed.substring(shareIndex + "/share/".length()));
+		for (String marker : new String[]{"layout=", "/share/"}) {
+			int index = trimmed.indexOf(marker);
+			if (index >= 0) {
+				return trimmed.substring(index + marker.length()).replaceFirst("(?s)[^a-zA-Z0-9_=+%-].*", "");
+			}
 		}
 		return trimmed;
 	}
@@ -100,42 +92,18 @@ public final class GreenhouseLayout {
 		if (encoded.indexOf('%') >= 0) {
 			encoded = URLDecoder.decode(encoded, StandardCharsets.UTF_8);
 		}
-		return switch (siteOf(clipboard)) {
-			case SKY_SHARDS -> skyShards(encoded);
-			case SKY_MUTATIONS -> skyMutations(encoded);
-			case UNKNOWN -> {
-				int[][] shards = skyShards(encoded);
-				yield shards != null ? shards : skyMutations(encoded);
-			}
-		};
-	}
-
-	private static Site siteOf(String clipboard) {
-		String host = clipboard == null ? "" : clipboard.strip().toLowerCase(Locale.ROOT);
-		int schemeEnd = host.indexOf("://");
-		if (schemeEnd >= 0) {
-			host = host.substring(schemeEnd + "://".length());
-		}
-		for (int i = 0; i < host.length(); i++) {
-			char c = host.charAt(i);
-			if (c == '/' || c == '?' || c == '#') {
-				host = host.substring(0, i);
-				break;
-			}
-		}
+		String host = clipboard.strip().toLowerCase(Locale.ROOT).replaceFirst("(?s)^.*?://", "").split("[/?#]", 2)[0];
 		if (host.contains("skyshards")) {
-			return Site.SKY_SHARDS;
+			return skyShards(encoded);
 		}
-		if (host.contains("skymutations")) {
-			return Site.SKY_MUTATIONS;
-		}
-		return Site.UNKNOWN;
+		int[][] shards = host.contains("skymutations") ? null : skyShards(encoded);
+		return shards != null ? shards : skyMutations(encoded);
 	}
 
 	private static int[][] skyMutations(String encoded) {
 		try {
 			String json = LzString.decompressFromEncodedURIComponent(encoded);
-			if (json == null || json.isBlank() || json.charAt(0) != '[') {
+			if (!json.startsWith("[")) {
 				return null;
 			}
 			JsonArray array = JsonParser.parseString(json).getAsJsonArray();
@@ -151,12 +119,10 @@ public final class GreenhouseLayout {
 				}
 				// The site's x axis is flipped relative to the greenhouse corner.
 				int gx = GRID - 1 - x;
+				GreenhouseCrops.Crop crop = GreenhouseCrops.byName(cropName);
 				if (value == 0) {
 					target[gx][z] = 0;
-					continue;
-				}
-				GreenhouseCrops.Crop crop = GreenhouseCrops.byName(cropName);
-				if (crop != null) {
+				} else if (crop != null) {
 					target[gx][z] = crop.id();
 				}
 			}
@@ -182,23 +148,17 @@ public final class GreenhouseLayout {
 				return null;
 			}
 			String grid = parts[2];
-			int width = grid.length() == CELLS ? 1 : grid.length() == CELLS * 2 ? 2 : 0;
-			if (width == 0) {
+			int width = grid.length() / CELLS;
+			if (width < 1 || width > 2 || grid.length() != width * CELLS) {
 				return null;
 			}
-			int[][] screen = new int[GRID][GRID];
-			for (int[] row : screen) {
-				Arrays.fill(row, -1);
-			}
+			int[][] laid = empty();
 			for (int cell = 0; cell < CELLS; cell++) {
 				String chars = grid.substring(cell * width, (cell + 1) * width);
 				int index = paletteIndex(chars);
-				if (index < 0) {
-					continue;
-				}
 				boolean target = chars.equals(chars.toUpperCase(Locale.ROOT));
 				int[] table = target ? targets : inputs;
-				if (index >= table.length) {
+				if (index < 0 || index >= table.length) {
 					continue;
 				}
 				int cropId = table[index];
@@ -208,14 +168,8 @@ public final class GreenhouseLayout {
 				int size = sizeOf(cropId);
 				for (int dr = 0; dr < size && row + dr < GRID; dr++) {
 					for (int dc = 0; dc < size && col + dc < GRID; dc++) {
-						screen[row + dr][col + dc] = value;
+						laid[col + dc][row + dr] = value;
 					}
-				}
-			}
-			int[][] laid = new int[GRID][GRID];
-			for (int row = 0; row < GRID; row++) {
-				for (int col = 0; col < GRID; col++) {
-					laid[col][row] = screen[row][col];
 				}
 			}
 			return occupied(laid) ? laid : null;
@@ -225,26 +179,16 @@ public final class GreenhouseLayout {
 	}
 
 	private static String inflate(String code) {
-		byte[] compressed;
-		try {
-			compressed = Base64.getUrlDecoder().decode(code);
-		} catch (IllegalArgumentException ignored) {
-			return null;
-		}
-		try (InputStream in = new InflaterInputStream(new ByteArrayInputStream(compressed), new Inflater(true))) {
+		try (InputStream in = new InflaterInputStream(
+			new ByteArrayInputStream(Base64.getUrlDecoder().decode(code)), new Inflater(true))) {
 			byte[] decompressed = in.readNBytes(MAX_DECOMPRESSED);
-			if (in.read() != -1) {
-				return null;
-			}
-			if (decompressed.length == 0) {
-				return null;
-			}
-			return new String(decompressed, StandardCharsets.UTF_8);
+			return in.read() != -1 || decompressed.length == 0 ? null : new String(decompressed, StandardCharsets.UTF_8);
 		} catch (Exception ignored) {
 			return null;
 		}
 	}
 
+	/** The crop ids behind a palette, null when it names an unknown crop. Throws when it isn't base 36 numbers. */
 	private static int[] palette(String palette) {
 		if (palette.isEmpty()) {
 			return new int[0];
@@ -252,24 +196,13 @@ public final class GreenhouseLayout {
 		String[] indices = palette.split(",", -1);
 		int[] ids = new int[indices.length];
 		for (int i = 0; i < indices.length; i++) {
-			int index;
-			try {
-				index = Integer.parseInt(indices[i], 36);
-			} catch (NumberFormatException ignored) {
-				return null;
-			}
+			int index = Integer.parseInt(indices[i], 36);
 			if (index < 0 || index >= SKYSHARDS_CROPS.length + MUTATIONS) {
 				return null;
 			}
-			if (index < SKYSHARDS_CROPS.length) {
-				GreenhouseCrops.Crop crop = GreenhouseCrops.byName(SKYSHARDS_CROPS[index]);
-				if (crop == null) {
-					return null;
-				}
-				ids[i] = crop.id();
-			} else {
-				ids[i] = index - SKYSHARDS_CROPS.length + 1;
-			}
+			ids[i] = index < SKYSHARDS_CROPS.length
+				? GreenhouseCrops.byName(SKYSHARDS_CROPS[index]).id()
+				: index - SKYSHARDS_CROPS.length + 1;
 		}
 		return ids;
 	}
@@ -295,25 +228,5 @@ public final class GreenhouseLayout {
 			case 22, 26, 36 -> 2;
 			default -> 1;
 		};
-	}
-
-	private static String endOfCode(String code) {
-		for (int i = 0; i < code.length(); i++) {
-			char c = code.charAt(i);
-			boolean valid = c >= 'a' && c <= 'z'
-				|| c >= 'A' && c <= 'Z'
-				|| c >= '0' && c <= '9'
-				|| c == '-' || c == '_' || c == '=' || c == '+' || c == '%';
-			if (!valid) {
-				return code.substring(0, i);
-			}
-		}
-		return code;
-	}
-
-	private enum Site {
-		SKY_SHARDS,
-		SKY_MUTATIONS,
-		UNKNOWN
 	}
 }

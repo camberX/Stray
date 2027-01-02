@@ -11,8 +11,12 @@ public final class MenuSlotBinds {
 	private MenuSlotBinds() {
 	}
 
+	private static String[] keys() {
+		return StrayConfig.normalizeMenuSlotKeys(StrayConfig.get().menuSlotKeys);
+	}
+
 	public static int index(int keyCode) {
-		String[] keys = StrayConfig.normalizeMenuSlotKeys(StrayConfig.get().menuSlotKeys);
+		String[] keys = keys();
 		for (int i = 0; i < keys.length; i++) {
 			InputConstants.Key key = OdinClicks.parseKey(keys[i]);
 			if (OdinClicks.bound(key) && key.getType() == InputConstants.Type.KEYBOARD && key.getValue() == keyCode) {
@@ -24,8 +28,8 @@ public final class MenuSlotBinds {
 
 	/** Short label of the key bound to slot {@code index}, or null when unbound. */
 	public static String keyName(int index) {
-		String[] keys = StrayConfig.normalizeMenuSlotKeys(StrayConfig.get().menuSlotKeys);
-		if (index < 0 || index >= keys.length) {
+		String[] keys = keys();
+		if (index >= keys.length) {
 			return null;
 		}
 		InputConstants.Key key = OdinClicks.parseKey(keys[index]);
@@ -35,5 +39,4 @@ public final class MenuSlotBinds {
 		String name = key.getDisplayName().getString();
 		return name.length() > 4 ? name.substring(0, 4) : name;
 	}
-
 }

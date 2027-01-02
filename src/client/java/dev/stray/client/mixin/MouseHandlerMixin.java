@@ -1,5 +1,8 @@
 package dev.stray.client.mixin;
 
+import dev.stray.Edition;
+import dev.stray.client.EditionGate;
+import dev.stray.client.dungeon.autoleap.AutoRag;
 import dev.stray.client.menu.NoCursorReset;
 import dev.stray.client.ui.ChatPeek;
 import net.minecraft.client.Minecraft;
@@ -33,7 +36,7 @@ public class MouseHandlerMixin {
 	@Inject(method = "grabMouse", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"), cancellable = true)
 	private void stray$keepHiddenLoadouts(CallbackInfo ci) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.gui.screen() != null && dev.stray.client.EditionGate.hideDefaultChest(client.gui.screen())) {
+		if (client.gui.screen() != null && EditionGate.hideDefaultChest(client.gui.screen())) {
 			ci.cancel();
 		}
 	}
@@ -116,16 +119,10 @@ public class MouseHandlerMixin {
 		if (client.getWindow() == null || window != client.getWindow().handle()) {
 			return;
 		}
-		if (dev.stray.client.EditionGate.freecamScroll(yOffset)) {
-			ci.cancel();
-			return;
-		}
 		// Auto Rag: no hotbar scrolling until the cast started (only in game, not in menus).
-		if (!dev.stray.Edition.LEGIT && client.gui.screen() == null && dev.stray.client.dungeon.autoleap.AutoRag.blocking()) {
-			ci.cancel();
-			return;
-		}
-		if (ChatPeek.mouseScrolled(yOffset)) {
+		if (EditionGate.freecamScroll(yOffset)
+			|| !Edition.LEGIT && client.gui.screen() == null && AutoRag.blocking()
+			|| ChatPeek.mouseScrolled(yOffset)) {
 			ci.cancel();
 		}
 	}

@@ -15,7 +15,9 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Odin WorldScanner port: on each Hollows chunk, match the confirmed
@@ -29,7 +31,6 @@ final class CrystalHollowsScanner {
 	private static final Set<Long> SCANNED = new HashSet<>();
 
 	private enum Quarter {
-		NUCLEUS,
 		JUNGLE,
 		PRECURSOR,
 		GOBLIN,
@@ -39,7 +40,6 @@ final class CrystalHollowsScanner {
 
 		boolean test(int x, int y, int z) {
 			return switch (this) {
-				case NUCLEUS -> x >= 449 && x <= 576 && z >= 449 && z <= 576;
 				case JUNGLE -> x <= 576 && z <= 576;
 				case PRECURSOR -> x > 448 && z > 448;
 				case GOBLIN -> x <= 576 && z > 448;
@@ -125,7 +125,7 @@ final class CrystalHollowsScanner {
 		),
 		CORLEONE_DOCK(
 			CrystalStructure.CORLEONE,
-			list(
+			Arrays.asList(
 				Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS, Blocks.STONE_BRICKS,
 				null, null, null, null, null, null, null, null, null, null,
 				null, null, null, null, null, null, null, null, null, null,
@@ -154,25 +154,13 @@ final class CrystalHollowsScanner {
 		),
 		XALX(
 			CrystalStructure.XALX,
-			list(
-				Blocks.STONE,
-				Blocks.COAL_BLOCK,
-				Blocks.FIRE,
-				Blocks.NETHER_QUARTZ_ORE,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null,
-				null
-			),
+			List.of(Blocks.STONE, Blocks.COAL_BLOCK, Blocks.FIRE, Blocks.NETHER_QUARTZ_ORE),
 			Quarter.GOBLIN,
 			new BlockPos(-2, 1, -2)
 		),
 		PETE(
 			CrystalStructure.PETE,
-			list(Blocks.NETHERRACK, Blocks.FIRE, Blocks.IRON_BARS, null, null, null, null, null, null, null),
+			List.of(Blocks.NETHERRACK, Blocks.FIRE, Blocks.IRON_BARS),
 			Quarter.GOBLIN,
 			BlockPos.ZERO
 		),
@@ -195,6 +183,10 @@ final class CrystalHollowsScanner {
 			Quarter.ANY,
 			new BlockPos(0, -3, 5)
 		);
+
+		/** The structures by the lowest block of their column. */
+		private static final Map<Block, List<Structure>> BY_LOWEST = Arrays.stream(values())
+			.collect(Collectors.groupingBy(structure -> structure.blocks.getFirst()));
 
 		final CrystalStructure target;
 		final List<Block> blocks;
@@ -235,14 +227,10 @@ final class CrystalHollowsScanner {
 		int max = 823 >> 4;
 		for (int chunkX = min; chunkX <= max && done < CATCH_UP; chunkX++) {
 			for (int chunkZ = min; chunkZ <= max && done < CATCH_UP; chunkZ++) {
-				if (!client.level.hasChunk(chunkX, chunkZ)) {
-					continue;
+				if (client.level.hasChunk(chunkX, chunkZ) && !SCANNED.contains(chunkKey(chunkX, chunkZ))) {
+					scanChunk(client.level.getChunk(chunkX, chunkZ));
+					done++;
 				}
-				if (SCANNED.contains(chunkKey(chunkX, chunkZ))) {
-					continue;
-				}
-				scanChunk(client.level.getChunk(chunkX, chunkZ));
-				done++;
 			}
 		}
 	}
@@ -252,153 +240,56 @@ final class CrystalHollowsScanner {
 	}
 
 	private static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config.crystalHollowsScan && (config.crystalHollowsWaypoints || config.chMapOn());
+		return StrayConfig.get().crystalHollowsScan && CrystalHollows.enabled();
 	}
 
 	private static void scanChunk(LevelChunk chunk) {
-		if (chunk == null) {
+		int minX = chunk.getPos().getMinBlockX();
+		int minZ = chunk.getPos().getMinBlockZ();
+		if (!SCANNED.add(chunkKey(chunk.getPos().x(), chunk.getPos().z()))
+			|| !enabled()
+			|| nucleus(minX, minZ) && nucleus(minX + 15, minZ + 15)) {
 			return;
 		}
-		long key = chunkKey(chunk.getPos().x(), chunk.getPos().z());
-		if (!SCANNED.add(key)) {
-			return;
-		}
-		if (!enabled()) {
-			return;
-		}
-		if (chunkInNucleus(chunk)) {
-			return;
-		}
-		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-		for (int x = 0; x < 16; x++) {
-			for (int z = 0; z < 16; z++) {
-				int worldX = chunk.getPos().getMinBlockX() + x;
-				int worldZ = chunk.getPos().getMinBlockZ() + z;
-				if (nucleus(worldX, worldZ)) {
+		for (int x = minX; x < minX + 16; x++) {
+			for (int z = minZ; z < minZ + 16; z++) {
+				if (nucleus(x, z)) {
 					continue;
 				}
 				for (int y = MIN_Y; y <= MAX_Y; y++) {
 					BlockState state = block(chunk, x, y, z);
-					if (state.isAir()) {
-						continue;
+					if (!state.isAir()) {
+						match(chunk, state.getBlock(), x, y, z);
 					}
-					match(chunk, state.getBlock(), x, y, z, worldX, worldZ, cursor);
 				}
 			}
 		}
 	}
 
-	private static void match(
-		LevelChunk chunk,
-		Block block,
-		int x,
-		int y,
-		int z,
-		int worldX,
-		int worldZ,
-		BlockPos.MutableBlockPos cursor
-	) {
-		if (block == Blocks.WOOL.pick(DyeColor.RED)) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.KING, cursor);
-			return;
-		}
-		if (block == Blocks.STONE) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.QUEEN, cursor);
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.KEY_GUARDIAN_TOWER, cursor);
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.XALX, cursor);
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.GOLDEN_DRAGON, cursor);
-			return;
-		}
-		if (block == Blocks.QUARTZ_PILLAR) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.DIVAN, cursor);
-			return;
-		}
-		if (block == Blocks.STONE_BRICKS) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.CITY, cursor);
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.CORLEONE_DOCK, cursor);
-			return;
-		}
-		if (block == Blocks.BEDROCK) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.TEMPLE, cursor);
-			return;
-		}
-		if (block == Blocks.LAVA) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.BAL, cursor);
-			return;
-		}
-		if (block == Blocks.SMOOTH_STONE_SLAB) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.CORLEONE_HOLE, cursor);
-			return;
-		}
-		if (block == Blocks.JUNGLE_STAIRS) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.KEY_GUARDIAN_SPIRAL, cursor);
-			return;
-		}
-		if (block == Blocks.NETHERRACK) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.PETE, cursor);
-			return;
-		}
-		if (block == Blocks.JUNGLE_LOG) {
-			tryMatch(chunk, x, y, z, worldX, worldZ, Structure.ODAWA, cursor);
-			return;
-		}
-		if ((block == Blocks.STAINED_GLASS.pick(DyeColor.MAGENTA) || block == Blocks.STAINED_GLASS_PANE.pick(DyeColor.MAGENTA))
-			&& !nucleus(worldX, worldZ)
+	private static void match(LevelChunk chunk, Block block, int x, int y, int z) {
+		List<Structure> candidates = Structure.BY_LOWEST.get(block);
+		if (candidates != null) {
+			for (Structure structure : candidates) {
+				if (!CrystalHollows.locked(structure.target)
+					&& structure.quarter.test(x, y, z)
+					&& sequence(chunk, x, y, z, structure.blocks)) {
+					CrystalHollows.refine(structure.target, new BlockPos(x, y, z).offset(structure.offset));
+				}
+			}
+		} else if ((block == Blocks.STAINED_GLASS.pick(DyeColor.MAGENTA) || block == Blocks.STAINED_GLASS_PANE.pick(DyeColor.MAGENTA))
 			&& !CrystalHollows.locked(CrystalStructure.FAIRY_GROTTO)) {
-			CrystalHollows.refine(CrystalStructure.FAIRY_GROTTO, cursor.set(worldX, y, worldZ).immutable(), true);
+			CrystalHollows.refine(CrystalStructure.FAIRY_GROTTO, new BlockPos(x, y, z));
 		}
-	}
-
-	private static void tryMatch(
-		LevelChunk chunk,
-		int x,
-		int y,
-		int z,
-		int worldX,
-		int worldZ,
-		Structure structure,
-		BlockPos.MutableBlockPos cursor
-	) {
-		if (CrystalHollows.locked(structure.target) || nucleus(worldX, worldZ)) {
-			return;
-		}
-		if (!structure.quarter.test(worldX, y, worldZ)) {
-			return;
-		}
-		if (!sequence(chunk, x, y, z, structure.blocks)) {
-			return;
-		}
-		BlockPos found = cursor.set(worldX, y, worldZ).offset(structure.offset).immutable();
-		if (nucleus(found.getX(), found.getZ())) {
-			return;
-		}
-		CrystalHollows.refine(structure.target, found, true);
 	}
 
 	static boolean nucleus(int x, int z) {
 		return x >= 449 && x <= 576 && z >= 449 && z <= 576;
 	}
 
-	private static boolean chunkInNucleus(LevelChunk chunk) {
-		int minX = chunk.getPos().getMinBlockX();
-		int minZ = chunk.getPos().getMinBlockZ();
-		int maxX = minX + 15;
-		int maxZ = minZ + 15;
-		return nucleus(minX, minZ) && nucleus(maxX, maxZ);
-	}
-
 	private static boolean sequence(LevelChunk chunk, int x, int y, int z, List<Block> blocks) {
 		for (int i = 0; i < blocks.size(); i++) {
 			Block expected = blocks.get(i);
-			if (expected == null) {
-				continue;
-			}
-			int py = y + i;
-			if (py > 255) {
-				return false;
-			}
-			if (chunk.getBlockState(new BlockPos(x, py, z)).getBlock() != expected) {
+			if (expected != null && (y + i > 255 || chunk.getBlockState(new BlockPos(x, y + i, z)).getBlock() != expected)) {
 				return false;
 			}
 		}
@@ -412,17 +303,12 @@ final class CrystalHollowsScanner {
 			return Blocks.AIR.defaultBlockState();
 		}
 		LevelChunkSection section = sections[index];
-		if (section == null || section.hasOnlyAir()) {
-			return Blocks.AIR.defaultBlockState();
-		}
-		return section.getBlockState(x, y & 15, z);
+		return section == null || section.hasOnlyAir()
+			? Blocks.AIR.defaultBlockState()
+			: section.getBlockState(x & 15, y & 15, z & 15);
 	}
 
-	private static long chunkKey(int chunkX, int chunkZ) {
+	static long chunkKey(int chunkX, int chunkZ) {
 		return ((long) chunkX << 32) | (chunkZ & 0xFFFFFFFFL);
-	}
-
-	private static List<Block> list(Block... blocks) {
-		return Arrays.asList(blocks);
 	}
 }

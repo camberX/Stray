@@ -3,15 +3,14 @@ package dev.stray.client.account;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.util.Json;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -19,6 +18,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -58,12 +58,7 @@ public final class NameChanger {
 
 	/** Whether the account may change its name now, and from when if not. */
 	public static void eligibility(Consumer<String> status) {
-		run(status, token -> {
-			HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(API + "/namechange")).GET(), token);
-			if (response.statusCode() != 200) {
-				return problem(response);
-			}
-			JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
+		run(status, request("/namechange").GET(), json -> {
 			if (json.has("nameChangeAllowed") && json.get("nameChangeAllowed").getAsBoolean()) {
 				return "You can change this account's name now.";
 			}
@@ -82,12 +77,8 @@ public final class NameChanger {
 			status.accept(bad);
 			return;
 		}
-		run(status, token -> {
-			HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(API + "/name/" + encode(name) + "/available")).GET(), token);
-			if (response.statusCode() != 200) {
-				return problem(response);
-			}
-			String state = JsonParser.parseString(response.body()).getAsJsonObject().get("status").getAsString();
+		run(status, request("/name/" + name + "/available").GET(), json -> {
+			String state = json.get("status").getAsString();
 			return switch (state) {
 				case "AVAILABLE" -> name + " is available.";
 				case "DUPLICATE" -> name + " is taken.";
@@ -107,12 +98,7 @@ public final class NameChanger {
 			status.accept(bad);
 			return;
 		}
-		run(status, token -> {
-			HttpResponse<String> response = send(HttpRequest.newBuilder(URI.create(API + "/name/" + encode(name))).PUT(HttpRequest.BodyPublishers.noBody()), token);
-			if (response.statusCode() != 200) {
-				return problem(response);
-			}
-			JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
+		run(status, request("/name/" + name).PUT(HttpRequest.BodyPublishers.noBody()), json -> {
 			String now = json.has("name") ? json.get("name").getAsString() : name;
 			Minecraft client = Minecraft.getInstance();
 			client.execute(() -> {
@@ -130,11 +116,12 @@ public final class NameChanger {
 		});
 	}
 
-	private interface Call {
-		String run(String token) throws Exception;
+	private static HttpRequest.Builder request(String path) {
+		return HttpRequest.newBuilder(URI.create(API + path));
 	}
 
-	private static void run(Consumer<String> status, Call call) {
+	/** Sends the request with this session's token, then shows what {@code answer} makes of the reply. */
+	private static void run(Consumer<String> status, HttpRequest.Builder request, Function<JsonObject, String> answer) {
 		Minecraft client = Minecraft.getInstance();
 		User user = client == null ? null : client.getUser();
 		String token = user == null ? null : user.getAccessToken();
@@ -148,9 +135,16 @@ public final class NameChanger {
 		}
 		busy = true;
 		status.accept("Asking Mojang…");
-		Thread thread = new Thread(() -> {
+		Thread.ofPlatform().daemon().name("stray-name-change").start(() -> {
 			try {
-				status.accept(call.run(token));
+				HttpResponse<String> response = HTTP.send(request
+					.timeout(Duration.ofSeconds(15))
+					.header("Authorization", "Bearer " + token)
+					.header("Accept", "application/json")
+					.build(), HttpResponse.BodyHandlers.ofString());
+				status.accept(response.statusCode() == 200
+					? answer.apply(JsonParser.parseString(response.body()).getAsJsonObject())
+					: problem(response));
 			} catch (Exception exception) {
 				Stray.LOGGER.warn("Name change request failed", exception);
 				String message = exception.getMessage();
@@ -158,17 +152,7 @@ public final class NameChanger {
 			} finally {
 				busy = false;
 			}
-		}, "stray-name-change");
-		thread.setDaemon(true);
-		thread.start();
-	}
-
-	private static HttpResponse<String> send(HttpRequest.Builder request, String token) throws Exception {
-		return HTTP.send(request
-			.timeout(Duration.ofSeconds(15))
-			.header("Authorization", "Bearer " + token)
-			.header("Accept", "application/json")
-			.build(), HttpResponse.BodyHandlers.ofString());
+		});
 	}
 
 	/** What a refused request means, in words. */
@@ -176,10 +160,7 @@ public final class NameChanger {
 		int code = response.statusCode();
 		String detail = "";
 		try {
-			JsonObject json = JsonParser.parseString(response.body()).getAsJsonObject();
-			if (json.has("details") && json.getAsJsonObject("details").has("status")) {
-				detail = json.getAsJsonObject("details").get("status").getAsString();
-			}
+			detail = Json.string(Json.object(JsonParser.parseString(response.body()).getAsJsonObject(), "details"), "status");
 		} catch (Exception ignored) {
 			// Not JSON: the status code alone says enough.
 		}
@@ -193,9 +174,5 @@ public final class NameChanger {
 			case 429 -> "Too many tries: Mojang allows a few per account and connection. Wait a while.";
 			default -> "Mojang answered " + code + ".";
 		};
-	}
-
-	private static String encode(String name) {
-		return URLEncoder.encode(name, StandardCharsets.UTF_8);
 	}
 }

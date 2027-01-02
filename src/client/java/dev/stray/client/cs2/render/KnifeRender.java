@@ -23,6 +23,9 @@ import net.minecraft.world.entity.HumanoidArm;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.HashMap;
+import java.util.Map;
+
 /** Draws a CS2 knife mesh with its baked finish, skinned by per-bone matrices. */
 public final class KnifeRender {
 	private static final Identifier PIPELINE_ID = Stray.id("pipeline/cs2_knife");
@@ -38,8 +41,8 @@ public final class KnifeRender {
 	private KnifeRender() {
 	}
 
-	private static final java.util.Map<net.minecraft.resources.Identifier, RenderType> TYPES = new java.util.HashMap<>();
-	private static final java.util.Map<net.minecraft.resources.Identifier, RenderType> CUT_TYPES = new java.util.HashMap<>();
+	private static final Map<Identifier, RenderType> TYPES = new HashMap<>();
+	private static final Map<Identifier, RenderType> CUT_TYPES = new HashMap<>();
 
 	private static synchronized RenderPipeline pipeline() {
 		if (pipeline == null) {
@@ -101,7 +104,7 @@ public final class KnifeRender {
 
 	/**
 	 * Submits the knife. {@code toView} maps knife-model space (after skinning) into the
-	 * current pose; {@code skin} holds one matrix per model bone (may be null for bind pose).
+	 * current pose; {@code skin} holds one matrix per model bone.
 	 */
 	public static void submit(PoseStack pose, SubmitNodeCollector collector, int light, Cs2Knives.Knife knife, Matrix4f toView, Matrix4f[] skin) {
 		// The mesh lives on the GPU; the queue only carries this frame's bone matrices. Copies, since
@@ -111,15 +114,12 @@ public final class KnifeRender {
 		RenderType blade = StrayConfig.get().cs2BladeShader ? HeldItemShader.bladeTypeFor(knife.bladeId) : null;
 		RenderType main = type(knife, blade != null);
 		collector.submitCustomGeometry(pose, main, (p, consumer) -> {
-			KnifeGpu.queue(main, KnifeGpu.mesh(knife), false, p.pose(), view, bones, light, blade, knife.albedoId);
+			KnifeGpu.queue(KnifeGpu.mesh(knife), p.pose(), view, bones, light, blade, knife.albedoId);
 			placeholder(consumer, light);
 		});
 	}
 
 	private static Matrix4f[] copy(Matrix4f[] skin) {
-		if (skin == null) {
-			return null;
-		}
 		Matrix4f[] out = new Matrix4f[skin.length];
 		for (int i = 0; i < skin.length; i++) {
 			out[i] = new Matrix4f(skin[i]);
@@ -160,19 +160,13 @@ public final class KnifeRender {
 		Vector3f z = new Vector3f(1, 1, 0).normalize();
 		Vector3f y = new Vector3f(0, 0, 1);
 		Vector3f x = new Vector3f(y).cross(z);
-		Matrix4f basis = new Matrix4f(
+		m.mul(new Matrix4f(
 			x.x, x.y, x.z, 0f,
 			y.x, y.y, y.z, 0f,
 			z.x, z.y, z.z, 0f,
 			0f, 0f, 0f, 1f
-		);
-		m.mul(basis);
-		applyGrip(m, knifeId, 0.065f);
-		return m;
-	}
-
-	/** Base scale for third person (Source units to blocks). */
-	public static void applyGrip(Matrix4f m, String knifeId, float baseScale) {
-		m.scale(baseScale);
+		));
+		// Source units to blocks.
+		return m.scale(0.065f);
 	}
 }

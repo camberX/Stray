@@ -2,6 +2,7 @@ package dev.stray.client.render.overlay.window;
 
 import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.FunctionProvider;
 //? if >=26.3 {
 import org.lwjgl.sdl.SDLProperties;
@@ -44,12 +45,8 @@ final class GameWindow {
 		return GLFW.glfwGetWindowAttrib(h, GLFW.GLFW_FOCUSED) != 0 && GLFW.glfwGetWindowAttrib(h, GLFW.GLFW_ICONIFIED) == 0;*///?}
 	}
 
-	/**
-	 * LWJGL's GL functions. On the OpenGL backend the game has set them up already; on Vulkan
-	 * nothing has, so they come from the overlay's own context loader.
-	 */
 	/** The thread's current GL capabilities, or null (on Vulkan there are none). */
-	static org.lwjgl.opengl.GLCapabilities caps() {
+	static GLCapabilities caps() {
 		try {
 			return GL.getCapabilities();
 		} catch (IllegalStateException e) {
@@ -57,6 +54,10 @@ final class GameWindow {
 		}
 	}
 
+	/**
+	 * LWJGL's GL functions. On the OpenGL backend the game has set them up already; on Vulkan
+	 * nothing has, so they come from the overlay's own context loader.
+	 */
 	static void ensureGl(FunctionProvider fallback) {
 		if (GL.getFunctionProvider() == null) {
 			GL.create(fallback);

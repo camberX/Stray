@@ -9,29 +9,21 @@ import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.IntBuffer;
+import java.util.Arrays;
 
 // 26.2, X11 and Windows: a GLFW window with its own GL context (game on OpenGL or Vulkan).
-final class GlfwOverlayWindow implements OverlayWindow {
+final class GlfwOverlayWindow extends OverlayWindow {
 	private long window;
 	private GLCapabilities caps;
 	private GLCapabilities gameCaps;
 	private long gameContext;
 	private int platform;
-	private boolean shown;
 	private boolean captureExcluded;
-	private int lastX = Integer.MIN_VALUE;
-	private int lastY;
-	private int lastW;
-	private int lastH;
-	// Testing without a window manager (nothing hands focus back): -Dstray.overlay.anyFocus=true.
-	private static final boolean ANY_FOCUS = Boolean.getBoolean("stray.overlay.anyFocus");
-	private int pixelW = 1;
-	private int pixelH = 1;
+	private int[] last = {};
 
 	@Override
-	public String create() {
-		Minecraft client = Minecraft.getInstance();
-		long game = client.getWindow().handle();
+	String create() {
+		long game = Minecraft.getInstance().getWindow().handle();
 		long current = GLFW.glfwGetCurrentContext();
 		platform = GLFW.glfwGetPlatform();
 		boolean wayland = platform == GLFW.GLFW_PLATFORM_WAYLAND;
@@ -93,16 +85,13 @@ final class GlfwOverlayWindow implements OverlayWindow {
 	}
 
 	@Override
-	public boolean sync(boolean wanted) {
+	boolean sync(boolean wanted) {
 		long game = Minecraft.getInstance().getWindow().handle();
 		boolean show = wanted && (ANY_FOCUS || GLFW.glfwGetWindowAttrib(game, GLFW.GLFW_FOCUSED) != 0) && GLFW.glfwGetWindowAttrib(game, GLFW.GLFW_ICONIFIED) == 0;
 		if (platform != GLFW.GLFW_PLATFORM_WAYLAND) {
 			int[] g = gameRect(game);
-			if (g[0] != lastX || g[1] != lastY || g[2] != lastW || g[3] != lastH) {
-				lastX = g[0];
-				lastY = g[1];
-				lastW = g[2];
-				lastH = g[3];
+			if (!Arrays.equals(g, last)) {
+				last = g;
 				GLFW.glfwSetWindowSize(window, Math.max(1, g[2]), Math.max(1, g[3]));
 				GLFW.glfwSetWindowPos(window, g[0], g[1]);
 			}
@@ -126,17 +115,7 @@ final class GlfwOverlayWindow implements OverlayWindow {
 	}
 
 	@Override
-	public int pixelWidth() {
-		return pixelW;
-	}
-
-	@Override
-	public int pixelHeight() {
-		return pixelH;
-	}
-
-	@Override
-	public void begin() {
+	void begin() {
 		gameContext = GLFW.glfwGetCurrentContext();
 		gameCaps = GameWindow.caps();
 		GLFW.glfwMakeContextCurrent(window);
@@ -144,14 +123,14 @@ final class GlfwOverlayWindow implements OverlayWindow {
 	}
 
 	@Override
-	public void end() {
+	void end() {
 		GLFW.glfwSwapBuffers(window);
 		GLFW.glfwMakeContextCurrent(gameContext);
 		GL.setCapabilities(gameCaps);
 	}
 
 	@Override
-	public void destroy() {
+	void destroy() {
 		if (window != 0L) {
 			GLFW.glfwDestroyWindow(window);
 			window = 0L;
@@ -159,7 +138,7 @@ final class GlfwOverlayWindow implements OverlayWindow {
 	}
 
 	@Override
-	public String describe() {
+	String describe() {
 		return "GLFW " + platform + (captureExcluded ? ", excluded from capture" : "") + (shown ? ", showing" : ", hidden");
 	}
 }

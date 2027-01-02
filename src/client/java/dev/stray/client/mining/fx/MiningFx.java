@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Feeds the pristine procs and the proc tracker. Both only watch (chat and blocks changing) and draw or play
@@ -73,18 +74,16 @@ public final class MiningFx {
 
 	/** Every system message as the server sent it, before anything hides or changes it. */
 	public static void onChat(Component message) {
-		if (message == null || !Minecraft.getInstance().isSameThread() || !FxConfig.get().on()) {
-			return;
+		if (message != null && Minecraft.getInstance().isSameThread() && FxConfig.get().on()) {
+			PristineFx.onMessage(message);
 		}
-		PristineFx.onMessage(message);
 	}
 
 	/** Any block that changed on your side. */
 	public static void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
-		if (!FxConfig.get().on() || before == null || after == null || before == after || !Minecraft.getInstance().isSameThread()) {
-			return;
+		if (FxConfig.get().on() && before != null && after != null && before != after && Minecraft.getInstance().isSameThread()) {
+			ProcTracker.onBlockChanged(pos, before, after);
 		}
-		ProcTracker.onBlockChanged(pos, before, after);
 	}
 
 	/** Whether a sound about to play is replaced by one of ours. */
@@ -94,10 +93,9 @@ public final class MiningFx {
 
 	public static void extract(GuiGraphicsExtractor graphics) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden()) {
-			return;
+		if (client.player != null && !client.gui.hud.isHidden()) {
+			ProcTracker.render(graphics);
 		}
-		ProcTracker.render(graphics, null);
 	}
 
 	/** Closes the menu and shows something on the block you look at. */
@@ -118,19 +116,9 @@ public final class MiningFx {
 
 	/** The next of the packs after this one; "" (none) comes after the last. Sounds are read right away. */
 	public static String nextPack(String current, String[] names) {
-		String next = "";
-		if (current.isEmpty()) {
-			next = names.length == 0 ? "" : names[0];
-		} else {
-			for (int i = 0; i < names.length - 1; i++) {
-				if (names[i].equals(current)) {
-					next = names[i + 1];
-				}
-			}
-		}
-		if (names.length > 0) {
-			CustomSounds.preload(next);
-		}
+		int at = List.of(names).indexOf(current);
+		String next = (at >= 0 || current.isEmpty()) && at + 1 < names.length ? names[at + 1] : "";
+		CustomSounds.preload(next);
 		return next;
 	}
 }

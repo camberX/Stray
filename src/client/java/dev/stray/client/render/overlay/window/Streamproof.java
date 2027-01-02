@@ -2,8 +2,11 @@ package dev.stray.client.render.overlay.window;
 
 import dev.stray.client.dungeon.map.DungeonMapHud;
 import dev.stray.client.render.StarMobOverlay;
+import dev.stray.client.render.overlay.RecordingCanvas;
 import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,8 +27,8 @@ public final class Streamproof {
 	private static long lastSyncNs;
 	private static long lastHash;
 	/** The frame being recorded; text is measured with the overlay's own font. */
-	private static final dev.stray.client.render.overlay.RecordingCanvas RECORD =
-		new dev.stray.client.render.overlay.RecordingCanvas(text -> gl == null ? 0f : gl.measure(text));
+	private static final RecordingCanvas RECORD =
+		new RecordingCanvas(text -> gl == null ? 0f : gl.width(text));
 
 	private Streamproof() {
 	}
@@ -70,13 +73,12 @@ public final class Streamproof {
 		if (!wanted) {
 			// Kept open (hidden / empty) for the rest of the session: reopening one every time
 			// something wants it would flash a new window each time.
-			boolean visible = window.sync(false);
-			if (drewLast || visible) {
+			if (window.sync(false) || drewLast) {
 				window.begin();
 				try {
 					if (gl != null) {
-						gl.begin(window.pixelWidth(), window.pixelHeight(), 1f);
-						gl.end();
+						gl.begin(window.pixelW, window.pixelH, 1f);
+						gl.flush();
 					}
 				} finally {
 					window.end();
@@ -98,13 +100,13 @@ public final class Streamproof {
 		if (!show && !drewLast) {
 			return;
 		}
-		int pw = window.pixelWidth();
-		int ph = window.pixelHeight();
+		int pw = window.pixelW;
+		int ph = window.pixelH;
 		int guiW = client.getWindow().getGuiScaledWidth();
 		int guiH = client.getWindow().getGuiScaledHeight();
 		float scale = pw / (float) Math.max(1, guiW);
 		boolean content = show && !client.gui.hud.isHidden() && !menuOpen(client);
-		OverlayGl measuring = gl;
+		boolean measured = gl != null;
 		RECORD.reset();
 		RECORD.mix(pw);
 		RECORD.mix(ph);
@@ -115,7 +117,7 @@ public final class Streamproof {
 			StarMobOverlay.draw(RECORD, guiW, guiH, partial);
 			DungeonMapHud.overlay(RECORD, guiW, guiH, partial);
 		}
-		if (measuring != null && RECORD.hash() == lastHash) {
+		if (measured && RECORD.hash() == lastHash) {
 			// Same picture as on screen: nothing to do.
 			return;
 		}
@@ -127,10 +129,10 @@ public final class Streamproof {
 			}
 			gl.begin(pw, ph, scale);
 			RECORD.replay(gl);
-			gl.end();
+			gl.flush();
 			drewLast = show;
 			// Text measured before the font existed: draw again next time with real widths.
-			lastHash = measuring == null ? 0L : RECORD.hash();
+			lastHash = measured ? RECORD.hash() : 0L;
 		} catch (Throwable t) {
 			failure = "drawing failed (" + t.getClass().getSimpleName() + ")";
 			LOGGER.warn("Streamproof overlay draw failed", t);
@@ -157,8 +159,8 @@ public final class Streamproof {
 
 	/** Any menu but chat: streamproof things hide (the overlay can't go under the game's GUI). */
 	private static boolean menuOpen(Minecraft client) {
-		net.minecraft.client.gui.screens.Screen screen = client.gui.screen();
-		return screen != null && !(screen instanceof net.minecraft.client.gui.screens.ChatScreen);
+		Screen screen = client.gui.screen();
+		return screen != null && !(screen instanceof ChatScreen);
 	}
 
 	public static void close() {

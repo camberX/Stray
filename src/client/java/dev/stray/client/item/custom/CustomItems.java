@@ -13,6 +13,7 @@ import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
 import dev.stray.Stray;
 import dev.stray.client.item.ItemIds;
+import dev.stray.client.util.SafeFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
@@ -27,6 +28,8 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Mth;
+import net.minecraft.util.StringUtil;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
@@ -48,14 +51,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Per-item cosmetic overrides: name, dye color (hex, gradient, SkyBlock dye,
@@ -82,8 +89,8 @@ public final class CustomItems {
 	 * <p>The generation before is kept too: a copy of a shared piece knows its look only from here,
 	 * so dropping everything between copying and drawing it showed the piece's own colour for a frame.
 	 */
-	private static Map<ItemStack, Info> infoNow = new java.util.IdentityHashMap<>();
-	private static Map<ItemStack, Info> infoBefore = new java.util.IdentityHashMap<>();
+	private static Map<ItemStack, Info> infoNow = new IdentityHashMap<>();
+	private static Map<ItemStack, Info> infoBefore = new IdentityHashMap<>();
 	private static final Object INFO_LOCK = new Object();
 	private static long infoTick = Long.MIN_VALUE;
 
@@ -252,28 +259,29 @@ public final class CustomItems {
 		return made;
 	}
 
+	/** Stands in for the data of an item that has none; never written to. */
+	private static final CompoundTag NO_DATA = new CompoundTag();
+
 	private static Info readInfo(ItemStack stack) {
 		CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-		CompoundTag tag = data == null || data.isEmpty() ? null : data.copyTag();
-		CompoundTag extra = tag == null ? null : tag.getCompoundOrEmpty("ExtraAttributes");
-		if (extra != null && extra.isEmpty()) {
+		CompoundTag tag = data == null || data.isEmpty() ? NO_DATA : data.copyTag();
+		CompoundTag extra = tag.getCompoundOrEmpty("ExtraAttributes");
+		if (extra.isEmpty()) {
 			extra = tag;
 		}
 		String uuid = ItemIds.uuidOf(stack);
 		String id = ItemIds.skyblockId(stack);
-		String dye = extra == null ? null : extra.getStringOr("dye_item", null);
-		String skin = extra == null ? null : extra.getStringOr("skin", null);
-		String key;
-		if (uuid != null && !uuid.isBlank()) {
-			key = "u:" + uuid;
-		} else if (id != null && extra != null && extra.contains("timestamp")) {
-			key = "t:" + id + ":" + extra.getLongOr("timestamp", 0L);
-		} else if (id != null) {
-			key = "i:" + id;
-		} else {
+		if (uuid == null && id == null) {
 			return null;
 		}
-		return new Info(key, dye == null ? null : dye.toUpperCase(Locale.ROOT), skin == null ? null : skin.toUpperCase(Locale.ROOT), false);
+		String key = uuid != null ? "u:" + uuid
+			: extra.contains("timestamp") ? "t:" + id + ":" + extra.getLongOr("timestamp", 0L) : "i:" + id;
+		return new Info(key, upper(extra.getStringOr("dye_item", null)), upper(extra.getStringOr("skin", null)), false);
+	}
+
+	/** The id as the tables below have it, null for null. */
+	private static String upper(String id) {
+		return id == null ? null : id.toUpperCase(Locale.ROOT);
 	}
 
 	/**
@@ -396,8 +404,7 @@ public final class CustomItems {
 	public static void save() {
 		ITEMS.values().removeIf(Data::empty);
 		try {
-			Path file = file();
-			dev.stray.client.util.SafeFiles.write(file, GSON.toJson(ITEMS));
+			SafeFiles.write(file(), GSON.toJson(ITEMS));
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not save custom items", exception);
 		}
@@ -459,7 +466,7 @@ public final class CustomItems {
 			return null;
 		}
 		if (type == DataComponents.CUSTOM_NAME) {
-			return data.name == null || data.name.isEmpty() ? null : (T) name(data.name);
+			return (T) nameOf(data);
 		}
 		if (type == DataComponents.ENCHANTMENT_GLINT_OVERRIDE) {
 			return (T) data.glint;
@@ -483,14 +490,8 @@ public final class CustomItems {
 			return original;
 		}
 		Data data = get(stack);
-		if (data == null) {
-			return original;
-		}
-		Item item = item(data.model);
-		if (item == null) {
-			return original;
-		}
-		Equippable other = item.components().get(DataComponents.EQUIPPABLE);
+		Item item = data == null ? null : item(data.model);
+		Equippable other = item == null ? null : item.components().get(DataComponents.EQUIPPABLE);
 		if (other == null || other.assetId().isEmpty() || other.assetId().equals(original.assetId())) {
 			return original;
 		}
@@ -507,10 +508,7 @@ public final class CustomItems {
 
 	/** The Minecraft item for an id like "diamond_sword" or "minecraft:diamond_sword". */
 	public static Item item(String raw) {
-		if (raw == null || raw.isBlank()) {
-			return null;
-		}
-		Identifier id = Identifier.tryParse(raw.trim().toLowerCase(Locale.ROOT));
+		Identifier id = raw == null ? null : Identifier.tryParse(raw.trim().toLowerCase(Locale.ROOT));
 		if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) {
 			return null;
 		}
@@ -520,35 +518,20 @@ public final class CustomItems {
 
 	/** Every Minecraft item id, for the model picker. */
 	public static List<String> itemIds() {
-		List<String> out = new ArrayList<>();
-		for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
-			if (!"minecraft:air".equals(id.toString())) {
-				out.add(id.toString());
-			}
-		}
-		out.sort(null);
-		return out;
+		return BuiltInRegistries.ITEM.keySet().stream().map(Identifier::toString).filter(id -> !id.equals("minecraft:air")).sorted().toList();
 	}
 
 	/** Dye or skull id as a name: DYE_PURE_BLACK -> Pure Black. */
 	public static String displayName(String id) {
-		if (id == null || id.isEmpty()) {
+		if (id == null) {
 			return "";
 		}
 		String raw = id.startsWith("DYE_") ? id.substring(4) : id;
-		int colon = raw.indexOf(':');
-		if (colon >= 0) {
-			raw = raw.substring(colon + 1);
-		}
-		StringBuilder out = new StringBuilder();
-		for (String word : raw.toLowerCase(Locale.ROOT).split("[_\\s-]+")) {
-			if (word.isEmpty()) {
-				continue;
+		StringJoiner out = new StringJoiner(" ");
+		for (String word : raw.substring(raw.indexOf(':') + 1).toLowerCase(Locale.ROOT).split("[_\\s-]+")) {
+			if (!word.isEmpty()) {
+				out.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
 			}
-			if (out.length() > 0) {
-				out.append(' ');
-			}
-			out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
 		}
 		return out.toString();
 	}
@@ -556,18 +539,21 @@ public final class CustomItems {
 	/** A head item showing an animated skull's current frame, for list icons. */
 	public static ItemStack skullIcon(String id) {
 		loadData();
-		Skull skull = id == null ? null : SKULLS.get(id.toUpperCase(Locale.ROOT));
+		Skull skull = SKULLS.get(upper(id));
 		if (skull == null) {
 			return ItemStack.EMPTY;
 		}
 		ItemStack icon = new ItemStack(Items.PLAYER_HEAD);
-		icon.set(DataComponents.PROFILE, texture(skull.textures[0]));
+		icon.set(DataComponents.PROFILE, headTexture(skull.textures[0]));
 		return icon;
 	}
 
 	/** Custom name for tooltips and the held-item name, or null. */
 	public static Component customName(ItemStack stack) {
-		Data data = get(stack);
+		return nameOf(get(stack));
+	}
+
+	private static Component nameOf(Data data) {
 		return data == null || data.name == null || data.name.isEmpty() ? null : name(data.name);
 	}
 
@@ -583,16 +569,10 @@ public final class CustomItems {
 		if (data == null) {
 			return null;
 		}
-		Component custom = data.name == null || data.name.isEmpty() ? null : name(data.name);
+		Component custom = nameOf(data);
 		TextColor mark = markColor(data.color);
-		if (mark == null) {
-			return custom;
-		}
 		Component base = custom != null ? custom : original;
-		if (base == null) {
-			return null;
-		}
-		return withDyeMark(base, mark);
+		return mark == null || base == null ? custom : withDyeMark(base, mark);
 	}
 
 	/** Each SkyBlock dye's ✿ colour (its name colour) and name, by id. */
@@ -611,26 +591,16 @@ public final class CustomItems {
 		if (spec == null || spec.type == null) {
 			return null;
 		}
-		switch (spec.type) {
-			case "static" -> {
-				if (spec.fromArmor()) {
-					// An armor piece's own colour is not a dye: no mark.
-					return null;
-				}
-				return TextColor.fromRgb(spec.rgb & 0xFFFFFF);
-			}
-			case "gradient" -> {
-				return spec.colors == null || spec.colors.isEmpty() ? null : TextColor.fromRgb(spec.colors.get(0) & 0xFFFFFF);
-			}
+		return switch (spec.type) {
+			// An armor piece's own colour is not a dye: no mark.
+			case "static" -> spec.fromArmor() ? null : TextColor.fromRgb(spec.rgb & 0xFFFFFF);
+			case "gradient" -> spec.colors == null || spec.colors.isEmpty() ? null : TextColor.fromRgb(spec.colors.get(0) & 0xFFFFFF);
 			case "dye", "animated" -> {
-				loadMarks();
 				DyeMark mark = dyeMark(spec);
-				return mark == null ? null : TextColor.fromLegacyFormat(mark.format);
+				yield mark == null ? null : TextColor.fromLegacyFormat(mark.format);
 			}
-			default -> {
-				return null;
-			}
-		}
+			default -> null;
+		};
 	}
 
 	private static synchronized void loadMarks() {
@@ -638,34 +608,25 @@ public final class CustomItems {
 			return;
 		}
 		marksLoaded = true;
-		JsonObject marks = readJson("/assets/stray/customization/dye_marks.json");
-		if (marks == null) {
-			return;
-		}
-		for (Map.Entry<String, JsonElement> entry : marks.entrySet()) {
-			if (!entry.getValue().isJsonObject()) {
-				continue;
-			}
+		for (Map.Entry<String, JsonElement> entry : readJson("dye_marks").entrySet()) {
 			JsonObject mark = entry.getValue().getAsJsonObject();
-			String code = mark.has("color") ? mark.get("color").getAsString() : "";
-			ChatFormatting format = code.isEmpty() ? null : ChatFormatting.getByCode(code.charAt(0));
-			String name = mark.has("name") ? mark.get("name").getAsString() : null;
-			if (format != null && TextColor.fromLegacyFormat(format) != null) {
-				DYE_MARKS.put(entry.getKey().toUpperCase(Locale.ROOT), new DyeMark(format, name));
+			ChatFormatting format = ChatFormatting.getByCode(mark.get("color").getAsString().charAt(0));
+			if (TextColor.fromLegacyFormat(format) != null) {
+				DYE_MARKS.put(upper(entry.getKey()), new DyeMark(format, mark.get("name").getAsString()));
 			}
 		}
 	}
 
 	private static DyeMark dyeMark(ColorSpec spec) {
-		if (spec == null || spec.id == null || !("dye".equals(spec.type) || "animated".equals(spec.type))) {
+		if (spec.id == null || !("dye".equals(spec.type) || "animated".equals(spec.type))) {
 			return null;
 		}
 		loadMarks();
-		return DYE_MARKS.get(spec.id.toUpperCase(Locale.ROOT));
+		return DYE_MARKS.get(upper(spec.id));
 	}
 
-	private static final java.util.regex.Pattern DYED_LINE = java.util.regex.Pattern.compile("^\\u273F .+ Dyed$");
-	private static final java.util.regex.Pattern RARITY_LINE = java.util.regex.Pattern.compile(
+	private static final Pattern DYED_LINE = Pattern.compile("^\\u273F .+ Dyed$");
+	private static final Pattern RARITY_LINE = Pattern.compile(
 		"^(?:. )?(?:COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC|DIVINE|SPECIAL|VERY SPECIAL|ULTIMATE|ADMIN)\\b.*");
 
 	/**
@@ -678,30 +639,27 @@ public final class CustomItems {
 			return null;
 		}
 		Data data = get(stack);
-		if (data == null || data.color == null) {
-			return null;
-		}
-		TextColor color = markColor(data.color);
+		TextColor color = data == null ? null : markColor(data.color);
 		if (color == null) {
 			return null;
 		}
 		DyeMark mark = dyeMark(data.color);
+		String dyed = mark == null ? null : DYE_MARK + " " + mark.name + " Dyed";
 		Style style = Style.EMPTY.withColor(color).withItalic(false);
 		List<Component> out = new ArrayList<>(lines);
 		for (int i = 0; i < out.size(); i++) {
-			String plain = net.minecraft.util.StringUtil.stripColor(out.get(i).getString()).trim();
+			String plain = StringUtil.stripColor(out.get(i).getString()).trim();
 			if (DYED_LINE.matcher(plain).matches()) {
-				String text = mark != null && mark.name != null ? DYE_MARK + " " + mark.name + " Dyed" : plain;
-				out.set(i, Component.literal(text).setStyle(style));
+				out.set(i, Component.literal(dyed != null ? dyed : plain).setStyle(style));
 				return out;
 			}
 		}
-		if (mark == null || mark.name == null) {
+		if (dyed == null) {
 			return null;
 		}
-		Component line = Component.literal(DYE_MARK + " " + mark.name + " Dyed").setStyle(style);
+		Component line = Component.literal(dyed).setStyle(style);
 		for (int i = out.size() - 1; i > 0; i--) {
-			String plain = net.minecraft.util.StringUtil.stripColor(out.get(i).getString()).trim();
+			String plain = StringUtil.stripColor(out.get(i).getString()).trim();
 			if (RARITY_LINE.matcher(plain).matches()) {
 				out.add(i, line);
 				return out;
@@ -729,7 +687,7 @@ public final class CustomItems {
 			if (start < text.length()) {
 				out.append(Component.literal(text.substring(start)).setStyle(style));
 			}
-			return java.util.Optional.empty();
+			return Optional.empty();
 		}, Style.EMPTY);
 		if (!found[0]) {
 			// Hypixel puts the mark in front of the name.
@@ -832,43 +790,31 @@ public final class CustomItems {
 				return null;
 			}
 			loadData();
-			int[] frames = ANIMATED_DYES.get(info.vanillaDye);
-			return frames == null ? null : frames[(int) ((ticks / 2 + offset(stack)) % frames.length)];
+			return frame(ANIMATED_DYES.get(info.vanillaDye), ticks / 2 + offset(stack));
 		}
 		return color(stack, spec);
 	}
 
 	private static Integer color(ItemStack stack, ColorSpec spec) {
 		loadData();
-		switch (spec.type == null ? "" : spec.type) {
-			case "static" -> {
-				return spec.rgb;
-			}
-			case "dye" -> {
-				return STATIC_DYES.get(spec.id);
-			}
-			case "animated" -> {
-				int[] frames = ANIMATED_DYES.get(spec.id);
-				return frames == null ? null : frames[(int) ((ticks / 2 + offset(stack)) % frames.length)];
-			}
-			case "gradient" -> {
-				int[] frames = gradientFrames(spec);
-				return frames.length == 0 ? null : frames[(int) ((ticks + offset(stack)) % frames.length)];
-			}
-			default -> {
-				return null;
-			}
-		}
+		return switch (spec.type == null ? "" : spec.type) {
+			case "static" -> spec.rgb;
+			case "dye" -> STATIC_DYES.get(spec.id);
+			case "animated" -> frame(ANIMATED_DYES.get(spec.id), ticks / 2 + offset(stack));
+			case "gradient" -> frame(gradientFrames(spec), ticks + offset(stack));
+			default -> null;
+		};
+	}
+
+	/** The colour of a looping animation at a step, null when there is none. */
+	private static Integer frame(int[] frames, long step) {
+		return frames == null || frames.length == 0 ? null : frames[(int) (step % frames.length)];
 	}
 
 	/** Armor pieces run a few ticks apart so a full set ripples. */
 	private static int offset(ItemStack stack) {
 		Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
-		if (equippable == null) {
-			return 0;
-		}
-		EquipmentSlot slot = equippable.slot();
-		return Math.max(0, Math.min(20, (slot.ordinal() - 2) * 5));
+		return equippable == null ? 0 : Math.clamp((equippable.slot().ordinal() - 2) * 5, 0, 20);
 	}
 
 	/** Blends the gradient in HSB, one color per tick, looping. */
@@ -880,8 +826,7 @@ public final class CustomItems {
 		if (stops.isEmpty()) {
 			return spec.frames = new int[0];
 		}
-		int total = Math.max(spec.time, stops.size());
-		int each = Math.max(1, total / stops.size());
+		int each = Math.max(spec.time, stops.size()) / stops.size();
 		List<float[]> hsb = new ArrayList<>();
 		for (int rgb : stops) {
 			hsb.add(Color.RGBtoHSB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, null));
@@ -892,11 +837,8 @@ public final class CustomItems {
 			int current = i / each;
 			float t = (i % each) / (float) each;
 			float[] a = hsb.get(current);
-			float[] b = hsb.get(Math.min(current + 1, hsb.size() - 1));
-			float hue = a[0] + (b[0] - a[0]) * t;
-			float sat = a[1] + (b[1] - a[1]) * t;
-			float bri = a[2] + (b[2] - a[2]) * t;
-			out[i] = Color.HSBtoRGB(hue, sat, bri) & 0xFFFFFF;
+			float[] b = hsb.get(current + 1);
+			out[i] = Color.HSBtoRGB(Mth.lerp(t, a[0], b[0]), Mth.lerp(t, a[1], b[1]), Mth.lerp(t, a[2], b[2])) & 0xFFFFFF;
 		}
 		return spec.frames = out;
 	}
@@ -913,33 +855,24 @@ public final class CustomItems {
 			if (info == null || info.vanillaSkin == null) {
 				return null;
 			}
-			loadData();
-			Skull skull = SKULLS.get(info.vanillaSkin);
-			return skull == null ? null : texture(skull.textures[(int) ((ticks / skull.ticks) % skull.textures.length)]);
+			return animatedSkin(info.vanillaSkin);
 		}
 		if (skin.value == null || skin.value.isBlank()) {
 			return null;
 		}
-		switch (skin.type == null ? "" : skin.type) {
-			case "animated" -> {
-				loadData();
-				Skull skull = SKULLS.get(skin.value.toUpperCase(Locale.ROOT));
-				return skull == null ? null : texture(skull.textures[(int) ((ticks / skull.ticks) % skull.textures.length)]);
-			}
+		return switch (skin.type == null ? "" : skin.type) {
+			case "animated" -> animatedSkin(skin.value);
 			case "skyblock" -> {
 				ItemStack item = ItemIds.resolve("sb:" + skin.value).stack();
-				return item == null || item.isEmpty() ? null : item.get(DataComponents.PROFILE);
+				yield item.isEmpty() ? null : item.get(DataComponents.PROFILE);
 			}
-			case "texture" -> {
-				return texture(skin.value.trim());
-			}
-			default -> {
-				return null;
-			}
-		}
+			case "texture" -> headTexture(skin.value.trim());
+			default -> null;
+		};
 	}
 
-	private static ResolvableProfile texture(String base64) {
+	/** The head profile for a base64 texture value. */
+	public static ResolvableProfile headTexture(String base64) {
 		return PROFILE_CACHE.computeIfAbsent(base64, value -> {
 			PropertyMap properties = new PropertyMap(ImmutableMultimap.of("textures", new Property("textures", value)));
 			UUID uuid = UUID.nameUUIDFromBytes(value.getBytes(StandardCharsets.UTF_8));
@@ -1022,13 +955,9 @@ public final class CustomItems {
 			return;
 		}
 		armorLoaded = true;
-		JsonObject json = readJson("/assets/stray/customization/armor_colors.json");
-		if (json == null) {
-			return;
-		}
 		Map<String, EquipmentSlot> slots = Map.of("HELMET", EquipmentSlot.HEAD, "CHESTPLATE", EquipmentSlot.CHEST,
 			"LEGGINGS", EquipmentSlot.LEGS, "BOOTS", EquipmentSlot.FEET);
-		for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
+		for (Map.Entry<String, JsonElement> entry : readJson("armor_colors").entrySet()) {
 			EquipmentSlot slot = slots.get(entry.getKey());
 			if (slot == null) {
 				continue;
@@ -1047,23 +976,12 @@ public final class CustomItems {
 	/** Ids of every armor piece with a colour: the ones for this slot first. */
 	public static List<String> armorColors(EquipmentSlot slot) {
 		loadArmorColors();
-		List<String> out = new ArrayList<>();
-		for (ArmorColor piece : ARMOR_COLORS.values()) {
-			if (piece.slot() == slot) {
-				out.add(piece.id());
-			}
-		}
-		for (ArmorColor piece : ARMOR_COLORS.values()) {
-			if (piece.slot() != slot) {
-				out.add(piece.id());
-			}
-		}
-		return out;
+		return ARMOR_COLORS.values().stream().sorted(Comparator.comparing(piece -> piece.slot != slot)).map(ArmorColor::id).toList();
 	}
 
 	public static ArmorColor armorColor(String id) {
 		loadArmorColors();
-		return id == null ? null : ARMOR_COLORS.get(id);
+		return ARMOR_COLORS.get(id);
 	}
 
 	/**
@@ -1104,33 +1022,25 @@ public final class CustomItems {
 
 	public static Integer staticDye(String id) {
 		loadData();
-		return id == null ? null : STATIC_DYES.get(id.toUpperCase(Locale.ROOT));
+		return STATIC_DYES.get(upper(id));
 	}
 
-	/** First frame of an animated dye, for swatches. */
+	/** An animated dye's colour right now, for swatches. */
 	public static Integer animatedDyePreview(String id) {
-		loadData();
-		int[] frames = id == null ? null : ANIMATED_DYES.get(id.toUpperCase(Locale.ROOT));
-		return frames == null || frames.length == 0 ? null : frames[(int) ((ticks / 2) % frames.length)];
+		return animatedDye(id, 0);
 	}
 
 	/** An animated dye's colour right now for armor in {@code slot}, or null when the dye isn't animated. */
 	public static Integer animatedDye(String id, int slot) {
 		loadData();
-		int[] frames = id == null ? null : ANIMATED_DYES.get(id.toUpperCase(Locale.ROOT));
-		return frames == null || frames.length == 0 ? null : frames[(int) ((ticks / 2 + slot * 5L) % frames.length)];
+		return frame(ANIMATED_DYES.get(upper(id)), ticks / 2 + slot * 5L);
 	}
 
 	/** An animated head or pet skin's texture right now, or null when the skin isn't animated. */
 	public static ResolvableProfile animatedSkin(String id) {
 		loadData();
-		Skull skull = id == null ? null : SKULLS.get(id.toUpperCase(Locale.ROOT));
-		return skull == null ? null : texture(skull.textures[(int) ((ticks / skull.ticks) % skull.textures.length)]);
-	}
-
-	/** The head profile for a base64 texture value. */
-	public static ResolvableProfile headTexture(String base64) {
-		return texture(base64);
+		Skull skull = SKULLS.get(upper(id));
+		return skull == null ? null : headTexture(skull.textures[(int) ((ticks / skull.ticks) % skull.textures.length)]);
 	}
 
 	private static synchronized void loadData() {
@@ -1138,80 +1048,50 @@ public final class CustomItems {
 			return;
 		}
 		dataLoaded = true;
-		JsonObject dyes = readJson("/assets/stray/customization/dyes.json");
-		if (dyes != null) {
-			for (String group : new String[]{"static", "vanilla"}) {
-				JsonObject map = dyes.has(group) ? dyes.getAsJsonObject(group) : null;
-				if (map == null) {
-					continue;
-				}
-				for (Map.Entry<String, JsonElement> entry : map.entrySet()) {
-					Integer rgb = hex(entry.getValue().getAsString());
-					if (rgb != null) {
-						STATIC_DYES.put(entry.getKey().toUpperCase(Locale.ROOT), rgb);
-					}
-				}
-			}
-			JsonObject animated = dyes.has("animated") ? dyes.getAsJsonObject("animated") : null;
-			if (animated != null) {
-				for (Map.Entry<String, JsonElement> entry : animated.entrySet()) {
-					JsonArray list = entry.getValue().getAsJsonArray();
-					int[] frames = new int[list.size()];
-					for (int i = 0; i < frames.length; i++) {
-						Integer rgb = hex(list.get(i).getAsString());
-						frames[i] = rgb == null ? 0 : rgb;
-					}
-					if (frames.length > 0) {
-						ANIMATED_DYES.put(entry.getKey().toUpperCase(Locale.ROOT), frames);
-					}
-				}
+		JsonObject dyes = readJson("dyes");
+		for (String group : new String[]{"static", "vanilla"}) {
+			for (Map.Entry<String, JsonElement> entry : dyes.getAsJsonObject(group).entrySet()) {
+				STATIC_DYES.put(upper(entry.getKey()), hex(entry.getValue().getAsString()));
 			}
 		}
-		JsonObject skulls = readJson("/assets/stray/customization/skulls.json");
-		if (skulls != null) {
-			for (Map.Entry<String, JsonElement> entry : skulls.entrySet()) {
-				JsonObject skull = entry.getValue().getAsJsonObject();
-				int frameTicks = Math.max(1, skull.has("ticks") ? skull.get("ticks").getAsInt() : 2);
-				JsonArray list = skull.getAsJsonArray("textures");
-				if (list == null || list.isEmpty()) {
-					continue;
-				}
-				String[] textures = new String[list.size()];
-				for (int i = 0; i < textures.length; i++) {
-					String raw = list.get(i).getAsString();
-					int colon = raw.indexOf(':');
-					textures[i] = colon >= 0 ? raw.substring(colon + 1) : raw;
-				}
-				SKULLS.put(entry.getKey().toUpperCase(Locale.ROOT), new Skull(frameTicks, textures));
+		for (Map.Entry<String, JsonElement> entry : dyes.getAsJsonObject("animated").entrySet()) {
+			JsonArray list = entry.getValue().getAsJsonArray();
+			int[] frames = new int[list.size()];
+			for (int i = 0; i < frames.length; i++) {
+				frames[i] = hex(list.get(i).getAsString());
 			}
+			ANIMATED_DYES.put(upper(entry.getKey()), frames);
+		}
+		for (Map.Entry<String, JsonElement> entry : readJson("skulls").entrySet()) {
+			JsonObject skull = entry.getValue().getAsJsonObject();
+			JsonArray list = skull.getAsJsonArray("textures");
+			String[] textures = new String[list.size()];
+			for (int i = 0; i < textures.length; i++) {
+				String raw = list.get(i).getAsString();
+				textures[i] = raw.substring(raw.indexOf(':') + 1);
+			}
+			SKULLS.put(upper(entry.getKey()), new Skull(skull.has("ticks") ? skull.get("ticks").getAsInt() : 2, textures));
 		}
 	}
 
-	private static JsonObject readJson(String path) {
-		try (InputStream in = CustomItems.class.getResourceAsStream(path)) {
-			if (in == null) {
-				return null;
-			}
+	/** One of the tables that come with the mod; empty when it can't be read. */
+	private static JsonObject readJson(String name) {
+		try (InputStream in = CustomItems.class.getResourceAsStream("/assets/stray/customization/" + name + ".json")) {
 			return JsonParser.parseReader(new InputStreamReader(in, StandardCharsets.UTF_8)).getAsJsonObject();
 		} catch (Exception exception) {
-			Stray.LOGGER.warn("Could not read {}", path, exception);
-			return null;
+			Stray.LOGGER.warn("Could not read {}", name, exception);
+			return new JsonObject();
 		}
 	}
 
+	/** The colour of "#RRGGBB" or "RRGGBB", null for anything else. */
 	public static Integer hex(String raw) {
-		if (raw == null) {
-			return null;
-		}
-		String value = raw.trim();
+		String value = raw == null ? "" : raw.trim();
 		if (value.startsWith("#")) {
 			value = value.substring(1);
 		}
-		if (value.length() != 6) {
-			return null;
-		}
 		try {
-			return Integer.parseInt(value, 16);
+			return value.length() == 6 ? Integer.valueOf(value, 16) : null;
 		} catch (NumberFormatException ignored) {
 			return null;
 		}

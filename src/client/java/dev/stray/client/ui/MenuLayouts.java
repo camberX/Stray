@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
@@ -62,6 +63,7 @@ public final class MenuLayouts {
 	private static final int SOFT = 0xB8FFFFFF;
 	/** Rows narrower than this don't fit two options beside each other. */
 	private static final int ROW_MIN = 300;
+	private static final Set<String> LEAVES = Set.of("gui.done", "gui.back", "gui.cancel", "menu.returnToMenu", "menu.disconnect");
 
 	private static Screen screen;
 	private static boolean inRow;
@@ -201,16 +203,14 @@ public final class MenuLayouts {
 		return Math.min(1f, Math.min(screen.width / w, screen.height / h));
 	}
 
-	/** Done, Back and Cancel end a menu; they stand apart from what's in it. */
+	/** Whether it ends the menu, like Done, Back and Cancel: those stand apart from what's in it. */
 	private static boolean leaves(AbstractWidget widget) {
-		String key = key(widget.getMessage());
-		return key.equals("gui.done") || key.equals("gui.back") || key.equals("gui.cancel") || key.equals("menu.returnToMenu") || key.equals("menu.disconnect");
+		return LEAVES.contains(key(widget.getMessage()));
 	}
 
 	private static void place(AbstractWidget widget, Role role, float x, float y, float w, float h) {
 		ROLES.put(widget, role);
-		widget.setSize(Math.round(w), Math.round(h));
-		widget.setPosition(Math.round(x), Math.round(y));
+		field(widget, x, y, w, h);
 	}
 
 	private static float titleWidth(float scale) {
@@ -230,14 +230,7 @@ public final class MenuLayouts {
 			float y = Math.max(20 * s, (height - head - foot - step * (n + 0.6f)) * 0.46f);
 			title(x - 2, y, Math.min(3.9f * s, 3.9f * s * (width - x * 2) / Math.max(1f, titleWidth(3.9f * s))), false);
 			y += head;
-			for (AbstractWidget button : buttons) {
-				if (leaves(button)) {
-					y += step * 0.6f;
-				}
-				place(button, Role.ACTION, x, y, 200 * Math.max(0.8f, s), step);
-				y += step;
-			}
-			row(icons, x, y + 10);
+			row(icons, x, column(buttons, x, y, 200 * Math.max(0.8f, s), step) + 10);
 			return;
 		}
 		if (style == StrayTitleScreen.CARDS) {
@@ -316,6 +309,18 @@ public final class MenuLayouts {
 		row(icons, left + (full - iconsWidth(icons)) * 0.5f, top + pad + head + y + 1);
 	}
 
+	/** Molten's actions below each other, the way out a little apart; returns where they end. */
+	private static float column(List<AbstractWidget> buttons, float x, float y, float w, float step) {
+		for (AbstractWidget button : buttons) {
+			if (leaves(button)) {
+				y += step * 0.6f;
+			}
+			place(button, Role.ACTION, x, y, w, step);
+			y += step;
+		}
+		return y;
+	}
+
 	private static float iconsWidth(List<AbstractWidget> icons) {
 		return icons.size() * 24f - 4f;
 	}
@@ -352,14 +357,7 @@ public final class MenuLayouts {
 					y += 34 * s;
 				}
 				float step = Math.min(22 * s, (height - y - 40 * s) / (buttons.size() + 0.6f));
-				for (AbstractWidget button : buttons) {
-					if (leaves(button)) {
-						y += step * 0.6f;
-					}
-					place(button, Role.ACTION, x, y, side, step);
-					y += step;
-				}
-				row(icons, x, y + 8);
+				row(icons, x, column(buttons, x, y, side, step) + 8);
 				lists(lists, left, 40 * s, Math.min(room, two ? 460 : 474), height - 40 * s - 34 * s);
 				return;
 			}
@@ -507,10 +505,6 @@ public final class MenuLayouts {
 
 	/** Puts an option into its row: the game places it around the middle of the screen. {@code x} is where it wanted to. */
 	public static void option(AbstractWidget widget, int x, int y, int rowX, int rowW) {
-		if (!arranged()) {
-			widget.setPosition(x, y);
-			return;
-		}
 		boolean wide = MADE.computeIfAbsent(widget, AbstractWidget::getWidth) > 200;
 		int half = (rowW - 6) / 2;
 		boolean second = x > screen.width / 2 - 100;
@@ -586,19 +580,19 @@ public final class MenuLayouts {
 		if (style == WINDOW) {
 			SignatureLook.window(graphics, x0, y0, x1 + pad - x0, y1 + pad - y0, 1f);
 		} else {
-			glass(graphics, x0, y0, x1 + pad - x0, y1 + pad - y0, SignatureLook.WINDOW_R, 0f, true);
+			ShadowLook.shadow(graphics, x0, y0, x1 + pad - x0, y1 + pad - y0, SignatureLook.WINDOW_R, 12, 0x60);
+			glass(graphics, x0, y0, x1 + pad - x0, y1 + pad - y0, SignatureLook.WINDOW_R, 0f, 1f);
 		}
 	}
 
-	static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float on, boolean shadow) {
+	/** A glass card; {@code on} (0 to 1) lights it up, {@code appear} (0 to 1) fades it in. */
+	static void glass(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float on, float appear) {
 		boolean see = SignatureLook.glass() > 0f && GuiFrostBlur.ready();
-		if (shadow) {
-			ShadowLook.shadow(graphics, x, y, w, h, r, 12, 0x60);
-		}
-		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, 1f);
+		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, appear);
 		// See-through as far as the Glass slider says, like every other window.
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, see ? SignatureLook.glassFill(PanelLook.lerp(SignatureLook.BG, SignatureLook.PICKED, on)) : PanelLook.lerp(SignatureLook.BG, SignatureLook.RAISED, on));
-		GuiDraw.hairline(graphics, x, y, w, h, r, PanelLook.lerp(0x26FFFFFF, SignatureLook.accent(), on));
+		int fill = see ? SignatureLook.glassFill(PanelLook.lerp(SignatureLook.BG, SignatureLook.PICKED, on)) : PanelLook.lerp(SignatureLook.BG, SignatureLook.RAISED, on);
+		GuiDraw.roundedFine(graphics, x, y, w, h, r, Anim.fade(fill, appear));
+		GuiDraw.hairline(graphics, x, y, w, h, r, Anim.fade(PanelLook.lerp(0x26FFFFFF, SignatureLook.accent(), on), appear));
 	}
 
 	/** 0 to 1 as the mouse (or the keyboard) comes to a widget. */
@@ -662,7 +656,7 @@ public final class MenuLayouts {
 	/** The style's button: an underline in Molten, frosted in Cards, the menu's control in Window. */
 	private static void box(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float on) {
 		if (style == StrayTitleScreen.CARDS) {
-			glass(graphics, x, y, w, h, Math.min(SignatureLook.CONTROL_R + 2, h * 0.5f), on, false);
+			glass(graphics, x, y, w, h, Math.min(SignatureLook.CONTROL_R + 2, h * 0.5f), on, 1f);
 		} else if (style == StrayTitleScreen.MOLTEN) {
 			GuiDraw.roundedFine(graphics, x, y, w, h, 3, PanelLook.lerp(0x30000000, 0x28FFFFFF, on));
 			underline(graphics, x, y, w, h, on);
@@ -685,15 +679,12 @@ public final class MenuLayouts {
 		float on = Mth.clamp(spring, 0f, 1f);
 		float scale = Mth.clamp(h / 24f * 1.65f, 1f, 1.65f);
 		float cy = GuiDraw.middle(y, h) - (scale - 1f) * 4.5f;
-		String name = plain(widget.getMessage());
+		String name = name(widget.getMessage());
 		String value = value(widget.getMessage());
-		if (value != null) {
-			name = name(widget.getMessage());
-		}
-		int color = widget.active ? Anim.fade(SignatureLook.TEXT, 0.68f + 0.32f * on) : off();
 		float at = x + spring * 8;
 		scale = Math.max(0.8f, Math.min(scale, scale * (w - 8) / Math.max(1f, width(name, scale, false))));
-		if (latin(name)) {
+		boolean latin = latin(name);
+		if (latin) {
 			GuiDraw.exactUnits = 1f;
 			try {
 				MoltenMenu.line(graphics, Minecraft.getInstance().font, name, x, cy, y + h * 0.5f, scale, spring, 8, GuiDraw.alphaScale, widget.active, off());
@@ -705,10 +696,10 @@ public final class MenuLayouts {
 				float bar = 8.5f * scale * on;
 				GuiDraw.roundedFine(graphics, x, y + (h - bar) * 0.5f, 2, bar, 1, GuiDraw.fade(SignatureLook.accent()));
 			}
-			label(graphics, name, at, cy, scale, color, false);
+			label(graphics, name, at, cy, scale, widget.active ? Anim.fade(SignatureLook.TEXT, 0.68f + 0.32f * on) : off(), false);
 		}
 		if (value != null) {
-			label(graphics, value, at + width(name, scale, false) + 8 - (latin(name) ? (1f - GuiDraw.alphaScale) * 26f : 0f), cy, scale, SignatureLook.accent(), false);
+			label(graphics, value, at + width(name, scale, false) + 8 - (latin ? (1f - GuiDraw.alphaScale) * 26f : 0f), cy, scale, SignatureLook.accent(), false);
 		}
 		if (slider >= 0) {
 			float line = y + h - 2;
@@ -718,10 +709,12 @@ public final class MenuLayouts {
 	}
 
 	private static void card(GuiGraphicsExtractor graphics, AbstractWidget widget, float x, float y, float w, float h, float on, double slider) {
-		glass(graphics, x, y, w, h, SignatureLook.WINDOW_R, on, true);
+		ShadowLook.shadow(graphics, x, y, w, h, SignatureLook.WINDOW_R, 12, 0x60);
+		glass(graphics, x, y, w, h, SignatureLook.WINDOW_R, on, 1f);
 		Font font = Minecraft.getInstance().font;
 		String glyph = icon(key(widget.getMessage()), slider >= 0);
-		String name = value(widget.getMessage()) == null ? plain(widget.getMessage()) : name(widget.getMessage()) + "  " + value(widget.getMessage());
+		String value = value(widget.getMessage());
+		String name = name(widget.getMessage()) + (value == null ? "" : "  " + value);
 		float size = Mth.clamp(h / 84f, 0.6f, 1.15f);
 		float icon = 2.3f * size;
 		float text = Math.max(0.75f, Math.min(1.1f * Math.max(0.85f, size), (w - 10) / Math.max(1f, width(name, 1f, false))));
@@ -759,7 +752,6 @@ public final class MenuLayouts {
 		String name = name(widget.getMessage());
 		String value = value(widget.getMessage());
 		if (value == null) {
-			name = plain(widget.getMessage());
 			if (slider < 0) {
 				label(graphics, "\u203A", right - width("\u203A", 1f, false), middle, 1f, PanelLook.lerp(SignatureLook.MUTED, SignatureLook.accent(), on), false);
 				right -= 10;
@@ -798,7 +790,7 @@ public final class MenuLayouts {
 			return;
 		}
 		if (style == StrayTitleScreen.CARDS) {
-			glass(graphics, x - 2, y + 0.5f, w + 4, h - 2, h > 24 ? 5 : 3, selected ? 1f : hovered ? 0.35f : 0f, false);
+			glass(graphics, x - 2, y + 0.5f, w + 4, h - 2, h > 24 ? 5 : 3, selected ? 1f : hovered ? 0.35f : 0f, 1f);
 			return;
 		}
 		if (selected || hovered) {
@@ -907,17 +899,21 @@ public final class MenuLayouts {
 	public static void label(GuiGraphicsExtractor graphics, String text, float x, float y, float scale, int color, boolean big) {
 		Font font = Minecraft.getInstance().font;
 		GuiDraw.exactUnits = latin(text) ? 1f : 0f;
+		scaled(graphics, font, text, x, y, scale, GuiDraw.fade(color), big);
+		GuiDraw.exactUnits = 0f;
+	}
+
+	/** Title or menu text at a size. */
+	static void scaled(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, float scale, int color, boolean big) {
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
 		graphics.pose().scale(scale, scale);
-		int faded = GuiDraw.fade(color);
 		if (big) {
-			GuiDraw.title(graphics, font, text, 0, 0, faded);
+			GuiDraw.title(graphics, font, text, 0, 0, color);
 		} else {
-			GuiDraw.menu(graphics, font, text, 0, 0, faded);
+			GuiDraw.menu(graphics, font, text, 0, 0, color);
 		}
 		graphics.pose().popMatrix();
-		GuiDraw.exactUnits = 0f;
 	}
 
 	public static float width(String text, float scale, boolean big) {

@@ -24,16 +24,11 @@ import java.util.Locale;
  * contains {@code FARMING TOOL}.
  */
 public final class FarmingHud {
-	private static final String MARKER = "farming tool";
-
 	private FarmingHud() {
 	}
 
-	public static void init() {
-	}
-
 	public static boolean holdingTool(Player player) {
-		return player != null && isFarmingTool(player.getMainHandItem());
+		return player != null && loreContains(player.getMainHandItem(), "farming tool");
 	}
 
 	public static String yawLabel(Player player) {
@@ -44,18 +39,12 @@ public final class FarmingHud {
 		return format(player.getXRot());
 	}
 
-	public static boolean isFarmingTool(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return false;
-		}
+	/** Whether a lore line contains the marker, given in lower case. */
+	static boolean loreContains(ItemStack stack, String marker) {
 		boolean prior = ItemAppearance.suppress();
 		try {
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore == null) {
-				return false;
-			}
-			for (Component line : lore.lines()) {
-				if (plain(line).contains(MARKER)) {
+			for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
+				if (Text.strip(line.getString()).toLowerCase(Locale.ROOT).contains(marker)) {
 					return true;
 				}
 			}
@@ -97,12 +86,5 @@ public final class FarmingHud {
 
 	private static String format(float value) {
 		return String.format(Locale.ROOT, "%+.1f", value);
-	}
-
-	private static String plain(Component line) {
-		if (line == null) {
-			return "";
-		}
-		return Text.strip(line.getString()).toLowerCase(Locale.ROOT);
 	}
 }

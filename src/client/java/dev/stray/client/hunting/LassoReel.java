@@ -1,5 +1,6 @@
 package dev.stray.client.hunting;
 
+import dev.stray.Edition;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemAppearance;
@@ -9,7 +10,6 @@ import dev.stray.client.visual.NickSteal;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +20,7 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -28,6 +29,7 @@ import java.util.Locale;
  */
 public final class LassoReel {
 	private static final int REARM_TICKS = 8;
+	private static final String REEL = "§e§lREEL";
 	private static String line = "";
 	private static boolean reel;
 	private static boolean pulled;
@@ -37,22 +39,34 @@ public final class LassoReel {
 	}
 
 	public static void tick(Minecraft client) {
-		if (!StrayConfig.get().lassoDisplay) {
+		boolean menu = client.gui.screen() != null;
+		if (!StrayConfig.get().lassoDisplay || client.player == null || client.level == null
+			|| !menu && !isLasso(client.player.getMainHandItem())) {
 			reset();
 			return;
 		}
-		if (client.player == null || client.level == null) {
-			reset();
+		if (menu) {
 			return;
 		}
-		if (client.gui.screen() != null) {
-			return;
+		line = pullBar(client);
+		reel = line.equals(REEL);
+		if (reel) {
+			quiet = 0;
+			if (!pulled) {
+				pulled = true;
+				if (!Edition.LEGIT) {
+					// Reeling for you is automation; Stray Legit only shows when to reel.
+					OdinClicks.rightClick();
+				}
+			}
+		} else if (pulled && ++quiet >= REARM_TICKS) {
+			pulled = false;
+			quiet = 0;
 		}
-		if (!holdingLasso(client.player)) {
-			reset();
-			return;
-		}
-		boolean sawReel = false;
+	}
+
+	/** The pull bar above a creature on your lasso, {@link #REEL} once one says so, "" without one. */
+	private static String pullBar(Minecraft client) {
 		String bar = "";
 		for (Leashable leashed : Leashable.leashableLeashedTo(client.player)) {
 			if (!(leashed instanceof Entity creature)) {
@@ -66,42 +80,15 @@ public final class LassoReel {
 					continue;
 				}
 				String legacy = NickSteal.toLegacy(name);
-				String plain = ChatFormatting.stripFormatting(legacy);
-				if (plain != null && "REEL".equalsIgnoreCase(plain.trim())) {
-					sawReel = true;
-					break;
+				if ("REEL".equalsIgnoreCase(ChatFormatting.stripFormatting(legacy).trim())) {
+					return REEL;
 				}
 				if (legacy.contains("§m") && bar.isEmpty()) {
 					bar = legacy;
 				}
 			}
-			if (sawReel) {
-				break;
-			}
 		}
-		if (sawReel) {
-			quiet = 0;
-			reel = true;
-			line = "§e§lREEL";
-			if (!pulled) {
-				pulled = true;
-				if (!dev.stray.Edition.LEGIT) {
-					// Reeling for you is automation; Stray Legit only shows when to reel.
-					OdinClicks.rightClick();
-				}
-			}
-			return;
-		}
-		reel = false;
-		line = bar;
-		if (!pulled) {
-			return;
-		}
-		quiet++;
-		if (quiet >= REARM_TICKS) {
-			pulled = false;
-			quiet = 0;
-		}
+		return bar;
 	}
 
 	public static void reset() {
@@ -116,9 +103,6 @@ public final class LassoReel {
 			return;
 		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.font == null) {
-			return;
-		}
 		Component text = NickHider.parseLegacy(line);
 		float scale = reel ? 2f : 1f;
 		int width = client.font.width(text);
@@ -127,49 +111,26 @@ public final class LassoReel {
 		GuiDraw.text(graphics, client.font, text, x, y, scale, 0xFFFFFF, true);
 	}
 
-	private static boolean holdingLasso(LocalPlayer player) {
-		return isLasso(player.getMainHandItem());
-	}
-
 	private static boolean isLasso(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return false;
-		}
-		String id = OdinClicks.itemId(stack);
-		if (id.toUpperCase(Locale.ROOT).contains("LASSO")) {
+		if (OdinClicks.itemId(stack).toUpperCase(Locale.ROOT).contains("LASSO")) {
 			return true;
 		}
 		boolean prior = ItemAppearance.suppress();
 		try {
 			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore == null) {
-				return false;
-			}
-			for (Component row : lore.lines()) {
-				if (lassoLine(row)) {
-					return true;
-				}
-			}
-			for (Component row : lore.styledLines()) {
-				if (lassoLine(row)) {
-					return true;
-				}
-			}
-			return false;
+			return lore != null && (hasLassoLine(lore.lines()) || hasLassoLine(lore.styledLines()));
 		} finally {
 			ItemAppearance.resume(prior);
 		}
 	}
 
-	private static boolean lassoLine(Component row) {
-		if (row == null) {
-			return false;
+	private static boolean hasLassoLine(List<Component> rows) {
+		for (Component row : rows) {
+			String plain = ChatFormatting.stripFormatting(row.getString()).trim().toUpperCase(Locale.ROOT);
+			if (plain.equals("LASSO") || plain.endsWith(" LASSO")) {
+				return true;
+			}
 		}
-		String plain = ChatFormatting.stripFormatting(row.getString());
-		if (plain == null) {
-			return false;
-		}
-		plain = plain.trim().toUpperCase(Locale.ROOT);
-		return plain.equals("LASSO") || plain.endsWith(" LASSO");
+		return false;
 	}
 }

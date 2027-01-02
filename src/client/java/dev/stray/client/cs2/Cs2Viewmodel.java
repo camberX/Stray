@@ -1,6 +1,7 @@
 package dev.stray.client.cs2;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stray.client.EditionGate;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.cs2.anim.NmClip;
 import dev.stray.client.cs2.anim.Pose;
@@ -16,7 +17,13 @@ import net.minecraft.world.entity.HumanoidArm;
 //? if <26.3 {
 /*import net.minecraft.world.entity.player.PlayerModelPart;*///?}
 import org.joml.Matrix4f;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.HitResult;
+import org.joml.Matrix3f;
 import org.joml.Vector3f;
+
+import java.util.List;
+import java.util.Objects;
 
 /**
  * First-person CS2 viewmodel: plays CS2's own knife clips (draw, idle, inspect, swings)
@@ -41,18 +48,16 @@ public final class Cs2Viewmodel {
 	}
 
 	public static void inspect() {
-		if (action == Action.SWING || action == Action.DRAW) {
-			return;
+		if (action != Action.SWING && action != Action.DRAW) {
+			inspectVariant = (int) (Math.random() * 1000);
+			start(Action.INSPECT);
 		}
-		inspectVariant = (int) (Math.random() * 1000);
-		start(Action.INSPECT);
 	}
 
 	private static void start(Action next) {
 		action = next;
 		startNs = System.nanoTime();
 	}
-
 
 	/** CS2's swing clips play this much faster, so clicks and mining keep up with Minecraft. */
 	private static final float SWING_RATE = 1.7f;
@@ -76,7 +81,7 @@ public final class Cs2Viewmodel {
 	private static boolean mining() {
 		Minecraft mc = Minecraft.getInstance();
 		return mc.gui.screen() == null && mc.options.keyAttack.isDown() && mc.hitResult != null
-			&& mc.hitResult.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK;
+			&& mc.hitResult.getType() == HitResult.Type.BLOCK;
 	}
 
 	private static float elapsed() {
@@ -91,7 +96,7 @@ public final class Cs2Viewmodel {
 		long now = System.nanoTime();
 		boolean returned = lastRenderNs != 0 && now - lastRenderNs > 150_000_000L;
 		lastRenderNs = now;
-		if (!java.util.Objects.equals(stack, lastStack) || returned) {
+		if (!Objects.equals(stack, lastStack) || returned) {
 			lastStack = stack;
 			start(Action.DRAW);
 		}
@@ -111,18 +116,15 @@ public final class Cs2Viewmodel {
 			clickQueued = true;
 		}
 		externalClick = false;
-		if (clickQueued && (action != Action.SWING || elapsed() >= MIN_SWING_GAP)) {
+		if (clickQueued && canSwing()) {
 			clickQueued = false;
 			nextSwing();
 		}
 		lastSwing = swingProgress;
-		// Holding left click on a block keeps swinging: start the next swing as the current one winds down.
 		// Holding left click on a block, or holding the autoclicker's key, swings back to back at
 		// the same top speed as spam clicking.
-		if (mining() || dev.stray.client.EditionGate.autoClickerLeftHeld()) {
-			if (action != Action.SWING || elapsed() >= MIN_SWING_GAP) {
-				nextSwing();
-			}
+		if ((mining() || EditionGate.autoClickerLeftHeld()) && canSwing()) {
+			nextSwing();
 		}
 		if (!StrayConfig.get().cs2Animations) {
 			pose.sample(knife.clip("idle"), 0f);
@@ -131,11 +133,11 @@ public final class Cs2Viewmodel {
 		NmClip clip = switch (action) {
 			case DRAW -> knife.clip("draw");
 			case INSPECT -> {
-				java.util.List<NmClip> variants = knife.inspects();
+				List<NmClip> variants = knife.inspects();
 				yield variants.isEmpty() ? knife.clip("lookat") : variants.get(inspectVariant % variants.size());
 			}
-			case SWING -> knife.clip(swingClip) != null ? knife.clip(swingClip) : knife.clip("light_miss");
-			default -> null;
+			case SWING -> either(knife.clip(swingClip), knife.clip("light_miss"));
+			case IDLE -> null;
 		};
 		float t = action == Action.SWING ? elapsed() * SWING_RATE : elapsed();
 		if (clip != null && t < clip.duration) {
@@ -146,12 +148,17 @@ public final class Cs2Viewmodel {
 			start(Action.IDLE);
 			t = 0f;
 		}
-		NmClip idle = knife.clip("idle1") != null ? knife.clip("idle1") : knife.clip("idle");
-		if (idle == null) {
-			pose.reference();
-			return;
-		}
-		pose.sample(idle, t % Math.max(0.01f, idle.duration));
+		NmClip idle = either(knife.clip("idle1"), knife.clip("idle"));
+		pose.sample(idle, idle == null ? 0f : t % Math.max(0.01f, idle.duration));
+	}
+
+	private static NmClip either(NmClip clip, NmClip fallback) {
+		return clip != null ? clip : fallback;
+	}
+
+	/** Whether another swing may start: MIN_SWING_GAP after the last one, or at once when nothing swings. */
+	private static boolean canSwing() {
+		return action != Action.SWING || elapsed() >= MIN_SWING_GAP;
 	}
 
 	/**
@@ -167,7 +174,7 @@ public final class Cs2Viewmodel {
 		float swingProgress,
 		float equippedProgress,
 		Object stack,
-		net.minecraft.world.item.ItemStack held,
+		ItemStack held,
 		PoseStack pose,
 		SubmitNodeCollector collector,
 		int light
@@ -178,8 +185,7 @@ public final class Cs2Viewmodel {
 		}
 		sample(knife, swingProgress, stack);
 		Pose rig = knife.pose;
-		float scale = KnifeRender.VIEW_SCALE;
-		Matrix4f view = KnifeRender.sourceToView(scale);
+		Matrix4f view = KnifeRender.sourceToView(KnifeRender.VIEW_SCALE);
 		boolean left = arm == HumanoidArm.LEFT;
 		if (left) {
 			view = new Matrix4f().scale(-1f, 1f, 1f).mul(view);
@@ -195,22 +201,19 @@ public final class Cs2Viewmodel {
 			// Switching away: lower the viewmodel like Minecraft lowers a held item.
 			pose.translate(0f, -0.6f * equippedProgress, 0f);
 		}
-		Matrix4f knifeView = new Matrix4f(view);
 		float[] g = StrayConfig.get().cs2Grip.get(knife.id + "#hand");
 		if (g == null || g.length < 7) {
 			g = GripDefaults.hand(knife.id);
 		}
-		{
-			// Moves the knife inside the hand, along its own axes (z runs along the blade), so the
-			// adjustment follows every animation. Rotation and size pivot at the top of the handle.
-			Matrix4f frame = rig.skin[0];
-			Matrix4f local = new Matrix4f(frame)
-				.translate(g[0], g[1], g[2])
-				.rotateXYZ((float) Math.toRadians(g[3]), (float) Math.toRadians(g[4]), (float) Math.toRadians(g[5]))
-				.scale(g[6] <= 0f ? 1f : g[6])
-				.mul(new Matrix4f(frame).invert());
-			knifeView = new Matrix4f(view).mul(local);
-		}
+		// Moves the knife inside the hand, along its own axes (z runs along the blade), so the
+		// adjustment follows every animation. Rotation and size pivot at the top of the handle.
+		Matrix4f frame = rig.skin[0];
+		Matrix4f local = new Matrix4f(frame)
+			.translate(g[0], g[1], g[2])
+			.rotateXYZ((float) Math.toRadians(g[3]), (float) Math.toRadians(g[4]), (float) Math.toRadians(g[5]))
+			.scale(g[6] <= 0f ? 1f : g[6])
+			.mul(new Matrix4f(frame).invert());
+		Matrix4f knifeView = new Matrix4f(view).mul(local);
 		KnifeRender.submit(pose, collector, light, knife, knifeView, rig.skin);
 		drawArm(player, rig, view, left, pose, collector, light);
 		pose.popPose();
@@ -265,7 +268,7 @@ public final class Cs2Viewmodel {
 		m.translate(-sx, -12f / 16f + 1f / 16f, 0f);
 		pose.pushPose();
 		pose.last().pose().mul(m);
-		pose.last().normal().mul(new org.joml.Matrix3f(m).normal());
+		pose.last().normal().mul(new Matrix3f(m).normal());
 		//? if >=26.3 {
 		AvatarRenderer<?> renderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(player);
 		var skin = player.skin.body().texturePath();

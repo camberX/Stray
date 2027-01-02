@@ -1,10 +1,10 @@
 package dev.stray.client.visual.combat;
 
+import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -27,13 +27,12 @@ public final class HitSounds {
 	/** True when the sound was an arrow hit and ours was played instead. */
 	public static boolean replace(SoundInstance sound) {
 		StrayConfig config = StrayConfig.get();
-		if (playing || config == null || !config.arrowHitSound || sound == null) {
+		if (playing || !config.arrowHitSound || sound == null) {
 			return false;
 		}
-		Identifier id = sound.getIdentifier();
 		// Only the "ding" the server sends you when your arrow hits something alive (like
 		// NoammAddons): the plain arrow hit sound also plays when an arrow lands in a block.
-		if (!SoundEvents.ARROW_HIT_PLAYER.location().equals(id)) {
+		if (!SoundEvents.ARROW_HIT_PLAYER.location().equals(sound.getIdentifier())) {
 			return false;
 		}
 		playChosen();
@@ -53,13 +52,13 @@ public final class HitSounds {
 
 	/** Plays a hit sound now (also the settings' preview). */
 	public static void play(int type, float volume) {
-		SoundEvent event = SoundEvent.createVariableRangeEvent(dev.stray.Stray.id(IDS[Math.floorMod(type, IDS.length)]));
+		SoundEvent event = SoundEvent.createVariableRangeEvent(Stray.id(IDS[Math.floorMod(type, IDS.length)]));
 		// A touch of pitch variety so fast hits don't sound like one looped sample.
 		float pitch = 0.95f + RandomSource.create().nextFloat() * 0.1f;
 		playing = true;
 		try {
 			Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(event.location(), SoundSource.PLAYERS,
-				Math.max(0f, Math.min(1f, volume)), pitch, RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
+				Math.clamp(volume, 0f, 1f), pitch, RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
 		} finally {
 			playing = false;
 		}

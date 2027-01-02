@@ -6,7 +6,9 @@ import dev.stray.Stray;
 import dev.stray.client.mixin.MinecraftAccessor;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.ProfileKeyPair;
+import net.minecraft.world.entity.player.ProfilePublicKey;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -64,22 +66,16 @@ final class HyskyAuth {
 					return;
 				}
 				ProfileKeyPair pair = optional.get();
-				UUID uuid = client.getUser().getProfileId();
-				String publicKey = Base64.getMimeEncoder().encodeToString(pair.publicKey().data().key().getEncoded());
-				String signature = Base64.getEncoder().encodeToString(pair.publicKey().data().keySignature());
-				long keyExpires = pair.publicKey().data().expiresAt().toEpochMilli();
-				Signed signed = sign(pair.privateKey());
-				if (signed == null) {
+				ProfilePublicKey.Data key = pair.publicKey().data();
+				JsonObject signedData = sign(pair.privateKey());
+				if (signedData == null) {
 					return;
 				}
 				JsonObject keyPair = new JsonObject();
-				keyPair.addProperty("uuid", uuid.toString());
-				keyPair.addProperty("publicKey", publicKey);
-				keyPair.addProperty("publicKeySignature", signature);
-				keyPair.addProperty("expiresAt", keyExpires);
-				JsonObject signedData = new JsonObject();
-				signedData.addProperty("original", signed.original);
-				signedData.addProperty("signed", signed.signed);
+				keyPair.addProperty("uuid", client.getUser().getProfileId().toString());
+				keyPair.addProperty("publicKey", Base64.getMimeEncoder().encodeToString(key.key().getEncoded()));
+				keyPair.addProperty("publicKeySignature", Base64.getEncoder().encodeToString(key.keySignature()));
+				keyPair.addProperty("expiresAt", key.expiresAt().toEpochMilli());
 				JsonObject body = new JsonObject();
 				body.add("keyPair", keyPair);
 				body.add("signedData", signedData);
@@ -106,7 +102,7 @@ final class HyskyAuth {
 			} finally {
 				refreshing = false;
 			}
-		}, net.minecraft.util.Util.nonCriticalIoPool()).exceptionally(error -> {
+		}, Util.nonCriticalIoPool()).exceptionally(error -> {
 			refreshing = false;
 			Stray.LOGGER.warn("Crystal Hollows auth failed", error);
 			return null;
@@ -117,7 +113,7 @@ final class HyskyAuth {
 		return "Skyblocker/6.10.2 (" + SharedConstants.getCurrentVersion().name() + ")";
 	}
 
-	private static Signed sign(PrivateKey privateKey) {
+	private static JsonObject sign(PrivateKey privateKey) {
 		try {
 			Signature signature = Signature.getInstance("SHA256withRSA");
 			UUID uuid = UUID.randomUUID();
@@ -126,16 +122,13 @@ final class HyskyAuth {
 				.putLong(uuid.getLeastSignificantBits());
 			signature.initSign(privateKey);
 			signature.update(buf.array());
-			return new Signed(
-				Base64.getEncoder().encodeToString(buf.array()),
-				Base64.getEncoder().encodeToString(signature.sign())
-			);
+			JsonObject signed = new JsonObject();
+			signed.addProperty("original", Base64.getEncoder().encodeToString(buf.array()));
+			signed.addProperty("signed", Base64.getEncoder().encodeToString(signature.sign()));
+			return signed;
 		} catch (Exception e) {
 			Stray.LOGGER.warn("Crystal Hollows key sign failed", e);
 			return null;
 		}
-	}
-
-	private record Signed(String original, String signed) {
 	}
 }

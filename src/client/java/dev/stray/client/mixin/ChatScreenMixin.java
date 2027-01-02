@@ -67,8 +67,8 @@ public class ChatScreenMixin {
 	@Inject(method = "handleChatInput", at = @At("HEAD"), cancellable = true)
 	private void stray$musicChat(String message, boolean addToHistory, CallbackInfo ci) {
 		if (MediaChat.handleTyped(message)
-			|| (message != null && message.startsWith("/") && (ProfileCommands.handleTyped(message) || CommandShortcuts.handleTyped(message)))) {
-			if (addToHistory && message != null && !message.isBlank()) {
+			|| message.startsWith("/") && (ProfileCommands.handleTyped(message) || CommandShortcuts.handleTyped(message))) {
+			if (addToHistory && !message.isBlank()) {
 				Minecraft.getInstance().gui.hud.getChat().addRecentChat(message);
 			}
 			ci.cancel();

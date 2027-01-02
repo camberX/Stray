@@ -40,8 +40,7 @@ public final class EntityHealthBars {
 	private static final float GAP_RATIO = 0.11f;
 	private static final int TRACK = 0xCC0B0E14;
 	private static final int LINE = 0x661C2430;
-	private static final String HEART = "❤";
-	private static final String HEART_ALT = "♥";
+
 	private static final Pattern SLASH_HP = Pattern.compile(
 		"(?i)(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*([kmb])?\\s*/\\s*(\\d{1,3}(?:,\\d{3})+|\\d+(?:\\.\\d+)?)\\s*([kmb])?"
 	);
@@ -58,12 +57,9 @@ public final class EntityHealthBars {
 	private EntityHealthBars() {
 	}
 
-	public static void init() {
-	}
-
 	static void extract(GuiGraphicsExtractor graphics, DeltaTracker delta) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null || client.gui.hud.isHidden()) {
+		if (HudLayout.hudOff() || client.level == null) {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
@@ -79,13 +75,12 @@ public final class EntityHealthBars {
 		if (!camera.isInitialized()) {
 			return;
 		}
-		double range = maxHealthRange(config);
-		double maxSq = range * range;
+		double range = StrayConfig.clamp(Math.max(range(config.playerVisuals), Math.max(range(config.mobVisuals), range(config.starVisuals))), 16, 96);
 		Vec3 camPos = camera.position();
 		Vector3fc forward = camera.forwardVector();
 		float partial = delta.getGameTimeDeltaPartialTick(true);
 		boolean skyblock = SkyblockLocation.inSkyblock;
-		Map<Integer, Float> holograms = skyblock ? hologramHealth(client, maxSq, camPos) : Map.of();
+		Map<Integer, Float> holograms = skyblock ? hologramHealth(client, range * range, camPos) : Map.of();
 		float guiW = graphics.guiWidth();
 		float guiH = graphics.guiHeight();
 		Set<UUID> seen = new HashSet<>();
@@ -104,37 +99,23 @@ public final class EntityHealthBars {
 			}
 			Vec3 feet = living.getPosition(partial);
 			Vec3 mid = feet.add(0.0, living.getBbHeight() * 0.5, 0.0);
-			if (!EntityScreenBoxes.facing(mid, camPos, forward)) {
+			if (!EntityScreenBoxes.facing(mid, camPos, forward) || !visuals.healthThroughWalls && Sight.occluded(client, camPos, mid)) {
 				continue;
 			}
-			if (!visuals.healthThroughWalls && Sight.occluded(client, camPos, mid)) {
-				continue;
-			}
-			EntityScreenBoxes.Box screen = EntityScreenBoxes.project(
-				client,
-				EntityScreenBoxes.boxBounds(living, feet),
-				guiW,
-				guiH
-			);
+			EntityScreenBoxes.Box screen = EntityScreenBoxes.project(client, EntityScreenBoxes.boxBounds(living, feet), guiW, guiH);
 			if (screen == null || screen.h() < 4f) {
 				continue;
 			}
-			float target;
-			if (sky != null) {
-				target = sky;
-			} else {
-				float max = Math.max(0.001f, living.getMaxHealth());
-				target = Mth.clamp(living.getHealth() / max, 0f, 1f);
-			}
+			float target = sky != null ? sky : Mth.clamp(living.getHealth() / Math.max(0.001f, living.getMaxHealth()), 0f, 1f);
 			UUID id = living.getUUID();
 			Bar bar = BARS.computeIfAbsent(id, ignored -> new Bar(target));
 			bar.tick(target, dt);
 			seen.add(id);
 			draw(graphics, screen, bar.shown, visuals);
 		}
-		Iterator<Map.Entry<UUID, Bar>> it = BARS.entrySet().iterator();
+		Iterator<UUID> it = BARS.keySet().iterator();
 		while (it.hasNext()) {
-			UUID id = it.next().getKey();
+			UUID id = it.next();
 			if (!seen.contains(id)) {
 				it.remove();
 				PEAKS.remove(id);
@@ -142,18 +123,8 @@ public final class EntityHealthBars {
 		}
 	}
 
-	private static double maxHealthRange(StrayConfig config) {
-		int range = 16;
-		if (config.playerVisuals.healthEnabled) {
-			range = Math.max(range, config.playerVisuals.healthRange);
-		}
-		if (config.mobVisuals.healthEnabled) {
-			range = Math.max(range, config.mobVisuals.healthRange);
-		}
-		if (config.starVisuals.healthEnabled) {
-			range = Math.max(range, config.starVisuals.healthRange);
-		}
-		return StrayConfig.clamp(range, 16, 96);
+	private static int range(EntityVisuals visuals) {
+		return visuals.healthEnabled ? visuals.healthRange : 16;
 	}
 
 	private static Map<Integer, Float> hologramHealth(Minecraft client, double maxSq, Vec3 camPos) {
@@ -173,10 +144,7 @@ public final class EntityHealthBars {
 				continue;
 			}
 			UUID id = mob.getUUID();
-			float max = reading.max;
-			if (!(max > 0f)) {
-				max = Math.max(reading.current, PEAKS.getOrDefault(id, reading.current));
-			}
+			float max = reading.max > 0f ? reading.max : Math.max(reading.current, PEAKS.getOrDefault(id, reading.current));
 			if (max <= 0f) {
 				continue;
 			}
@@ -198,61 +166,37 @@ public final class EntityHealthBars {
 	}
 
 	private static Reading parseHealth(String raw) {
-		if (raw == null || raw.isEmpty()) {
-			return null;
-		}
 		String plain = Text.strip(raw);
-		if (!hasHeart(plain) && plain.indexOf('/') < 0) {
+		boolean heart = plain.indexOf('❤') >= 0 || plain.indexOf('♥') >= 0;
+		if (heart || plain.indexOf('/') >= 0) {
+			Matcher slash = SLASH_HP.matcher(plain);
+			if (slash.find()) {
+				float max = readAmount(slash.group(3), slash.group(4));
+				if (max > 0f) {
+					return new Reading(readAmount(slash.group(1), slash.group(2)), max);
+				}
+			}
+		}
+		if (!heart) {
 			return null;
 		}
-		Matcher slash = SLASH_HP.matcher(plain);
-		if (slash.find()) {
-			float current = readAmount(slash.group(1), slash.group(2));
-			float max = readAmount(slash.group(3), slash.group(4));
-			if (current >= 0f && max > 0f) {
-				return new Reading(current, max);
+		Matcher amount = HEART_HP.matcher(plain);
+		if (!amount.find()) {
+			amount = HEART_LEAD.matcher(plain);
+			if (!amount.find()) {
+				return null;
 			}
 		}
-		if (!hasHeart(plain)) {
-			return null;
-		}
-		Matcher heart = HEART_HP.matcher(plain);
-		if (heart.find()) {
-			float current = readAmount(heart.group(1), heart.group(2));
-			if (current >= 0f) {
-				return new Reading(current, Float.NaN);
-			}
-		}
-		Matcher lead = HEART_LEAD.matcher(plain);
-		if (lead.find()) {
-			float current = readAmount(lead.group(1), lead.group(2));
-			if (current >= 0f) {
-				return new Reading(current, Float.NaN);
-			}
-		}
-		return null;
+		return new Reading(readAmount(amount.group(1), amount.group(2)), Float.NaN);
 	}
 
-	private static boolean hasHeart(String plain) {
-		return plain.contains(HEART) || plain.contains(HEART_ALT);
-	}
-
-	private static float readAmount(String raw, String suffix) {
-		if (raw == null || raw.isEmpty()) {
-			return Float.NaN;
-		}
-		float value = Float.parseFloat(raw.replace(",", ""));
-		if (suffix != null && !suffix.isEmpty()) {
-			char unit = Character.toLowerCase(suffix.charAt(0));
-			if (unit == 'k') {
-				value *= 1000f;
-			} else if (unit == 'm') {
-				value *= 1_000_000f;
-			} else if (unit == 'b') {
-				value *= 1_000_000_000f;
-			}
-		}
-		return value;
+	private static float readAmount(String digits, String suffix) {
+		float value = Float.parseFloat(digits.replace(",", ""));
+		return suffix == null ? value : value * switch (suffix.charAt(0)) {
+			case 'k', 'K' -> 1000f;
+			case 'm', 'M' -> 1_000_000f;
+			default -> 1_000_000_000f;
+		};
 	}
 
 	private static LivingEntity bindStand(ArmorStand stand, String name, Player self) {
@@ -282,37 +226,14 @@ public final class EntityHealthBars {
 	}
 
 	private static boolean skyMob(LivingEntity living, Player self) {
-		if (living.isRemoved() || living instanceof ArmorStand) {
+		if (living.isRemoved() || living instanceof ArmorStand || living == self) {
 			return false;
 		}
-		if (living == self) {
-			return false;
-		}
-		if (living instanceof Player player) {
-			return player.getUUID().version() == 2;
-		}
-		return true;
+		return !(living instanceof Player) || living.getUUID().version() == 2;
 	}
 
-	private static boolean include(
-		Minecraft client,
-		LivingEntity living,
-		EntityKind kind,
-		EntityVisuals visuals,
-		Vec3 camPos,
-		boolean skyblock,
-		boolean hologram
-	) {
-		if (living.isRemoved()) {
-			return false;
-		}
-		if (living instanceof ArmorStand) {
-			return false;
-		}
-		if (living.isInvisibleTo(client.player)) {
-			return false;
-		}
-		if (living == client.player) {
+	private static boolean include(Minecraft client, LivingEntity living, EntityKind kind, EntityVisuals visuals, Vec3 camPos, boolean skyblock, boolean hologram) {
+		if (living.isRemoved() || living instanceof ArmorStand || living.isInvisibleTo(client.player) || living == client.player) {
 			return false;
 		}
 		// Hypixel dungeon / Skyblock mobs often have 0 client health. The
@@ -320,21 +241,11 @@ public final class EntityHealthBars {
 		if (living.isDeadOrDying() && !(skyblock && hologram)) {
 			return false;
 		}
-		double maxSq = visuals.healthRange * (double) visuals.healthRange;
-		if (kind == EntityKind.PLAYER) {
-			return living.distanceToSqr(camPos) <= maxSq;
-		}
-		if (skyblock) {
-			return hologram && living.distanceToSqr(camPos) <= maxSq;
-		}
-		if (living.getMaxHealth() <= 0f) {
-			return false;
-		}
-		return living.distanceToSqr(camPos) <= maxSq;
+		boolean known = kind == EntityKind.PLAYER || (skyblock ? hologram : living.getMaxHealth() > 0f);
+		return known && living.distanceToSqr(camPos) <= visuals.healthRange * (double) visuals.healthRange;
 	}
 
 	private static void draw(GuiGraphicsExtractor graphics, EntityScreenBoxes.Box box, float shown, EntityVisuals visuals) {
-		boolean csgo = visuals.healthCsgo();
 		float h = box.h();
 		float want = Mth.clamp(visuals.healthWidth, 1f, 6f);
 		float w = Mth.clamp(h * WIDTH_RATIO * (want / 3f), 1f, want);
@@ -344,7 +255,7 @@ public final class EntityHealthBars {
 		float y = box.y();
 		float fillH = h * Mth.clamp(shown, 0f, 1f);
 		int color = 0xFF000000 | healthColor(shown, visuals);
-		if (csgo) {
+		if (visuals.healthCsgo()) {
 			GuiDraw.fillSmooth(graphics, x - pad, y - pad, w + pad * 2f, h + pad * 2f, 0xFF000000);
 			if (fillH >= 0.5f) {
 				GuiDraw.fillSmooth(graphics, x, y + h - fillH, w, fillH, color);
@@ -361,8 +272,8 @@ public final class EntityHealthBars {
 
 	private static int healthColor(float t, EntityVisuals visuals) {
 		t = Mth.clamp(t, 0f, 1f);
-		int start = visuals.healthFullRgb & 0xFFFFFF;
-		int end = visuals.healthEmptyRgb & 0xFFFFFF;
+		int start = visuals.healthFullRgb;
+		int end = visuals.healthEmptyRgb;
 		int r = Math.round(Mth.lerp(t, (end >> 16) & 0xFF, (start >> 16) & 0xFF));
 		int g = Math.round(Mth.lerp(t, (end >> 8) & 0xFF, (start >> 8) & 0xFF));
 		int b = Math.round(Mth.lerp(t, end & 0xFF, start & 0xFF));

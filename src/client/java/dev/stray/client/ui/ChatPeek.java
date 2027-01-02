@@ -3,7 +3,6 @@ package dev.stray.client.ui;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.util.Mth;
 
 /** Patcher-style hold-to-peek: show focused chat history without opening the box. */
@@ -46,15 +45,8 @@ public final class ChatPeek {
 
 	private static boolean active() {
 		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.player == null) {
-			return false;
-		}
-		if (client.gui.screen() instanceof ChatScreen) {
-			return false;
-		}
-		if (client.gui.screen() != null || client.gui.hud.isHidden()) {
-			return false;
-		}
-		return OdinClicks.isPressed(OdinClicks.parseKey(StrayConfig.get().chatPeekKey));
+		return client != null && client.player != null
+			&& client.gui.screen() == null && !client.gui.hud.isHidden()
+			&& OdinClicks.isPressed(OdinClicks.parseKey(StrayConfig.get().chatPeekKey));
 	}
 }

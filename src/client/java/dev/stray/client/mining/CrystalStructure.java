@@ -30,9 +30,6 @@ public enum CrystalStructure {
 	}
 
 	public static CrystalStructure fromWire(String name) {
-		if (name == null || name.isBlank()) {
-			return null;
-		}
 		try {
 			return valueOf(name.trim().toUpperCase(Locale.ROOT));
 		} catch (IllegalArgumentException ignored) {
@@ -41,32 +38,25 @@ public enum CrystalStructure {
 	}
 
 	public static CrystalStructure fromLabel(String text) {
-		if (text == null || text.isBlank()) {
+		if (text == null) {
 			return null;
 		}
 		String needle = normalize(text);
-		if (needle.isEmpty() || zoneOnly(needle)) {
-			return null;
-		}
 		for (CrystalStructure structure : values()) {
-			if (structure == UNKNOWN) {
-				continue;
-			}
-			if (needle.equals(normalize(structure.label))) {
+			if (structure != UNKNOWN && needle.equals(normalize(structure.label))) {
 				return structure;
 			}
 		}
 		return switch (needle) {
 			case "precursor city", "precursor ruins", "lost precursor", "lost precursor ruins", "city" -> LOST_PRECURSOR_CITY;
-			case "goblin queen", "goblin queens den", "goblin hideout", "queens den", "queen" -> GOBLIN_QUEENS_DEN;
+			case "goblin queen", "goblin hideout", "queens den", "queen" -> GOBLIN_QUEENS_DEN;
 			case "odawa shop", "odawas shop" -> ODAWA;
-			case "divan", "mines of divan", "divans mines" -> MINES_OF_DIVAN;
-			case "khazad dum", "khazaddum", "bal" -> KHAZAD_DUM;
-			case "dragon lair", "dragons lair", "golden dragon" -> DRAGONS_LAIR;
-			case "yolkar", "king yolkar", "king" -> KING_YOLKAR;
-			case "key guardian" -> KEY_GUARDIAN;
-			case "jungle temple", "kalhuiki", "temple" -> JUNGLE_TEMPLE;
-			case "pete", "professor pete" -> PETE;
+			case "divan", "divans mines" -> MINES_OF_DIVAN;
+			case "khazaddum", "bal" -> KHAZAD_DUM;
+			case "dragon lair", "golden dragon" -> DRAGONS_LAIR;
+			case "yolkar", "king" -> KING_YOLKAR;
+			case "kalhuiki", "temple" -> JUNGLE_TEMPLE;
+			case "pete" -> PETE;
 			default -> null;
 		};
 	}
@@ -76,32 +66,11 @@ public enum CrystalStructure {
 			.replace('û', 'u')
 			.replace('ú', 'u')
 			.replace("'", "")
-			.replace("-", " ")
 			.replaceAll("[^a-z0-9 ]", " "))
 			.trim();
 	}
 
-	private static boolean zoneOnly(String needle) {
-		return switch (needle) {
-			case "jungle",
-				"goblin holdout",
-				"precursor remnants",
-				"mithril deposits",
-				"mithril deposit",
-				"magma fields",
-				"magma field",
-				"crystal nucleus",
-				"nucleus",
-				"crystal hollows",
-				"crystal hollow" -> true;
-			default -> false;
-		};
-	}
-
 	public boolean matchesChat(String message) {
-		if (chatHint == null || message == null) {
-			return false;
-		}
-		return message.startsWith(chatHint) || message.contains(chatHint);
+		return chatHint != null && message.contains(chatHint);
 	}
 }

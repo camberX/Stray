@@ -2,7 +2,10 @@ package dev.stray.client.cs2.s2;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Source 2 compiled resource (_c files): a header and a list of typed blocks. */
@@ -11,9 +14,7 @@ public final class Resource {
 	}
 
 	public final byte[] data;
-	public final int version;
-	public final Map<String, Block> blocks = new LinkedHashMap<>();
-	public final java.util.List<Block> list = new java.util.ArrayList<>();
+	public final List<Block> list = new ArrayList<>();
 
 	public Resource(byte[] data) {
 		this.data = data;
@@ -23,7 +24,7 @@ public final class Resource {
 		if (headerVersion != 12) {
 			throw new IllegalStateException("not a resource (header " + headerVersion + ")");
 		}
-		version = b.getShort() & 0xFFFF;
+		b.getShort(); // version
 		int blockOffset = b.getInt();
 		int count = b.getInt();
 		b.position(b.position() + blockOffset - 8);
@@ -33,58 +34,52 @@ public final class Resource {
 			int pos = b.position();
 			int offset = pos + b.getInt();
 			int size = b.getInt();
-			String type = new String(t, java.nio.charset.StandardCharsets.US_ASCII);
-			Block blk = new Block(type, offset, size);
-			list.add(blk);
-			blocks.putIfAbsent(type, blk);
+			list.add(new Block(new String(t, StandardCharsets.US_ASCII), offset, size));
 			b.position(pos + 8);
 		}
 	}
 
+	/** The first block of a type, or null. */
 	public Block block(String type) {
-		return blocks.get(type);
+		for (Block block : list) {
+			if (block.type.equals(type)) {
+				return block;
+			}
+		}
+		return null;
 	}
 
 	/** KV3 content of a block, or null when the block is missing or not KV3. */
-	public Object kv3(String type) {
-		return kv3(blocks.get(type));
+	public Map<String, Object> kv3(String type) {
+		return kv3(block(type));
 	}
 
-	public Object kv3(Block block) {
+	@SuppressWarnings("unchecked")
+	public Map<String, Object> kv3(Block block) {
 		if (block == null || block.size < 4) {
 			return null;
 		}
 		int magic = ByteBuffer.wrap(data, block.offset, 4).order(ByteOrder.LITTLE_ENDIAN).getInt();
-		if (!Kv3.isKv3(magic)) {
-			return null;
-		}
-		return Kv3.read(data, block.offset, block.size);
+		return Kv3.isKv3(magic) ? (Map<String, Object>) Kv3.read(data, block.offset, block.size) : null;
 	}
 
 	/** External references (RERL): resource ids to names. */
 	public Map<Long, String> externalRefs() {
 		Map<Long, String> out = new LinkedHashMap<>();
-		Block block = blocks.get("RERL");
+		Block block = block("RERL");
 		if (block == null) {
 			return out;
 		}
 		ByteBuffer b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN);
 		b.position(block.offset);
-		int pos = b.position();
 		int off = b.getInt();
 		int count = b.getInt();
-		b.position(pos + off);
+		b.position(block.offset + off);
 		for (int i = 0; i < count; i++) {
 			long id = b.getLong();
 			int namePos = b.position();
-			int nameOff = b.getInt();
-			b.getInt();
-			int s = namePos + nameOff;
-			int e = s;
-			while (data[e] != 0) {
-				e++;
-			}
-			out.put(id, new String(data, s, e - s, java.nio.charset.StandardCharsets.UTF_8));
+			b.position(namePos + b.getInt());
+			out.put(id, Kv3.cstr(b));
 			b.position(namePos + 8);
 		}
 		return out;

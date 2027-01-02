@@ -22,14 +22,18 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Space Roof on the GPU: each room's geometry is uploaded once (again only after a rebake or a
@@ -42,23 +46,7 @@ public final class SpaceRoofGpu {
 	private static final long STALE_NS = 1_000_000_000L;
 
 	/** One uploaded mesh: positions relative to its origin. */
-	static final class Mesh {
-		final GpuBuffer vertices;
-		final GpuBuffer indices;
-		final int indexCount;
-		final double ox;
-		final double oy;
-		final double oz;
-
-		Mesh(GpuBuffer vertices, GpuBuffer indices, int indexCount, double ox, double oy, double oz) {
-			this.vertices = vertices;
-			this.indices = indices;
-			this.indexCount = indexCount;
-			this.ox = ox;
-			this.oy = oy;
-			this.oz = oz;
-		}
-
+	record Mesh(GpuBuffer vertices, GpuBuffer indices, int indexCount, double ox, double oz) {
 		void close() {
 			vertices.close();
 			indices.close();
@@ -75,7 +63,7 @@ public final class SpaceRoofGpu {
 	}
 
 	/** Quads made fresh each frame (stardust, debris, ripples), with their render type. */
-	record Live(RenderType type, java.util.function.Consumer<Sink> writer) {
+	record Live(RenderType type, Consumer<Sink> writer) {
 	}
 
 	/** A draw: cached buffers, or (vertices null) quads in the batch's own vertices from {@code firstQuad} on. */
@@ -90,10 +78,9 @@ public final class SpaceRoofGpu {
 		long queuedNs = System.nanoTime();
 	}
 
-
 	/** Our render types, the batch Minecraft prepared last for each, and the draws waiting on those batches. */
-	private static final Set<RenderType> OURS = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-	private static final Map<RenderType, PreparedRenderType> PREPARED = new java.util.IdentityHashMap<>();
+	private static final Set<RenderType> OURS = Collections.newSetFromMap(new IdentityHashMap<>());
+	private static final Map<RenderType, PreparedRenderType> PREPARED = new IdentityHashMap<>();
 	private static final Map<PreparedRenderType, Pending> QUEUE = new HashMap<>();
 	private static boolean warned;
 	/** Frames queued without our draw ever running, and whether it ever ran. */
@@ -113,10 +100,10 @@ public final class SpaceRoofGpu {
 	 * {@code uvAt} the two UV values (or, for the sky's 4 floats per vertex, its inside value with
 	 * {@code fixedV} as the second). Every vertex gets {@code argb}.
 	 */
-	static Mesh upload(String name, List<float[]> arrays, List<Integer> counts, int floatsPerQuad, float fixedV, int argb) {
+	static Mesh upload(String name, SpaceRoof.Tile[] tiles, int floatsPerQuad, float fixedV, int argb) {
 		int quads = 0;
-		for (int c : counts) {
-			quads += c;
+		for (SpaceRoof.Tile tile : tiles) {
+			quads += tile.count();
 		}
 		if (quads == 0) {
 			return null;
@@ -124,11 +111,9 @@ public final class SpaceRoofGpu {
 		int perVertex = floatsPerQuad / 4;
 		double ox = Double.MAX_VALUE;
 		double oz = Double.MAX_VALUE;
-		for (float[] a : arrays) {
-			if (a.length > 0) {
-				ox = Math.min(ox, Math.floor(a[0]));
-				oz = Math.min(oz, Math.floor(a[2]));
-			}
+		for (SpaceRoof.Tile tile : tiles) {
+			ox = Math.min(ox, Math.floor(tile.quads()[0]));
+			oz = Math.min(oz, Math.floor(tile.quads()[2]));
 		}
 		VertexFormat format = DefaultVertexFormat.POSITION_TEX_COLOR;
 		int stride = format.getVertexSize();
@@ -137,46 +122,44 @@ public final class SpaceRoofGpu {
 		int oColor = format.getElement("Color").offset();
 		// Native memory freed right after the upload (direct buffers wait for the GC, and many of
 		// them can make Java stop everything for a full collection).
-		ByteBuffer v = org.lwjgl.system.MemoryUtil.memAlloc(quads * 4 * stride);
+		ByteBuffer v = MemoryUtil.memAlloc(quads * 4 * stride);
 		ByteBuffer idx = null;
 		try {
-		byte a = (byte) (argb >>> 24);
-		byte r = (byte) (argb >> 16);
-		byte g = (byte) (argb >> 8);
-		byte b = (byte) argb;
-		int vertex = 0;
-		for (int i = 0; i < arrays.size(); i++) {
-			float[] q = arrays.get(i);
-			int floats = counts.get(i) * floatsPerQuad;
-			for (int o = 0; o < floats; o += perVertex) {
-				int at = vertex++ * stride;
-				v.putFloat(at + oPos, (float) (q[o] - ox));
-				v.putFloat(at + oPos + 4, q[o + 1]);
-				v.putFloat(at + oPos + 8, (float) (q[o + 2] - oz));
-				v.putFloat(at + oUv, q[o + 3]);
-				v.putFloat(at + oUv + 4, perVertex >= 5 ? q[o + 4] : fixedV);
-				v.put(at + oColor, r);
-				v.put(at + oColor + 1, g);
-				v.put(at + oColor + 2, b);
-				v.put(at + oColor + 3, a);
+			byte a = (byte) (argb >>> 24);
+			byte r = (byte) (argb >> 16);
+			byte g = (byte) (argb >> 8);
+			byte b = (byte) argb;
+			int vertex = 0;
+			for (SpaceRoof.Tile tile : tiles) {
+				float[] q = tile.quads();
+				int floats = tile.count() * floatsPerQuad;
+				for (int o = 0; o < floats; o += perVertex) {
+					int at = vertex++ * stride;
+					v.putFloat(at + oPos, (float) (q[o] - ox));
+					v.putFloat(at + oPos + 4, q[o + 1]);
+					v.putFloat(at + oPos + 8, (float) (q[o + 2] - oz));
+					v.putFloat(at + oUv, q[o + 3]);
+					v.putFloat(at + oUv + 4, perVertex >= 5 ? q[o + 4] : fixedV);
+					v.put(at + oColor, r);
+					v.put(at + oColor + 1, g);
+					v.put(at + oColor + 2, b);
+					v.put(at + oColor + 3, a);
+				}
 			}
-		}
-		int indexCount = quads * 6;
-		idx = org.lwjgl.system.MemoryUtil.memAlloc(indexCount * 4);
-		for (int quad = 0; quad < quads; quad++) {
-			int base = quad * 4;
-			idx.putInt(base).putInt(base + 1).putInt(base + 2).putInt(base + 2).putInt(base + 3).putInt(base);
-		}
-		idx.flip();
-		GpuDevice device = RenderSystem.getDevice();
-		GpuBuffer vb = device.createBuffer(() -> "Stray space roof " + name, GpuBuffer.USAGE_VERTEX, v);
-		GpuBuffer ib = device.createBuffer(() -> "Stray space roof " + name + " indices", GpuBuffer.USAGE_INDEX, idx);
-		return new Mesh(vb, ib, indexCount, ox, 0.0, oz);
+			int indexCount = quads * 6;
+			idx = MemoryUtil.memAlloc(indexCount * 4);
+			for (int quad = 0; quad < quads; quad++) {
+				int base = quad * 4;
+				idx.putInt(base).putInt(base + 1).putInt(base + 2).putInt(base + 2).putInt(base + 3).putInt(base);
+			}
+			idx.flip();
+			GpuDevice device = RenderSystem.getDevice();
+			GpuBuffer vb = device.createBuffer(() -> "Stray space roof " + name, GpuBuffer.USAGE_VERTEX, v);
+			GpuBuffer ib = device.createBuffer(() -> "Stray space roof " + name + " indices", GpuBuffer.USAGE_INDEX, idx);
+			return new Mesh(vb, ib, indexCount, ox, oz);
 		} finally {
-			org.lwjgl.system.MemoryUtil.memFree(v);
-			if (idx != null) {
-				org.lwjgl.system.MemoryUtil.memFree(idx);
-			}
+			MemoryUtil.memFree(v);
+			MemoryUtil.memFree(idx);
 		}
 	}
 
@@ -240,23 +223,19 @@ public final class SpaceRoofGpu {
 			Matrix4f view = RenderSystem.getModelViewMatrixCopy();
 			Vector4f white = new Vector4f(1f, 1f, 1f, 1f);
 			for (Layer layer : layers) {
-				if (layer.meshes.isEmpty()) {
-					continue;
-				}
 				List<Item> items = new ArrayList<>();
 				for (Mesh mesh : layer.meshes) {
-					Vector3f offset = new Vector3f((float) (mesh.ox - camera.x), (float) (mesh.oy - camera.y), (float) (mesh.oz - camera.z));
+					Vector3f offset = new Vector3f((float) (mesh.ox - camera.x), (float) -camera.y, (float) (mesh.oz - camera.z));
 					GpuBufferSlice transform = RenderSystem.getDynamicUniforms().writeTransform(view, white, offset, new Matrix4f());
 					items.add(new Item(mesh.vertices.slice(), mesh.indices, mesh.indexCount, transform, 0));
 				}
-				pending.groups.add(new Group(layer.type == carrier ? batch : layer.type.prepare(), items));
+				pending.groups.add(new Group(layer.type.prepare(), items));
 			}
 			for (int i = 0; i < lives.size(); i++) {
 				if (quads[i] == 0) {
 					continue;
 				}
-				RenderType type = lives.get(i).type;
-				PreparedRenderType prepared = type == carrier ? batch : type.prepare();
+				PreparedRenderType prepared = lives.get(i).type.prepare();
 				pending.groups.add(new Group(prepared, List.of(new Item(null, null, quads[i] * 6, prepared.dynamicTransforms(), firstQuad[i]))));
 			}
 		} catch (RuntimeException e) {
@@ -287,8 +266,7 @@ public final class SpaceRoofGpu {
 
 	/** Whether this prepared batch is ours, to draw from the cached meshes instead of its placeholder. */
 	public static boolean handles(PreparedRenderType batch) {
-		Pending pending = QUEUE.get(batch);
-		return pending != null;
+		return QUEUE.containsKey(batch);
 	}
 
 	//? if >=26.3 {

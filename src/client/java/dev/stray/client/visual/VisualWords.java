@@ -1,15 +1,12 @@
 package dev.stray.client.visual;
 
 import dev.stray.client.config.StrayConfig;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.StringDecomposer;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,30 +24,14 @@ public final class VisualWords {
 	 */
 	private static final String MARK = "stray:visual_word";
 
-	private record Word(int[] from, int[] to, Style[] styles) {
+	private record Word(int[] from, StyledText to) {
 	}
 
 	/** The words ready to match, and the settings they were made from. */
 	private record Compiled(List<StrayConfig.VisualWord> source, int revision, boolean matchCase, boolean wholeWords, Word[] words) {
 	}
 
-	private static final class Buf {
-		int[] cps = new int[128];
-		Style[] styles = new Style[128];
-		int len;
-
-		void add(int cp, Style style) {
-			if (len == cps.length) {
-				cps = Arrays.copyOf(cps, len * 2);
-				styles = Arrays.copyOf(styles, len * 2);
-			}
-			cps[len] = cp;
-			styles[len] = style;
-			len++;
-		}
-	}
-
-	private static final ThreadLocal<Buf> BUF = ThreadLocal.withInitial(Buf::new);
+	private static final ThreadLocal<StyledText> BUF = ThreadLocal.withInitial(() -> new StyledText(128));
 	private static volatile Compiled compiled;
 	private static volatile int revision;
 	private static int paused;
@@ -129,7 +110,7 @@ public final class VisualWords {
 			return null;
 		}
 		StrayConfig config = StrayConfig.get();
-		if (config == null || !config.visualWordsEnabled || config.visualWords == null || config.visualWords.isEmpty()) {
+		if (!config.visualWordsEnabled || config.visualWords == null || config.visualWords.isEmpty()) {
 			return null;
 		}
 		Compiled now = compiled;
@@ -150,12 +131,12 @@ public final class VisualWords {
 			if (from.length == 0) {
 				continue;
 			}
-			Buf to = new Buf();
+			StyledText to = new StyledText(128);
 			NickHider.parseLegacy(row.to).visit((style, text) -> {
-				text.codePoints().forEach(cp -> to.add(cp, style.withInsertion(MARK)));
+				to.add(text, style.withInsertion(MARK));
 				return Optional.empty();
 			}, Style.EMPTY);
-			words.add(new Word(from, Arrays.copyOf(to.cps, to.len), Arrays.copyOf(to.styles, to.len)));
+			words.add(new Word(from, to));
 		}
 		// The longest text first: "Enchanted Coal" wins over "Coal".
 		words.sort((a, b) -> b.from.length - a.from.length);
@@ -174,13 +155,10 @@ public final class VisualWords {
 		if (words == null) {
 			return line;
 		}
-		Buf in = fresh();
-		line.accept((index, style, cp) -> {
-			in.add(cp, style);
-			return true;
-		});
-		Buf out = replace(in, words);
-		return out == null ? line : sequence(out);
+		StyledText in = fresh();
+		line.accept(in);
+		StyledText out = replace(in, words);
+		return out == null ? line : out;
 	}
 
 	/** {@code text} with your words in it, or null when there is nothing to replace. */
@@ -189,13 +167,9 @@ public final class VisualWords {
 		if (words == null) {
 			return null;
 		}
-		Buf in = fresh();
-		StringDecomposer.iterateFormatted(text, Style.EMPTY, (index, style, cp) -> {
-			in.add(cp, style);
-			return true;
-		});
-		Buf out = replace(in, words);
-		return out == null ? null : sequence(out);
+		StyledText in = fresh();
+		StringDecomposer.iterateFormatted(text, Style.EMPTY, in);
+		return replace(in, words);
 	}
 
 	/** Text about to be measured or wrapped, so lines are as long as what will be drawn. */
@@ -204,38 +178,24 @@ public final class VisualWords {
 		if (words == null) {
 			return text;
 		}
-		Buf in = fresh();
-		StringDecomposer.iterateFormatted(text, Style.EMPTY, (index, style, cp) -> {
-			in.add(cp, style);
-			return true;
-		});
-		Buf out = replace(in, words);
-		if (out == null) {
-			return text;
-		}
-		MutableComponent root = Component.empty();
-		StringBuilder run = new StringBuilder();
-		for (int i = 0; i < out.len; i++) {
-			run.appendCodePoint(out.cps[i]);
-			if (i + 1 == out.len || !out.styles[i + 1].equals(out.styles[i])) {
-				root.append(Component.literal(run.toString()).setStyle(out.styles[i]));
-				run.setLength(0);
-			}
-		}
-		return root;
+		StyledText in = fresh();
+		StringDecomposer.iterateFormatted(text, Style.EMPTY, in);
+		StyledText out = replace(in, words);
+		return out == null ? text : out.component();
 	}
 
-	private static Buf fresh() {
-		Buf buf = BUF.get();
+	private static StyledText fresh() {
+		StyledText buf = BUF.get();
 		buf.len = 0;
 		return buf;
 	}
 
-	private static Buf replace(Buf in, Word[] words) {
+	/** Null when none of the words is in there. */
+	private static StyledText replace(StyledText in, Word[] words) {
 		StrayConfig config = StrayConfig.get();
 		boolean matchCase = config.visualWordsMatchCase;
 		boolean whole = config.visualWordsWhole;
-		Buf out = null;
+		StyledText out = null;
 		int i = 0;
 		while (i < in.len) {
 			Word hit = null;
@@ -254,21 +214,19 @@ public final class VisualWords {
 				continue;
 			}
 			if (out == null) {
-				out = new Buf();
+				out = new StyledText(128);
 				for (int k = 0; k < i; k++) {
 					out.add(in.cps[k], in.styles[k]);
 				}
 			}
 			// Colours you didn't set, and hover and click, come from the replaced text.
-			for (int k = 0; k < hit.to.length; k++) {
-				out.add(hit.to[k], hit.styles[k].applyTo(in.styles[i]));
-			}
+			out.add(hit.to, in.styles[i]);
 			i += hit.from.length;
 		}
 		return out;
 	}
 
-	private static boolean matches(Buf in, int at, int[] from, boolean matchCase, boolean whole) {
+	private static boolean matches(StyledText in, int at, int[] from, boolean matchCase, boolean whole) {
 		int end = at + from.length;
 		if (end > in.len) {
 			return false;
@@ -280,22 +238,7 @@ public final class VisualWords {
 			}
 		}
 		return !whole
-			|| (at == 0 || !wordChar(in.cps[at - 1]) || !wordChar(from[0]))
-			&& (end == in.len || !wordChar(in.cps[end]) || !wordChar(from[from.length - 1]));
-	}
-
-	private static boolean wordChar(int cp) {
-		return Character.isLetterOrDigit(cp) || cp == '_';
-	}
-
-	private static FormattedCharSequence sequence(Buf buf) {
-		return sink -> {
-			for (int k = 0; k < buf.len; k++) {
-				if (!sink.accept(k, buf.styles[k], buf.cps[k])) {
-					return false;
-				}
-			}
-			return true;
-		};
+			|| (at == 0 || !NickHider.nameChar(in.cps[at - 1]) || !NickHider.nameChar(from[0]))
+			&& (end == in.len || !NickHider.nameChar(in.cps[end]) || !NickHider.nameChar(from[from.length - 1]));
 	}
 }

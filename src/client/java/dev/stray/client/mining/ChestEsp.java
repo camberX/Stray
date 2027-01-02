@@ -39,6 +39,14 @@ public final class ChestEsp {
 	private static final double CRIT_CHEST = 0.3;
 	private static final int MAX_CHESTS = 64;
 	private static final int MAX_CRITS = 32;
+	/** Parts of the area names in the Dwarven Mines and the Crystal Hollows. */
+	private static final String[] AREAS = {
+		"dwarven", "the forge", "rampart", "upper mines", "royal mines", "cliffside", "lava springs",
+		"far reserve", "goblin burrow", "divan's gateway", "divans gateway", "great ice wall",
+		"barracks of heroes", "aristocrat passage",
+		"crystal hollow", "precursor", "goblin holdout", "mithril deposit", "magma field", "mines of divan",
+		"crystal nucleus", "fairy grotto", "khazad", "jungle temple"
+	};
 
 	private final Map<Long, Mark> chests = new ConcurrentHashMap<>();
 	private final List<Mark> crits = new ArrayList<>();
@@ -58,47 +66,17 @@ public final class ChestEsp {
 		return config.powderMiningEnabled && config.chestEspEnabled && inIsland();
 	}
 
-	public static boolean inIsland() {
+	private static boolean inIsland() {
 		if (!SkyblockLocation.inSkyblock) {
 			return false;
 		}
 		String area = SkyblockLocation.area.toLowerCase(Locale.ROOT);
-		if (area.isEmpty()) {
-			return false;
+		for (String name : AREAS) {
+			if (area.contains(name)) {
+				return true;
+			}
 		}
-		return dwarven(area) || crystalHollows(area);
-	}
-
-	private static boolean dwarven(String area) {
-		return area.contains("dwarven")
-			|| area.contains("the forge")
-			|| area.contains("rampart")
-			|| area.contains("upper mines")
-			|| area.contains("royal mines")
-			|| area.contains("cliffside")
-			|| area.contains("lava springs")
-			|| area.contains("far reserve")
-			|| area.contains("goblin burrow")
-			|| area.contains("divan's gateway")
-			|| area.contains("divans gateway")
-			|| area.contains("great ice wall")
-			|| area.contains("barracks of heroes")
-			|| area.contains("aristocrat passage")
-			|| area.equals("the lift");
-	}
-
-	private static boolean crystalHollows(String area) {
-		return area.contains("crystal hollow")
-			|| area.contains("precursor")
-			|| area.contains("goblin holdout")
-			|| area.contains("mithril deposit")
-			|| area.contains("magma field")
-			|| area.contains("mines of divan")
-			|| area.contains("crystal nucleus")
-			|| area.contains("fairy grotto")
-			|| area.contains("khazad")
-			|| area.contains("jungle temple")
-			|| area.equals("jungle");
+		return area.equals("the lift") || area.equals("jungle");
 	}
 
 	public static void onPacket(Packet<?> packet) {
@@ -128,21 +106,19 @@ public final class ChestEsp {
 			BlockPos pos = update.getPos();
 			BlockState state = update.getBlockState();
 			Minecraft.getInstance().execute(() -> INSTANCE.onBlock(pos, state));
-			return;
-		}
-		if (packet instanceof ClientboundSectionBlocksUpdatePacket section) {
+		} else if (packet instanceof ClientboundSectionBlocksUpdatePacket section) {
 			section.runUpdates((pos, state) -> {
 				BlockPos copy = pos.immutable();
 				Minecraft.getInstance().execute(() -> INSTANCE.onBlock(copy, state));
 			});
-			return;
-		}
-		if (packet instanceof ClientboundBlockEntityDataPacket data) {
-			if (data.getType() != BlockEntityTypes.CHEST && data.getType() != BlockEntityTypes.TRAPPED_CHEST) {
-				return;
-			}
+		} else if (packet instanceof ClientboundBlockEntityDataPacket data
+			&& (data.getType() == BlockEntityTypes.CHEST || data.getType() == BlockEntityTypes.TRAPPED_CHEST)) {
 			BlockPos pos = data.getPos();
-			Minecraft.getInstance().execute(() -> INSTANCE.onChestEntity(pos));
+			Minecraft.getInstance().execute(() -> {
+				if (active()) {
+					INSTANCE.rememberChest(pos);
+				}
+			});
 		}
 	}
 
@@ -154,27 +130,14 @@ public final class ChestEsp {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		boolean changed = chests.entrySet().removeIf(entry -> {
-			Mark mark = entry.getValue();
-			if (!client.level.hasChunkAt(mark.pos)) {
-				return false;
-			}
-			if (isChest(client.level.getBlockState(mark.pos))) {
-				return false;
-			}
-			return true;
-		});
+		dirty |= chests.values().removeIf(mark ->
+			client.level.hasChunkAt(mark.pos) && !isChest(client.level.getBlockState(mark.pos)));
 		synchronized (crits) {
-			changed |= crits.removeIf(mark -> now - mark.born > CRIT_MS);
-		}
-		if (changed) {
-			dirty = true;
+			dirty |= crits.removeIf(mark -> now - mark.born > CRIT_MS);
 		}
 	}
 
 	public void clear() {
-		for (Mark mark : chests.values()) {
-		}
 		chests.clear();
 		synchronized (crits) {
 			crits.clear();
@@ -212,16 +175,13 @@ public final class ChestEsp {
 			return;
 		}
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (player == null || player.distanceToSqr(x, y, z) > RANGE_SQ * 4.0) {
-			return;
-		}
-		if (!nearAnyChest(x, y, z)) {
+		if (player == null || player.distanceToSqr(x, y, z) > RANGE_SQ * 4.0 || !nearAnyChest(x, y, z)) {
 			return;
 		}
 		long now = System.currentTimeMillis();
 		synchronized (crits) {
 			for (Mark existing : crits) {
-				if (existing.nearCurrent(x, y, z, 0.10)) {
+				if (existing.nearBox(x, y, z)) {
 					existing.placeBox(x, y, z, now);
 					dirty = true;
 					return;
@@ -230,7 +190,7 @@ public final class ChestEsp {
 			while (crits.size() >= MAX_CRITS) {
 				crits.removeFirst();
 			}
-			Mark mark = new Mark(BlockPos.containing(x, y, z), x, y, z, now);
+			Mark mark = new Mark(BlockPos.containing(x, y, z), x, y, z);
 			mark.placeBox(x, y, z, now);
 			crits.add(mark);
 		}
@@ -243,26 +203,14 @@ public final class ChestEsp {
 		}
 		if (isChest(state)) {
 			rememberChest(pos);
-			return;
-		}
-		if (chests.remove(pos.asLong()) != null) {
+		} else if (chests.remove(pos.asLong()) != null) {
 			dirty = true;
 		}
 	}
 
-	private void onChestEntity(BlockPos pos) {
-		if (!active()) {
-			return;
-		}
-		rememberChest(pos);
-	}
-
 	private void rememberChest(BlockPos pos) {
-		if (chests.containsKey(pos.asLong())) {
-			return;
-		}
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (player == null) {
+		if (player == null || chests.containsKey(pos.asLong())) {
 			return;
 		}
 		Vec3 center = Vec3.atCenterOf(pos);
@@ -270,20 +218,11 @@ public final class ChestEsp {
 			return;
 		}
 		if (chests.size() >= MAX_CHESTS) {
-			Mark farthest = null;
-			double farthestDist = -1;
-			for (Mark mark : chests.values()) {
-				double dist = player.distanceToSqr(mark.x, mark.y, mark.z);
-				if (dist > farthestDist) {
-					farthestDist = dist;
-					farthest = mark;
-				}
-			}
-			if (farthest != null) {
-				chests.remove(farthest.pos.asLong());
-			}
+			chests.values().stream()
+				.max(Comparator.comparingDouble(mark -> player.distanceToSqr(mark.x, mark.y, mark.z)))
+				.ifPresent(farthest -> chests.remove(farthest.pos.asLong()));
 		}
-		chests.put(pos.asLong(), new Mark(pos.immutable(), center.x, center.y, center.z, System.currentTimeMillis()));
+		chests.put(pos.asLong(), new Mark(pos.immutable(), center.x, center.y, center.z));
 		dirty = true;
 	}
 
@@ -302,19 +241,15 @@ public final class ChestEsp {
 
 	private boolean nearAnyChest(double x, double y, double z) {
 		for (Mark chest : chests.values()) {
-			if (nearChest(chest, x, y, z)) {
+			if (new AABB(chest.pos).inflate(CRIT_CHEST).contains(x, y, z)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private static boolean nearChest(Mark chest, double x, double y, double z) {
-		return chest != null && new AABB(chest.pos).inflate(CRIT_CHEST).contains(x, y, z);
-	}
-
 	private static boolean isChest(BlockState state) {
-		return state != null && (state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST));
+		return state.is(Blocks.CHEST) || state.is(Blocks.TRAPPED_CHEST);
 	}
 
 	private static boolean isCrit(ParticleType<?> type) {
@@ -326,52 +261,37 @@ public final class ChestEsp {
 		public final double x;
 		public final double y;
 		public final double z;
-		public long born;
 		public double boxX;
 		public double boxY;
 		public double boxZ;
+		/** Set for crits: where the particle was seen last. */
 		public boolean hasBox;
+		private long born;
 
-		private Mark(BlockPos pos, double x, double y, double z, long born) {
+		private Mark(BlockPos pos, double x, double y, double z) {
 			this.pos = pos;
 			this.x = x;
 			this.y = y;
 			this.z = z;
-			this.born = born;
 		}
 
 		public Vec3 box() {
-			return hasBox ? new Vec3(boxX, boxY, boxZ) : new Vec3(x, y, z);
+			return new Vec3(boxX, boxY, boxZ);
 		}
 
-		private void placeBox(double nx, double ny, double nz, long now) {
-			boxX = nx;
-			boxY = ny;
-			boxZ = nz;
+		private void placeBox(double x, double y, double z, long now) {
+			boxX = x;
+			boxY = y;
+			boxZ = z;
 			hasBox = true;
 			born = now;
 		}
 
-		private boolean nearCurrent(double ox, double oy, double oz, double radius) {
-			return hasBox ? nearBox(ox, oy, oz, radius) : near(ox, oy, oz, radius);
-		}
-
-		private boolean near(double ox, double oy, double oz, double radius) {
-			return distanceSq(ox, oy, oz) <= radius * radius;
-		}
-
-		private boolean nearBox(double ox, double oy, double oz, double radius) {
-			double dx = boxX - ox;
-			double dy = boxY - oy;
-			double dz = boxZ - oz;
-			return dx * dx + dy * dy + dz * dz <= radius * radius;
-		}
-
-		private double distanceSq(double ox, double oy, double oz) {
-			double dx = x - ox;
-			double dy = y - oy;
-			double dz = z - oz;
-			return dx * dx + dy * dy + dz * dz;
+		private boolean nearBox(double x, double y, double z) {
+			double dx = boxX - x;
+			double dy = boxY - y;
+			double dz = boxZ - z;
+			return dx * dx + dy * dy + dz * dz <= 0.10 * 0.10;
 		}
 	}
 }

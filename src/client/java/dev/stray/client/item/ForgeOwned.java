@@ -31,9 +31,13 @@ import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,12 +58,6 @@ public final class ForgeOwned {
 
 	/** The tooltip with your counts and the finish time in it, or null to leave it as it is. */
 	public static List<Component> withOwned(ItemStack stack, List<Component> lines) {
-		List<Component> counted = withCounts(stack, lines);
-		List<Component> timed = withFinishTime(stack, counted == null ? lines : counted);
-		return timed == null ? counted : timed;
-	}
-
-	private static List<Component> withCounts(ItemStack stack, List<Component> lines) {
 		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || stack == null || stack.isEmpty() || lines == null) {
 			return null;
 		}
@@ -68,6 +66,12 @@ public final class ForgeOwned {
 			return null;
 		}
 		int header = header(lines);
+		List<Component> counted = withCounts(client, screen, stack, lines, header);
+		List<Component> timed = withFinishTime(screen, stack, counted == null ? lines : counted, header >= 0);
+		return timed == null ? counted : timed;
+	}
+
+	private static List<Component> withCounts(Minecraft client, ContainerScreen screen, ItemStack stack, List<Component> lines, int header) {
 		if (header >= 0) {
 			return withCounts(lines, header, client.player);
 		}
@@ -93,16 +97,9 @@ public final class ForgeOwned {
 	 * Behind {@code Time Remaining: 13h 51m 40s} the time on your clock when that slot is done, and behind
 	 * a recipe's {@code Duration: 7h} when it would be if you started it now.
 	 */
-	private static List<Component> withFinishTime(ItemStack stack, List<Component> lines) {
-		if (!StrayConfig.get().forgeOwned || !SkyblockLocation.inSkyblock || stack == null || stack.isEmpty() || lines == null) {
-			return null;
-		}
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || !client.isSameThread() || !(client.gui.screen() instanceof ContainerScreen screen)) {
-			return null;
-		}
+	private static List<Component> withFinishTime(ContainerScreen screen, ItemStack stack, List<Component> lines, boolean recipe) {
 		boolean forge = plain(screen.getTitle()).equals("The Forge");
-		if (!forge && header(lines) < 0) {
+		if (!forge && !recipe) {
 			return null;
 		}
 		for (int i = 0; i < lines.size(); i++) {
@@ -212,7 +209,7 @@ public final class ForgeOwned {
 	}
 
 	/** The parts new drills are made from: a recipe asking for them doesn't upgrade the one in your drill. */
-	private static final java.util.Set<String> BASE_PARTS = java.util.Set.of("DRILL_ENGINE", "FUEL_TANK");
+	private static final Set<String> BASE_PARTS = Set.of("DRILL_ENGINE", "FUEL_TANK");
 
 	/** Upgrading a drill part takes the one before it, which is usually still in the drill. */
 	private static Owned owned(Player player, String id, long need) {
@@ -222,7 +219,7 @@ public final class ForgeOwned {
 	}
 
 	private static MutableComponent count(MutableComponent line, Owned have, long need) {
-		line.append(Component.literal(String.format(Locale.ROOT, "%,d", have.count)).withStyle(have.count >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
+		line.append(Component.literal(number(have.count)).withStyle(have.count >= need ? ChatFormatting.GREEN : ChatFormatting.RED));
 		return have.inDrill == 0L ? line : line.append(Component.literal(" (in your drill)").withStyle(ChatFormatting.GRAY));
 	}
 
@@ -234,7 +231,6 @@ public final class ForgeOwned {
 
 	/** How many of id the forge recipe on screen takes; 0 when it isn't one of its ingredients. */
 	private static long needed(ContainerScreen screen, ItemStack hovered, String id) {
-		SkyblockRecipes.load();
 		List<Slot> slots = screen.getMenu().slots;
 		for (int i = 0; i < slots.size() - 36; i++) {
 			ItemStack other = slots.get(i).getItem();
@@ -314,7 +310,7 @@ public final class ForgeOwned {
 		if (themed) {
 			ClickLook.solid(graphics, x, y, w, h, ClickLook.PANEL, StrayConfig.get().accentOutlines ? Theme.ACCENT : ClickLook.OUTLINE);
 		} else {
-			GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+			GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		}
 		int label = themed ? SignatureLook.MUTED : Theme.MUTED;
 		graphics.text(font, title, x + PAD, y + PAD, label, false);
@@ -341,7 +337,7 @@ public final class ForgeOwned {
 
 	private static List<Row> rowsOf(SkyblockRecipes.Recipe recipe, ContainerScreen screen) {
 		// The menu and your inventory have the real items; anything else gets Stray's icon for it.
-		Map<String, ItemStack> seen = new java.util.HashMap<>();
+		Map<String, ItemStack> seen = new HashMap<>();
 		for (Slot slot : screen.getMenu().slots) {
 			String id = slot.getItem().isEmpty() ? null : idOf(slot.getItem());
 			if (id != null) {
@@ -355,7 +351,7 @@ public final class ForgeOwned {
 				out.add(new Row(id, RawmatsTracker.nameOf(id), seen.containsKey(id) ? seen.get(id) : ForgeCraft.iconOf(id), entry.getValue()));
 			}
 		}
-		out.sort(java.util.Comparator.comparing(Row::name));
+		out.sort(Comparator.comparing(Row::name));
 		return out;
 	}
 
@@ -383,8 +379,7 @@ public final class ForgeOwned {
 
 	/** The forge recipe whose result and at least one ingredient are in the menu, or null. */
 	private static SkyblockRecipes.Recipe recipeOn(ContainerScreen screen) {
-		SkyblockRecipes.load();
-		java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+		Set<String> ids = new LinkedHashSet<>();
 		List<Slot> slots = screen.getMenu().slots;
 		for (int i = 0; i < slots.size() - 36; i++) {
 			ItemStack stack = slots.get(i).getItem();

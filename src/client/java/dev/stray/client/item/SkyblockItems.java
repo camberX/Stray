@@ -5,17 +5,19 @@ import dev.stray.Stray;
 import net.minecraft.resources.Identifier;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
 public final class SkyblockItems {
@@ -43,36 +45,31 @@ public final class SkyblockItems {
 			return;
 		}
 		loaded = true;
-		try (InputStream raw = SkyblockItems.class.getResourceAsStream("/assets/stray/skyblock_items.tsv.gz")) {
-			if (raw == null) {
-				Stray.LOGGER.warn("Skyblock item catalog is missing");
-				return;
-			}
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					if (line.isEmpty()) {
-						continue;
-					}
-					Entry entry = parse(line);
-					if (entry != null) {
-						BY_ID.put(entry.id, entry);
-						indexName(entry);
-					}
+		try {
+			readCatalog("skyblock_items", line -> {
+				Entry entry = parse(line);
+				if (entry != null) {
+					BY_ID.put(entry.id, entry);
+					indexName(entry);
 				}
-			}
+			});
 			Stray.LOGGER.info("Loaded {} Skyblock item ids", BY_ID.size());
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not read Skyblock item catalog", exception);
 		}
 	}
 
+	/** Hands over every line of a table that comes with the mod. */
+	static void readCatalog(String name, Consumer<String> line) throws IOException {
+		try (InputStream raw = SkyblockItems.class.getResourceAsStream("/assets/stray/" + name + ".tsv.gz");
+				BufferedReader reader = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8))) {
+			reader.lines().forEach(line);
+		}
+	}
+
 	public static Entry get(String id) {
 		load();
-		if (id == null || id.isBlank()) {
-			return null;
-		}
-		return BY_ID.get(id.trim().toUpperCase(Locale.ROOT));
+		return id == null ? null : BY_ID.get(id.trim().toUpperCase(Locale.ROOT));
 	}
 
 	public static boolean has(String id) {
@@ -81,13 +78,10 @@ public final class SkyblockItems {
 
 	public static String idFromName(String raw) {
 		load();
-		if (raw == null || raw.isBlank()) {
+		if (raw == null) {
 			return null;
 		}
 		String name = Text.strip(raw).trim();
-		if (name.isEmpty()) {
-			return null;
-		}
 		String byName = BY_NAME.get(name.toLowerCase(Locale.ROOT));
 		if (byName != null) {
 			return byName;
@@ -96,13 +90,8 @@ public final class SkyblockItems {
 		if (BY_ID.containsKey(id)) {
 			return id;
 		}
-		if (id.endsWith("_GEMSTONE")) {
-			String gem = id.substring(0, id.length() - "STONE".length());
-			if (BY_ID.containsKey(gem)) {
-				return gem;
-			}
-		}
-		return null;
+		String gem = id.endsWith("_GEMSTONE") ? id.substring(0, id.length() - "STONE".length()) : "";
+		return BY_ID.containsKey(gem) ? gem : null;
 	}
 
 	public static Entry match(String query) {
@@ -119,7 +108,7 @@ public final class SkyblockItems {
 		Entry exact = null;
 		int exacts = 0;
 		for (Entry entry : BY_ID.values()) {
-			if (entry.name != null && entry.name.toLowerCase(Locale.ROOT).equals(needle)) {
+			if (entry.name.toLowerCase(Locale.ROOT).equals(needle)) {
 				exact = entry;
 				exacts++;
 			}
@@ -140,45 +129,18 @@ public final class SkyblockItems {
 		List<String> nameContains = new ArrayList<>();
 		for (Entry entry : BY_ID.values()) {
 			String id = entry.id;
-			String name = entry.name == null ? "" : entry.name.toLowerCase(Locale.ROOT);
+			String name = entry.name.toLowerCase(Locale.ROOT);
 			if (id.startsWith(idNeedle)) {
 				idPrefix.add(id);
-			} else if (!name.isEmpty() && name.startsWith(nameNeedle)) {
+			} else if (name.startsWith(nameNeedle)) {
 				namePrefix.add(id);
 			} else if (id.contains(idNeedle)) {
 				idContains.add(id);
-			} else if (!name.isEmpty() && name.contains(nameNeedle)) {
+			} else if (name.contains(nameNeedle)) {
 				nameContains.add(id);
 			}
 		}
-		Collections.sort(idPrefix);
-		Collections.sort(namePrefix);
-		Collections.sort(idContains);
-		Collections.sort(nameContains);
-		List<String> out = new ArrayList<>(limit);
-		addAll(out, idPrefix, limit);
-		addAll(out, namePrefix, limit);
-		addAll(out, idContains, limit);
-		addAll(out, nameContains, limit);
-		return out;
-	}
-
-	private static void addAll(List<String> out, List<String> ids, int limit) {
-		for (String id : ids) {
-			if (out.size() >= limit) {
-				return;
-			}
-			if (!out.contains(id)) {
-				out.add(id);
-			}
-		}
-	}
-
-	private static void indexName(Entry entry) {
-		if (entry.name != null && !entry.name.isBlank()) {
-			rememberDisplay(entry.name, entry.id);
-		}
-		rememberAlias(entry.id.replace('_', ' '), entry.id);
+		return Stream.of(idPrefix, namePrefix, idContains, nameContains).flatMap(ids -> ids.stream().sorted()).limit(limit).toList();
 	}
 
 	/**
@@ -186,36 +148,14 @@ public final class SkyblockItems {
 	 * spaces ("enchanted melon" from ENCHANTED_MELON) must not replace the item
 	 * that is actually called that (Enchanted Melon is the block).
 	 */
-	private static void rememberDisplay(String name, String id) {
-		String key = nameKey(name);
-		if (key.isEmpty()) {
-			return;
-		}
-		String existing = BY_NAME.get(key);
-		if (!DISPLAY_NAMES.contains(key)) {
-			BY_NAME.put(key, id);
-			DISPLAY_NAMES.add(key);
-			return;
-		}
-		if (existing == null || existing.equals(id) || SkyblockRecipes.normalize(name).equals(id)) {
-			BY_NAME.put(key, id);
-			return;
-		}
-		if (existing.startsWith("BUILDER_") && !id.startsWith("BUILDER_")) {
+	private static void indexName(Entry entry) {
+		String id = entry.id;
+		String key = entry.name.trim().toLowerCase(Locale.ROOT);
+		if (DISPLAY_NAMES.add(key) || SkyblockRecipes.normalize(entry.name).equals(id)
+			|| BY_NAME.get(key).startsWith("BUILDER_") && !id.startsWith("BUILDER_")) {
 			BY_NAME.put(key, id);
 		}
-	}
-
-	private static void rememberAlias(String name, String id) {
-		String key = nameKey(name);
-		if (key.isEmpty() || BY_NAME.containsKey(key)) {
-			return;
-		}
-		BY_NAME.put(key, id);
-	}
-
-	private static String nameKey(String name) {
-		return name.trim().toLowerCase(Locale.ROOT);
+		BY_NAME.putIfAbsent(id.replace('_', ' ').trim().toLowerCase(Locale.ROOT), id);
 	}
 
 	private static Entry parse(String line) {
@@ -237,14 +177,13 @@ public final class SkyblockItems {
 			try {
 				dye = Integer.parseInt(parts[6], 16);
 			} catch (NumberFormatException ignored) {
-				dye = -1;
 			}
 		}
 		return new Entry(id, item, name, rarity, model, skin, dye);
 	}
 
 	private static Identifier identifier(String raw) {
-		if (raw == null || raw.isBlank()) {
+		if (raw.isBlank()) {
 			return null;
 		}
 		String value = raw.trim();

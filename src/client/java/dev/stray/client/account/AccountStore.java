@@ -6,18 +6,24 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.mojang.blaze3d.Blaze3D;
 import dev.stray.Stray;
+import dev.stray.client.account.MicrosoftAuth.Session;
+import dev.stray.client.util.SafeFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.User;
 import net.raphimc.minecraftauth.msa.data.MsaConstants;
 import net.raphimc.minecraftauth.msa.data.MsaEnvironment;
 import net.raphimc.minecraftauth.msa.model.MsaDeviceCode;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -84,10 +90,7 @@ public final class AccountStore {
 				return true;
 			}
 			for (JsonElement element : list) {
-				if (!element.isJsonObject()) {
-					continue;
-				}
-				Entry entry = Entry.fromJson(element.getAsJsonObject());
+				Entry entry = element.isJsonObject() ? Entry.fromJson(element.getAsJsonObject()) : null;
 				if (entry != null && !contains(into, entry.uuid)) {
 					into.add(entry);
 				}
@@ -95,7 +98,7 @@ public final class AccountStore {
 			return true;
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not read accounts.json ({}), kept as .bad", path, exception);
-			dev.stray.client.util.SafeFiles.keepBroken(path);
+			SafeFiles.keepBroken(path);
 			return false;
 		}
 	}
@@ -106,22 +109,13 @@ public final class AccountStore {
 	 */
 	private static void absorbInstance() {
 		Path legacy = instanceFile();
-		if (!Files.isRegularFile(legacy) || sameFile(legacy, PATH)) {
-			return;
-		}
 		List<Entry> extra = new ArrayList<>();
-		if (!readEntries(legacy, extra)) {
+		if (!Files.isRegularFile(legacy) || sameFile(legacy, PATH) || !readEntries(legacy, extra)) {
 			return;
 		}
-		boolean added = false;
-		for (Entry entry : extra) {
-			if (!contains(ACCOUNTS, entry.uuid)) {
-				ACCOUNTS.add(entry);
-				added = true;
-			}
-		}
-		boolean missingShared = !Files.isRegularFile(PATH);
-		if (missingShared || added) {
+		extra.removeIf(entry -> contains(ACCOUNTS, entry.uuid));
+		ACCOUNTS.addAll(extra);
+		if (!extra.isEmpty() || !Files.isRegularFile(PATH)) {
 			pinFavorites();
 			if (!save()) {
 				return;
@@ -136,22 +130,14 @@ public final class AccountStore {
 	}
 
 	private static boolean contains(List<Entry> entries, UUID uuid) {
-		for (Entry entry : entries) {
-			if (entry.uuid.equals(uuid)) {
-				return true;
-			}
-		}
-		return false;
+		return entries.stream().anyMatch(entry -> entry.uuid.equals(uuid));
 	}
 
 	private static boolean sameFile(Path left, Path right) {
 		Path a = left.toAbsolutePath().normalize();
 		Path b = right.toAbsolutePath().normalize();
-		if (a.equals(b)) {
-			return true;
-		}
 		try {
-			return Files.exists(left) && Files.exists(right) && Files.isSameFile(left, right);
+			return a.equals(b) || Files.isSameFile(left, right);
 		} catch (IOException exception) {
 			return false;
 		}
@@ -174,26 +160,24 @@ public final class AccountStore {
 	}
 
 	public static String currentName() {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.getUser() == null) {
-			return "";
-		}
-		return client.getUser().getName();
+		User user = currentUser();
+		return user == null ? "" : user.getName();
 	}
 
 	public static UUID currentId() {
+		User user = currentUser();
+		return user == null ? null : user.getProfileId();
+	}
+
+	private static User currentUser() {
 		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.getUser() == null) {
-			return null;
-		}
-		return client.getUser().getProfileId();
+		return client == null ? null : client.getUser();
 	}
 
 	public static void rememberLauncher(Minecraft client) {
-		if (launcher != null || client == null || client.getUser() == null) {
-			return;
+		if (launcher == null && client != null && client.getUser() != null) {
+			launcher = SessionApplier.snapshot(client);
 		}
-		launcher = SessionApplier.snapshot(client);
 	}
 
 	public static void restoreLauncher(Consumer<String> status) {
@@ -217,119 +201,125 @@ public final class AccountStore {
 		});
 	}
 
-	public static void addMicrosoft(Consumer<String> status) {
-		if (!BUSY.compareAndSet(false, true)) {
+	/** Marks a sign-in as running, or says that one already is. */
+	private static boolean claim(Consumer<String> status) {
+		boolean free = BUSY.compareAndSet(false, true);
+		if (!free) {
 			status.accept("A sign-in is already running.");
-			return;
 		}
-		deviceUrl = null;
-		status.accept("Asking Microsoft for a device code…");
-		Thread thread = new Thread(() -> {
+		return free;
+	}
+
+	/** Runs a claimed sign-in on its own thread and frees the claim when it is over. */
+	private static void start(String thread, Consumer<String> status, SignIn job) {
+		Thread.ofPlatform().daemon().name(thread).start(() -> {
 			try {
-				MicrosoftAuth.Session session = MicrosoftAuth.loginDeviceCode(code -> onDeviceCode(code, status));
-				putMicrosoft(session);
-				login(session, status);
+				job.run();
 			} catch (Exception exception) {
 				status.accept(fail(exception));
 			} finally {
 				deviceUrl = null;
 				BUSY.set(false);
 			}
-		}, "stray-ms-login");
-		thread.setDaemon(true);
-		thread.start();
+		});
+	}
+
+	private interface SignIn {
+		void run() throws Exception;
+	}
+
+	public static void addMicrosoft(Consumer<String> status) {
+		if (!claim(status)) {
+			return;
+		}
+		status.accept("Asking Microsoft for a device code…");
+		start("stray-ms-login", status, () -> {
+			Session session = MicrosoftAuth.loginDeviceCode(code -> onDeviceCode(code, status));
+			replace(session, true);
+			login(session, status);
+		});
 	}
 
 	public static void importPrism(Consumer<String> status) {
-		if (!BUSY.compareAndSet(false, true)) {
-			status.accept("A sign-in is already running.");
+		if (!claim(status)) {
 			return;
 		}
-		Minecraft client = Minecraft.getInstance();
-		Path file = PrismAccounts.file(client);
+		Path file = PrismAccounts.file(Minecraft.getInstance());
 		if (file == null) {
 			BUSY.set(false);
 			status.accept("No Prism accounts.json found.");
 			return;
 		}
 		status.accept("Importing Prism accounts…");
-		Thread thread = new Thread(() -> {
-			try {
-				List<PrismAccounts.Candidate> found = PrismAccounts.load(file);
-				if (found.isEmpty()) {
-					status.accept("Prism has no Microsoft accounts.");
-					return;
-				}
-				int added = 0;
-				int retried = 0;
-				int skipped = 0;
-				int checked = 0;
-				MicrosoftAuth.Session play = null;
-				List<String> missed = new ArrayList<>();
-				List<String> clientIds = clientIds(found);
-				List<PrismAccounts.Candidate> work = new ArrayList<>();
-				for (PrismAccounts.Candidate candidate : found) {
-					Entry existing = existing(candidate);
-					if (existing != null && existing.kind == Kind.MICROSOFT) {
-						skipped++;
-						continue;
-					}
-					work.add(candidate);
-				}
-				if (work.isEmpty()) {
-					status.accept("Prism is up to date. " + skipped + " already saved.");
-					return;
-				}
-				status.accept("Checking " + work.size() + " Prism account" + (work.size() == 1 ? "" : "s") + "…");
-				for (PrismAccounts.Candidate candidate : work) {
-					if (checked > 0) {
-						Thread.sleep(800L);
-					}
-					checked++;
-					Entry existing = existing(candidate);
-					try {
-						MicrosoftAuth.Session session = importOne(candidate, clientIds);
-						if (existing == null) {
-							added++;
-							if (candidate.active() || play == null) {
-								play = session;
-							}
-						} else {
-							retried++;
-						}
-						status.accept((existing == null ? "Added " : "Updated ") + session.name()
-							+ " (" + checked + "/" + work.size() + ")");
-					} catch (Exception exception) {
-						missed.add(candidate.name());
-						Stray.LOGGER.warn("Could not import Prism account {}", candidate.name(), exception);
-					}
-				}
-				save();
-				if (play != null && skipped == 0) {
-					login(play, status);
-				}
-				String done = prismSummary(added, retried, skipped, work.size());
-				if (!missed.isEmpty()) {
-					done += " Missed " + String.join(", ", missed) + ".";
-				}
-				status.accept(done);
-			} catch (Exception exception) {
-				status.accept(fail(exception));
-			} finally {
-				BUSY.set(false);
-			}
-		}, "stray-prism-import");
-		thread.setDaemon(true);
-		thread.start();
+		start("stray-prism-import", status, () -> importPrism(PrismAccounts.load(file), status));
 	}
 
-	private static Entry existing(PrismAccounts.Candidate candidate) {
-		for (Entry entry : ACCOUNTS) {
-			if (entry.uuid.equals(candidate.uuid()) || entry.name.equalsIgnoreCase(candidate.name())) {
-				return entry;
+	private static void importPrism(List<PrismAccounts.Candidate> found, Consumer<String> status) throws Exception {
+		if (found.isEmpty()) {
+			status.accept("Prism has no Microsoft accounts.");
+			return;
+		}
+		int added = 0;
+		int retried = 0;
+		int checked = 0;
+		Session play = null;
+		List<String> missed = new ArrayList<>();
+		List<String> clientIds = clientIds(found);
+		List<PrismAccounts.Candidate> work = new ArrayList<>(found);
+		work.removeIf(candidate -> {
+			int index = indexOf(candidate.uuid(), candidate.name());
+			return index >= 0 && ACCOUNTS.get(index).kind == Kind.MICROSOFT;
+		});
+		int skipped = found.size() - work.size();
+		if (work.isEmpty()) {
+			status.accept("Prism is up to date. " + skipped + " already saved.");
+			return;
+		}
+		status.accept("Checking " + work.size() + " Prism account" + (work.size() == 1 ? "" : "s") + "…");
+		for (PrismAccounts.Candidate candidate : work) {
+			if (checked > 0) {
+				Thread.sleep(800L);
+			}
+			checked++;
+			boolean known = indexOf(candidate.uuid(), candidate.name()) >= 0;
+			try {
+				Session session = importOne(candidate, clientIds);
+				replace(session, false);
+				if (known) {
+					retried++;
+				} else {
+					added++;
+					if (candidate.active() || play == null) {
+						play = session;
+					}
+				}
+				status.accept((known ? "Updated " : "Added ") + session.name()
+					+ " (" + checked + "/" + work.size() + ")");
+			} catch (Exception exception) {
+				missed.add(candidate.name());
+				Stray.LOGGER.warn("Could not import Prism account {}", candidate.name(), exception);
 			}
 		}
-		return null;
+		save();
+		if (play != null && skipped == 0) {
+			login(play, status);
+		}
+		String done = prismSummary(added, retried, skipped, work.size());
+		if (!missed.isEmpty()) {
+			done += " Missed " + String.join(", ", missed) + ".";
+		}
+		status.accept(done);
+	}
+
+	/** The saved account with this id or name, -1 when there is none. */
+	private static int indexOf(UUID uuid, String name) {
+		for (int i = 0; i < ACCOUNTS.size(); i++) {
+			Entry entry = ACCOUNTS.get(i);
+			if (entry.uuid.equals(uuid) || entry.name.equalsIgnoreCase(name)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private static String prismSummary(int added, int retried, int skipped, int checked) {
@@ -360,89 +350,51 @@ public final class AccountStore {
 	}
 
 	private static void addClientId(List<String> ids, String id) {
-		if (id == null || id.isBlank()) {
-			return;
+		if (!id.isBlank() && ids.stream().noneMatch(id::equalsIgnoreCase)) {
+			ids.add(id);
 		}
-		for (String existing : ids) {
-			if (existing.equalsIgnoreCase(id)) {
-				return;
-			}
-		}
-		ids.add(id);
 	}
 
-	private static MicrosoftAuth.Session importOne(PrismAccounts.Candidate candidate, List<String> clientIds) throws Exception {
+	private static Session importOne(PrismAccounts.Candidate candidate, List<String> clientIds) throws Exception {
 		Exception last = null;
-		if (candidate.msaAccess() != null && !candidate.msaAccess().isBlank()
+		if (!candidate.msaAccess().isBlank()
 			&& (candidate.msaExpireMs() <= 0L || candidate.msaExpireMs() > System.currentTimeMillis() + 30_000L)) {
 			try {
-				MicrosoftAuth.Session session = MicrosoftAuth.loginMsa(
-					candidate.clientId(),
-					candidate.msaExpireMs(),
-					candidate.msaAccess(),
-					candidate.refreshToken()
-				);
-				replace(session, Kind.MICROSOFT, false);
-				return session;
+				return MicrosoftAuth.loginMsa(candidate);
 			} catch (Exception exception) {
 				last = exception;
 			}
 		}
-		if (candidate.microsoft()) {
+		if (!candidate.refreshToken().isBlank()) {
 			List<String> ids = new ArrayList<>();
 			addClientId(ids, candidate.clientId());
 			for (String id : clientIds) {
 				addClientId(ids, id);
 			}
+			clients:
 			for (String clientId : ids) {
-				boolean wrongId = false;
-				List<String> scopes = MicrosoftAuth.titleClient(clientId)
-					? List.of(MsaConstants.SCOPE_TITLE_AUTH, MsaConstants.SCOPE_OFFLINE_ACCESS)
-					: List.of(MsaConstants.SCOPE_OFFLINE_ACCESS, MsaConstants.SCOPE_TITLE_AUTH);
-				List<MsaEnvironment> environments = MicrosoftAuth.titleClient(clientId)
-					? List.of(MsaEnvironment.LIVE, MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS)
-					: List.of(MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS, MsaEnvironment.LIVE);
-				outer:
-				for (String scope : scopes) {
-					for (MsaEnvironment environment : environments) {
+				List<String> scopes = List.of(MsaConstants.SCOPE_TITLE_AUTH, MsaConstants.SCOPE_OFFLINE_ACCESS);
+				List<MsaEnvironment> environments = List.of(MsaEnvironment.LIVE, MsaEnvironment.MICROSOFT_ONLINE_CONSUMERS);
+				boolean title = MicrosoftAuth.titleClient(clientId);
+				for (String scope : title ? scopes : scopes.reversed()) {
+					for (MsaEnvironment environment : title ? environments : environments.reversed()) {
 						try {
-							MicrosoftAuth.Session session = MicrosoftAuth.loginRefreshToken(
-								candidate.refreshToken(),
-								clientId,
-								environment,
-								scope
-							);
-							replace(session, Kind.MICROSOFT, false);
-							return session;
+							return MicrosoftAuth.loginRefreshToken(candidate.refreshToken(), clientId, environment, scope);
 						} catch (Exception exception) {
 							last = exception;
 							if (MicrosoftAuth.wrongClientId(exception)) {
-								wrongId = true;
-								break outer;
+								continue clients;
 							}
 						}
 					}
 				}
-				if (wrongId) {
-					continue;
-				}
 			}
 		}
-		if (candidate.accessToken() != null && !candidate.accessToken().isBlank()) {
+		if (!candidate.accessToken().isBlank()) {
 			try {
-				MicrosoftAuth.Session session = MicrosoftAuth.fromAccessToken(candidate.accessToken());
-				replace(session, Kind.SESSION, false);
-				return session;
+				return MicrosoftAuth.fromAccessToken(candidate.accessToken());
 			} catch (Exception exception) {
-				last = exception;
-				MicrosoftAuth.Session session = new MicrosoftAuth.Session(
-					candidate.name(),
-					candidate.uuid(),
-					candidate.accessToken(),
-					null
-				);
-				replace(session, Kind.SESSION, false);
-				return session;
+				return new Session(candidate.name(), candidate.uuid(), candidate.accessToken(), null);
 			}
 		}
 		if (last != null) {
@@ -457,30 +409,17 @@ public final class AccountStore {
 			status.accept("Paste a Microsoft refresh token or access token.");
 			return;
 		}
-		if (!BUSY.compareAndSet(false, true)) {
-			status.accept("A sign-in is already running.");
+		if (!claim(status)) {
 			return;
 		}
 		status.accept("Checking token…");
-		Thread thread = new Thread(() -> {
-			try {
-				MicrosoftAuth.Session session;
-				if (token.startsWith("M.")) {
-					session = MicrosoftAuth.loginRefreshToken(token);
-					putMicrosoft(session);
-				} else {
-					session = MicrosoftAuth.fromAccessToken(token);
-					putSession(session);
-				}
-				login(session, status);
-			} catch (Exception exception) {
-				status.accept(fail(exception));
-			} finally {
-				BUSY.set(false);
-			}
-		}, "stray-token-login");
-		thread.setDaemon(true);
-		thread.start();
+		start("stray-token-login", status, () -> {
+			Session session = token.startsWith("M.")
+				? MicrosoftAuth.loginRefreshToken(token)
+				: MicrosoftAuth.fromAccessToken(token);
+			replace(session, true);
+			login(session, status);
+		});
 	}
 
 	public static void switchTo(int index, Consumer<String> status) {
@@ -488,27 +427,22 @@ public final class AccountStore {
 			status.accept("Account not found.");
 			return;
 		}
-		if (!BUSY.compareAndSet(false, true)) {
-			status.accept("A sign-in is already running.");
+		if (!claim(status)) {
 			return;
 		}
 		Entry entry = ACCOUNTS.get(index);
 		lastFailedId = null;
 		status.accept("Signing in as " + entry.name + "…");
-		Thread thread = new Thread(() -> {
+		start("stray-account-switch", status, () -> {
 			try {
-				MicrosoftAuth.Session session = entry.refresh();
-				replace(session, entry.kind);
+				Session session = entry.refresh();
+				replace(session, true);
 				login(session, status);
 			} catch (Exception exception) {
 				lastFailedId = entry.uuid;
-				status.accept(fail(exception));
-			} finally {
-				BUSY.set(false);
+				throw exception;
 			}
-		}, "stray-account-switch");
-		thread.setDaemon(true);
-		thread.start();
+		});
 	}
 
 	/** The saved account with this id now goes by {@code name} (after a name change). */
@@ -516,7 +450,7 @@ public final class AccountStore {
 		for (int i = 0; i < ACCOUNTS.size(); i++) {
 			Entry e = ACCOUNTS.get(i);
 			if (e.uuid.equals(id)) {
-				ACCOUNTS.set(i, new Entry(e.kind, name, e.uuid, e.accessToken, e.authManager, e.favorite));
+				ACCOUNTS.set(i, e.with(name, e.favorite));
 				save();
 				return;
 			}
@@ -536,12 +470,10 @@ public final class AccountStore {
 			return index;
 		}
 		Entry old = ACCOUNTS.remove(index);
-		Entry next = old.withFavorite(!old.favorite);
+		Entry next = old.with(old.name, !old.favorite);
 		int dest = 0;
-		if (!next.favorite) {
-			while (dest < ACCOUNTS.size() && ACCOUNTS.get(dest).favorite) {
-				dest++;
-			}
+		while (!next.favorite && dest < ACCOUNTS.size() && ACCOUNTS.get(dest).favorite) {
+			dest++;
 		}
 		ACCOUNTS.add(dest, next);
 		save();
@@ -549,14 +481,7 @@ public final class AccountStore {
 	}
 
 	private static void pinFavorites() {
-		List<Entry> fav = new ArrayList<>();
-		List<Entry> rest = new ArrayList<>();
-		for (Entry entry : ACCOUNTS) {
-			(entry.favorite ? fav : rest).add(entry);
-		}
-		ACCOUNTS.clear();
-		ACCOUNTS.addAll(fav);
-		ACCOUNTS.addAll(rest);
+		ACCOUNTS.sort(Comparator.comparing(entry -> !entry.favorite));
 	}
 
 	private static void onDeviceCode(MsaDeviceCode code, Consumer<String> status) {
@@ -567,7 +492,7 @@ public final class AccountStore {
 				client.keyboardHandler.setClipboard(code.getUserCode());
 				try {
 					//? if >=26.3 {
-					com.mojang.blaze3d.Blaze3D.openUri(java.net.URI.create(code.getDirectVerificationUri()));
+					Blaze3D.openUri(URI.create(code.getDirectVerificationUri()));
 					//?} else {
 					/*net.minecraft.util.Util.getPlatform().openUri(code.getDirectVerificationUri());*///?}
 				} catch (Exception ignored) {
@@ -577,7 +502,7 @@ public final class AccountStore {
 		status.accept("Open Microsoft, code " + code.getUserCode() + " (copied).");
 	}
 
-	private static void login(MicrosoftAuth.Session session, Consumer<String> status) {
+	private static void login(Session session, Consumer<String> status) {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> {
 			try {
@@ -592,33 +517,17 @@ public final class AccountStore {
 		});
 	}
 
-	private static void putMicrosoft(MicrosoftAuth.Session session) {
-		replace(session, Kind.MICROSOFT, true);
-	}
-
-	private static void putSession(MicrosoftAuth.Session session) {
-		replace(session, Kind.SESSION, true);
-	}
-
-	private static void replace(MicrosoftAuth.Session session, Kind kind) {
-		replace(session, kind, true);
-	}
-
-	private static void replace(MicrosoftAuth.Session session, Kind kind, boolean write) {
-		boolean favorite = false;
-		for (int i = 0; i < ACCOUNTS.size(); i++) {
-			Entry existing = ACCOUNTS.get(i);
-			if (existing.uuid.equals(session.uuid()) || existing.name.equalsIgnoreCase(session.name())) {
-				favorite = existing.favorite;
-				Entry next = new Entry(kind, session.name(), session.uuid(), session.accessToken(), session.authManager(), favorite);
-				ACCOUNTS.set(i, next);
-				if (write) {
-					save();
-				}
-				return;
-			}
+	private static void replace(Session session, boolean write) {
+		int index = indexOf(session.uuid(), session.name());
+		boolean favorite = index >= 0 && ACCOUNTS.get(index).favorite;
+		// Only a Microsoft sign-in comes with a manager that can renew it.
+		Kind kind = session.authManager() == null ? Kind.SESSION : Kind.MICROSOFT;
+		Entry next = new Entry(kind, session.name(), session.uuid(), session.accessToken(), session.authManager(), favorite);
+		if (index >= 0) {
+			ACCOUNTS.set(index, next);
+		} else {
+			ACCOUNTS.add(next);
 		}
-		ACCOUNTS.add(new Entry(kind, session.name(), session.uuid(), session.accessToken(), session.authManager(), false));
 		if (write) {
 			save();
 		}
@@ -633,7 +542,7 @@ public final class AccountStore {
 		root.add("accounts", list);
 		try {
 			// Tokens: readable by your user only.
-			dev.stray.client.util.SafeFiles.write(PATH, GSON.toJson(root), true);
+			SafeFiles.write(PATH, GSON.toJson(root), true);
 			return true;
 		} catch (IOException exception) {
 			Stray.LOGGER.warn("Could not write accounts.json", exception);
@@ -667,10 +576,6 @@ public final class AccountStore {
 		private final String accessToken;
 		private final JsonObject authManager;
 
-		Entry(Kind kind, String name, UUID uuid, String accessToken, JsonObject authManager) {
-			this(kind, name, uuid, accessToken, authManager, false);
-		}
-
 		Entry(Kind kind, String name, UUID uuid, String accessToken, JsonObject authManager, boolean favorite) {
 			this.kind = kind;
 			this.name = name;
@@ -680,7 +585,7 @@ public final class AccountStore {
 			this.favorite = favorite;
 		}
 
-		Entry withFavorite(boolean favorite) {
+		Entry with(String name, boolean favorite) {
 			return new Entry(kind, name, uuid, accessToken, authManager, favorite);
 		}
 
@@ -689,11 +594,10 @@ public final class AccountStore {
 		}
 
 		public boolean active() {
-			UUID current = AccountStore.currentId();
-			return current != null && current.equals(uuid);
+			return uuid.equals(currentId());
 		}
 
-		MicrosoftAuth.Session refresh() throws Exception {
+		Session refresh() throws Exception {
 			if (kind == Kind.MICROSOFT && authManager != null) {
 				return MicrosoftAuth.restore(authManager);
 			}

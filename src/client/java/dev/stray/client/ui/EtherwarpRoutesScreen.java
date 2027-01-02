@@ -23,8 +23,6 @@ public class EtherwarpRoutesScreen extends SubScreen {
 	private final Input name = input("routes-name", 32, "Name your route");
 	private List<EtherwarpRoutes.Summary> routes = List.of();
 	private boolean loading = true;
-	private String status = "";
-	private boolean statusError;
 	/** The route whose rooms are shown, or null. */
 	private String peek;
 	private String peekError = "";
@@ -49,9 +47,13 @@ public class EtherwarpRoutesScreen extends SubScreen {
 		});
 	}
 
-	private void say(String text, boolean error) {
-		status = text == null ? "" : text;
-		statusError = error;
+	/** Whether the request that kept the screen busy worked; says what went wrong if not. */
+	private boolean done(EtherwarpRoutes.Result<?> result) {
+		busy = false;
+		if (result.error() != null) {
+			say(result.error(), true);
+		}
+		return result.error() == null;
 	}
 
 	private List<EtherwarpRoutes.Summary> shown() {
@@ -69,7 +71,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 
 	@Override
 	protected float body(float x, float y, float w) {
-		y = field(search, null, 0f, x, y, w) + GAP;
+		y = field(search, x, y, w) + GAP;
 		List<EtherwarpRoutes.Summary> rows = shown();
 		EtherwarpRoutes.Detail detail = peek == null ? null : EtherwarpRoutes.cached(peek);
 		// The rooms of the route you peek at, under the list.
@@ -93,10 +95,10 @@ public class EtherwarpRoutesScreen extends SubScreen {
 			right = ex - 6f;
 			String counts = route.rooms() + (route.rooms() == 1 ? " room" : " rooms") + " · " + route.points() + " pts";
 			float cw = GuiDraw.smallWidth(font, counts);
-			GuiDraw.small(graphics, font, counts, right - cw, ry + 6f, ink(FAINT));
-			GuiDraw.text(graphics, font, MenuFont.shadow(fit(route.name(), right - rx - 8f - cw - 8f)), rx + 8f, ry + 5f, TEXT, false);
+			small(counts, right - cw, ry + 6f, ink(FAINT));
+			rowTitle(route.name(), right - rx - 8f - cw - 8f, rx + 8f, ry, TEXT);
 			String by = "by " + route.author() + (route.mine() ? " (you)" : "");
-			GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, by, (int) (right - rx - 8f)), rx + 8f, ry + 17f, ink(MUTED));
+			smallFit(by, right - rx - 8f, rx + 8f, ry + 17f, ink(MUTED));
 			hit(rx, ry, ex - rx, rh, () -> selected = on ? null : route.id());
 		});
 
@@ -105,7 +107,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 			EtherwarpRoutes.Summary route = find(peek);
 			y = section(route == null ? "Rooms" : "Rooms · " + route.name(), x, y);
 			if (detail == null) {
-				GuiDraw.small(graphics, font, peekError.isEmpty() ? "Loading…" : peekError, x, smallMiddle(y, 14f), peekError.isEmpty() ? MUTED : DANGER);
+				small(peekError.isEmpty() ? "Loading…" : peekError, x, smallMiddle(y, 14f), peekError.isEmpty() ? MUTED : DANGER);
 				y += 14f;
 			} else {
 				List<String> names = detail.roomNames();
@@ -120,7 +122,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 					}
 					float cx = x + (i / perColumn) * colW;
 					float cy = y + (i % perColumn) * 14f;
-					GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, line, (int) (colW - 8f)), cx, smallMiddle(cy, 14f), ink(MUTED));
+					smallFit(line, colW - 8f, cx, smallMiddle(cy, 14f), ink(MUTED));
 				}
 				y += perColumn * 14f;
 			}
@@ -128,17 +130,15 @@ public class EtherwarpRoutesScreen extends SubScreen {
 
 		y += 4f + GAP;
 		float shareW = buttonWidth("Share mine");
-		field(name, null, 0f, x, y, w - shareW - GAP);
+		field(name, x, y, w - shareW - GAP);
 		int mine = EtherwarpAim.savedRooms();
 		button("Share mine", x + w - shareW, y + (FIELD - BUTTON) * 0.5f, shareW, Style.SECONDARY,
 			busy || mine == 0 || name.get().isBlank() ? null : this::share);
 		y += FIELD + 4f;
-		y = hint(status, x, y + 2f, w, statusError) + 6f;
+		y = hint(status, x, y + 2f, w, failed) + 6f;
 		EtherwarpRoutes.Summary picked = selected == null ? null : find(selected);
-		return buttons(x, y, w,
-			new Object[][] {{"Reload", Style.SECONDARY, (Runnable) this::refresh}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose},
-				{"Use route", Style.PRIMARY, picked == null || busy ? null : (Runnable) () -> take(picked)}});
+		return buttons(x, y, w, List.of(secondary("Reload", this::refresh)),
+			secondary("Done", this::onClose), primary("Use route", picked == null || busy ? null : () -> take(picked)));
 	}
 
 	/** "@boss:f7" → "Boss F7", "@minecraft:overworld" → "World minecraft:overworld"; room names as they are. */
@@ -179,9 +179,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 		busy = true;
 		say("Loading " + route.name() + "…", false);
 		EtherwarpRoutes.detail(route.id(), result -> {
-			busy = false;
-			if (result.error() != null) {
-				say(result.error(), true);
+			if (!done(result)) {
 				return;
 			}
 			int rooms = BreakShare.take(result.value().rooms());
@@ -197,9 +195,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 		busy = true;
 		say("Sharing…", false);
 		BreakShare.upload(title, EtherwarpAim.exportRooms(), result -> {
-			busy = false;
-			if (result.error() != null) {
-				say(result.error(), true);
+			if (!done(result)) {
 				return;
 			}
 			say("Shared as " + title + ".", false);
@@ -211,9 +207,7 @@ public class EtherwarpRoutesScreen extends SubScreen {
 	private void delete(EtherwarpRoutes.Summary route) {
 		busy = true;
 		EtherwarpRoutes.delete(route.id(), result -> {
-			busy = false;
-			if (result.error() != null) {
-				say(result.error(), true);
+			if (!done(result)) {
 				return;
 			}
 			if (route.id().equals(selected)) {

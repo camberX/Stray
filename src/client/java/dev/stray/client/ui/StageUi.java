@@ -34,16 +34,6 @@ final class StageUi {
 		CONTROL_R = SignatureLook.CONTROL_R;
 	}
 
-	private static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float appear) {
-		if (appear <= 0.01f) {
-			return;
-		}
-		ShadowLook.shadow(graphics, x, y, w, h, r, 18, Math.round(0x90 * appear));
-		SignatureLook.glassBackdrop(graphics, x, y, w, h, r, appear);
-		GuiDraw.roundedFine(graphics, x, y, w, h, r, fade(SignatureLook.glassFill(SignatureLook.BG), appear));
-		GuiDraw.hairline(graphics, x, y, w, h, r, fade(SignatureLook.LINE, appear));
-	}
-
 	/** A soft oval glow with a darker contact shadow under the model's feet. */
 	static void floor(GuiGraphicsExtractor graphics, float cx, float cy, float radius) {
 		graphics.pose().pushMatrix();
@@ -63,14 +53,6 @@ final class StageUi {
 		GuiDraw.circle(graphics, cx, cy, 1.8f, DOT);
 	}
 
-	static void label(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, int color) {
-		GuiDraw.small(graphics, font, text, x, y, color);
-	}
-
-	static int labelWidth(Font font, String text) {
-		return GuiDraw.smallWidth(font, text);
-	}
-
 	/** Big set or loadout name. */
 	static void title(GuiGraphicsExtractor graphics, Font font, Component text, float x, float y, float maxW) {
 		float scale = 1.6f;
@@ -87,7 +69,10 @@ final class StageUi {
 
 	/** A floating panel: the loadout and wardrobe bar and its card. */
 	static void dock(GuiGraphicsExtractor graphics, float x, float y, float w, float h) {
-		panel(graphics, x, y, w, h, R, 1f);
+		ShadowLook.shadow(graphics, x, y, w, h, R, 18, 0x90);
+		SignatureLook.glassBackdrop(graphics, x, y, w, h, R, 1f);
+		GuiDraw.roundedFine(graphics, x, y, w, h, R, SignatureLook.glassFill(SignatureLook.BG));
+		GuiDraw.hairline(graphics, x, y, w, h, R, SignatureLook.LINE);
 	}
 
 	static int fade(int argb, float t) {

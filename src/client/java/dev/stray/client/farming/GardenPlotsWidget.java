@@ -6,14 +6,18 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.Theme;
+import dev.stray.client.util.TabList;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -21,10 +25,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 final class GardenPlotsWidget {
-	private static final java.util.regex.Pattern PLOT_SIZE = java.util.regex.Pattern.compile("(\\d+)\\s*(?:x|:)?\\s*(\\d+)?");
+	private static final Pattern PLOT_SIZE = Pattern.compile("(\\d+)\\s*(?:x|:)?\\s*(\\d+)?");
 	static final int[] PLOT_TO_SLOT = {
 		12, 7, 11, 13, 17,
 		6, 8, 16, 18, 2,
@@ -32,26 +40,32 @@ final class GardenPlotsWidget {
 		5, 9, 15, 19, 21,
 		23, 0, 4, 20, 24
 	};
-	private static final String[] CUSTOM_ICONS = {
-		"",
-		"WHEAT",
-		"CARROT_ITEM",
-		"POTATO_ITEM",
-		"SUGAR_CANE",
-		"DOUBLE_PLANT",
-		"MOONFLOWER",
-		"WILD_ROSE",
-		"NETHER_STALK",
-		"RED_MUSHROOM",
-		"CACTUS",
-		"MELON",
-		"PUMPKIN",
-		"INK_SACK-3"
-	};
+	/** Skyblock ids to pick from, with the vanilla item for ids {@link ItemIds} can't resolve. */
+	private static final List<CustomIcon> CUSTOM_ICONS = List.of(
+		new CustomIcon("", Items.AIR),
+		new CustomIcon("WHEAT", Items.WHEAT),
+		new CustomIcon("CARROT_ITEM", Items.CARROT),
+		new CustomIcon("POTATO_ITEM", Items.POTATO),
+		new CustomIcon("SUGAR_CANE", Items.SUGAR_CANE),
+		new CustomIcon("DOUBLE_PLANT", Items.SUNFLOWER),
+		new CustomIcon("MOONFLOWER", Items.OPEN_EYEBLOSSOM),
+		new CustomIcon("WILD_ROSE", Items.ROSE_BUSH),
+		new CustomIcon("NETHER_STALK", Items.NETHER_WART),
+		new CustomIcon("RED_MUSHROOM", Items.RED_MUSHROOM),
+		new CustomIcon("CACTUS", Items.CACTUS),
+		new CustomIcon("MELON", Items.MELON),
+		new CustomIcon("PUMPKIN", Items.PUMPKIN),
+		new CustomIcon("INK_SACK-3", Items.COCOA_BEANS)
+	);
 	private static final int WIDTH = 104;
 	private static final int HEIGHT = 132;
 	private static final int GAP = 4;
 	private static final int BARN = 12;
+	private static final List<Button> BUTTONS = List.of(
+		new Button(7, Items.BOOK, "Desk", "desk"),
+		new Button(WIDTH - 49, Items.ENDER_EYE, "Garden spawn", "warp garden"),
+		new Button(WIDTH - 27, Items.BED.pick(DyeColor.RED), "Set spawn", "setspawn")
+	);
 
 	private Bounds inventory;
 	private int x;
@@ -63,8 +77,7 @@ final class GardenPlotsWidget {
 	private int dragOffY;
 	private boolean dragging;
 	private long lastPestRead;
-	private final int[] pestPlot = new int[25];
-	private final int[] pestCount = new int[25];
+	private final PestSpot[] pests = new PestSpot[25];
 
 	GardenPlotsWidget(Bounds inventory) {
 		this.inventory = inventory;
@@ -84,7 +97,7 @@ final class GardenPlotsWidget {
 		refreshPests(client);
 		hovered = -1;
 		titleHover = GuiDraw.hovered(mouseX, mouseY, x + 4, y + 3, WIDTH - 8, 14);
-		GuiDraw.panel(graphics, x, y, WIDTH, HEIGHT, 8, Theme.CARD, Theme.LINE);
+		GuiDraw.roundedFine(graphics, x, y, WIDTH, HEIGHT, 8, Theme.CARD);
 		String title = editing >= 0 ? "Custom icon" : "Garden plots";
 		GuiDraw.small(graphics, font, title, x + 8, GuiDraw.middle(y + 3, 14), Theme.HEADER);
 
@@ -98,15 +111,15 @@ final class GardenPlotsWidget {
 				hovered = i;
 				GuiDraw.fill(graphics, slotX, slotY, 18, 18, 0x33FFFFFF);
 			}
-			ItemStack stack = i < stacks.length ? stacks[i] : ItemStack.EMPTY;
-			if (stack != null && !stack.isEmpty()) {
+			ItemStack stack = stacks[i];
+			if (!stack.isEmpty()) {
 				paintItem(graphics, client.player, stack, slotX + 1, slotY + 1, over && !isGlass(stack) ? 18 : 16);
 			}
-			if (editing < 0 && pestPlot[i] > 0) {
+			if (editing < 0 && pests[i] != null) {
 				if ((now & 512) != 0) {
 					GuiDraw.border(graphics, slotX + 1, slotY + 1, 16, 16, 0xFFFF5555, 1.2f);
 				}
-				String number = Integer.toString(pestPlot[i]);
+				String number = Integer.toString(pests[i].number());
 				int nw = font.width(number);
 				graphics.text(font, number, slotX + 18 - nw, slotY + 10, 0xFFFF5555, true);
 			}
@@ -115,9 +128,16 @@ final class GardenPlotsWidget {
 			}
 		}
 
-		drawButton(graphics, font, client.player, mouseX, mouseY, x + 7, y + HEIGHT - 24, new ItemStack(Items.BOOK), "Desk");
-		drawButton(graphics, font, client.player, mouseX, mouseY, x + WIDTH - 49, y + HEIGHT - 24, new ItemStack(Items.ENDER_EYE), "Garden spawn");
-		drawButton(graphics, font, client.player, mouseX, mouseY, x + WIDTH - 27, y + HEIGHT - 24, new ItemStack(Items.BED.pick(DyeColor.RED)), "Set spawn");
+		for (Button button : BUTTONS) {
+			boolean over = hoveredButton(mouseX, mouseY, button);
+			int bx = x + button.x();
+			int by = y + HEIGHT - 24;
+			GuiDraw.roundedFine(graphics, bx, by, 20, 20, 4, over ? Theme.CARD_HOVER : Theme.PANEL);
+			paintItem(graphics, client.player, new ItemStack(button.icon()), bx + 2, by + 2, 16);
+			if (over) {
+				tip(graphics, font, List.of(Component.literal(button.label())), mouseX, mouseY);
+			}
+		}
 	}
 
 	boolean mouseClicked(MouseButtonEvent event) {
@@ -142,25 +162,19 @@ final class GardenPlotsWidget {
 				return true;
 			}
 		}
-		if (hoveredButton(mouseX, mouseY, x + 7, y + HEIGHT - 24)) {
-			command("desk");
-			return true;
-		}
-		if (hoveredButton(mouseX, mouseY, x + WIDTH - 49, y + HEIGHT - 24)) {
-			command("warp garden");
-			return true;
-		}
-		if (hoveredButton(mouseX, mouseY, x + WIDTH - 27, y + HEIGHT - 24)) {
-			command("setspawn");
-			return true;
+		for (Button button : BUTTONS) {
+			if (hoveredButton(mouseX, mouseY, button)) {
+				command(button.command());
+				return true;
+			}
 		}
 		if (hovered < 0) {
 			return true;
 		}
 		if (editing >= 0) {
 			GardenPlots.Plot plot = GardenPlots.PLOTS[editing];
-			if (plot != null && hovered < CUSTOM_ICONS.length) {
-				GardenPlots.PLOTS[editing] = plot.withCustom(CUSTOM_ICONS[hovered]);
+			if (plot != null && hovered < CUSTOM_ICONS.size()) {
+				GardenPlots.PLOTS[editing] = plot.withCustom(CUSTOM_ICONS.get(hovered).id());
 				GardenPlots.save();
 			}
 			editing = -1;
@@ -186,13 +200,13 @@ final class GardenPlotsWidget {
 			return true;
 		}
 		GardenPlots.Plot plot = GardenPlots.PLOTS[hovered];
-		if (plot != null && !plot.name.isBlank()) {
-			command("plottp " + plot.name);
+		if (plot != null && !plot.name().isBlank()) {
+			command("plottp " + plot.name());
 		}
 		return true;
 	}
 
-	boolean mouseReleased(MouseButtonEvent event) {
+	boolean mouseReleased() {
 		if (!dragging) {
 			return false;
 		}
@@ -208,10 +222,8 @@ final class GardenPlotsWidget {
 		if (!dragging) {
 			return false;
 		}
-		int nextX = Math.max((int) event.x() - dragOffX, inventory.left() + inventory.width() + GAP);
-		int nextY = (int) event.y() - dragOffY;
-		x = nextX;
-		y = nextY;
+		x = Math.max((int) event.x() - dragOffX, inventory.left() + inventory.width() + GAP);
+		y = (int) event.y() - dragOffY;
 		return true;
 	}
 
@@ -224,74 +236,58 @@ final class GardenPlotsWidget {
 	private ItemStack[] plotStacks() {
 		ItemStack[] stacks = new ItemStack[25];
 		for (int i = 0; i < 25; i++) {
-			if (i == BARN) {
-				ItemStack barn = new ItemStack(Items.LODESTONE);
-				barn.set(DataComponents.CUSTOM_NAME, Component.literal("The Barn").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
-				stacks[i] = barn;
-				continue;
-			}
 			GardenPlots.Plot plot = GardenPlots.PLOTS[i];
-			if (plot == null) {
-				continue;
+			if (i == BARN) {
+				stacks[i] = named(ItemStack.EMPTY, Items.LODESTONE, bold("The Barn", ChatFormatting.GREEN));
+			} else if (plot != null) {
+				ItemStack icon = resolve(plot.customIcon().isBlank() ? plot.icon() : plot.customIcon());
+				stacks[i] = named(icon, Items.WHEAT, bold(plot.name(), ChatFormatting.GREEN));
+			} else {
+				stacks[i] = ItemStack.EMPTY;
 			}
-			ItemStack stack = resolve(plot.customIcon.isBlank() ? plot.icon : plot.customIcon);
-			if (stack.isEmpty()) {
-				stack = new ItemStack(Items.WHEAT);
-			}
-			stack.set(DataComponents.CUSTOM_NAME, Component.literal(plot.name).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
-			stacks[i] = stack;
 		}
 		return stacks;
 	}
 
 	private ItemStack[] customStacks() {
 		ItemStack[] stacks = new ItemStack[25];
-		stacks[0] = named(new ItemStack(Items.BARRIER), "None");
-		for (int i = 1; i < CUSTOM_ICONS.length; i++) {
-			stacks[i] = named(resolve(CUSTOM_ICONS[i]), CUSTOM_ICONS[i]);
+		Arrays.fill(stacks, ItemStack.EMPTY);
+		for (int i = 0; i < CUSTOM_ICONS.size(); i++) {
+			String id = CUSTOM_ICONS.get(i).id();
+			stacks[i] = named(resolve(id), Items.BARRIER, Component.literal(id.isEmpty() ? "None" : id));
 		}
 		return stacks;
 	}
 
 	private List<Component> tooltip(ItemStack stack, int slot) {
-		List<Component> lines = new ArrayList<>();
 		if (editing >= 0) {
-			lines.add(stack == null || stack.isEmpty() ? Component.literal("None") : stack.getHoverName());
-			return lines;
+			return List.of(stack.isEmpty() ? Component.literal("None") : stack.getHoverName());
 		}
-		Component name = slot == BARN
-			? Component.literal("The Barn")
-			: stack != null && !stack.isEmpty()
-				? stack.getHoverName()
-				: Component.literal("Empty plot");
+		List<Component> lines = new ArrayList<>();
 		if (slot == BARN) {
-			lines.add(name);
+			lines.add(Component.literal("The Barn"));
 		} else {
-			int plot = plotNumber(slot);
-			Component title = Component.literal(plot > 0 ? "Plot " + plot + " " : "Plot ").append(name);
-			lines.add(title);
+			int plot = 1;
+			while (PLOT_TO_SLOT[plot] != slot) {
+				plot++;
+			}
+			lines.add(Component.literal("Plot " + plot + " ")
+				.append(stack.isEmpty() ? Component.literal("Empty plot") : stack.getHoverName()));
 		}
-		if (pestPlot[slot] > 0) {
-			String pests = pestCount[slot] > 0
-				? pestCount[slot] + (pestCount[slot] == 1 ? " pest" : " pests")
-				: "Pests";
-			lines.add(Component.literal(pests).withStyle(ChatFormatting.RED, ChatFormatting.BOLD));
+		if (pests[slot] != null) {
+			int count = pests[slot].count();
+			lines.add(bold(count > 0 ? count + (count == 1 ? " pest" : " pests") : "Pests", ChatFormatting.RED));
 		}
 		lines.add(Component.empty());
-		lines.add(Component.literal("Click to warp").withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD));
+		lines.add(bold("Click to warp", ChatFormatting.YELLOW));
 		if (slot != BARN) {
 			lines.add(Component.literal("Right-click to set icon").withStyle(ChatFormatting.GRAY));
 		}
 		return lines;
 	}
 
-	private static int plotNumber(int slot) {
-		for (int plot = 0; plot < PLOT_TO_SLOT.length; plot++) {
-			if (PLOT_TO_SLOT[plot] == slot) {
-				return plot;
-			}
-		}
-		return -1;
+	private static Component bold(String text, ChatFormatting color) {
+		return Component.literal(text).withStyle(color, ChatFormatting.BOLD);
 	}
 
 	private void refreshPests(Minecraft client) {
@@ -300,123 +296,61 @@ final class GardenPlotsWidget {
 			return;
 		}
 		lastPestRead = now;
-		Arrays.fill(pestPlot, 0);
-		Arrays.fill(pestCount, 0);
+		Arrays.fill(pests, null);
 		for (PestSpot spot : pestSpots(client)) {
-			pestPlot[spot.slot()] = spot.number();
-			if (spot.count() > 0) {
-				pestCount[spot.slot()] = spot.count();
-			}
+			pests[spot.slot()] = spot;
 		}
 	}
 
 	/** Plots listed under the pests tab widget. Slot is the garden grid index. */
 	static List<PestSpot> pestSpots(Minecraft client) {
-		List<PestSpot> spots = new ArrayList<>();
-		if (client.player == null || client.player.connection == null) {
-			return spots;
+		if (client.player == null) {
+			return List.of();
 		}
-		int[] numbers = new int[25];
-		int[] counts = new int[25];
-		List<net.minecraft.client.multiplayer.PlayerInfo> infos = new ArrayList<>(client.player.connection.getListedOnlinePlayers());
-		infos.sort(Comparator.comparingInt((net.minecraft.client.multiplayer.PlayerInfo info) -> -info.getTabListOrder()));
-		for (var info : infos) {
-			var display = info.getTabListDisplayName();
-			net.minecraft.network.chat.Component component = display != null
-				? display
-				: net.minecraft.world.scores.PlayerTeam.formatNameForTeam(
-					info.getTeam(),
-					net.minecraft.network.chat.Component.literal(info.getProfile().name())
-				);
-			if (component == null) {
-				continue;
-			}
-			String line = ChatFormatting.stripFormatting(component.getString());
-			if (line == null) {
-				continue;
-			}
-			line = line.replace('\u00A0', ' ').trim();
+		PestSpot[] spots = new PestSpot[25];
+		List<PlayerInfo> infos = new ArrayList<>(client.player.connection.getListedOnlinePlayers());
+		infos.sort(Comparator.comparingInt((PlayerInfo info) -> -info.getTabListOrder()));
+		for (PlayerInfo info : infos) {
+			String line = ChatFormatting.stripFormatting(TabList.displayName(info).getString())
+				.replace('\u00A0', ' ').trim();
 			if (line.regionMatches(true, 0, "Plots:", 0, 6)) {
-				String[] parts = line.split(":", 2);
-				if (parts.length < 2) {
-					continue;
-				}
-				for (String part : parts[1].split(",")) {
-					markPest(numbers, counts, part.strip());
+				for (String part : line.substring(6).split(",")) {
+					markPest(spots, part);
 				}
 			} else if (line.regionMatches(true, 0, "Plot ", 0, 5)) {
-				markPest(numbers, counts, line.substring(5).strip());
+				markPest(spots, line.substring(5));
 			}
 		}
-		for (int slot = 0; slot < numbers.length; slot++) {
-			if (numbers[slot] > 0) {
-				spots.add(new PestSpot(numbers[slot], slot, counts[slot]));
-			}
-		}
-		return spots;
+		return Stream.of(spots).filter(Objects::nonNull).toList();
 	}
 
-	private static void markPest(int[] numbers, int[] counts, String raw) {
-		if (raw.isEmpty()) {
-			return;
-		}
-		java.util.regex.Matcher match = PLOT_SIZE.matcher(raw);
+	private static void markPest(PestSpot[] spots, String raw) {
+		Matcher match = PLOT_SIZE.matcher(raw);
 		if (!match.find()) {
 			return;
 		}
 		int plot;
-		int count = 0;
+		int count;
 		try {
 			plot = Integer.parseInt(match.group(1));
-			if (match.group(2) != null && !match.group(2).isEmpty()) {
-				count = Integer.parseInt(match.group(2));
-			}
+			count = match.group(2) == null ? 0 : Integer.parseInt(match.group(2));
 		} catch (NumberFormatException ignored) {
 			return;
 		}
-		if (plot <= 0 || plot >= PLOT_TO_SLOT.length) {
-			return;
-		}
-		int slot = PLOT_TO_SLOT[plot];
-		if (slot < 0 || slot >= numbers.length) {
-			return;
-		}
-		numbers[slot] = plot;
-		if (count > counts[slot]) {
-			counts[slot] = count;
+		if (plot > 0 && plot < PLOT_TO_SLOT.length) {
+			int slot = PLOT_TO_SLOT[plot];
+			spots[slot] = new PestSpot(plot, slot, spots[slot] == null ? count : Math.max(count, spots[slot].count()));
 		}
 	}
 
 	record PestSpot(int number, int slot, int count) {
 	}
 
-	private void drawButton(
-		GuiGraphicsExtractor graphics,
-		Font font,
-		LocalPlayer player,
-		int mouseX,
-		int mouseY,
-		int bx,
-		int by,
-		ItemStack icon,
-		String label
-	) {
-		boolean over = hoveredButton(mouseX, mouseY, bx, by);
-		GuiDraw.panel(graphics, bx, by, 20, 20, 4, over ? Theme.CARD_HOVER : Theme.PANEL, Theme.LINE);
-		paintItem(graphics, player, icon, bx + 2, by + 2, 16);
-		if (over) {
-			tip(graphics, font, List.of(Component.literal(label)), mouseX, mouseY);
-		}
-	}
-
-	private static boolean hoveredButton(int mouseX, int mouseY, int bx, int by) {
-		return GuiDraw.hovered(mouseX, mouseY, bx, by, 20, 20);
+	private boolean hoveredButton(int mouseX, int mouseY, Button button) {
+		return GuiDraw.hovered(mouseX, mouseY, x + button.x(), y + HEIGHT - 24, 20, 20);
 	}
 
 	private static void paintItem(GuiGraphicsExtractor graphics, LocalPlayer player, ItemStack stack, float x, float y, float size) {
-		if (stack == null || stack.isEmpty()) {
-			return;
-		}
 		float scale = size / 16f;
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
@@ -432,41 +366,29 @@ final class GardenPlotsWidget {
 	}
 
 	private static ItemStack resolve(String id) {
-		if (id == null || id.isBlank()) {
+		if (id.isBlank()) {
 			return ItemStack.EMPTY;
 		}
 		ItemIds.Preview preview = ItemIds.resolve(id.startsWith("sb:") || id.startsWith("minecraft:") ? id : "sb:" + id);
 		if (preview.stack() != null && !preview.stack().isEmpty()) {
 			return preview.stack().copy();
 		}
-		return switch (id) {
-			case "WHEAT" -> new ItemStack(Items.WHEAT);
-			case "CARROT_ITEM" -> new ItemStack(Items.CARROT);
-			case "POTATO_ITEM" -> new ItemStack(Items.POTATO);
-			case "SUGAR_CANE" -> new ItemStack(Items.SUGAR_CANE);
-			case "DOUBLE_PLANT" -> new ItemStack(Items.SUNFLOWER);
-			case "MOONFLOWER" -> new ItemStack(Items.OPEN_EYEBLOSSOM);
-			case "WILD_ROSE" -> new ItemStack(Items.ROSE_BUSH);
-			case "NETHER_STALK" -> new ItemStack(Items.NETHER_WART);
-			case "RED_MUSHROOM" -> new ItemStack(Items.RED_MUSHROOM);
-			case "CACTUS" -> new ItemStack(Items.CACTUS);
-			case "MELON" -> new ItemStack(Items.MELON);
-			case "PUMPKIN" -> new ItemStack(Items.PUMPKIN);
-			case "INK_SACK-3" -> new ItemStack(Items.COCOA_BEANS);
-			default -> ItemStack.EMPTY;
-		};
+		for (CustomIcon icon : CUSTOM_ICONS) {
+			if (icon.id().equals(id)) {
+				return new ItemStack(icon.item());
+			}
+		}
+		return ItemStack.EMPTY;
 	}
 
-	private static ItemStack named(ItemStack stack, String name) {
-		if (stack == null || stack.isEmpty()) {
-			stack = new ItemStack(Items.BARRIER);
-		}
-		stack.set(DataComponents.CUSTOM_NAME, Component.literal(name));
-		return stack;
+	private static ItemStack named(ItemStack stack, Item fallback, Component name) {
+		ItemStack out = stack.isEmpty() ? new ItemStack(fallback) : stack;
+		out.set(DataComponents.CUSTOM_NAME, name);
+		return out;
 	}
 
 	private static boolean isGlass(ItemStack stack) {
-		String path = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+		String path = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
 		return path.endsWith("glass_pane") || path.endsWith("glass");
 	}
 
@@ -476,10 +398,15 @@ final class GardenPlotsWidget {
 
 	private static void command(String command) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.player.connection == null) {
-			return;
+		if (client.player != null) {
+			client.player.connection.sendCommand(command);
 		}
-		client.player.connection.sendCommand(command);
+	}
+
+	private record CustomIcon(String id, Item item) {
+	}
+
+	private record Button(int x, Item icon, String label, String command) {
 	}
 
 	record Bounds(int left, int top, int width, int height) {

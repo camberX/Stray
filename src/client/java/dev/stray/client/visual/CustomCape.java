@@ -8,13 +8,18 @@ import dev.stray.client.util.Chat;
 import dev.stray.client.util.FilePicker;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.PlayerSkin;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -23,6 +28,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import javax.imageio.ImageIO;
 
 public final class CustomCape {
 	public enum Status {
@@ -65,14 +71,6 @@ public final class CustomCape {
 		}
 	}
 
-	public static Status status() {
-		return status;
-	}
-
-	public static boolean picking() {
-		return picking;
-	}
-
 	public static boolean ready() {
 		return status == Status.READY && asset != null;
 	}
@@ -96,18 +94,6 @@ public final class CustomCape {
 		}
 	}
 
-	public static void applyUrl(String url) {
-		if (!ShopCape.allowed()) {
-			fail("uuid not whitelisted");
-			return;
-		}
-		loadUrl(url, true, true);
-	}
-
-	public static void pickLocal() {
-		pickFile(false);
-	}
-
 	public static void pickCreate() {
 		pickFile(true);
 	}
@@ -120,15 +106,14 @@ public final class CustomCape {
 	 */
 	public static void applyCrop(byte[] source, CapeCrop crop, byte[] gif) {
 		if (!ShopCape.allowed()) {
-			fail("uuid not whitelisted");
+			fail();
 			return;
 		}
 		if (source == null || crop == null) {
-			fail("Bad crop");
+			fail();
 			return;
 		}
-		int gen = ++generation;
-		status = Status.LOADING;
+		int gen = startLoading();
 		Util.nonCriticalIoPool().execute(() -> {
 			if (gif != null) {
 				bakeGif(gen, gif, crop);
@@ -138,7 +123,7 @@ public final class CustomCape {
 			try {
 				image = NativeImage.read(source);
 			} catch (Exception exception) {
-				failOn(gen, "Bad image");
+				failOn(gen);
 				return;
 			}
 			int originalW = image.getWidth();
@@ -149,9 +134,9 @@ public final class CustomCape {
 			try {
 				// As sharp as the picture allows, then smaller only if the PNG would be
 				// over the upload limit.
-				int scale = CapeAtlas.wantedScale(image, crop);
+				int scale = CapeAtlas.wantedScale(image, crop, CapeAtlas.MAX_SCALE);
 				while (true) {
-					atlas = CapeAtlas.bakeKeep(image, crop, scale);
+					atlas = CapeAtlas.bake(image, crop, scale);
 					png = encodePng(atlas);
 					if (png.length <= PUBLISH_MAX_BYTES || scale <= 4) {
 						break;
@@ -164,17 +149,17 @@ public final class CustomCape {
 				if (atlas != null) {
 					atlas.close();
 				}
-				failOn(gen, png == null ? "Can't convert cape" : "Can't save cape");
+				failOn(gen);
 				return;
 			} finally {
 				image.close();
 			}
 			if (png.length > MAX_BYTES) {
 				atlas.close();
-				failOn(gen, "Cape too big to share");
+				failOn(gen);
 				return;
 			}
-			install(gen, atlas, png, originalW, originalH, false, true, true);
+			install(gen, atlas, png, true, true);
 		});
 	}
 
@@ -186,16 +171,16 @@ public final class CustomCape {
 				crop.clamp(source.getWidth(), source.getHeight());
 			}
 			CapeGif.Baked baked = CapeGif.bake(gif, crop, PUBLISH_MAX_BYTES, CustomCape::encodePng);
-			install(gen, baked.atlas(), baked.png(), source.getWidth(), source.getHeight(), false, true, true);
+			install(gen, baked.atlas(), baked.png(), true, true);
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Custom cape: can't use this GIF", exception);
-			failOn(gen, "Can't convert GIF");
+			failOn(gen);
 		}
 	}
 
 	private static void pickFile(boolean create) {
 		if (!ShopCape.allowed()) {
-			fail("uuid not whitelisted");
+			fail();
 			return;
 		}
 		if (picking) {
@@ -217,7 +202,7 @@ public final class CustomCape {
 			if (create) {
 				tell("The file picker didn't open (" + error + ").");
 			} else {
-				fail("Can't open file picker");
+				fail();
 			}
 		});
 	}
@@ -276,10 +261,9 @@ public final class CustomCape {
 				Minecraft.getInstance().execute(() -> {
 					if (vanilla) {
 						loadPath(path, true);
-						return;
+					} else {
+						openCreator(bytes, null);
 					}
-					Screen parent = Minecraft.getInstance().gui.screen();
-					Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes, null));
 				});
 			} catch (Exception exception) {
 				Stray.LOGGER.warn("Cape creator: could not read {}", path, exception);
@@ -303,13 +287,11 @@ public final class CustomCape {
 				return;
 			}
 			if (vanilla) {
-				int wearing = ++generation;
-				status = Status.LOADING;
+				int wearing = startLoading();
 				Util.nonCriticalIoPool().execute(() -> bakeGif(wearing, gif, null));
 				return;
 			}
-			Screen parent = Minecraft.getInstance().gui.screen();
-			Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, still, gif));
+			openCreator(still, gif);
 		});
 		return true;
 	}
@@ -330,9 +312,8 @@ public final class CustomCape {
 	 * decoded and scaled so the longest side is at most {@link #CREATE_MAX_SIDE}. Null when the
 	 * file isn't an image Java can read.
 	 */
-	private static byte[] creatorPng(byte[] bytes) throws java.io.IOException {
-		boolean png = bytes.length >= 8 && (bytes[0] & 0xFF) == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
-		if (png && bytes.length <= MAX_BYTES) {
+	private static byte[] creatorPng(byte[] bytes) throws IOException {
+		if (Images.isPng(bytes) && bytes.length <= MAX_BYTES) {
 			try {
 				NativeImage image = NativeImage.read(bytes);
 				boolean fits = image.getWidth() <= CREATE_MAX_SIDE && image.getHeight() <= CREATE_MAX_SIDE;
@@ -344,31 +325,31 @@ public final class CustomCape {
 				// fall through to ImageIO
 			}
 		}
-		java.awt.image.BufferedImage source = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+		BufferedImage source = ImageIO.read(new ByteArrayInputStream(bytes));
 		if (source == null) {
 			return null;
 		}
 		return scaledPng(source);
 	}
 
-	private static byte[] scaledPng(java.awt.image.BufferedImage source) throws java.io.IOException {
+	private static byte[] scaledPng(BufferedImage source) throws IOException {
 		int w = source.getWidth();
 		int h = source.getHeight();
 		double scale = Math.min(1.0, (double) CREATE_MAX_SIDE / Math.max(w, h));
 		int tw = Math.max(1, (int) Math.round(w * scale));
 		int th = Math.max(1, (int) Math.round(h * scale));
-		java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(tw, th, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-		java.awt.Graphics2D g = out.createGraphics();
+		BufferedImage out = new BufferedImage(tw, th, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D g = out.createGraphics();
 		try {
-			g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-			g.setRenderingHint(java.awt.RenderingHints.KEY_RENDERING, java.awt.RenderingHints.VALUE_RENDER_QUALITY);
+			g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+			g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
 			g.drawImage(source, 0, 0, tw, th, null);
 		} finally {
 			g.dispose();
 		}
-		java.io.ByteArrayOutputStream png2 = new java.io.ByteArrayOutputStream();
-		javax.imageio.ImageIO.write(out, "png", png2);
-		return png2.toByteArray();
+		ByteArrayOutputStream png = new ByteArrayOutputStream();
+		ImageIO.write(out, "png", png);
+		return png.toByteArray();
 	}
 
 	/** Creator problems go to chat: they must not replace the cape you are wearing with an error. */
@@ -391,26 +372,11 @@ public final class CustomCape {
 		}
 	}
 
-	public static void clear() {
-		generation++;
-		StrayConfig config = StrayConfig.get();
-		config.capeUrl = "";
-		config.capePath = "";
-		drop();
-		status = Status.EMPTY;
-		lastPng = new byte[0];
-		ShopCape.unpublish();
-	}
-
 	private static void loadUrl(String url, boolean save, boolean cropIfNeeded) {
 		String trimmed = url == null ? "" : url.trim();
 		StrayConfig config = StrayConfig.get();
 		if (!cropIfNeeded) {
-			config.capeUrl = trimmed;
-			config.capePath = "";
-			if (save) {
-				config.save();
-			}
+			remember(config, trimmed, "", save);
 		}
 		if (trimmed.isEmpty()) {
 			drop();
@@ -426,17 +392,13 @@ public final class CustomCape {
 				URI uri = URI.create(trimmed);
 				String scheme = uri.getScheme();
 				if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))) {
-					failOn(gen, "Need http(s) URL");
+					failOn(gen);
 					return;
 				}
-				HttpRequest request = HttpRequest.newBuilder(uri)
-					.timeout(Duration.ofSeconds(10))
-					.header("User-Agent", "Stray/1.1")
-					.GET()
-					.build();
+				HttpRequest request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10)).header("User-Agent", "Stray/1.1").build();
 				HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
 				if (response.statusCode() < 200 || response.statusCode() >= 300) {
-					failOn(gen, "HTTP " + response.statusCode());
+					failOn(gen);
 					return;
 				}
 				byte[] body;
@@ -445,87 +407,74 @@ public final class CustomCape {
 				}
 				if (CapeGif.isGif(body)) {
 					if (body.length > CREATE_MAX_BYTES || !openGif(gen, body)) {
-						failOn(gen, "Bad size");
+						failOn(gen);
 					}
-					return;
-				}
-				if (cropIfNeeded && openCreatorIfNeeded(gen, body)) {
 					return;
 				}
 				if (cropIfNeeded) {
-					config.capeUrl = trimmed;
-					config.capePath = "";
-					if (save) {
-						config.save();
+					if (openCreatorIfNeeded(gen, body)) {
+						return;
 					}
+					remember(config, trimmed, "", save);
 				}
 				register(gen, body, save);
 			} catch (IllegalArgumentException exception) {
-				failOn(gen, "Invalid URL");
+				failOn(gen);
 			} catch (Exception exception) {
-				failOn(gen, "Download failed");
+				failOn(gen);
 			}
 		});
 	}
 
 	private static void loadPath(Path path, boolean save) {
-		StrayConfig config = StrayConfig.get();
-		config.capePath = path.toAbsolutePath().toString();
-		config.capeUrl = "";
-		if (save) {
-			config.save();
-		}
-		int gen = ++generation;
-		status = Status.LOADING;
+		remember(StrayConfig.get(), "", path.toAbsolutePath().toString(), save);
+		int gen = startLoading();
 		Util.nonCriticalIoPool().execute(() -> {
 			try {
 				if (!Files.isRegularFile(path)) {
-					failOn(gen, "Missing file");
+					failOn(gen);
 					return;
 				}
 				if (Files.size(path) > MAX_BYTES) {
-					failOn(gen, "Too large");
+					failOn(gen);
 					return;
 				}
 				register(gen, Files.readAllBytes(path), save);
 			} catch (Exception exception) {
-				failOn(gen, "Can't read file");
+				failOn(gen);
 			}
 		});
 	}
 
 	private static void register(int gen, byte[] bytes, boolean publish) {
 		if (bytes.length < 8 || bytes.length > MAX_BYTES) {
-			failOn(gen, "Bad size");
+			failOn(gen);
 			return;
 		}
-		if ((bytes[0] & 0xFF) != 0x89 || bytes[1] != 0x50 || bytes[2] != 0x4E || bytes[3] != 0x47) {
-			failOn(gen, "Not a PNG");
+		if (!Images.isPng(bytes)) {
+			failOn(gen);
 			return;
 		}
 		NativeImage image;
 		try {
 			image = NativeImage.read(bytes);
 		} catch (Exception exception) {
-			failOn(gen, "Bad PNG");
+			failOn(gen);
 			return;
 		}
 		if (image.getWidth() < 16 || image.getHeight() < 16 || image.getWidth() > MAX_SRC || image.getHeight() > MAX_SRC) {
 			image.close();
-			failOn(gen, "Bad dimensions");
+			failOn(gen);
 			return;
 		}
-		int originalW = image.getWidth();
-		int originalH = image.getHeight();
-		boolean needsFit = !CapeAtlas.isVanillaLayout(originalW, originalH);
 		NativeImage atlas;
 		try {
 			atlas = CapeAtlas.toAtlas(image);
 		} catch (Exception exception) {
-			failOn(gen, "Can't convert cape");
+			failOn(gen);
 			return;
 		}
-		install(gen, atlas, bytes, originalW, originalH, needsFit, false, publish);
+		install(gen, atlas, bytes, false, publish);
 	}
 
 	private static boolean openCreatorIfNeeded(int gen, byte[] bytes) {
@@ -546,23 +495,23 @@ public final class CustomCape {
 			return false;
 		}
 		Minecraft.getInstance().execute(() -> {
-			if (gen != generation) {
-				return;
+			if (gen == generation) {
+				openCreator(bytes, null);
 			}
-			Screen parent = Minecraft.getInstance().gui.screen();
-			Minecraft.getInstance().gui.setScreen(new CapeCreatorScreen(parent, bytes, null));
 		});
 		return true;
+	}
+
+	private static void openCreator(byte[] png, byte[] gif) {
+		Minecraft client = Minecraft.getInstance();
+		client.gui.setScreen(new CapeCreatorScreen(client.gui.screen(), png, gif));
 	}
 
 	private static void install(
 		int gen,
 		NativeImage atlas,
 		byte[] png,
-		int originalW,
-		int originalH,
-		boolean fittedImage,
-		boolean croppedImage,
+		boolean cropped,
 		boolean publish
 	) {
 		GifDecoder.GifImage gif = CapeGif.animation(png);
@@ -572,19 +521,15 @@ public final class CustomCape {
 				return;
 			}
 			try {
-				if (croppedImage) {
+				if (cropped) {
 					Path stored = FabricLoader.getInstance().getConfigDir().resolve("stray-cape.png");
 					Files.write(stored, png);
-					StrayConfig config = StrayConfig.get();
-					config.capePath = stored.toAbsolutePath().toString();
-					config.capeUrl = "";
-					config.save();
+					remember(StrayConfig.get(), "", stored.toAbsolutePath().toString(), true);
 				}
 				DynamicTexture texture = new DynamicTexture(() -> "stray-cape", atlas);
 				stop();
-				Minecraft.getInstance().getTextureManager().register(TEXTURE_ID, texture);
+				asset = Images.register(TEXTURE_ID, texture);
 				animation = CapeAnimation.of(gif, texture);
-				asset = new ClientAsset.ResourceTexture(TEXTURE_ID, TEXTURE_ID);
 				lastPng = png;
 				status = Status.READY;
 				if (publish) {
@@ -592,12 +537,12 @@ public final class CustomCape {
 				}
 			} catch (Exception exception) {
 				atlas.close();
-				fail("Register failed");
+				fail();
 			}
 		});
 	}
 
-	private static byte[] encodePng(NativeImage image) throws java.io.IOException {
+	private static byte[] encodePng(NativeImage image) throws IOException {
 		Path tmp = Files.createTempFile("stray-cape", ".png");
 		try {
 			image.writeToFile(tmp);
@@ -607,17 +552,32 @@ public final class CustomCape {
 		}
 	}
 
-	private static void failOn(int gen, String message) {
+	private static void failOn(int gen) {
 		Minecraft.getInstance().execute(() -> {
 			if (gen == generation) {
-				fail(message);
+				fail();
 			}
 		});
 	}
 
-	private static void fail(String message) {
+	private static void fail() {
 		drop();
 		status = Status.ERROR;
+	}
+
+	private static int startLoading() {
+		int gen = ++generation;
+		status = Status.LOADING;
+		return gen;
+	}
+
+	/** Where the cape comes from, for the next start: a URL or a file, the other one is empty. */
+	private static void remember(StrayConfig config, String url, String path, boolean save) {
+		config.capeUrl = url;
+		config.capePath = path;
+		if (save) {
+			config.save();
+		}
 	}
 
 	private static void stop() {

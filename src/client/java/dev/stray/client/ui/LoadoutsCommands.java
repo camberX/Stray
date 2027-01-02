@@ -19,7 +19,7 @@ public final class LoadoutsCommands {
 	}
 
 	public static int open() {
-		if (!send()) {
+		if (!send("loadouts")) {
 			return 0;
 		}
 		LoadoutsScreen.allowReopen();
@@ -34,24 +34,25 @@ public final class LoadoutsCommands {
 
 	/** Asks Hypixel for the loadouts chest without opening the Stray menu. */
 	public static void openHidden() {
-		send();
+		send("loadouts");
 	}
 
-	private static boolean send() {
+	/** Sends the command that opens one of Hypixel's menus; false when not in a world. */
+	static boolean send(String menu) {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player == null || client.player.connection == null) {
 			return false;
 		}
 		if (!SkyblockLocation.inSkyblock && !SkyblockLocation.onHypixel) {
 			client.gui.hud.getChat().addClientSystemMessage(
-				Chat.line("Join Skyblock, then /loadouts opens the custom menu.")
+				Chat.line("Join Skyblock, then /" + menu + " opens the custom menu.")
 			);
 		}
 		try {
-			client.player.connection.send(new ServerboundChatCommandPacket("loadouts"));
+			client.player.connection.send(new ServerboundChatCommandPacket(menu));
 		} catch (RuntimeException ignored) {
 			try {
-				client.player.connection.sendCommand("loadouts");
+				client.player.connection.sendCommand(menu);
 			} catch (RuntimeException ignoredToo) {
 			}
 		}

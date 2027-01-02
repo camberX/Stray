@@ -1,5 +1,7 @@
 package dev.stray.client.cs2.s2;
 
+import java.util.Arrays;
+
 /** meshoptimizer vertex and index buffer decoders, ported from ValveResourceFormat (MIT). */
 public final class Meshopt {
 	private Meshopt() {
@@ -14,16 +16,10 @@ public final class Meshopt {
 	private static final class In {
 		final byte[] d;
 		int p;
-		final int end;
 
-		In(byte[] d, int p, int end) {
+		In(byte[] d, int p) {
 			this.d = d;
 			this.p = p;
-			this.end = end;
-		}
-
-		int left() {
-			return end - p;
 		}
 	}
 
@@ -31,25 +27,12 @@ public final class Meshopt {
 		byte[] d = in.d;
 		int p = in.p;
 		switch (bits) {
-			case 0 -> {
-				for (int i = 0; i < GROUP; i++) {
-					buf[bo + i] = 0;
-				}
-			}
+			case 0 -> Arrays.fill(buf, bo, bo + GROUP, (byte) 0);
 			case 1 -> {
 				int var = p + 2;
-				for (int half = 0; half < 2; half++) {
-					int b = d[p + half] & 0xFF;
-					b = (int) ((((b * 0x80200802L) & 0x0884422110L) * 0x0101010101L) >>> 32) & 0xFF;
-					for (int i = 0; i < 8; i++) {
-						int enc = (b >> 7) & 1;
-						b = (b << 1) & 0xFF;
-						if (enc == 1) {
-							buf[bo + half * 8 + i] = d[var++];
-						} else {
-							buf[bo + half * 8 + i] = (byte) enc;
-						}
-					}
+				for (int i = 0; i < GROUP; i++) {
+					boolean stored = (d[p + i / 8] >> (i & 7) & 1) == 1;
+					buf[bo + i] = stored ? d[var++] : 0;
 				}
 				in.p = var;
 			}
@@ -77,59 +60,48 @@ public final class Meshopt {
 		}
 	}
 
-	private static void bytes(In in, byte[] buf, int bo, int len, int[] bits, int bitsOff) {
-		int headerSize = ((len / GROUP) + 3) / 4;
+	private static void bytes(In in, byte[] buf, int len, int[] bits, int bitsOff) {
 		int header = in.p;
-		in.p += headerSize;
-		for (int i = 0; i < len; i += GROUP) {
-			int ho = i / GROUP;
-			int k = ((in.d[header + ho / 4] & 0xFF) >> ((ho % 4) * 2)) & 3;
-			group(in, buf, bo + i, bits[bitsOff + k]);
+		in.p += ((len / GROUP) + 3) / 4;
+		for (int i = 0; i < len / GROUP; i++) {
+			int k = ((in.d[header + i / 4] & 0xFF) >> ((i % 4) * 2)) & 3;
+			group(in, buf, i * GROUP, bits[bitsOff + k]);
 		}
 	}
 
-	private static void deltas(int size, byte[] buf, int bufOff, byte[] out, int outOff, int count, int vsize, byte[] last, int lastOff, int rot) {
-		for (int k = 0; k < 4; k += size) {
-			int vo = outOff + k;
+	/** Undoes the delta coding of the four bytes at {@code k} of each vertex, as values of {@code size} bytes. */
+	private static void deltas(int size, byte[] buf, byte[] out, int k, int count, int vsize, byte[] last, int rot) {
+		for (int s = 0; s < 4; s += size) {
 			int p = 0;
 			for (int j = 0; j < size; j++) {
-				p |= (last[lastOff + k + j] & 0xFF) << (8 * j);
+				p |= (last[k + s + j] & 0xFF) << (8 * j);
 			}
 			for (int i = 0; i < count; i++) {
 				int v = 0;
 				for (int j = 0; j < size; j++) {
-					v |= (buf[bufOff + i + count * j] & 0xFF) << (8 * j);
+					v |= (buf[i + count * (s + j)] & 0xFF) << (8 * j);
 				}
-				if (size == 1) {
-					v = (((-(v & 1)) ^ (v >>> 1)) + p) & 0xFF;
-				} else if (size == 2) {
-					v = (((-(v & 1)) ^ (v >>> 1)) + p) & 0xFFFF;
-				} else {
-					v = Integer.rotateLeft(v, rot) ^ p;
-				}
+				p = size == 4 ? Integer.rotateLeft(v, rot) ^ p : (zig(v) + p) & (size == 1 ? 0xFF : 0xFFFF);
 				for (int j = 0; j < size; j++) {
-					out[vo + j] = (byte) (v >>> (j * 8));
+					out[k + s + i * vsize + j] = (byte) (p >>> (j * 8));
 				}
-				p = v;
-				vo += vsize;
 			}
-			bufOff += count * size;
 		}
 	}
 
-	public static byte[] decodeVertices(int count, int vsize, byte[] src, int off, int len) {
-		if ((src[off] & 0xF0) != 0xA0) {
+	public static byte[] decodeVertices(int count, int vsize, byte[] src) {
+		if ((src[0] & 0xF0) != 0xA0) {
 			throw new IllegalStateException("bad meshopt vertex header");
 		}
-		int version = src[off] & 0x0F;
-		In in = new In(src, off + 1, off + len);
-		int tailSize = vsize + (version == 0 ? 0 : vsize / 4);
-		int tailMin = version == 0 ? 32 : 24;
-		int tailPad = Math.max(tailSize, tailMin);
+		int version = src[0] & 0x0F;
+		In in = new In(src, 1);
+		int controlSize = version == 0 ? 0 : vsize / 4;
+		int tailSize = vsize + controlSize;
+		int tailPad = Math.max(tailSize, version == 0 ? 32 : 24);
 		byte[] result = new byte[count * vsize];
 		byte[] last = new byte[vsize];
-		System.arraycopy(src, in.end - tailSize, last, 0, vsize);
-		int channelsOff = in.end - tailSize + vsize;
+		System.arraycopy(src, src.length - tailSize, last, 0, vsize);
+		int channelsOff = src.length - controlSize;
 		int blockSize = Math.min((VERTEX_BLOCK_SIZE_BYTES / vsize) & ~(GROUP - 1), VERTEX_BLOCK_MAX);
 		byte[] buffer = new byte[VERTEX_BLOCK_MAX * 4];
 		byte[] transposed = new byte[VERTEX_BLOCK_SIZE_BYTES];
@@ -137,7 +109,6 @@ public final class Meshopt {
 		while (vo < count) {
 			int n = Math.min(blockSize, count - vo);
 			int aligned = (n + GROUP - 1) & ~(GROUP - 1);
-			int controlSize = version == 0 ? 0 : vsize / 4;
 			int control = in.p;
 			in.p += controlSize;
 			for (int k = 0; k < vsize; k += 4) {
@@ -148,195 +119,153 @@ public final class Meshopt {
 						System.arraycopy(src, in.p, buffer, j * n, n);
 						in.p += n;
 					} else if (ctrl == 2) {
-						for (int i = 0; i < n; i++) {
-							buffer[j * n + i] = 0;
-						}
+						Arrays.fill(buffer, j * n, j * n + n, (byte) 0);
 					} else {
 						// decode into a padded scratch so group writes past n don't clobber the next lane
 						byte[] scratch = new byte[aligned];
-						bytes(in, scratch, 0, aligned, version == 0 ? BITS_V0 : BITS_V1, version == 0 ? 0 : ctrl);
+						bytes(in, scratch, aligned, version == 0 ? BITS_V0 : BITS_V1, ctrl);
 						System.arraycopy(scratch, 0, buffer, j * n, n);
 					}
 				}
 				int channel = version == 0 ? 0 : src[channelsOff + k / 4] & 0xFF;
-				switch (channel & 3) {
-					case 0 -> deltas(1, buffer, 0, transposed, k, n, vsize, last, k, 0);
-					case 1 -> deltas(2, buffer, 0, transposed, k, n, vsize, last, k, 0);
-					case 2 -> deltas(4, buffer, 0, transposed, k, n, vsize, last, k, (32 - (channel >> 4)) & 31);
-					default -> throw new IllegalStateException("channel");
+				if ((channel & 3) == 3) {
+					throw new IllegalStateException("channel");
 				}
+				deltas(1 << (channel & 3), buffer, transposed, k, n, vsize, last, (32 - (channel >> 4)) & 31);
 			}
 			System.arraycopy(transposed, 0, result, vo * vsize, n * vsize);
 			System.arraycopy(transposed, vsize * (n - 1), last, 0, vsize);
 			vo += n;
 		}
-		if (in.left() != tailPad) {
-			throw new IllegalStateException("meshopt tail size " + in.left() + " != " + tailPad);
+		if (src.length - in.p != tailPad) {
+			throw new IllegalStateException("meshopt tail size " + (src.length - in.p) + " != " + tailPad);
 		}
 		return result;
 	}
 
-	public static int[] decodeIndices(int count, byte[] src, int off, int len) {
-		if ((src[off] & 0xF0) != 0xE0) {
+	/** Triangle indices, coded against the edges and vertices used last. */
+	private static final class Indices {
+		final byte[] src;
+		int pos;
+		final int[] out;
+		int count;
+		final int[] edgeA = new int[16];
+		final int[] edgeB = new int[16];
+		int edges;
+		final int[] recent = new int[16];
+		int vertices;
+		/** The next vertex not used yet. */
+		int next;
+		/** The vertex read last as a difference. */
+		int last;
+
+		Indices(byte[] src, int pos, int[] out) {
+			this.src = src;
+			this.pos = pos;
+			this.out = out;
+		}
+
+		void triangle(int a, int b, int c) {
+			out[count++] = a;
+			out[count++] = b;
+			out[count++] = c;
+		}
+
+		void edge(int a, int b) {
+			edgeA[edges & 15] = a;
+			edgeB[edges & 15] = b;
+			edges++;
+		}
+
+		void used(int vertex) {
+			recent[vertices++ & 15] = vertex;
+		}
+
+		int recent(int back) {
+			return recent[(vertices - back) & 15];
+		}
+
+		int difference() {
+			last += zig(vbyte());
+			return last;
+		}
+
+		private int vbyte() {
+			int result = 0;
+			for (int shift = 0; shift < 35; shift += 7) {
+				int g = src[pos++] & 0xFF;
+				result |= (g & 127) << shift;
+				if (g < 128) {
+					break;
+				}
+			}
+			return result;
+		}
+	}
+
+	public static int[] decodeIndices(int count, byte[] src) {
+		if ((src[0] & 0xF0) != 0xE0) {
 			throw new IllegalStateException("bad meshopt index header");
 		}
-		int version = src[off] & 0x0F;
-		int[] edgeA = new int[16];
-		int[] edgeB = new int[16];
-		int[] vfifo = new int[16];
-		int eo = 0;
-		int vo = 0;
-		int next = 0;
-		int last = 0;
-		int fecmax = version >= 1 ? 13 : 15;
-		int codeStart = off + 1;
-		int dataStart = off + 1 + count / 3;
-		int dataEnd = off + len;
-		int safeEnd = dataEnd - 16;
-		int pos = dataStart;
-		int[] out = new int[count];
-		int o = 0;
-		int[] posRef = new int[1];
-		for (int t = codeStart; t < dataStart; t++) {
+		int fecmax = (src[0] & 0x0F) >= 1 ? 13 : 15;
+		int dataStart = 1 + count / 3;
+		int safeEnd = src.length - 16;
+		Indices in = new Indices(src, dataStart, new int[count]);
+		for (int t = 1; t < dataStart; t++) {
 			int codetri = src[t] & 0xFF;
 			if (codetri < 0xF0) {
-				int fe = codetri >> 4;
-				int idx = (eo - 1 - fe) & 15;
-				int a = edgeA[idx];
-				int b = edgeB[idx];
-				int c;
+				// an edge used before and one more vertex
+				int edge = (in.edges - 1 - (codetri >> 4)) & 15;
+				int a = in.edgeA[edge];
+				int b = in.edgeB[edge];
 				int fec = codetri & 15;
-				if (fec < fecmax) {
-					int cf = vfifo[(vo - 1 - fec) & 15];
-					c = fec == 0 ? next : cf;
-					boolean f0 = fec == 0;
-					if (f0) {
-						next++;
-					}
-					vfifo[vo] = c;
-					vo = (vo + (f0 ? 1 : 0)) & 15;
-				} else {
-					if (fec != 15) {
-						c = last + (fec * 2 - 27);
-					} else {
-						posRef[0] = pos;
-						c = last + zig(vbyte(src, posRef));
-						pos = posRef[0];
-					}
-					last = c;
-					vfifo[vo] = c;
-					vo = (vo + 1) & 15;
-				}
-				edgeA[eo] = c;
-				edgeB[eo] = b;
-				eo = (eo + 1) & 15;
-				edgeA[eo] = a;
-				edgeB[eo] = c;
-				eo = (eo + 1) & 15;
-				out[o++] = a;
-				out[o++] = b;
-				out[o++] = c;
-			} else if (codetri < 0xFE) {
-				int codeaux = src[safeEnd + (codetri & 15)] & 0xFF;
-				int feb = codeaux >> 4;
-				int fec = codeaux & 15;
-				int a = next++;
-				int bf = vfifo[(vo - feb) & 15];
-				int b = feb == 0 ? next : bf;
-				if (feb == 0) {
-					next++;
-				}
-				int cf = vfifo[(vo - fec) & 15];
-				int c = fec == 0 ? next : cf;
+				int c;
 				if (fec == 0) {
-					next++;
+					c = in.next++;
+				} else if (fec < fecmax) {
+					c = in.recent(1 + fec);
+				} else if (fec != 15) {
+					c = in.last += fec * 2 - 27;
+				} else {
+					c = in.difference();
 				}
-				out[o++] = a;
-				out[o++] = b;
-				out[o++] = c;
-				vfifo[vo] = a;
-				vo = (vo + 1) & 15;
-				vfifo[vo] = b;
-				vo = (vo + (feb == 0 ? 1 : 0)) & 15;
-				vfifo[vo] = c;
-				vo = (vo + (fec == 0 ? 1 : 0)) & 15;
-				edgeA[eo] = b;
-				edgeB[eo] = a;
-				eo = (eo + 1) & 15;
-				edgeA[eo] = c;
-				edgeB[eo] = b;
-				eo = (eo + 1) & 15;
-				edgeA[eo] = a;
-				edgeB[eo] = c;
-				eo = (eo + 1) & 15;
-			} else {
-				int codeaux = src[pos++] & 0xFF;
-				int fea = codetri == 0xFE ? 0 : 15;
-				int feb = codeaux >> 4;
-				int fec = codeaux & 15;
-				if (codeaux == 0) {
-					next = 0;
+				if (fec == 0 || fec >= fecmax) {
+					in.used(c);
 				}
-				int a = fea == 0 ? next++ : 0;
-				int b = feb == 0 ? next++ : vfifo[(vo - feb) & 15];
-				int c = fec == 0 ? next++ : vfifo[(vo - fec) & 15];
-				if (fea == 15) {
-					posRef[0] = pos;
-					last = a = last + zig(vbyte(src, posRef));
-					pos = posRef[0];
-				}
-				if (feb == 15) {
-					posRef[0] = pos;
-					last = b = last + zig(vbyte(src, posRef));
-					pos = posRef[0];
-				}
-				if (fec == 15) {
-					posRef[0] = pos;
-					last = c = last + zig(vbyte(src, posRef));
-					pos = posRef[0];
-				}
-				out[o++] = a;
-				out[o++] = b;
-				out[o++] = c;
-				vfifo[vo] = a;
-				vo = (vo + 1) & 15;
-				vfifo[vo] = b;
-				vo = (vo + ((feb == 0 || feb == 15) ? 1 : 0)) & 15;
-				vfifo[vo] = c;
-				vo = (vo + ((fec == 0 || fec == 15) ? 1 : 0)) & 15;
-				edgeA[eo] = b;
-				edgeB[eo] = a;
-				eo = (eo + 1) & 15;
-				edgeA[eo] = c;
-				edgeB[eo] = b;
-				eo = (eo + 1) & 15;
-				edgeA[eo] = a;
-				edgeB[eo] = c;
-				eo = (eo + 1) & 15;
+				in.edge(c, b);
+				in.edge(a, c);
+				in.triangle(a, b, c);
+				continue;
 			}
+			// three vertices; only the codes stored in line (0xFE, 0xFF) can have differences
+			boolean inline = codetri >= 0xFE;
+			int codeaux = src[inline ? in.pos++ : safeEnd + (codetri & 15)] & 0xFF;
+			int feb = codeaux >> 4;
+			int fec = codeaux & 15;
+			boolean newB = feb == 0 || inline && feb == 15;
+			boolean newC = fec == 0 || inline && fec == 15;
+			if (inline && codeaux == 0) {
+				in.next = 0;
+			}
+			int a = codetri == 0xFF ? in.difference() : in.next++;
+			int b = feb == 0 ? in.next++ : newB ? in.difference() : in.recent(feb);
+			int c = fec == 0 ? in.next++ : newC ? in.difference() : in.recent(fec);
+			in.triangle(a, b, c);
+			in.used(a);
+			if (newB) {
+				in.used(b);
+			}
+			if (newC) {
+				in.used(c);
+			}
+			in.edge(b, a);
+			in.edge(c, b);
+			in.edge(a, c);
 		}
-		if (pos != safeEnd) {
+		if (in.pos != safeEnd) {
 			throw new IllegalStateException("meshopt index data malformed");
 		}
-		return out;
-	}
-
-	private static int vbyte(byte[] d, int[] pos) {
-		int lead = d[pos[0]++] & 0xFF;
-		if (lead < 128) {
-			return lead;
-		}
-		int result = lead & 127;
-		int shift = 7;
-		for (int i = 0; i < 4; i++) {
-			int g = d[pos[0]++] & 0xFF;
-			result |= (g & 127) << shift;
-			shift += 7;
-			if (g < 128) {
-				break;
-			}
-		}
-		return result;
+		return in.out;
 	}
 
 	private static int zig(int v) {

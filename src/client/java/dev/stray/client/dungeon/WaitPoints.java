@@ -46,8 +46,7 @@ public final class WaitPoints {
 		/** Starts once the secret can be seen (a locked cage hides it), ends when the player leaves. */
 		void look(Minecraft mc) {
 			Vec3 eye = mc.player.getEyePosition();
-			double x = pos.getX() + 0.5 - eye.x, y = pos.getY() + 0.5 - eye.y, z = pos.getZ() + 0.5 - eye.z;
-			double far = Math.sqrt(x * x + y * y + z * z);
+			double far = Math.sqrt(pos.distToCenterSqr(eye));
 			held = far < (below ? DROP + 4 : bat ? 16 : held ? 8 : 6) && (held || bat || below || seen(mc, eye)); // below: held through the dig and the fall
 		}
 
@@ -81,7 +80,7 @@ public final class WaitPoints {
 
 	/** The point to aim at and click, or null while the route is held. */
 	public static BlockPos target() {
-		return RouteTools.recording() || RouteTools.pause() && (holding() || mining()) ? null : EtherwarpAim.target();
+		return RouteTools.recording() || RouteTools.Option.PAUSE.on() && (holding() || mining()) ? null : EtherwarpAim.target();
 	}
 
 	public static void clear() {

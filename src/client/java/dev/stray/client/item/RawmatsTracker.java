@@ -4,12 +4,12 @@ import dev.stray.client.util.Text;
 import dev.stray.client.config.StrayConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,10 +37,7 @@ public final class RawmatsTracker {
 		}
 
 		public float progress() {
-			if (need <= 0L) {
-				return 0f;
-			}
-			return Math.min(1f, have / (float) need);
+			return need <= 0L ? 0f : Math.min(1f, have / (float) need);
 		}
 	}
 
@@ -92,10 +89,9 @@ public final class RawmatsTracker {
 	public static void tick(Minecraft client) {
 		// Also without a goal: the counts of a session are only read once, so nothing may be missed.
 		ItemStorage.tick(client);
-		if (!tracking()) {
-			return;
+		if (tracking()) {
+			SkyblockProfileApi.tick(client);
 		}
-		SkyblockProfileApi.tick(client);
 	}
 
 	public static boolean tracking() {
@@ -142,11 +138,8 @@ public final class RawmatsTracker {
 		snapTick = Integer.MIN_VALUE;
 	}
 
-	public static String set(String query, long count) {
-		String id = SkyblockRecipes.normalize(query);
-		if (id.isBlank()) {
-			return "";
-		}
+	/** Tracks an item, by its normalized id. */
+	static void set(String id, long count) {
 		StrayConfig config = StrayConfig.get();
 		config.rawmatsMade = 0L;
 		config.rawmatsItemId = id;
@@ -155,7 +148,6 @@ public final class RawmatsTracker {
 		config.save();
 		snapTick = Integer.MIN_VALUE;
 		SkyblockProfileApi.load();
-		return id;
 	}
 
 	private static int snapTick = Integer.MIN_VALUE;
@@ -187,15 +179,12 @@ public final class RawmatsTracker {
 	}
 
 	private static Snapshot compute(String id, long count) {
-		SkyblockRecipes.load();
 		SkyblockRecipes.Expand expand = StrayConfig.get().rawmatsEnchanted
 			? SkyblockRecipes.Expand.ENCHANTED
 			: SkyblockRecipes.Expand.RAW;
-		Minecraft client = Minecraft.getInstance();
-		Player player = client.player;
-		Map<String, Long> owned = player == null ? Map.of() : ItemStorage.counts(player);
+		Map<String, Long> owned = ItemStorage.counts(Minecraft.getInstance().player);
 		String goal = upgradeGoal(id, count, owned);
-		Map<String, LinkedHashSet<String>> converted = new LinkedHashMap<>();
+		Map<String, Set<String>> converted = new LinkedHashMap<>();
 		Map<String, Long> need = new LinkedHashMap<>();
 		boolean recipe = SkyblockRecipes.has(goal);
 		long made = recipe && goal.equals(id) ? Math.min(count, StrayConfig.get().rawmatsMade) : 0L;
@@ -208,14 +197,14 @@ public final class RawmatsTracker {
 		if (need.isEmpty() && left > 0L) {
 			need.put(goal, left);
 		}
-		Map<String, List<String>> used = recipeMaterials(goal, left, owned, need, expand);
+		Map<String, Set<String>> used = recipeMaterials(goal, left, owned, need, expand);
 		List<Line> lines = new ArrayList<>();
 		for (Map.Entry<String, Long> entry : need.entrySet()) {
 			String leaf = entry.getKey();
 			lines.add(new Line(
 				leaf,
 				nameOf(leaf),
-				iconOf(leaf),
+				ForgeCraft.iconOf(leaf),
 				have.getOrDefault(leaf, 0L),
 				entry.getValue(),
 				noteOf(leaf, used.get(leaf), converted.get(leaf))
@@ -234,7 +223,7 @@ public final class RawmatsTracker {
 		return new Snapshot(
 			goal,
 			nameOf(goal),
-			iconOf(goal),
+			ForgeCraft.iconOf(goal),
 			List.copyOf(lines),
 			complete,
 			lines.size(),
@@ -257,20 +246,13 @@ public final class RawmatsTracker {
 			return id; // enough gems of a tier are a finished goal, not a start on the next tier
 		}
 		String current = id;
-		LinkedHashSet<String> seen = new LinkedHashSet<>();
+		Set<String> seen = new HashSet<>();
 		for (int step = 0; step < 8; step++) {
-			if (!seen.add(current) || ownedCount(owned, current) < count) {
-				break;
-			}
 			List<String> next = SkyblockRecipes.usedIn(current);
-			if (next.size() != 1) {
+			if (!seen.add(current) || next.size() != 1 || ownedCount(owned, current) < count) {
 				break;
 			}
-			String upgrade = next.get(0);
-			if (upgrade == null || upgrade.isBlank() || upgrade.equals(current)) {
-				break;
-			}
-			current = upgrade;
+			current = next.getFirst();
 		}
 		return current;
 	}
@@ -278,10 +260,7 @@ public final class RawmatsTracker {
 	private static long ownedCount(Map<String, Long> owned, String id) {
 		long total = 0L;
 		for (Map.Entry<String, Long> entry : owned.entrySet()) {
-			if (entry.getKey() == null || entry.getValue() == null || entry.getValue() <= 0L) {
-				continue;
-			}
-			if (countsAs(SkyblockRecipes.normalize(entry.getKey())).contains(id)) {
+			if (entry.getValue() > 0L && countsAs(SkyblockRecipes.normalize(entry.getKey())).contains(id)) {
 				total += entry.getValue();
 			}
 		}
@@ -301,19 +280,18 @@ public final class RawmatsTracker {
 		Map<String, Long> owned,
 		SkyblockRecipes.Expand expand,
 		Map<String, Long> need,
-		Map<String, LinkedHashSet<String>> converted
+		Map<String, Set<String>> converted
 	) {
 		Map<String, Long> pool = new HashMap<>();
 		for (Map.Entry<String, Long> entry : owned.entrySet()) {
-			if (entry.getKey() == null || entry.getValue() == null || entry.getValue() <= 0L) {
-				continue;
+			if (entry.getValue() > 0L) {
+				pool.merge(SkyblockRecipes.normalize(entry.getKey()), entry.getValue(), Long::sum);
 			}
-			pool.merge(SkyblockRecipes.normalize(entry.getKey()), entry.getValue(), Long::sum);
 		}
 		Map<String, Long> have = new HashMap<>();
 		Map<String, Long> spent = new LinkedHashMap<>();
 		SkyblockRecipes.collect(target, count, expand, (id, quantity) -> {
-			long taken = RawmatsTracker.take(pool, id, quantity);
+			long taken = take(pool, id, quantity);
 			if (taken > 0L) {
 				spent.merge(id, taken, Long::sum);
 			}
@@ -330,7 +308,7 @@ public final class RawmatsTracker {
 		Map<String, Long> need,
 		Map<String, Long> have,
 		SkyblockRecipes.Expand expand,
-		Map<String, LinkedHashSet<String>> converted
+		Map<String, Set<String>> converted
 	) {
 		Set<String> materials = Set.copyOf(need.keySet());
 		for (Map.Entry<String, Long> entry : spent.entrySet()) {
@@ -339,51 +317,37 @@ public final class RawmatsTracker {
 				continue;
 			}
 			Map<String, Long> leaves = SkyblockRecipes.expand(id, entry.getValue(), expand);
-			if (leaves.size() != 1) {
-				continue;
+			if (leaves.size() == 1) {
+				Map.Entry<String, Long> leaf = leaves.entrySet().iterator().next();
+				need.merge(leaf.getKey(), leaf.getValue(), Long::sum);
+				have.merge(leaf.getKey(), leaf.getValue(), Long::sum);
+				markConverted(converted, leaf.getKey(), id);
 			}
-			Map.Entry<String, Long> leaf = leaves.entrySet().iterator().next();
-			need.merge(leaf.getKey(), leaf.getValue(), Long::sum);
-			have.merge(leaf.getKey(), leaf.getValue(), Long::sum);
-			markConverted(converted, leaf.getKey(), id);
 		}
 	}
 
 	/** Spend {@code id} first, then starred and higher crimson tiers that count as it. */
 	private static long take(Map<String, Long> pool, String id, long quantity) {
-		if (quantity <= 0L || pool.isEmpty() || id == null || id.isBlank()) {
-			return 0L;
-		}
 		long got = spend(pool, id, quantity);
 		if (got >= quantity) {
 			return got;
 		}
-		List<String> keys = new ArrayList<>(pool.keySet());
-		for (String owned : keys) {
-			if (got >= quantity) {
-				break;
+		for (String owned : new ArrayList<>(pool.keySet())) {
+			if (got < quantity && countsAs(owned).contains(id)) {
+				got += spend(pool, owned, quantity - got);
 			}
-			if (owned.equals(id) || !countsAs(owned).contains(id)) {
-				continue;
-			}
-			got += spend(pool, owned, quantity - got);
 		}
 		return got;
 	}
 
 	private static long spend(Map<String, Long> pool, String id, long quantity) {
 		long have = pool.getOrDefault(id, 0L);
-		if (have <= 0L || quantity <= 0L) {
-			return 0L;
-		}
-		long use = Math.min(have, quantity);
-		long left = have - use;
-		if (left <= 0L) {
+		if (have <= quantity) {
 			pool.remove(id);
-		} else {
-			pool.put(id, left);
+			return have;
 		}
-		return use;
+		pool.put(id, have - quantity);
+		return quantity;
 	}
 
 	/**
@@ -398,27 +362,22 @@ public final class RawmatsTracker {
 		Map<String, Long> pool,
 		Map<String, Long> have,
 		SkyblockRecipes.Expand expand,
-		Map<String, LinkedHashSet<String>> converted
+		Map<String, Set<String>> converted
 	) {
 		boolean crafted = SkyblockRecipes.has(target);
 		Map<String, Long> leftover = new HashMap<>();
-		List<Map.Entry<String, Long>> entries = new ArrayList<>(pool.entrySet());
-		for (Map.Entry<String, Long> entry : entries) {
+		owned:
+		for (Map.Entry<String, Long> entry : pool.entrySet()) {
 			String id = entry.getKey();
 			long count = entry.getValue();
-			if (count <= 0L || crafted && sameItem(id, target)) {
+			if (crafted && sameItem(id, target)) {
 				continue;
 			}
-			boolean direct = false;
 			for (String match : countsAs(id)) {
 				if (need.containsKey(match)) {
 					have.merge(match, count, Long::sum);
-					direct = true;
-					break;
+					continue owned;
 				}
-			}
-			if (direct) {
-				continue;
 			}
 			Map<String, Long> leaves = SkyblockRecipes.has(id)
 				? SkyblockRecipes.expand(id, count, expand)
@@ -443,7 +402,7 @@ public final class RawmatsTracker {
 	 * Direct ingredients that still have to be crafted. A 355 you already own
 	 * is not listed, even when its materials overlap the plates for the 455.
 	 */
-	private static Map<String, List<String>> recipeMaterials(
+	private static Map<String, Set<String>> recipeMaterials(
 		String target,
 		long count,
 		Map<String, Long> owned,
@@ -451,94 +410,62 @@ public final class RawmatsTracker {
 		SkyblockRecipes.Expand expand
 	) {
 		SkyblockRecipes.Recipe recipe = SkyblockRecipes.get(target);
-		if (recipe == null || recipe.ingredients().isEmpty()) {
+		if (recipe == null) {
 			return Map.of();
 		}
-		long output = Math.max(1L, recipe.output());
-		long crafts = count <= 0L ? 0L : (count + output - 1L) / output;
-		Map<String, LinkedHashSet<String>> used = new LinkedHashMap<>();
+		long crafts = Math.max(1L, Math.ceilDiv(count, recipe.output()));
+		Map<String, Set<String>> used = new HashMap<>();
 		for (Map.Entry<String, Long> ingredient : recipe.ingredients().entrySet()) {
 			String id = ingredient.getKey();
-			if (need.containsKey(id)) {
+			if (need.containsKey(id) || ownedCount(owned, id) >= ingredient.getValue() * crafts) {
 				continue;
 			}
-			long required = ingredient.getValue() * Math.max(1L, crafts);
-			if (ownedCount(owned, id) >= required) {
-				continue;
-			}
-			Map<String, Long> leaves = SkyblockRecipes.expand(id, 1L, expand);
-			for (String leaf : leaves.keySet()) {
-				if (need.containsKey(leaf) && !leaf.equals(id)) {
+			for (String leaf : SkyblockRecipes.expand(id, 1L, expand).keySet()) {
+				if (need.containsKey(leaf)) {
 					used.computeIfAbsent(leaf, key -> new LinkedHashSet<>()).add(id);
 				}
 			}
 		}
-		if (used.isEmpty()) {
-			return Map.of();
-		}
-		Map<String, List<String>> out = new LinkedHashMap<>();
-		for (Map.Entry<String, LinkedHashSet<String>> entry : used.entrySet()) {
-			out.put(entry.getKey(), List.copyOf(entry.getValue()));
-		}
-		return out;
+		return used;
 	}
 
-	private static String noteOf(String leaf, List<String> used, Set<String> converted) {
+	private static String noteOf(String leaf, Set<String> used, Set<String> converted) {
 		List<String> recipe = distinctOthers(leaf, used);
 		if (!recipe.isEmpty()) {
 			return "Used in " + joinNames(recipe);
 		}
 		List<String> from = distinctOthers(leaf, converted);
-		if (!from.isEmpty()) {
-			return "from " + joinNames(from);
-		}
-		return "";
+		return from.isEmpty() ? "" : "from " + joinNames(from);
 	}
 
-	private static List<String> distinctOthers(String leaf, Iterable<String> ids) {
-		if (ids == null) {
-			return List.of();
-		}
+	private static List<String> distinctOthers(String leaf, Set<String> ids) {
 		List<String> out = new ArrayList<>();
-		for (String id : ids) {
-			if (id == null || id.isBlank() || sameItem(id, leaf) || out.contains(id)) {
-				continue;
+		if (ids != null) {
+			for (String id : ids) {
+				if (!sameItem(id, leaf)) {
+					out.add(id);
+				}
 			}
-			out.add(id);
 		}
 		return out;
 	}
 
 	private static String joinNames(List<String> ids) {
-		int shown = Math.min(ids.size(), 2);
-		StringBuilder out = new StringBuilder();
-		for (int i = 0; i < shown; i++) {
-			if (i > 0) {
-				out.append(", ");
-			}
-			out.append(nameOf(ids.get(i)));
-		}
-		if (ids.size() > shown) {
-			out.append(" +").append(ids.size() - shown);
-		}
-		return out.toString();
+		String first = nameOf(ids.getFirst());
+		return ids.size() == 1 ? first : first + ", " + nameOf(ids.get(1)) + (ids.size() > 2 ? " +" + (ids.size() - 2) : "");
 	}
 
-	private static void markConverted(Map<String, LinkedHashSet<String>> converted, String leaf, String source) {
-		if (converted == null || source == null || sameItem(source, leaf)) {
-			return;
+	private static void markConverted(Map<String, Set<String>> converted, String leaf, String source) {
+		if (!sameItem(source, leaf)) {
+			converted.computeIfAbsent(leaf, key -> new LinkedHashSet<>()).add(source);
 		}
-		converted.computeIfAbsent(leaf, key -> new LinkedHashSet<>()).add(source);
 	}
 
 	/** True when {@code id} is a raw ingredient of a needed compact, e.g. cobble → enchanted cobble. */
 	private static boolean ingredientOfNeed(String id, Map<String, Long> need) {
 		for (String leaf : need.keySet()) {
 			SkyblockRecipes.Recipe recipe = SkyblockRecipes.get(leaf);
-			if (recipe == null) {
-				continue;
-			}
-			if (recipe.ingredients().size() == 1 && recipe.ingredients().containsKey(id)) {
+			if (recipe != null && recipe.ingredients().size() == 1 && recipe.ingredients().containsKey(id)) {
 				return true;
 			}
 		}
@@ -549,23 +476,19 @@ public final class RawmatsTracker {
 		Map<String, Long> need,
 		Map<String, Long> leftover,
 		Map<String, Long> have,
-		Map<String, LinkedHashSet<String>> converted
+		Map<String, Set<String>> converted
 	) {
 		for (String leaf : need.keySet()) {
 			SkyblockRecipes.Recipe recipe = SkyblockRecipes.get(leaf);
-			if (recipe == null || recipe.ingredients().isEmpty()) {
+			if (recipe == null) {
 				continue;
 			}
 			long crafts = Long.MAX_VALUE;
 			for (Map.Entry<String, Long> ingredient : recipe.ingredients().entrySet()) {
-				if (need.containsKey(ingredient.getKey())) {
-					crafts = 0L;
-					break;
-				}
-				long avail = leftover.getOrDefault(ingredient.getKey(), 0L);
+				long avail = need.containsKey(ingredient.getKey()) ? 0L : leftover.getOrDefault(ingredient.getKey(), 0L);
 				crafts = Math.min(crafts, avail / ingredient.getValue());
 			}
-			if (crafts <= 0L || crafts == Long.MAX_VALUE) {
+			if (crafts <= 0L) {
 				continue;
 			}
 			have.merge(leaf, crafts * recipe.output(), Long::sum);
@@ -577,9 +500,6 @@ public final class RawmatsTracker {
 	}
 
 	private static boolean sameItem(String left, String right) {
-		if (left.equals(right)) {
-			return true;
-		}
 		return stripStar(left).equals(stripStar(right));
 	}
 
@@ -591,15 +511,14 @@ public final class RawmatsTracker {
 			out.add(star);
 		}
 		for (int i = 0; i < CRIMSON.length; i++) {
-			if (!id.startsWith(CRIMSON[i])) {
-				continue;
+			if (id.startsWith(CRIMSON[i])) {
+				String rest = id.substring(CRIMSON[i].length());
+				for (int j = 0; j < i; j++) {
+					out.add(CRIMSON[j] + rest);
+				}
+				out.add(rest);
+				break;
 			}
-			String rest = id.substring(CRIMSON[i].length());
-			for (int j = 0; j < i; j++) {
-				out.add(CRIMSON[j] + rest);
-			}
-			out.add(rest);
-			break;
 		}
 		return out;
 	}
@@ -614,29 +533,13 @@ public final class RawmatsTracker {
 			return entry.name();
 		}
 		String pretty = id.replace('_', ' ').toLowerCase(Locale.ROOT);
-		if (pretty.isEmpty()) {
-			return id;
-		}
 		StringBuilder out = new StringBuilder(pretty.length());
 		boolean cap = true;
 		for (int i = 0; i < pretty.length(); i++) {
 			char c = pretty.charAt(i);
-			if (cap && c >= 'a' && c <= 'z') {
-				out.append((char) (c - 32));
-				cap = false;
-			} else {
-				out.append(c);
-				cap = c == ' ';
-			}
+			out.append(cap && c >= 'a' && c <= 'z' ? (char) (c - 32) : c);
+			cap = c == ' ';
 		}
 		return out.toString();
-	}
-
-	private static ItemStack iconOf(String id) {
-		ItemIds.Preview preview = ItemIds.resolve("sb:" + id);
-		if (preview.stack() != null && !preview.stack().isEmpty()) {
-			return preview.stack();
-		}
-		return ItemIds.resolve("minecraft:" + id.toLowerCase(Locale.ROOT)).stack();
 	}
 }

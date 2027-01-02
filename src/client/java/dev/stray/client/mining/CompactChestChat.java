@@ -1,8 +1,8 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Style;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -97,14 +98,23 @@ public final class CompactChestChat {
 			return;
 		}
 		// The powder is the headline reward; without any, the first reward.
-		String gain = null;
+		Component gain = null;
 		int powder = 0;
 		boolean junkOnly = true;
 		for (Component reward : rewards) {
 			String text = Text.strip(reward.getString()).trim();
 			Matcher pm = POWDER.matcher(text);
 			if (pm.matches()) {
-				powder += pm.group(2) == null ? 1 : Integer.parseInt(pm.group(2).replace(",", ""));
+				String amount = pm.group(2) == null ? "1" : pm.group(2);
+				powder += Integer.parseInt(amount.replace(",", ""));
+				String color = switch (pm.group(1)) {
+					case "Gemstone" -> "§d";
+					case "Mithril" -> "§2";
+					default -> "§b";
+				};
+				if (gain == null) {
+					gain = Component.literal(color + "+" + amount + " " + pm.group(1) + " Powder");
+				}
 			} else if (!JUNK.matcher(text).matches()) {
 				junkOnly = false;
 			}
@@ -114,35 +124,17 @@ public final class CompactChestChat {
 			BUFFER.clear();
 			return;
 		}
-		for (Component reward : rewards) {
-			Matcher m = POWDER.matcher(Text.strip(reward.getString()).trim());
-			if (m.matches()) {
-				String color = switch (m.group(1)) {
-					case "Gemstone" -> "§d";
-					case "Mithril" -> "§2";
-					default -> "§b";
-				};
-				gain = color + "+" + (m.group(2) == null ? "1" : m.group(2)) + " " + m.group(1) + " Powder";
-				break;
-			}
-		}
 		MutableComponent hover = Component.literal(headline.replace("!", "")).append(Component.literal("\n"));
 		for (Component reward : rewards) {
 			hover.append(Component.literal("\n")).append(trimmed(reward));
 		}
-		MutableComponent line = Component.literal(headline + " ");
-		if (gain != null) {
-			line.append(Component.literal(gain));
-		} else {
-			line.append(trimmed(rewards.get(0)));
-		}
+		MutableComponent line = Component.literal(headline + " ").append(gain != null ? gain : trimmed(rewards.getFirst()));
 		int others = rewards.size() - 1;
 		if (others > 0) {
 			line.append(Component.literal(" §8(+" + others + " more)"));
 		}
-		Component shown = line.withStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(hover)));
 		BUFFER.clear();
-		add(shown);
+		Chat.tell(line.withStyle(Style.EMPTY.withHoverEvent(new HoverEvent.ShowText(hover))));
 	}
 
 	/** A reward line without the four-space indent. */
@@ -155,24 +147,15 @@ public final class CompactChestChat {
 				leading[0] = false;
 				out.append(Component.literal(text).withStyle(style));
 			}
-			return java.util.Optional.empty();
+			return Optional.empty();
 		}, Style.EMPTY);
 		return out;
 	}
 
 	private static void flushOriginal() {
 		open = false;
-		List<Component> lines = new ArrayList<>(BUFFER);
+		List<Component> lines = List.copyOf(BUFFER);
 		BUFFER.clear();
-		for (Component line : lines) {
-			add(line);
-		}
-	}
-
-	private static void add(Component line) {
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(line);
-		}
+		lines.forEach(Chat::tell);
 	}
 }

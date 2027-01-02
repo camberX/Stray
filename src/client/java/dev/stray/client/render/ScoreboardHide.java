@@ -73,9 +73,7 @@ public final class ScoreboardHide {
 			// The link closes the sidebar, with or without an empty line above it.
 			boolean link = LINES[1].matcher(line).matches();
 			out[i] = section && !link || single(line, hide);
-			if (!out[i]) {
-				gap = false;
-			}
+			gap &= out[i];
 		}
 		if (gap && lastGap >= 0) {
 			out[lastGap] = true;

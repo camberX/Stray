@@ -10,7 +10,11 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Shows a configured title when a configured snippet appears in chat.
@@ -24,39 +28,35 @@ public final class CustomTitle {
 	}
 
 	public static void onChat(Component message) {
-		if (message == null) {
-			return;
-		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.customTitleEnabled || config.customTitles == null) {
+		if (message == null || !config.customTitleEnabled || config.customTitles == null) {
 			return;
 		}
-		String hay = message.getString();
-		if (hay == null || hay.isBlank()) {
+		String raw = message.getString();
+		if (raw.isBlank()) {
 			return;
 		}
-		hay = ChatFormatting.stripFormatting(hay).toLowerCase(Locale.ROOT);
+		String hay = ChatFormatting.stripFormatting(raw).toLowerCase(Locale.ROOT);
 		for (StrayConfig.CustomTitleRule rule : config.customTitles) {
 			if (rule == null || rule.title == null || rule.title.isBlank()) {
 				continue;
 			}
 			String needle = needle(rule.trigger);
-			if (needle.isEmpty() || !hay.contains(needle)) {
-				continue;
+			if (!needle.isEmpty() && hay.contains(needle)) {
+				StrayTitle.show(parse(rule.title), Component.empty(), 5000);
+				return;
 			}
-			show(rule.title);
-			return;
 		}
 	}
 
 	public static int open() {
 		Minecraft client = Minecraft.getInstance();
 		client.execute(() -> {
-			if (client.gui.screen() instanceof CustomTitleScreen) {
-				client.gui.screen().onClose();
-				return;
+			if (client.gui.screen() instanceof CustomTitleScreen open) {
+				open.onClose();
+			} else {
+				client.gui.setScreen(new CustomTitleScreen(client.gui.screen()));
 			}
-			client.gui.setScreen(new CustomTitleScreen(client.gui.screen()));
 		});
 		return Command.SINGLE_SUCCESS;
 	}
@@ -69,36 +69,28 @@ public final class CustomTitle {
 		}
 		StrayConfig config = StrayConfig.get();
 		normalize(config);
-		String key = key(trigger);
-		if (editingIndex >= 0 && editingIndex < config.customTitles.size()) {
-			for (int i = 0; i < config.customTitles.size(); i++) {
-				if (i != editingIndex && key.equals(key(config.customTitles.get(i).trigger))) {
-					config.customTitles.get(i).title = title;
+		boolean editing = editingIndex >= 0 && editingIndex < config.customTitles.size();
+		String key = needle(trigger);
+		for (int i = 0; i < config.customTitles.size(); i++) {
+			StrayConfig.CustomTitleRule same = config.customTitles.get(i);
+			if (i != editingIndex && key.equals(needle(same.trigger))) {
+				same.title = title;
+				if (editing) {
 					config.customTitles.remove(editingIndex);
-					config.save();
-					return true;
 				}
-			}
-			StrayConfig.CustomTitleRule row = config.customTitles.get(editingIndex);
-			row.trigger = trigger;
-			row.title = title;
-			config.save();
-			return true;
-		}
-		for (StrayConfig.CustomTitleRule row : config.customTitles) {
-			if (key.equals(key(row.trigger))) {
-				row.title = title;
 				config.save();
 				return true;
 			}
 		}
-		if (config.customTitles.size() >= MAX) {
+		if (!editing && config.customTitles.size() >= MAX) {
 			return false;
 		}
-		StrayConfig.CustomTitleRule row = new StrayConfig.CustomTitleRule();
+		StrayConfig.CustomTitleRule row = editing ? config.customTitles.get(editingIndex) : new StrayConfig.CustomTitleRule();
 		row.trigger = trigger;
 		row.title = title;
-		config.customTitles.add(row);
+		if (!editing) {
+			config.customTitles.add(row);
+		}
 		config.save();
 		return true;
 	}
@@ -115,8 +107,8 @@ public final class CustomTitle {
 	}
 
 	public static void normalize(StrayConfig config) {
-		java.util.List<StrayConfig.CustomTitleRule> next = new ArrayList<>();
-		java.util.Set<String> seen = new java.util.HashSet<>();
+		List<StrayConfig.CustomTitleRule> next = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
 		if (config.customTitles != null) {
 			for (StrayConfig.CustomTitleRule row : config.customTitles) {
 				if (row == null) {
@@ -124,10 +116,7 @@ public final class CustomTitle {
 				}
 				String trigger = clip(row.trigger);
 				String title = clip(row.title);
-				if (trigger.isEmpty() || title.isEmpty()) {
-					continue;
-				}
-				if (!seen.add(key(trigger))) {
+				if (trigger.isEmpty() || title.isEmpty() || !seen.add(needle(trigger))) {
 					continue;
 				}
 				row.trigger = trigger;
@@ -141,17 +130,6 @@ public final class CustomTitle {
 		config.customTitles = next;
 	}
 
-	private static void show(String title) {
-		Minecraft client = Minecraft.getInstance();
-		if (client == null) {
-			return;
-		}
-		if (client.gui == null) {
-			return;
-		}
-		dev.stray.client.hud.StrayTitle.show(parse(title), Component.empty(), 100 * 50);
-	}
-
 	private static String needle(String trigger) {
 		if (trigger == null) {
 			return "";
@@ -162,14 +140,7 @@ public final class CustomTitle {
 
 	private static String clip(String raw) {
 		String value = raw == null ? "" : raw.replace('\n', ' ').replace('\r', ' ').trim();
-		if (value.length() > MAX_TEXT) {
-			value = value.substring(0, MAX_TEXT);
-		}
-		return value;
-	}
-
-	private static String key(String trigger) {
-		return needle(trigger);
+		return value.length() > MAX_TEXT ? value.substring(0, MAX_TEXT) : value;
 	}
 
 	public static Component parse(String raw) {
@@ -212,20 +183,15 @@ public final class CustomTitle {
 	}
 
 	private static void flush(MutableComponent root, StringBuilder buffer, Style style) {
-		if (buffer.isEmpty()) {
-			return;
+		if (!buffer.isEmpty()) {
+			root.append(Component.literal(buffer.toString()).withStyle(style));
+			buffer.setLength(0);
 		}
-		root.append(Component.literal(buffer.toString()).withStyle(style));
-		buffer.setLength(0);
 	}
 
 	private static Integer hex(String text) {
 		for (int i = 0; i < text.length(); i++) {
-			char c = text.charAt(i);
-			boolean digit = c >= '0' && c <= '9';
-			boolean lower = c >= 'a' && c <= 'f';
-			boolean upper = c >= 'A' && c <= 'F';
-			if (!digit && !lower && !upper) {
+			if (!HexFormat.isHexDigit(text.charAt(i))) {
 				return null;
 			}
 		}

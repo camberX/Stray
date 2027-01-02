@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
 import net.minecraft.util.Util;
 
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Fills missing artist/cover from iTunes, then Deezer, then MusicBrainz.
@@ -41,41 +43,27 @@ final class TrackLookup {
 	}
 
 	static NowPlaying enrich(NowPlaying track) {
-		if (track == null || !track.present()) {
-			return track == null ? NowPlaying.none() : track;
-		}
-		if (NowPlaying.companionSource(track.source()) || track.youtubeMusic()) {
+		if (!track.present() || NowPlaying.companionSource(track.source()) || track.youtubeMusic()) {
 			return track;
 		}
 		boolean needArtist = NowPlaying.placeholder(track.artist())
 			|| NowPlaying.sameName(track.artist(), track.album());
-		boolean needCover = !track.hasCover();
-		boolean needDuration = track.durationMs() <= 0L;
-		if (!needArtist && !needCover && !needDuration) {
+		if (!needArtist && track.hasCover() && track.durationMs() > 0L) {
 			return track;
 		}
-		String key = key(track.title(), track.artist(), track.album());
-		Hit hit = CACHE.get(key);
-		if (hit == null) {
-			request(key, track.title(), track.artist(), track.album());
-			return track;
-		}
-		if (!hit.usable()) {
-			return track;
-		}
-		return track.withCatalog(hit.title, hit.artist, hit.album, hit.cover, hit.durationMs);
+		ensure(track.title(), track.artist(), track.album());
+		Hit hit = peek(track.title(), track.album());
+		return hit.usable() ? track.withCatalog(hit) : track;
 	}
 
-	static Hit peek(String title, String artist, String album) {
-		Hit hit = CACHE.get(key(title, artist, album));
-		return hit == null ? Hit.NONE : hit;
+	/** What has been found for a track so far. */
+	static Hit peek(String title, String album) {
+		return CACHE.getOrDefault(key(title, album), Hit.NONE);
 	}
 
+	/** Starts looking a track up unless that is done, running or was refused a moment ago. */
 	static void ensure(String title, String artist, String album) {
-		request(key(title, artist, album), title, artist, album);
-	}
-
-	private static void request(String key, String title, String artist, String album) {
+		String key = key(title, album);
 		if (CACHE.containsKey(key)) {
 			return;
 		}
@@ -103,46 +91,29 @@ final class TrackLookup {
 
 	private static Hit search(String title, String artist, String album) {
 		String rawPerson = safe(artist);
-		final String person = NowPlaying.placeholder(rawPerson) || NowPlaying.sameName(rawPerson, album)
-			? ""
-			: rawPerson;
-		boolean limited = false;
-		Hit hit = trySource(() -> youtubeMusic(title, person, album));
-		if (hit.usable()) {
-			return hit;
+		String person = NowPlaying.placeholder(rawPerson) || NowPlaying.sameName(rawPerson, album) ? "" : rawPerson;
+		List<Supplier<Hit>> sources = List.of(
+			() -> youtubeMusic(title, person, album),
+			() -> itunes(title, person),
+			() -> deezer(title, person),
+			() -> musicbrainz(title, person)
+		);
+		Hit fallback = Hit.NONE;
+		for (Supplier<Hit> source : sources) {
+			try {
+				Hit hit = source.get();
+				if (hit.usable()) {
+					return hit;
+				}
+				if (hit.retry()) {
+					fallback = Hit.RETRY;
+				}
+			} catch (LimitedException limited) {
+				fallback = Hit.RETRY;
+			} catch (Exception ignored) {
+			}
 		}
-		limited |= hit.retry();
-		hit = trySource(() -> itunes(title, person));
-		if (hit.usable()) {
-			return hit;
-		}
-		limited |= hit.retry();
-		hit = trySource(() -> deezer(title, person));
-		if (hit.usable()) {
-			return hit;
-		}
-		limited |= hit.retry();
-		hit = trySource(() -> musicbrainz(title, person));
-		if (hit.usable()) {
-			return hit;
-		}
-		limited |= hit.retry();
-		return limited ? Hit.RETRY : Hit.NONE;
-	}
-
-	private static Hit trySource(Source source) {
-		try {
-			return source.lookup();
-		} catch (LimitedException limited) {
-			return Hit.RETRY;
-		} catch (Exception exception) {
-			return Hit.NONE;
-		}
-	}
-
-	@FunctionalInterface
-	private interface Source {
-		Hit lookup();
+		return fallback;
 	}
 
 	private static Hit youtubeMusic(String title, String artist, String album) {
@@ -160,10 +131,12 @@ final class TrackLookup {
 		payload.add("context", context);
 		payload.addProperty("query", query);
 		payload.addProperty("params", YTM_SONGS);
-		String body = post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", payload.toString());
-		JsonObject root = JsonParser.parseString(body).getAsJsonObject();
 		List<JsonObject> items = new ArrayList<>();
-		collectRenderers(root, items);
+		collectRenderers(send(request("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", 10, BROWSER_UA)
+			.header("Content-Type", "application/json")
+			.header("Origin", "https://music.youtube.com")
+			.header("Referer", "https://music.youtube.com/")
+			.POST(HttpRequest.BodyPublishers.ofString(payload.toString()))), items);
 		Hit best = Hit.NONE;
 		for (JsonObject item : items) {
 			String rowTitle = flexText(item, 0);
@@ -191,26 +164,23 @@ final class TrackLookup {
 				continue;
 			}
 			String videoId = findVideoId(item);
-			String art = videoId.isEmpty() ? "" : "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
 			int score = matchScore(rowTitle, rowArtist, title, artist);
-			if (!safe(album).isBlank() && NowPlaying.titlesClose(rowAlbum, album)) {
+			if (NowPlaying.titlesClose(rowAlbum, album)) {
 				score += 4;
 			}
-			if (score > best.score && !art.isBlank()) {
-				best = new Hit(rowTitle, rowArtist, rowAlbum, art, score, rowDuration);
+			if (score > best.score && !videoId.isEmpty()) {
+				best = new Hit(rowTitle, rowArtist, rowAlbum, "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg", score, rowDuration);
 			}
 		}
-		return best.usable() ? best : Hit.NONE;
+		return best;
 	}
 
 	private static void collectRenderers(JsonElement el, List<JsonObject> out) {
-		if (el == null || el.isJsonNull()) {
-			return;
-		}
 		if (el.isJsonObject()) {
 			JsonObject object = el.getAsJsonObject();
-			if (object.has("musicResponsiveListItemRenderer") && object.get("musicResponsiveListItemRenderer").isJsonObject()) {
-				out.add(object.getAsJsonObject("musicResponsiveListItemRenderer"));
+			JsonObject item = Json.object(object, "musicResponsiveListItemRenderer");
+			if (item != null) {
+				out.add(item);
 			}
 			for (var entry : object.entrySet()) {
 				collectRenderers(entry.getValue(), out);
@@ -223,48 +193,29 @@ final class TrackLookup {
 	}
 
 	private static String flexText(JsonObject item, int index) {
-		if (item == null || !item.has("flexColumns") || !item.get("flexColumns").isJsonArray()) {
-			return "";
-		}
-		JsonArray cols = item.getAsJsonArray("flexColumns");
-		if (index < 0 || index >= cols.size() || !cols.get(index).isJsonObject()) {
+		JsonArray cols = Json.array(item, "flexColumns");
+		if (cols == null || index >= cols.size() || !cols.get(index).isJsonObject()) {
 			return "";
 		}
 		JsonObject col = cols.get(index).getAsJsonObject();
 		if (col.has("musicResponsiveListItemFlexColumnRenderer")) {
 			col = col.getAsJsonObject("musicResponsiveListItemFlexColumnRenderer");
 		}
-		return runs(col);
-	}
-
-	private static String runs(JsonObject object) {
-		if (object == null) {
-			return "";
-		}
-		JsonObject text = object.has("text") && object.get("text").isJsonObject() ? object.getAsJsonObject("text") : object;
-		if (!text.has("runs") || !text.get("runs").isJsonArray()) {
-			return "";
-		}
+		JsonObject text = Json.object(col, "text");
+		JsonArray runs = Json.array(text == null ? col : text, "runs");
 		StringBuilder out = new StringBuilder();
-		for (JsonElement el : text.getAsJsonArray("runs")) {
-			if (el.isJsonObject() && el.getAsJsonObject().has("text") && el.getAsJsonObject().get("text").isJsonPrimitive()) {
-				out.append(el.getAsJsonObject().get("text").getAsString());
-			}
+		for (JsonObject run : objects(runs)) {
+			out.append(Json.string(run, "text"));
 		}
 		return out.toString().trim();
 	}
 
 	private static String findVideoId(JsonElement el) {
-		if (el == null || el.isJsonNull()) {
-			return "";
-		}
 		if (el.isJsonObject()) {
 			JsonObject object = el.getAsJsonObject();
-			if (object.has("videoId") && object.get("videoId").isJsonPrimitive()) {
-				String id = object.get("videoId").getAsString().trim();
-				if (id.matches("[A-Za-z0-9_-]{11}")) {
-					return id;
-				}
+			String id = Json.string(object, "videoId").trim();
+			if (id.matches("[A-Za-z0-9_-]{11}")) {
+				return id;
 			}
 			for (var entry : object.entrySet()) {
 				String found = findVideoId(entry.getValue());
@@ -288,20 +239,24 @@ final class TrackLookup {
 		if (query.length() < 3) {
 			return Hit.NONE;
 		}
-		String body = get("https://api.deezer.com/search?limit=8&q=" + encode(query));
-		JsonObject root = JsonParser.parseString(body).getAsJsonObject();
-		if (root.has("error") && root.get("error").isJsonObject()) {
-			JsonObject error = root.getAsJsonObject("error");
-			int code = error.has("code") && error.get("code").isJsonPrimitive() ? error.get("code").getAsInt() : 0;
-			if (code == 4 || code == 700) {
-				return Hit.RETRY;
-			}
-			return Hit.NONE;
+		JsonObject root = get("https://api.deezer.com/search?limit=8&q=" + encode(query));
+		JsonObject error = Json.object(root, "error");
+		if (error != null) {
+			double code = Json.num(error, "code");
+			return code == 4 || code == 700 ? Hit.RETRY : Hit.NONE;
 		}
-		if (!root.has("data") || !root.get("data").isJsonArray()) {
-			return Hit.NONE;
+		Hit best = Hit.NONE;
+		for (JsonObject row : objects(Json.array(root, "data"))) {
+			JsonObject album = Json.object(row, "album");
+			best = better(best, title, artist,
+				text(row, "title", "title_short"),
+				text(Json.object(row, "artist"), "name"),
+				text(album, "title"),
+				text(album, "cover_medium", "cover_big", "cover"),
+				CompanionNowPlaying.secondsToMs(Json.num(row, "duration"))
+			);
 		}
-		return best(root.getAsJsonArray("data"), title, artist, true);
+		return best;
 	}
 
 	private static Hit itunes(String title, String artist) {
@@ -309,12 +264,18 @@ final class TrackLookup {
 		if (query.length() < 3) {
 			return Hit.NONE;
 		}
-		String body = get("https://itunes.apple.com/search?entity=song&media=music&limit=8&term=" + encode(query));
-		JsonObject root = JsonParser.parseString(body).getAsJsonObject();
-		if (!root.has("results") || !root.get("results").isJsonArray()) {
-			return Hit.NONE;
+		JsonObject root = get("https://itunes.apple.com/search?entity=song&media=music&limit=8&term=" + encode(query));
+		Hit best = Hit.NONE;
+		for (JsonObject row : objects(Json.array(root, "results"))) {
+			best = better(best, title, artist,
+				text(row, "trackName", "collectionName"),
+				text(row, "artistName"),
+				text(row, "collectionName"),
+				text(row, "artworkUrl100", "artworkUrl60").replace("100x100bb", "300x300bb").replace("60x60bb", "300x300bb"),
+				millis(row, "trackTimeMillis")
+			);
 		}
-		return best(root.getAsJsonArray("results"), title, artist, false);
+		return best;
 	}
 
 	private static Hit musicbrainz(String title, String artist) {
@@ -327,73 +288,36 @@ final class TrackLookup {
 		if (!person.isBlank()) {
 			q += " AND artist:\"" + person + "\"";
 		}
-		String body = get("https://musicbrainz.org/ws/2/recording/?limit=5&fmt=json&query=" + encode(q));
-		JsonObject root = JsonParser.parseString(body).getAsJsonObject();
-		if (!root.has("recordings") || !root.get("recordings").isJsonArray()) {
-			return Hit.NONE;
-		}
+		JsonObject root = get("https://musicbrainz.org/ws/2/recording/?limit=5&fmt=json&query=" + encode(q));
 		Hit best = Hit.NONE;
-		for (JsonElement el : root.getAsJsonArray("recordings")) {
-			if (!el.isJsonObject()) {
-				continue;
-			}
-			JsonObject row = el.getAsJsonObject();
-			String rowTitle = text(row, "title");
-			String rowArtist = creditName(row);
+		for (JsonObject row : objects(Json.array(root, "recordings"))) {
 			String cover = releaseCover(row);
-			if (cover.isBlank()) {
-				continue;
-			}
-			int score = matchScore(rowTitle, rowArtist, title, artist);
-			if (score > best.score) {
-				best = new Hit(rowTitle, rowArtist, "", cover, score, numberMs(row, "length"));
+			if (!cover.isBlank()) {
+				best = better(best, title, artist, text(row, "title"), creditName(row), "", cover, millis(row, "length"));
 			}
 		}
-		return best.usable() ? best : Hit.NONE;
+		return best;
 	}
 
 	private static String query(String title, String artist) {
 		return (safe(title) + " " + safe(artist)).trim();
 	}
 
-	private static Hit best(JsonArray results, String title, String artist, boolean deezer) {
-		Hit best = Hit.NONE;
-		for (JsonElement el : results) {
-			if (!el.isJsonObject()) {
-				continue;
-			}
-			JsonObject row = el.getAsJsonObject();
-			String rowTitle;
-			String rowArtist;
-			String rowAlbum;
-			String art;
-			long durationMs;
-			if (deezer) {
-				rowTitle = text(row, "title", "title_short");
-				rowArtist = nested(row, "artist", "name");
-				rowAlbum = nested(row, "album", "title");
-				art = Text.firstNonBlank(
-					nested(row, "album", "cover_medium"),
-					nested(row, "album", "cover_big"),
-					nested(row, "album", "cover")
-				);
-				durationMs = secondsField(row, "duration");
-			} else {
-				rowTitle = text(row, "trackName", "collectionName");
-				rowArtist = text(row, "artistName");
-				rowAlbum = text(row, "collectionName");
-				art = text(row, "artworkUrl100", "artworkUrl60");
-				if (!art.isBlank()) {
-					art = art.replace("100x100bb", "300x300bb").replace("60x60bb", "300x300bb");
-				}
-				durationMs = numberMs(row, "trackTimeMillis");
-			}
-			int score = matchScore(rowTitle, rowArtist, title, artist);
-			if (score > best.score) {
-				best = new Hit(rowTitle, rowArtist, rowAlbum, art, score, durationMs);
+	/** The better match for the wanted title and artist: the best one so far or a new row. */
+	private static Hit better(Hit best, String title, String artist, String rowTitle, String rowArtist, String rowAlbum, String cover, long durationMs) {
+		int score = matchScore(rowTitle, rowArtist, title, artist);
+		return score > best.score ? new Hit(rowTitle, rowArtist, rowAlbum, cover, score, durationMs) : best;
+	}
+
+	/** The objects in a list, none when it is null. */
+	private static List<JsonObject> objects(JsonArray array) {
+		List<JsonObject> out = new ArrayList<>();
+		for (JsonElement el : array == null ? new JsonArray() : array) {
+			if (el.isJsonObject()) {
+				out.add(el.getAsJsonObject());
 			}
 		}
-		return best.usable() ? best : Hit.NONE;
+		return out;
 	}
 
 	private static int matchScore(String rowTitle, String rowArtist, String title, String artist) {
@@ -405,48 +329,36 @@ final class TrackLookup {
 			return 0;
 		}
 		int score = 0;
-		if (!t.isEmpty() && (rt.equals(t) || rt.contains(t) || t.contains(rt))) {
+		if (overlap(rt, t)) {
 			score += 4;
 		}
-		if (!a.isEmpty() && (ra.equals(a) || ra.contains(a) || a.contains(ra))) {
+		if (overlap(ra, a)) {
 			score += 4;
 		}
-		if (!t.isEmpty() && (ra.equals(t) || ra.contains(t) || t.contains(ra))) {
+		if (overlap(ra, t)) {
 			score += 3;
 		}
-		if (!a.isEmpty() && (rt.equals(a) || rt.contains(a) || a.contains(rt))) {
+		if (overlap(rt, a)) {
 			score += 3;
 		}
-		if (a.isEmpty() && !t.isEmpty() && (rt.contains(t) || t.contains(rt) || ra.contains(t))) {
+		if (a.isEmpty() && (overlap(rt, t) || !t.isEmpty() && ra.contains(t))) {
 			score += 2;
 		}
 		return score;
 	}
 
-	private static String key(String title, String artist, String album) {
+	/** Whether the wanted text is in the found one or the other way round. */
+	private static boolean overlap(String found, String wanted) {
+		return !wanted.isEmpty() && (found.contains(wanted) || wanted.contains(found));
+	}
+
+	private static String key(String title, String album) {
 		return norm(title) + "|" + norm(album);
 	}
 
-	private static String nested(JsonObject row, String objectKey, String field) {
-		if (row == null || !row.has(objectKey) || !row.get(objectKey).isJsonObject()) {
-			return "";
-		}
-		return text(row.getAsJsonObject(objectKey), field);
-	}
-
 	private static String creditName(JsonObject recording) {
-		if (recording == null || !recording.has("artist-credit") || !recording.get("artist-credit").isJsonArray()) {
-			return "";
-		}
-		for (JsonElement el : recording.getAsJsonArray("artist-credit")) {
-			if (!el.isJsonObject()) {
-				continue;
-			}
-			JsonObject credit = el.getAsJsonObject();
-			String name = text(credit, "name");
-			if (name.isBlank()) {
-				name = nested(credit, "artist", "name");
-			}
+		for (JsonObject credit : objects(Json.array(recording, "artist-credit"))) {
+			String name = Text.firstNonBlank(text(credit, "name"), text(Json.object(credit, "artist"), "name"));
 			if (!name.isBlank()) {
 				return name;
 			}
@@ -455,14 +367,8 @@ final class TrackLookup {
 	}
 
 	private static String releaseCover(JsonObject recording) {
-		if (recording == null || !recording.has("releases") || !recording.get("releases").isJsonArray()) {
-			return "";
-		}
-		for (JsonElement el : recording.getAsJsonArray("releases")) {
-			if (!el.isJsonObject()) {
-				continue;
-			}
-			String id = text(el.getAsJsonObject(), "id");
+		for (JsonObject release : objects(Json.array(recording, "releases"))) {
+			String id = text(release, "id");
 			if (!id.isBlank()) {
 				return "https://coverartarchive.org/release/" + id + "/front-250";
 			}
@@ -470,15 +376,10 @@ final class TrackLookup {
 		return "";
 	}
 
-	private static String text(JsonObject json, String... keys) {
-		if (json == null) {
-			return "";
-		}
+	/** The first of these keys that holds some text, trimmed; "" when none does. */
+	static String text(JsonObject json, String... keys) {
 		for (String key : keys) {
-			if (!json.has(key) || json.get(key).isJsonNull() || !json.get(key).isJsonPrimitive()) {
-				continue;
-			}
-			String value = json.get(key).getAsString().trim();
+			String value = Json.string(json, key).trim();
 			if (!value.isBlank()) {
 				return value;
 			}
@@ -486,64 +387,29 @@ final class TrackLookup {
 		return "";
 	}
 
-	private static String get(String url) {
+	private static JsonObject get(String url) {
+		return send(request(url, 8, url.contains("musicbrainz.org") ? APP_UA : BROWSER_UA).GET());
+	}
+
+	private static HttpRequest.Builder request(String url, int seconds, String userAgent) {
+		return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(seconds)).header("User-Agent", userAgent);
+	}
+
+	private static JsonObject send(HttpRequest.Builder request) {
+		HttpResponse<String> response;
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-				.timeout(Duration.ofSeconds(8))
-				.header("User-Agent", userAgent(url))
-				.GET()
-				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			int code = response.statusCode();
-			if (code == 429 || code == 503) {
-				throw new LimitedException();
-			}
-			if (code < 200 || code >= 300) {
-				throw new IllegalStateException("HTTP " + code);
-			}
-			return response.body();
-		} catch (LimitedException limited) {
-			throw limited;
-		} catch (IllegalStateException illegal) {
-			throw illegal;
+			response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
 		} catch (Exception exception) {
 			throw new LimitedException();
 		}
-	}
-
-	private static String post(String url, String json) {
-		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-				.timeout(Duration.ofSeconds(10))
-				.header("User-Agent", BROWSER_UA)
-				.header("Content-Type", "application/json")
-				.header("Origin", "https://music.youtube.com")
-				.header("Referer", "https://music.youtube.com/")
-				.POST(HttpRequest.BodyPublishers.ofString(json))
-				.build();
-			HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-			int code = response.statusCode();
-			if (code == 429 || code == 503) {
-				throw new LimitedException();
-			}
-			if (code < 200 || code >= 300) {
-				throw new IllegalStateException("HTTP " + code);
-			}
-			return response.body();
-		} catch (LimitedException limited) {
-			throw limited;
-		} catch (IllegalStateException illegal) {
-			throw illegal;
-		} catch (Exception exception) {
+		int code = response.statusCode();
+		if (code == 429 || code == 503) {
 			throw new LimitedException();
 		}
-	}
-
-	private static String userAgent(String url) {
-		if (url.contains("musicbrainz.org") || url.contains("coverartarchive.org")) {
-			return APP_UA;
+		if (code < 200 || code >= 300) {
+			throw new IllegalStateException("HTTP " + code);
 		}
-		return BROWSER_UA;
+		return JsonParser.parseString(response.body()).getAsJsonObject();
 	}
 
 	private static String encode(String value) {
@@ -551,61 +417,30 @@ final class TrackLookup {
 	}
 
 	private static String norm(String value) {
-		if (value == null) {
-			return "";
-		}
-		return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
+		return safe(value).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();
 	}
 
 	private static String safe(String value) {
-		return value == null ? "" : value.trim();
+		return NowPlaying.nullToEmpty(value).trim();
 	}
 
 	private static long parseClockMs(String value) {
-		if (value == null || !value.matches("\\d+:\\d{2}(:\\d{2})?")) {
+		if (!value.matches("\\d+:\\d{2}(:\\d{2})?")) {
 			return 0L;
 		}
-		String[] parts = value.split(":");
+		long seconds = 0L;
 		try {
-			if (parts.length == 2) {
-				return (Long.parseLong(parts[0]) * 60L + Long.parseLong(parts[1])) * 1000L;
-			}
-			if (parts.length == 3) {
-				return (Long.parseLong(parts[0]) * 3600L + Long.parseLong(parts[1]) * 60L + Long.parseLong(parts[2])) * 1000L;
+			for (String part : value.split(":")) {
+				seconds = seconds * 60L + Long.parseLong(part);
 			}
 		} catch (NumberFormatException ignored) {
+			return 0L;
 		}
-		return 0L;
+		return seconds * 1000L;
 	}
 
-	private static long numberMs(JsonObject json, String key) {
-		if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()) {
-			return 0L;
-		}
-		try {
-			long value = json.get(key).getAsLong();
-			return value > 0L ? value : 0L;
-		} catch (Exception exception) {
-			return 0L;
-		}
-	}
-
-	private static long secondsField(JsonObject json, String key) {
-		if (json == null || !json.has(key) || !json.get(key).isJsonPrimitive()) {
-			return 0L;
-		}
-		try {
-			double value = json.get(key).getAsDouble();
-			if (value <= 0d) {
-				return 0L;
-			}
-			if (value >= 10_000d) {
-				return Math.round(value);
-			}
-			return Math.round(value * 1000.0);
-		} catch (Exception exception) {
-			return 0L;
-		}
+	private static long millis(JsonObject json, String key) {
+		return Math.max(0L, (long) Json.num(json, key));
 	}
 
 	record Hit(String title, String artist, String album, String cover, int score, long durationMs) {

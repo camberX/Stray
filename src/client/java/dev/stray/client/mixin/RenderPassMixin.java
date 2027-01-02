@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.stray.client.mining.FocusMode;
 import dev.stray.client.render.StrayUniforms;
 import dev.stray.client.visual.CustomFog;
+import dev.stray.client.visual.Monochrome;
 import dev.stray.client.visual.WorldTint;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -33,7 +34,7 @@ public abstract class RenderPassMixin {
 		}
 		FocusMode.bind();
 		WorldTint.bind();
-		dev.stray.client.visual.Monochrome.bind();
+		Monochrome.bind();
 		CustomFog.bind();
 		((RenderPass) (Object) this).setUniform("StrayBlock", StrayUniforms.upload());
 	}

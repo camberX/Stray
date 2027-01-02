@@ -7,7 +7,7 @@ import dev.stray.client.dungeon.PartyFinderStats.Pet;
 import dev.stray.client.dungeon.PartyFinderStats.Shard;
 import dev.stray.client.dungeon.PartyFinderStats.Stat;
 import dev.stray.client.mixin.ChatComponentAccessor;
-import dev.stray.client.profile.ProfileViewer;
+import dev.stray.client.profile.ProfileViewer.SlotItem;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -71,7 +71,7 @@ final class PartyStatsChat {
 		int[] fade = fade();
 
 		List<Component> out = new ArrayList<>();
-		MutableComponent title = Component.empty().append(head(data)).append(" ").append(gradient(data.shownName(), fade[0], fade[1], true));
+		MutableComponent title = Component.empty().append(head(data)).append(" ").append(gradient(data.shownName(), fade[0], fade[1]));
 		out.add(ruled(font, title, width, fade[1]));
 
 		MutableComponent about = Component.empty();
@@ -205,7 +205,7 @@ final class PartyStatsChat {
 			}
 			first = false;
 			// The name shows the first piece's tooltip, each piece has its own behind it.
-			ProfileViewer.SlotItem lead = set.pieces().getFirst();
+			SlotItem lead = set.pieces().getFirst();
 			cell.append(hover(text(set.name(), PartyFinderStats.rarity(lead)), tooltip(lead)));
 			if (set.stars() > 0) {
 				cell.append(text(" " + "✪".repeat(Math.min(5, set.stars())), GOLD));
@@ -214,7 +214,7 @@ final class PartyStatsChat {
 				}
 			}
 			for (int i = 1; i < set.pieces().size(); i++) {
-				ProfileViewer.SlotItem piece = set.pieces().get(i);
+				SlotItem piece = set.pieces().get(i);
 				cell.append(hover(text((i == 1 ? " " : "") + "▪", PartyFinderStats.rarity(piece)), tooltip(piece)));
 			}
 		}
@@ -238,11 +238,11 @@ final class PartyStatsChat {
 		return shard.level() > 0 ? shard.color() : DIM;
 	}
 
-	private static Component tooltip(ProfileViewer.SlotItem piece) {
-		MutableComponent out = PartyFinderStats.legacy(piece.name() == null || piece.name().isBlank() ? PartyFinderStats.pretty(piece.id()) : piece.name(), null);
+	private static Component tooltip(SlotItem piece) {
+		MutableComponent out = PartyFinderStats.legacy(piece.name() == null || piece.name().isBlank() ? PartyFinderStats.pretty(piece.id()) : piece.name());
 		if (piece.lore() != null) {
 			for (String row : piece.lore()) {
-				out.append("\n").append(PartyFinderStats.legacy(row, null));
+				out.append("\n").append(PartyFinderStats.legacy(row));
 			}
 		}
 		return out;
@@ -300,11 +300,11 @@ final class PartyStatsChat {
 		return Component.object(new PlayerSprite(profile, true));
 	}
 
-	private static MutableComponent gradient(String value, int from, int to, boolean bold) {
+	private static MutableComponent gradient(String value, int from, int to) {
 		MutableComponent out = Component.empty();
 		for (int i = 0; i < value.length(); i++) {
 			int rgb = Theme.mix(from, to, i / (float) Math.max(1, value.length() - 1)) & 0xFFFFFF;
-			out.append(Component.literal(value.substring(i, i + 1)).setStyle(Style.EMPTY.withColor(rgb).withBold(bold)));
+			out.append(bold(value.substring(i, i + 1), rgb));
 		}
 		return out;
 	}

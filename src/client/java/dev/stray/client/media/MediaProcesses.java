@@ -8,7 +8,8 @@ final class MediaProcesses {
 	private MediaProcesses() {
 	}
 
-	static String run(String[] command, int timeoutMs) {
+	/** What a program prints, null when it fails or takes too long. */
+	static String run(int timeoutMs, String... command) {
 		try {
 			Process process = new ProcessBuilder(command)
 				.redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -21,10 +22,7 @@ final class MediaProcesses {
 				process.destroyForcibly();
 				return null;
 			}
-			if (process.exitValue() != 0) {
-				return null;
-			}
-			return out;
+			return process.exitValue() == 0 ? out : null;
 		} catch (Exception exception) {
 			return null;
 		}

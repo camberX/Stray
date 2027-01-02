@@ -2,6 +2,7 @@ package dev.stray.client.chat;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mixin.ChatComponentAccessor;
+import dev.stray.client.util.Text;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
@@ -54,7 +55,7 @@ public final class ChatStacker {
 		if (!config.chatStack || message == null) {
 			return message;
 		}
-		String clean = clean(message.getString()).trim();
+		String clean = Text.strip(message.getString()).trim();
 		if (clean.isEmpty() || isDivider(clean)) {
 			return message;
 		}
@@ -62,12 +63,8 @@ public final class ChatStacker {
 		tracking = true;
 		long now = System.currentTimeMillis();
 		Entry entry = ENTRIES.get(currentHash);
-		if (entry == null || now - entry.lastSeen > stackMillis(config)) {
-			ENTRIES.put(currentHash, new Entry(1, now));
-			return message;
-		}
-		if (!delete(chat, currentHash, config.chatStackConsecutive)) {
-			ENTRIES.put(currentHash, new Entry(1, now));
+		if (entry == null || now - entry.lastSeen > stackMillis(config) || !delete(chat, currentHash, config.chatStackConsecutive)) {
+			ENTRIES.put(currentHash, new Entry(now));
 			return message;
 		}
 		entry.count++;
@@ -109,7 +106,7 @@ public final class ChatStacker {
 	}
 
 	private static long stackMillis(StrayConfig config) {
-		return Math.max(1, Math.min(120, config.chatStackSeconds)) * 1000L;
+		return Math.clamp(config.chatStackSeconds, 1, 120) * 1000L;
 	}
 
 	private static boolean delete(ChatComponent chat, int hash, boolean consecutive) {
@@ -126,10 +123,9 @@ public final class ChatStacker {
 				removed = true;
 				all.remove(index);
 				index--;
-				if (index < 0 || index >= all.size()) {
-					continue;
+				if (index >= 0 && index < all.size()) {
+					index = removeDividers(all, index, message);
 				}
-				index = removeDividers(all, index, message);
 			} else if (consecutive) {
 				break;
 			}
@@ -140,20 +136,22 @@ public final class ChatStacker {
 		return removed;
 	}
 
-	/** Removes a divider line right next to a removed message when it came within 2 ticks of it. */
+	/** Removes the divider lines right next to a removed message; returns the index to go on from. */
 	private static int removeDividers(List<GuiMessage> all, int index, GuiMessage removed) {
-		GuiMessage before = all.get(index);
-		if (isDivider(clean(before.content().getString())) && Math.abs(removed.addedTime() - before.addedTime()) <= 2) {
-			all.remove(index);
-		}
+		removeDivider(all, index, removed);
 		if (index >= all.size()) {
 			return index;
 		}
-		GuiMessage after = all.get(index);
-		if (isDivider(clean(after.content().getString())) && Math.abs(removed.addedTime() - after.addedTime()) <= 2) {
+		removeDivider(all, index, removed);
+		return index - 1;
+	}
+
+	/** Removes the line at {@code index} when it's a divider that came within 2 ticks of the removed message. */
+	private static void removeDivider(List<GuiMessage> all, int index, GuiMessage removed) {
+		GuiMessage line = all.get(index);
+		if (isDivider(Text.strip(line.content().getString())) && Math.abs(removed.addedTime() - line.addedTime()) <= 2) {
 			all.remove(index);
 		}
-		return index - 1;
 	}
 
 	private static int hash(Component component) {
@@ -191,16 +189,11 @@ public final class ChatStacker {
 		return true;
 	}
 
-	private static String clean(String text) {
-		return text.replaceAll("(?i)\u00A7.", "");
-	}
-
 	private static final class Entry {
-		int count;
+		int count = 1;
 		long lastSeen;
 
-		Entry(int count, long lastSeen) {
-			this.count = count;
+		Entry(long lastSeen) {
 			this.lastSeen = lastSeen;
 		}
 	}

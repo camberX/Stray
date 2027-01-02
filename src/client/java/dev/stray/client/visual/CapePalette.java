@@ -19,16 +19,14 @@ final class CapePalette {
 	/** {@code pixels}: opaque, or 0 for see-through. */
 	static BufferedImage index(int[] pixels, int width, int height) {
 		int[] count = new int[CELLS];
-		long[] red = new long[CELLS];
-		long[] green = new long[CELLS];
-		long[] blue = new long[CELLS];
+		long[][] sums = new long[3][CELLS];
 		for (int color : pixels) {
 			if (color != 0) {
 				int cell = cell(color);
 				count[cell]++;
-				red[cell] += color >> 16 & 255;
-				green[cell] += color >> 8 & 255;
-				blue[cell] += color & 255;
+				for (int c = 0; c < 3; c++) {
+					sums[c][cell] += color >> 16 - 8 * c & 255;
+				}
 			}
 		}
 		int used = 0;
@@ -54,35 +52,28 @@ final class CapePalette {
 			boxes.add(new Box(cells, middle, widest.to, count));
 		}
 
-		byte[] r = new byte[256];
-		byte[] g = new byte[256];
-		byte[] b = new byte[256];
+		byte[][] rgb = new byte[3][256];
 		byte[] a = new byte[256];
 		Arrays.fill(a, 0, CLEAR, (byte) 255);
 		byte[] lookup = new byte[CELLS];
 		for (int i = 0; i < boxes.size(); i++) {
 			Box box = boxes.get(i);
-			long rs = 0;
-			long gs = 0;
-			long bs = 0;
-			long n = 0;
-			for (int c = box.from; c < box.to; c++) {
-				int cell = cells[c];
-				rs += red[cell];
-				gs += green[cell];
-				bs += blue[cell];
-				n += count[cell];
-				lookup[cell] = (byte) i;
+			for (int c = 0; c < 3; c++) {
+				long sum = 0;
+				for (int at = box.from; at < box.to; at++) {
+					sum += sums[c][cells[at]];
+				}
+				rgb[c][i] = (byte) (sum / box.pixels);
 			}
-			r[i] = (byte) (rs / n);
-			g[i] = (byte) (gs / n);
-			b[i] = (byte) (bs / n);
+			for (int at = box.from; at < box.to; at++) {
+				lookup[cells[at]] = (byte) i;
+			}
 		}
 		byte[] out = new byte[pixels.length];
 		for (int i = 0; i < pixels.length; i++) {
 			out[i] = pixels[i] == 0 ? (byte) CLEAR : lookup[cell(pixels[i])];
 		}
-		BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_INDEXED, new IndexColorModel(8, 256, r, g, b, a));
+		BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_BYTE_INDEXED, new IndexColorModel(8, 256, rgb[0], rgb[1], rgb[2], a));
 		image.getRaster().setDataElements(0, 0, width, height, out);
 		return image;
 	}
@@ -95,6 +86,7 @@ final class CapePalette {
 	private static final class Box {
 		final int from;
 		final int to;
+		final long pixels;
 		/** Pixels in it times how far its colours spread: what is worth splitting next. */
 		final long weight;
 		private final int shift;
@@ -104,7 +96,6 @@ final class CapePalette {
 			this.to = to;
 			int widest = -1;
 			int axis = 0;
-			long pixels = 0;
 			for (int s = 0; s <= 10; s += 5) {
 				int low = 31;
 				int high = 0;
@@ -118,9 +109,11 @@ final class CapePalette {
 					axis = s;
 				}
 			}
+			long total = 0;
 			for (int i = from; i < to; i++) {
-				pixels += count[cells[i]];
+				total += count[cells[i]];
 			}
+			pixels = total;
 			shift = axis;
 			weight = pixels * widest;
 		}
@@ -128,22 +121,20 @@ final class CapePalette {
 		/** Sorts the cells along the widest channel and returns where half of the pixels are. */
 		int split(int[] cells, int[] count) {
 			long[] keys = new long[to - from];
-			long total = 0;
 			for (int i = from; i < to; i++) {
 				keys[i - from] = (long) (cells[i] >> shift & 31) << 32 | cells[i];
-				total += count[cells[i]];
 			}
 			Arrays.sort(keys);
 			long seen = 0;
 			int middle = 0;
 			for (int i = 0; i < keys.length; i++) {
 				cells[from + i] = (int) keys[i];
-				if (seen * 2 < total) {
+				if (seen * 2 < pixels) {
 					middle = i + 1;
 				}
 				seen += count[cells[from + i]];
 			}
-			return from + Math.max(1, Math.min(keys.length - 1, middle));
+			return from + Math.clamp(middle, 1, keys.length - 1);
 		}
 	}
 }

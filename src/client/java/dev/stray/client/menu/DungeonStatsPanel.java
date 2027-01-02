@@ -25,10 +25,8 @@ public final class DungeonStatsPanel {
 	private static final int PAD = 6;
 	private static final int ROW = 11;
 
-	private record Hit(float x, float y, float w, float h, Runnable run) {
-		private boolean at(double mx, double my) {
-			return mx >= x && mx < x + w && my >= y && my < y + h;
-		}
+	/** Something to click in a panel beside a menu; {@link dev.stray.client.mining.HotmPlan}'s uses the same ones. */
+	public record Hit(float x, float y, float w, float h, Runnable run) {
 	}
 
 	private static final List<Hit> hits = new ArrayList<>();
@@ -91,12 +89,12 @@ public final class DungeonStatsPanel {
 		int c3 = in0 + inner;
 		hits.clear();
 
-		GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		GuiDraw.small(graphics, font, "Speed in dungeons", in0, y + 5, Theme.ACCENT);
 		int at = y + 18;
 		int half = (inner - 4) / 2;
 		int floorAt = Math.floorMod(config.dungeonStatsFloor, DungeonStats.FLOORS.length);
-		field(graphics, font, in0, at, inner, DungeonStats.FLOORS[floorAt], mouseX, mouseY);
+		field(graphics, font, hits, in0, at, inner, DungeonStats.FLOORS[floorAt], open, mouseX, mouseY, () -> open = !open);
 		int menuY = at + 14;
 		at += 17;
 
@@ -131,13 +129,13 @@ public final class DungeonStatsPanel {
 		}
 
 		if (open) {
-			menu(graphics, font, in0, menuY, inner, DungeonStats.FLOORS, floorAt, mouseX, mouseY, i -> config.dungeonStatsFloor = i);
+			menu(graphics, font, hits, in0, menuY, inner, DungeonStats.FLOORS, floorAt, mouseX, mouseY, i -> config.dungeonStatsFloor = i, () -> open = false);
 		}
 	}
 
 	private static void wisdom(int level) {
 		StrayConfig config = StrayConfig.get();
-		config.dungeonStatsWisdom = Math.max(0, Math.min(60, level));
+		config.dungeonStatsWisdom = Math.clamp(level, 0, 60);
 		config.save();
 	}
 
@@ -145,41 +143,39 @@ public final class DungeonStatsPanel {
 		return Double.isNaN(value) ? "?" : String.format(Locale.ROOT, "%,d", Math.round(value)) + (least ? "+" : "");
 	}
 
-	private static void right(GuiGraphicsExtractor graphics, Font font, String text, float end, float textY, int color) {
-		GuiDraw.small(graphics, font, text, end - GuiDraw.smallWidth(font, text), textY, color);
-	}
-
 	private static void tile(GuiGraphicsExtractor graphics, Font font, int tileX, int tileY, int width, String label, double speed, boolean least) {
-		GuiDraw.panel(graphics, tileX, tileY, width, 29, 3, Theme.HUD_CARD, Theme.HUD_LINE);
+		GuiDraw.roundedFine(graphics, tileX, tileY, width, 29, 3, Theme.HUD_CARD);
 		GuiDraw.small(graphics, font, ContainerValue.fit(font, label, width - 8), tileX + 5, tileY + 4, Theme.MUTED);
 		GuiDraw.menu(graphics, font, value(speed, least), tileX + 5, tileY + 15, Theme.TEXT);
 		if (speed >= in.cap()) {
-			right(graphics, font, "cap", tileX + width - 5, tileY + 17, Theme.ACCENT);
+			GuiDraw.small(graphics, font, "cap", tileX + width - 5 - GuiDraw.smallWidth(font, "cap"), tileY + 17, Theme.ACCENT);
 		}
 	}
 
-	private static void field(GuiGraphicsExtractor graphics, Font font, int fieldX, int fieldY, int width, String text, int mouseX, int mouseY) {
+	/** A dropdown without its choices. */
+	public static void field(GuiGraphicsExtractor graphics, Font font, List<Hit> hits, int fieldX, int fieldY, int width, String text, boolean open, int mouseX, int mouseY, Runnable toggle) {
 		boolean over = GuiDraw.hovered(mouseX, mouseY, fieldX, fieldY, width, 13);
-		GuiDraw.panel(graphics, fieldX, fieldY, width, 13, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, open ? Theme.ACCENT : Theme.HUD_LINE);
+		GuiDraw.roundedFine(graphics, fieldX, fieldY, width, 13, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD);
 		GuiDraw.small(graphics, font, ContainerValue.fit(font, text, width - 18), fieldX + 5, fieldY + 3, Theme.TEXT);
 		float cx = fieldX + width - 8;
 		float cy = fieldY + 6;
-		GuiDraw.polyline(graphics, new float[]{cx - 2.5f, cy - 1, cx, cy + 1.5f, cx + 2.5f, cy - 1}, 3, 1, Theme.MUTED);
-		hits.add(new Hit(fieldX, fieldY, width, 13, () -> open = !open));
+		GuiDraw.polyline(graphics, new float[]{cx - 2.5f, cy - 1, cx, cy + 1.5f, cx + 2.5f, cy - 1}, 3, 1, Theme.MUTED, true);
+		hits.add(new Hit(fieldX, fieldY, width, 13, toggle));
 	}
 
-	private static void menu(GuiGraphicsExtractor graphics, Font font, int menuX, int menuY, int width, String[] names, int selected, int mouseX, int mouseY, IntConsumer pick) {
-		GuiDraw.panel(graphics, menuX, menuY, width, names.length * 12 + 4, 3, Theme.WINDOW_SOLID | 0xFF000000, Theme.ACCENT);
+	/** The choices of an open dropdown. */
+	public static void menu(GuiGraphicsExtractor graphics, Font font, List<Hit> hits, int menuX, int menuY, int width, String[] names, int selected, int mouseX, int mouseY, IntConsumer pick, Runnable close) {
+		GuiDraw.roundedFine(graphics, menuX, menuY, width, names.length * 12 + 4, 3, Theme.WINDOW_SOLID | 0xFF000000);
 		List<Hit> items = new ArrayList<>();
 		for (int i = 0; i < names.length; i++) {
 			int index = i;
 			int itemY = menuY + 2 + i * 12;
 			boolean over = GuiDraw.hovered(mouseX, mouseY, menuX, itemY, width, 12);
-			GuiDraw.small(graphics, font, names[i], menuX + 5, itemY + 3, i == selected ? Theme.ACCENT : over ? Theme.TEXT : Theme.MUTED);
+			GuiDraw.small(graphics, font, ContainerValue.fit(font, names[i], width - 10), menuX + 5, itemY + 3, i == selected ? Theme.ACCENT : over ? Theme.TEXT : Theme.MUTED);
 			items.add(new Hit(menuX, itemY, width, 12, () -> {
 				pick.accept(index);
 				StrayConfig.get().save();
-				open = false;
+				close.run();
 			}));
 		}
 		hits.addAll(0, items); // on top of what it covers
@@ -187,7 +183,7 @@ public final class DungeonStatsPanel {
 
 	private static void step(GuiGraphicsExtractor graphics, Font font, int stepX, int stepY, String sign, int mouseX, int mouseY, Runnable run) {
 		boolean over = GuiDraw.hovered(mouseX, mouseY, stepX, stepY, 10, 10);
-		GuiDraw.panel(graphics, stepX, stepY, 10, 10, 2, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, over ? Theme.ACCENT : Theme.HUD_LINE);
+		GuiDraw.roundedFine(graphics, stepX, stepY, 10, 10, 2, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD);
 		GuiDraw.small(graphics, font, sign, stepX + 5 - GuiDraw.smallWidth(font, sign) / 2f, stepY + 1, over ? Theme.TEXT : Theme.MUTED);
 		hits.add(new Hit(stepX, stepY, 10, 10, run));
 	}
@@ -195,21 +191,29 @@ public final class DungeonStatsPanel {
 	// ------------------------------------------------------------------ mouse
 
 	private static boolean over(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
-		return w > 0 && applies(screen) && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+		return w > 0 && applies(screen) && StorageOverlay.in(mouseX, mouseY, x, y, w, h);
+	}
+
+	/** Runs what lies under the mouse; false when nothing does. */
+	public static boolean click(List<Hit> hits, MouseButtonEvent event) {
+		for (Hit hit : List.copyOf(hits)) {
+			if (event.x() >= hit.x && event.x() < hit.x + hit.w && event.y() >= hit.y && event.y() < hit.y + hit.h) {
+				hit.run.run();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** The panel lies outside the menu: a click that isn't taken here would throw the held item. */
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
 		pressed = over(screen, event.x(), event.y());
 		if (pressed && MouseButtons.left(event)) {
-			for (Hit hit : List.copyOf(hits)) {
-				if (hit.at(event.x(), event.y())) {
-					hit.run.run();
-					nextUpdate = 0;
-					return true;
-				}
+			if (click(hits, event)) {
+				nextUpdate = 0;
+			} else {
+				open = false;
 			}
-			open = false;
 		}
 		return pressed;
 	}

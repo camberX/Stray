@@ -3,6 +3,7 @@ package dev.stray.client.value;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.stray.Stray;
 
 import java.net.URI;
@@ -43,22 +44,20 @@ public final class LowestBins {
 	}
 
 	private static void load() {
-		long next = RETRY_MS;
 		boolean ok = false;
 		try (HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(8)).build()) {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(20)).header("User-Agent", "Stray").GET().build();
+			HttpRequest request = HttpRequest.newBuilder(URI.create(URL)).timeout(Duration.ofSeconds(20)).header("User-Agent", "Stray").build();
 			HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
 			if (response.statusCode() == 200) {
 				JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
 				Map<String, Double> read = new HashMap<>(root.size() * 2);
 				for (Map.Entry<String, JsonElement> entry : root.entrySet()) {
-					if (entry.getValue().isJsonPrimitive() && entry.getValue().getAsJsonPrimitive().isNumber() && entry.getValue().getAsDouble() > 0) {
-						read.put(entry.getKey(), entry.getValue().getAsDouble());
+					if (entry.getValue() instanceof JsonPrimitive price && price.isNumber() && price.getAsDouble() > 0) {
+						read.put(entry.getKey(), price.getAsDouble());
 					}
 				}
 				if (!read.isEmpty()) {
 					prices = Map.copyOf(read);
-					next = REFRESH_MS;
 					ok = true;
 				}
 			}
@@ -66,7 +65,7 @@ public final class LowestBins {
 			Stray.LOGGER.warn("Lowest BINs could not be loaded", e);
 		} finally {
 			failed = !ok;
-			nextLoad = System.currentTimeMillis() + next;
+			nextLoad = System.currentTimeMillis() + (ok ? REFRESH_MS : RETRY_MS);
 			loading = false;
 		}
 	}

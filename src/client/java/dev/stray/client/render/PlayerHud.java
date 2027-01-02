@@ -4,7 +4,6 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.hud.PlayerStats;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.ui.MenuFont;
-import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -14,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
+import java.util.Arrays;
 import java.util.Locale;
 
 /**
@@ -56,7 +56,10 @@ public final class PlayerHud {
 	}
 
 	private static final Stat[] STATS = Stat.values();
-	public static final String[] LABELS = java.util.Arrays.stream(STATS).map(stat -> stat.label).toArray(String[]::new);
+	/** Beside the hotbar, from the bottom up. */
+	private static final Stat[] LEFT = {Stat.HEALTH, Stat.DEFENSE, Stat.EFFECTIVE, Stat.VITALITY};
+	private static final Stat[] RIGHT = {Stat.MANA, Stat.OVERFLOW, Stat.SPEED, Stat.STACKS};
+	public static final String[] LABELS = Arrays.stream(STATS).map(stat -> stat.label).toArray(String[]::new);
 
 	/** What the player HUD can hide, in the bit order of {@code playerHudHide}. */
 	public static final String[] HIDE = {"Stats in the action bar", "Hearts", "Absorption hearts", "Armor", "Food", "Air bubbles"};
@@ -105,7 +108,7 @@ public final class PlayerHud {
 		if (!config.playerHudEnabled) {
 			return message;
 		}
-		PlayerStats.Hide hide = (config.playerHudHide & HIDE_ACTION_BAR) == 0 ? null : new PlayerStats.Hide(
+		PlayerStats.Hide hide = (config.playerHudHide & HIDE_ACTION_BAR) == 0 ? PlayerStats.Hide.NOTHING : new PlayerStats.Hide(
 			Stat.HEALTH.on(), Stat.DEFENSE.on(), Stat.MANA.on(), Stat.OVERFLOW.on(), Stat.VITALITY.on(), Stat.STACKS.on(), Stat.SKILL.on());
 		return PlayerStats.read(message, hide);
 	}
@@ -166,14 +169,13 @@ public final class PlayerHud {
 	}
 
 	static float defaultY(HudLayout.Id id, int guiH, float h) {
-		Stat[] column = switch (stat(id)) {
-			case HEALTH, DEFENSE, EFFECTIVE, VITALITY -> new Stat[] {Stat.HEALTH, Stat.DEFENSE, Stat.EFFECTIVE, Stat.VITALITY};
-			case SKILL -> new Stat[0];
-			default -> new Stat[] {Stat.MANA, Stat.OVERFLOW, Stat.SPEED, Stat.STACKS};
-		};
-		if (column.length == 0) {
+		if (id == HudLayout.Id.PLAYER_SKILL) {
 			return guiH - 86f - h;
 		}
+		Stat[] column = switch (stat(id)) {
+			case HEALTH, DEFENSE, EFFECTIVE, VITALITY -> LEFT;
+			default -> RIGHT;
+		};
 		float y = guiH - 6f - h;
 		for (Stat other : column) {
 			if (other.id == id) {
@@ -285,13 +287,13 @@ public final class PlayerHud {
 		StrayConfig config = StrayConfig.get();
 		float x = 0f;
 		float y = 0f;
-		boolean panel = background(stat);
-		if (panel) {
-			HudChrome.panel(graphics, 0f, 0f, width(stat.id, font), height(stat.id), 4f, Theme.HUD_WINDOW, Theme.HUD_LINE);
+		float w = width(stat.id, font);
+		if (background(stat)) {
+			HudChrome.panel(graphics, 0f, 0f, w, height(stat.id));
 			x = PAD;
 			y = PAD - 0.5f;
+			w -= PAD * 2f;
 		}
-		float w = width(stat.id, font) - x * 2f;
 		float part = part(stat);
 		int color = config.argbField(stat.color);
 		if (stat == Stat.HEALTH && !sample()) {
@@ -310,11 +312,11 @@ public final class PlayerHud {
 			GuiDraw.icon(graphics, font, stat.icon, x, y, color);
 			tx += ICON_W;
 		}
-		String value = value(stat);
-		GuiDraw.text(graphics, font, MenuFont.hudText(value), tx, y + 1f, color, true);
+		Component value = MenuFont.hudText(value(stat));
+		GuiDraw.text(graphics, font, value, tx, y + 1f, color, true);
 		String max = max(stat);
 		if (!max.isEmpty()) {
-			GuiDraw.text(graphics, font, MenuFont.hudText(max), tx + font.width(MenuFont.hudText(value)), y + 1f, darker(color), true);
+			GuiDraw.text(graphics, font, MenuFont.hudText(max), tx + font.width(value), y + 1f, darker(color), true);
 		}
 		if (config.playerHudBar) {
 			bar(graphics, GAUGES[stat.ordinal()], part, x, y + TEXT_H + 1f, Math.round(w), color, now, seconds);

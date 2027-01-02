@@ -6,22 +6,28 @@ import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.TextMetrics;
 import dev.stray.client.util.TextFit;
 import dev.stray.client.util.Utils;
-import net.minecraft.client.gui.Font;
+import dev.stray.client.visual.WorldTint;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.DoubleConsumer;
+import java.util.function.DoubleToIntFunction;
+import java.util.function.IntConsumer;
 import java.util.function.UnaryOperator;
 
 /**
@@ -46,12 +52,16 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	protected static final float BUTTON = 20f;
 	/** Space between stacked components. */
 	protected static final float GAP = 6f;
+	/** What a list editor has below its list: two fields, a hint and the buttons. */
+	protected static final float TWO_FIELDS = 4f + GAP + FIELD * 2 + GAP + 4f + 14f + 6f + BUTTON;
+	/** The height of a chip and the space between two. */
+	protected static final float CHIP = 18f;
+	protected static final float CHIP_GAP = 3f;
 
 	protected static final int TEXT = SignatureLook.TEXT;
 	protected static final int MUTED = SignatureLook.MUTED;
 	protected static final int FAINT = SignatureLook.FAINT;
 	protected static final int DANGER = 0xFFE5484D;
-	private static final int WHITE = SignatureLook.TEXT;
 
 	protected static final String ICON_CLOSE = "";
 	protected static final String ICON_DELETE = "";
@@ -61,7 +71,6 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/** This frame's drawing state, so components need no long argument lists. */
 	protected GuiGraphicsExtractor graphics;
-	protected Font font;
 	protected int mouseX;
 	protected int mouseY;
 
@@ -76,6 +85,16 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	private float windowH = 120f;
 	private float bodyTop;
 	private final long openedAt = System.currentTimeMillis();
+	/** In a list editor, the row the fields edit, or -1 for a new one. */
+	protected int editing = -1;
+	/** The line at the bottom that says how the last thing went, and whether that was badly. */
+	protected String status = "";
+	protected boolean failed;
+	/** Where the next {@link #flowChip} goes, and the line it is on. */
+	private float flowX;
+	private float flowW;
+	protected float chipX;
+	protected float chipY;
 
 	protected SubScreen(String title, Screen parent, float width) {
 		super(Component.literal(title));
@@ -87,7 +106,6 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/** Draws the window's content from ({@code x}, {@code y}), {@code w} wide; returns the bottom. */
 	protected abstract float body(float x, float y, float w);
-
 
 	/** Enter in a field. */
 	protected void submit() {
@@ -118,9 +136,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	public void onClose() {
 		save();
 		TextKeys.clear();
-		if (minecraft != null) {
-			minecraft.gui.setScreen(parent);
-		}
+		minecraft.gui.setScreen(parent);
 	}
 
 	@Override
@@ -130,7 +146,6 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		this.graphics = graphics;
-		this.font = minecraft.font;
 		this.mouseX = mouseX;
 		this.mouseY = mouseY;
 		hits.clear();
@@ -196,6 +211,11 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return fullBottom - (fullTop + (y - bodyTop)) - after;
 	}
 
+	protected void say(String message, boolean error) {
+		status = message;
+		failed = error;
+	}
+
 	/** A list height: {@code rows} rows when they fit, never under {@code min} rows. */
 	protected float listHeight(float y, float after, float rowH, int rows, int min) {
 		float step = rowH + 3f;
@@ -224,13 +244,18 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	 * kept, its own font swapped for the body font.
 	 */
 	protected Component styled(Component value) {
-		net.minecraft.network.chat.MutableComponent out = Component.empty();
-		net.minecraft.network.chat.FontDescription body = MenuFont.shadow("").getStyle().getFont();
+		MutableComponent out = Component.empty();
+		FontDescription body = MenuFont.shadow("").getStyle().getFont();
 		value.visit((style, piece) -> {
 			out.append(Component.literal(piece).setStyle(style.withFont(body)));
-			return java.util.Optional.empty();
+			return Optional.empty();
 		}, net.minecraft.network.chat.Style.EMPTY);
 		return MenuFont.realBold(out);
+	}
+
+	/** Draws {@link #styled} text centred in a row {@code h} high. */
+	protected void styledText(Component value, float x, float y, float h) {
+		GuiDraw.text(graphics, font, value, x, Math.round(GuiDraw.middle(y, h)), TEXT, false);
 	}
 
 	protected float textWidth(String value) {
@@ -252,6 +277,21 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return cut + "...";
 	}
 
+	/** Small text, as it is. */
+	protected void small(String value, float x, float y, int color) {
+		GuiDraw.small(graphics, font, value, x, y, color);
+	}
+
+	/** Small text cut to {@code max}. */
+	protected void smallFit(String value, float max, float x, float y, int color) {
+		small(TextFit.small(font, value, (int) max), x, y, color);
+	}
+
+	/** A row's first line, over a small second one. */
+	protected void rowTitle(String value, float max, float x, float y, int color) {
+		GuiDraw.text(graphics, font, MenuFont.shadow(fit(value, max)), x, y + 5f, color, false);
+	}
+
 	protected void icon(String glyph, float x, float y, float h, int color) {
 		GuiDraw.text(graphics, font, Component.literal(glyph).withStyle(MenuFont.ICON), x, Math.round(y + (h - font.lineHeight) * 0.5f), color, false);
 	}
@@ -269,14 +309,20 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		if (value == null || value.isBlank()) {
 			return y;
 		}
-		GuiDraw.small(graphics, font, TextFit.small(font, value, (int) w), x, y, error ? DANGER : ink(MUTED));
+		smallFit(value, w, x, y, error ? DANGER : ink(MUTED));
 		return y + 12f;
 	}
 
 	/** Small caps heading over a group, like the menu's category line; returns the next y. */
 	protected float section(String label, float x, float y) {
-		GuiDraw.small(graphics, font, label, x, y, ink(MUTED));
+		small(label, x, y, ink(MUTED));
 		return y + 13f;
+	}
+
+	/** A raised box with a hairline: an empty list, a preview. */
+	protected void panel(float x, float y, float w, float h) {
+		GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
+		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
 	}
 
 	/** A thin line between groups; returns the next y. */
@@ -297,6 +343,14 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		toggle(x + w - 24f, y + (ROW - 12f) * 0.5f, 24f, 12f, value);
 		hit(x - 4f, y, w + 8f, ROW, () -> setter.accept(!value));
 		return y + ROW;
+	}
+
+	/** {@link #toggleRow} for a setting that is saved at once. */
+	protected float savedToggle(String label, boolean value, float x, float y, float w, Consumer<Boolean> setter) {
+		return toggleRow(label, value, x, y, w, on -> {
+			setter.accept(on);
+			save();
+		});
 	}
 
 	/** The main menu's switch: grey off, the accent on; the knob springs across. */
@@ -338,24 +392,59 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return Math.max(56f, textWidth(label) + 26f);
 	}
 
+	/** A button in {@link #buttons}; without a {@code click} it is disabled. */
+	protected record Press(String label, Style style, Runnable click) {
+	}
+
+	protected static Press primary(String label, Runnable click) {
+		return new Press(label, Style.PRIMARY, click);
+	}
+
+	protected static Press secondary(String label, Runnable click) {
+		return new Press(label, Style.SECONDARY, click);
+	}
+
+	protected static Press danger(String label, Runnable click) {
+		return new Press(label, Style.DANGER, click);
+	}
+
 	/**
 	 * A row of buttons: {@code left} from the left edge, {@code right} against the right edge
-	 * (the last one rightmost). Each entry is label, style, action. Returns the next y.
+	 * (the last one rightmost). Returns the next y.
 	 */
-	protected float buttons(float x, float y, float w, Object[][] left, Object[][] right) {
+	protected float buttons(float x, float y, float w, List<Press> left, Press... right) {
 		float lx = x;
-		for (Object[] b : left) {
-			lx += button((String) b[0], lx, y, (Style) b[1], (Runnable) b[2]) + GAP;
+		for (Press b : left) {
+			lx += button(b.label, lx, y, b.style, b.click) + GAP;
 		}
 		float rx = x + w;
 		for (int i = right.length - 1; i >= 0; i--) {
-			Object[] b = right[i];
-			float bw = buttonWidth((String) b[0]);
-			rx -= bw;
-			button((String) b[0], rx, y, bw, (Style) b[1], (Runnable) b[2]);
+			Press b = right[i];
+			rx -= buttonWidth(b.label);
+			button(b.label, rx, y, b.style, b.click);
 			rx -= GAP;
 		}
 		return y + BUTTON;
+	}
+
+	/** The buttons under a list editor's fields. */
+	protected float editorButtons(float x, float y, float w) {
+		boolean edit = editing >= 0;
+		return buttons(x, y, w, List.of(secondary(edit ? "New" : "Clear", this::clearFields)),
+			secondary("Done", this::onClose), primary(edit ? "Save" : "Add", this::submit));
+	}
+
+	/** Empties a list editor's fields for a new row. */
+	protected void clearFields() {
+	}
+
+	/** Row {@code index} is gone: the one being edited moved up, or was it. */
+	protected void rowRemoved(int index) {
+		if (editing == index) {
+			clearFields();
+		} else if (editing > index) {
+			editing--;
+		}
 	}
 
 	// ------------------------------------------------------------------ inputs
@@ -390,9 +479,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		/** Puts text in at the cursor, if it still fits. */
 		public void insert(String text) {
 			if (value.length() + text.length() <= max) {
-				int at = Mth.clamp(cursor, 0, value.length());
-				value = value.substring(0, at) + text + value.substring(at);
-				cursor = at + text.length();
+				SubScreen.this.insert(this, text);
 			}
 		}
 
@@ -432,47 +519,48 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		blinkAt = System.currentTimeMillis();
 	}
 
+	/** A text field without a label. */
+	protected float field(Input in, float x, float y, float w) {
+		return field(in, null, 0f, x, y, w);
+	}
+
 	/**
 	 * A text field: label on the left (in a column {@code labelW} wide, so stacked fields line
 	 * up), the text after it. Returns the next y.
 	 */
 	protected float field(Input in, String label, float labelW, float x, float y, float w) {
 		boolean focus = focused == in;
-		boolean hot = hovered(x, y, w, FIELD);
-		box(x, y, w, focus, hot);
+		SignatureLook.field(graphics, x, y, w, FIELD, hovered(x, y, w, FIELD), focus);
 		if (focus) {
 			TextKeys.mark(graphics, in.key, x, y, w, FIELD);
 		}
-		float textX = x + 10f;
-		if (label != null && !label.isEmpty()) {
-			text(label, textX, y, FIELD, MUTED);
-			textX += labelW;
-		}
+		float textX = fieldLabel(label, labelW, x, y);
 		float room = x + w - 10f - textX;
-		boolean empty = in.value.isEmpty();
-		if (empty && !focus) {
+		if (in.value.isEmpty() && !focus) {
 			String hint = fit(in.placeholder, room);
 			text(hint, centred(textX, room, hint), y, FIELD, FAINT);
-		} else if (in.display != null) {
-			String shown = fit(in.display.apply(in.value), room);
-			textX = centred(textX, room, shown);
-			text(shown, textX, y, FIELD, TEXT);
-			if (focus && !TextKeys.isSelected(in.key) && ((System.currentTimeMillis() - blinkAt) / 530) % 2 == 0) {
-				GuiDraw.fill(graphics, textX + textWidth(shown), y + 6f, 1f, FIELD - 12f, SignatureLook.accent());
-			}
 		} else {
-			String shown = clipAroundCaret(in.value, focus ? in.cursor : in.value.length(), room);
-			int from = in.value.indexOf(shown);
+			String shown = in.display != null ? fit(in.display.apply(in.value), room)
+				: clipAroundCaret(in.value, focus ? in.cursor : in.value.length(), room);
 			textX = centred(textX, room, shown);
 			text(shown, textX, y, FIELD, TEXT);
 			if (focus && !TextKeys.isSelected(in.key) && ((System.currentTimeMillis() - blinkAt) / 530) % 2 == 0) {
-				int caret = Mth.clamp(in.cursor - Math.max(0, from), 0, shown.length());
-				float cx = textX + textWidth(shown.substring(0, caret));
-				GuiDraw.fill(graphics, cx, y + 6f, 1f, FIELD - 12f, SignatureLook.accent());
+				int caret = in.display != null ? shown.length()
+					: Mth.clamp(in.cursor - Math.max(0, in.value.indexOf(shown)), 0, shown.length());
+				GuiDraw.fill(graphics, textX + textWidth(shown.substring(0, caret)), y + 6f, 1f, FIELD - 12f, SignatureLook.accent());
 			}
 		}
 		hit(x, y, w, FIELD, () -> focusInput(in));
 		return y + FIELD;
+	}
+
+	/** Returns where the text after the label starts. */
+	private float fieldLabel(String label, float labelW, float x, float y) {
+		if (label == null) {
+			return x + 10f;
+		}
+		text(label, x + 10f, y, FIELD, MUTED);
+		return x + 10f + labelW;
 	}
 
 	/** Where {@code value} starts to sit centred in {@code room} from {@code start}; the start when it fills it. */
@@ -482,21 +570,13 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 
 	/** A field-shaped box with any text (a key capture, a picker); returns the next y. */
 	protected float valueBox(String label, float labelW, String value, int color, boolean active, float x, float y, float w, Runnable click) {
-		box(x, y, w, active, hovered(x, y, w, FIELD));
-		float textX = x + 10f;
-		if (label != null && !label.isEmpty()) {
-			text(label, textX, y, FIELD, MUTED);
-			textX += labelW;
-		}
+		SignatureLook.field(graphics, x, y, w, FIELD, hovered(x, y, w, FIELD), active);
+		float textX = fieldLabel(label, labelW, x, y);
 		float room = x + w - 10f - textX;
 		String shown = fit(value, room);
 		text(shown, centred(textX, room, shown), y, FIELD, color);
 		hit(x, y, w, FIELD, click);
 		return y + FIELD;
-	}
-
-	private void box(float x, float y, float w, boolean active, boolean hot) {
-		SignatureLook.field(graphics, x, y, w, FIELD, hot, active);
 	}
 
 	/** The part of {@code value} that fits {@code max}, keeping the caret in view. */
@@ -532,6 +612,11 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		void draw(int index, float x, float y, float w, float h, boolean hot);
 	}
 
+	/** A {@link #list} as high as its rows, up to {@code most} of them, that leaves room for {@code after} below it. */
+	protected float list(String id, int count, float rowH, int most, float after, float x, float y, float w, String empty, RowDrawer rows) {
+		return list(id, count, rowH, x, y, w, listHeight(y, after, rowH, Math.min(count, most), 2), empty, rows);
+	}
+
 	/**
 	 * A scrolling list of card rows {@code rowH} high in a {@code h} high area; {@code empty}
 	 * shows when there are none. Returns the next y.
@@ -541,16 +626,15 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float step = rowH + 3f;
 		scroll.set(x, y, w, h, Math.max(0f, count * step - 3f - h), step);
 		if (count == 0) {
-			GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-			GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
-			GuiDraw.small(graphics, font, empty, x + (w - GuiDraw.smallWidth(font, empty)) * 0.5f, smallMiddle(y, h), MUTED);
+			panel(x, y, w, h);
+			small(empty, x + (w - GuiDraw.smallWidth(font, empty)) * 0.5f, smallMiddle(y, h), MUTED);
 			return y + h;
 		}
 		boolean clip = clip(x, y, w + 6f, h);
 		int mark = hits.size();
+		boolean bar = scroll.max > 0f;
+		float rw = bar ? w - 6f : w;
 		try {
-			boolean bar = scroll.max > 0f;
-			float rw = bar ? w - 6f : w;
 			for (int i = 0; i < count; i++) {
 				float ry = y + i * step - scroll.offset;
 				if (ry + rowH < y || ry > y + h) {
@@ -560,17 +644,10 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 				rows.draw(i, x, ry, rw, rowH, hot);
 			}
 			if (bar) {
-				float view = h;
-				float content = scroll.max + h;
-				float thumb = Math.max(14f, view * view / content);
-				float ty = y + (view - thumb) * (scroll.offset / scroll.max);
-				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, SignatureLook.LINE_HOT);
+				scrollbar(scroll);
 			}
 		} finally {
-			clipHits(mark, y, h);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
+			endClip(clip, mark, y, h);
 		}
 		return y + h;
 	}
@@ -587,8 +664,14 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		return GuiDraw.scissor(graphics, x, y, w, h);
 	}
 
-	/** Rows scrolled out of an area must not take clicks; the rest are cut to it. */
-	private void clipHits(int mark, float y, float h) {
+	private void scrollbar(Scroll s) {
+		float thumb = Math.max(14f, s.h * s.h / (s.max + s.h));
+		float ty = s.y + (s.h - thumb) * (s.offset / s.max);
+		GuiDraw.roundedFine(graphics, s.x + s.w - 2f, ty, 2f, thumb, 1f, SignatureLook.LINE_HOT);
+	}
+
+	/** Ends a {@link #clip}. Rows scrolled out of an area must not take clicks; the rest are cut to it. */
+	private void endClip(boolean clip, int mark, float y, float h) {
 		for (int i = hits.size() - 1; i >= mark; i--) {
 			Hit hit = hits.get(i);
 			float top = Math.max(hit.y, y);
@@ -598,6 +681,9 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			} else {
 				hits.set(i, new Hit(hit.x, top, hit.w, bottom - top, hit.click));
 			}
+		}
+		if (clip) {
+			GuiDraw.disableScissor(graphics);
 		}
 	}
 
@@ -622,36 +708,51 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			scroll.max = Math.max(0f, bottom + scroll.offset - y - h);
 			scroll.offset = Mth.clamp(scroll.offset, 0f, scroll.max);
 			if (bar) {
-				float content2 = scroll.max + h;
-				float thumb = Math.max(14f, h * h / content2);
-				float ty = y + (h - thumb) * (scroll.offset / scroll.max);
-				GuiDraw.roundedFine(graphics, x + w - 2f, ty, 2f, thumb, 1f, SignatureLook.LINE_HOT);
+				scrollbar(scroll);
 			}
 		} finally {
-			clipHits(mark, y, h);
-			if (clip) {
-				GuiDraw.disableScissor(graphics);
-			}
+			endClip(clip, mark, y, h);
 		}
 		return y + h;
 	}
 
 	/** A chip you pick: raised, an accent edge when on. Returns its width. */
 	protected float chip(String label, float x, float y, boolean on, Runnable click) {
-		float h = 18f;
-		float w = textWidth(label) + 18f;
-		boolean hot = hovered(x, y, w, h);
-		SignatureLook.control(graphics, x, y, w, h, hot, on);
-		text(label, x + 9f, y, h, on || hot ? TEXT : MUTED);
-		if (click != null) {
-			hit(x, y, w, h, click);
-		}
+		float w = chipWidth(label);
+		boolean hot = hovered(x, y, w, CHIP);
+		card(x, y, w, CHIP, hot, on);
+		text(label, x + 9f, y, CHIP, on || hot ? TEXT : MUTED);
+		hit(x, y, w, CHIP, click);
 		return w;
 	}
 
 	/** Width {@link #chip} takes for {@code label}. */
 	protected float chipWidth(String label) {
 		return textWidth(label) + 18f;
+	}
+
+	/** Starts a row of chips that wraps to the next line; {@link #chipY} is its last line. */
+	protected void startChips(float x, float y, float w) {
+		flowX = x;
+		flowW = w;
+		chipX = x;
+		chipY = y;
+	}
+
+	/** A chip after the last one, on the next line when it doesn't fit. */
+	protected void flowChip(String label, boolean on, Runnable click) {
+		flowChip(label, 0f, on, click);
+	}
+
+	/** {@link #flowChip} with room for at least {@code min}, for a label that changes. */
+	protected void flowChip(String label, float min, boolean on, Runnable click) {
+		float w = Math.max(chipWidth(label), min);
+		if (chipX > flowX && chipX + w > flowX + flowW) {
+			chipX = flowX;
+			chipY += CHIP + CHIP_GAP;
+		}
+		chip(label, chipX, chipY, on, click);
+		chipX += w + CHIP_GAP;
 	}
 
 	private DoubleConsumer sliding;
@@ -673,6 +774,12 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		float cy = y + h * 0.5f;
 		SignatureLook.slider(graphics, tx, cy, tw, k);
 		text(value, x + w - textWidth(value), y, h, TEXT);
+		slideHit(tx, y, tw, h, set);
+		return y + h + 2f;
+	}
+
+	/** Makes a slider's track take clicks and drags. */
+	private void slideHit(float tx, float y, float tw, float h, DoubleConsumer set) {
 		if (sliding == set) {
 			slideX = tx;
 			slideW = tw;
@@ -683,27 +790,24 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			slideW = tw;
 			set.accept(Mth.clamp((mouseX - tx) / tw, 0f, 1f));
 		});
-		return y + h + 2f;
 	}
 
 	/** The colour picker that is open (its id), or null. */
 	private String openPicker;
 	/** Hue, saturation, brightness per picker, so the hue stays put when you drag to grey. */
-	private final java.util.Map<String, float[]> pickerHsv = new java.util.HashMap<>();
-	private final java.util.Map<String, DoubleConsumer[]> pickerSetters = new java.util.HashMap<>();
+	private final Map<String, float[]> pickerHsv = new HashMap<>();
 
 	/**
 	 * A colour row: label, swatch (with its opacity over a checkerboard) and hex. Clicking it
 	 * opens hue, saturation, brightness and opacity sliders under it. {@code alpha} is 0-255;
 	 * no opacity is shown without {@code setAlpha}. Returns the next y.
 	 */
-	protected float colorPicker(String id, String label, int rgb, int alpha, float x, float y, float w,
-			java.util.function.IntConsumer setRgb, java.util.function.IntConsumer setAlpha) {
+	protected float colorPicker(String id, String label, int rgb, int alpha, float x, float y, float w, IntConsumer setRgb, IntConsumer setAlpha) {
 		float h = 20f;
 		boolean open = id.equals(openPicker);
 		boolean hot = hovered(x, y, w, h);
 		text(label, x, y, h, open || hot ? TEXT : MUTED);
-		String hex = String.format(java.util.Locale.ROOT, "#%06X", rgb & 0xFFFFFF)
+		String hex = String.format(Locale.ROOT, "#%06X", rgb & 0xFFFFFF)
 			+ (setAlpha == null ? "" : " · " + Math.round(alpha / 2.55f) + "%");
 		float sw = 26f;
 		float sx = x + w - sw;
@@ -725,36 +829,37 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			hsv[1] = now[1];
 			hsv[2] = now[2];
 		}
-		DoubleConsumer[] setters = pickerSetters.computeIfAbsent(id, k -> new DoubleConsumer[4]);
-		setters[0] = t -> { hsv[0] = (float) t; setRgb.accept(rgbOf(hsv[0], hsv[1], hsv[2])); };
-		setters[1] = t -> { hsv[1] = (float) t; setRgb.accept(rgbOf(hsv[0], hsv[1], hsv[2])); };
-		setters[2] = t -> { hsv[2] = (float) t; setRgb.accept(rgbOf(hsv[0], hsv[1], hsv[2])); };
-		setters[3] = t -> setAlpha.accept(Math.round((float) t * 255f));
 		float ix = x + 10f;
 		float iw = w - 10f;
-		y = gradientSlider("Hue", hsv[0], ix, y, iw, setters[0], t -> rgbOf((float) t, 1f, 1f), false);
-		y = gradientSlider("Saturation", hsv[1], ix, y, iw, setters[1], t -> rgbOf(hsv[0], (float) t, Math.max(0.35f, hsv[2])), false);
-		y = gradientSlider("Brightness", hsv[2], ix, y, iw, setters[2], t -> rgbOf(hsv[0], hsv[1], (float) t), false);
+		y = gradientSlider("Hue", hsv[0], ix, y, iw, hsvSetter(hsv, 0, setRgb), t -> rgbOf((float) t, 1f, 1f), false);
+		y = gradientSlider("Saturation", hsv[1], ix, y, iw, hsvSetter(hsv, 1, setRgb), t -> rgbOf(hsv[0], (float) t, Math.max(0.35f, hsv[2])), false);
+		y = gradientSlider("Brightness", hsv[2], ix, y, iw, hsvSetter(hsv, 2, setRgb), t -> rgbOf(hsv[0], hsv[1], (float) t), false);
 		if (setAlpha != null) {
-			y = gradientSlider("Opacity", alpha / 255f, ix, y, iw, setters[3], t -> rgb & 0xFFFFFF, true);
+			y = gradientSlider("Opacity", alpha / 255f, ix, y, iw, t -> setAlpha.accept(Math.round((float) t * 255f)), t -> rgb & 0xFFFFFF, true);
 		}
 		return y + 4f;
 	}
 
+	private static DoubleConsumer hsvSetter(float[] hsv, int part, IntConsumer setRgb) {
+		return t -> {
+			hsv[part] = (float) t;
+			setRgb.accept(rgbOf(hsv[0], hsv[1], hsv[2]));
+		};
+	}
+
 	/** Hue (0-1), saturation and brightness of a colour. */
 	private static float[] hsvOf(int rgb) {
-		float[] hsv = dev.stray.client.visual.WorldTint.rgbToHsv(rgb & 0xFFFFFF);
+		float[] hsv = WorldTint.rgbToHsv(rgb & 0xFFFFFF);
 		hsv[0] /= 360f;
 		return hsv;
 	}
 
 	private static int rgbOf(float hue, float sat, float value) {
-		return dev.stray.client.visual.WorldTint.hsvToRgb(hue * 360f, sat, value);
+		return WorldTint.hsvToRgb(hue * 360f, sat, value);
 	}
 
 	/** A slider whose track shows what it picks: {@code color} gives the colour at each point. */
-	private float gradientSlider(String label, float t, float x, float y, float w, DoubleConsumer set,
-			java.util.function.DoubleToIntFunction color, boolean alphaTrack) {
+	private float gradientSlider(String label, float t, float x, float y, float w, DoubleConsumer set, DoubleToIntFunction color, boolean alphaTrack) {
 		float h = 16f;
 		float labelW = 70f;
 		float tx = x + labelW;
@@ -776,19 +881,10 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		GuiDraw.hairline(graphics, tx, ty, tw, 6f, 3f, SignatureLook.LINE);
 		boolean hot = hovered(tx - 5f, y, tw + 10f, h) || sliding == set;
 		float knob = hot ? 10f : 9f;
-		GuiDraw.roundedFine(graphics, tx + tw * k - knob * 0.5f, y + h * 0.5f - knob * 0.5f, knob, knob, knob * 0.5f, WHITE);
+		GuiDraw.roundedFine(graphics, tx + tw * k - knob * 0.5f, y + h * 0.5f - knob * 0.5f, knob, knob, knob * 0.5f, TEXT);
 		GuiDraw.roundedFine(graphics, tx + tw * k - knob * 0.5f + 2f, y + h * 0.5f - knob * 0.5f + 2f, knob - 4f, knob - 4f, (knob - 4f) * 0.5f,
 			0xFF000000 | (color.applyAsInt(k) & 0xFFFFFF));
-		if (sliding == set) {
-			slideX = tx;
-			slideW = tw;
-		}
-		hit(tx - 5f, y, tw + 10f, h, () -> {
-			sliding = set;
-			slideX = tx;
-			slideW = tw;
-			set.accept(Mth.clamp((mouseX - tx) / tw, 0f, 1f));
-		});
+		slideHit(tx, y, tw, h, set);
 		return y + h + 1f;
 	}
 
@@ -850,21 +946,25 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	/** A small pill with a short label (a key, a tag); returns its width. */
 	protected float tag(String label, float x, float y, float h, int color) {
 		float tw = GuiDraw.smallWidth(font, label);
-		float w = Math.max(18f, tw + 10f);
+		float w = tagWidth(label);
 		float th = 12f;
 		float ty = y + (h - th) * 0.5f;
 		GuiDraw.roundedFine(graphics, x, ty, w, th, 2f, SignatureLook.PICKED);
-		GuiDraw.small(graphics, font, label, x + (w - tw) * 0.5f, smallMiddle(ty, th), color);
+		small(label, x + (w - tw) * 0.5f, smallMiddle(ty, th), color);
 		return w;
+	}
+
+	/** Width {@link #tag} takes for {@code label}. */
+	protected float tagWidth(String label) {
+		return Math.max(18f, GuiDraw.smallWidth(font, label) + 10f);
 	}
 
 	// ------------------------------------------------------------------ item slots
 
 	/** An inventory slot with its item; a {@code mark} (slot number) when it is mapped. */
 	protected void slot(ItemStack stack, float x, float y, float size, boolean lit, String mark, Runnable click) {
-		boolean hot = hovered(x, y, size, size);
-		SignatureLook.control(graphics, x, y, size, size, hot, lit);
-		if (stack != null && !stack.isEmpty()) {
+		card(x, y, size, size, hovered(x, y, size, size), lit);
+		if (!stack.isEmpty()) {
 			graphics.item(stack, Math.round(x + (size - 16f) * 0.5f), Math.round(y + (size - 16f) * 0.5f));
 		}
 		if (mark != null) {
@@ -873,7 +973,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			float bx = x + 2.5f;
 			float by = y + 2f;
 			GuiDraw.roundedFine(graphics, bx - 1f, by - 0.5f, mw + 3f, 8f, 2f, SignatureLook.accent());
-			GuiDraw.small(graphics, font, mark, bx + 0.5f, smallMiddle(by - 0.5f, 8f), SignatureLook.onAccent());
+			small(mark, bx + 0.5f, smallMiddle(by - 0.5f, 8f), SignatureLook.onAccent());
 		}
 		if (click != null) {
 			hit(x, y, size, size, click);
@@ -960,10 +1060,7 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 		if (in == null) {
 			return super.keyPressed(event);
 		}
-		if (TextKeys.caretKey(event, in.key, in.value, () -> {
-			in.value = "";
-			in.cursor = 0;
-		})) {
+		if (TextKeys.caretKey(event, in.key, in.value, () -> in.set(""))) {
 			return true;
 		}
 		blinkAt = System.currentTimeMillis();
@@ -1007,16 +1104,12 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 			return super.charTyped(event);
 		}
 		String typed = event.codepointAsString();
-		if (typed.isEmpty() || typed.charAt(0) < 32) {
-			return true;
-		}
 		Input in = focused;
 		if (typedFirst(in, typed) || in == null) {
 			return true;
 		}
 		if (TextKeys.takeSelection(in.key)) {
-			in.value = "";
-			in.cursor = 0;
+			in.set("");
 		}
 		insert(in, typed);
 		return true;
@@ -1032,11 +1125,8 @@ public abstract class SubScreen extends Screen implements ScaledScreen {
 	}
 
 	protected void insert(Input in, String add) {
-		if (add == null || add.isEmpty()) {
-			return;
-		}
 		int room = in.max - in.value.length();
-		if (room <= 0) {
+		if (add.isEmpty() || room <= 0) {
 			return;
 		}
 		if (add.length() > room) {

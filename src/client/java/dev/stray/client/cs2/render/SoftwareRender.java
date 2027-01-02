@@ -3,6 +3,8 @@ package dev.stray.client.cs2.render;
 import dev.stray.client.cs2.s2.S2Model;
 import dev.stray.client.cs2.skin.Composer;
 
+import java.util.Arrays;
+
 /**
  * Small CPU renderer for the knife picker's live preview: orthographic side view, the
  * baked finish, and a simple metal/paint shading close to the in-game shader.
@@ -15,7 +17,7 @@ public final class SoftwareRender {
 	public static int[] render(S2Model model, Composer.Result tex, int w, int h, float yawDegrees) {
 		int[] out = new int[w * h];
 		float[] depth = new float[w * h];
-		java.util.Arrays.fill(depth, -Float.MAX_VALUE);
+		Arrays.fill(depth, -Float.MAX_VALUE);
 		float cy = (float) Math.cos(Math.toRadians(yawDegrees));
 		float sy = (float) Math.sin(Math.toRadians(yawDegrees));
 		float[] mn = {Float.MAX_VALUE, Float.MAX_VALUE};

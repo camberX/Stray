@@ -70,9 +70,8 @@ public final class CorpseEsp {
 		Vec3 pos;
 		boolean looted;
 
-		Corpse(Type type, Vec3 pos) {
+		Corpse(Type type) {
 			this.type = type;
-			this.pos = pos;
 		}
 	}
 
@@ -109,10 +108,10 @@ public final class CorpseEsp {
 			}
 			Corpse corpse = CORPSES.get(stand.getUUID());
 			if (corpse == null) {
-				CORPSES.put(stand.getUUID(), new Corpse(type, stand.position()));
-			} else {
-				corpse.pos = stand.position();
+				corpse = new Corpse(type);
+				CORPSES.put(stand.getUUID(), corpse);
 			}
+			corpse.pos = stand.position();
 		}
 	}
 
@@ -155,7 +154,7 @@ public final class CorpseEsp {
 			}
 			int rgb = corpse.looted ? 0x555555 : corpse.type.rgb;
 			BoxWaypoints.styled(corpse.pos.x, corpse.pos.y, corpse.pos.z, rgb, onTop);
-			Vec3 at = corpse.pos.add(0, StrayConfig.get().waypointHeight + 0.6, 0);
+			Vec3 at = corpse.pos.add(0, config.waypointHeight + 0.6, 0);
 			double dist = eye.distanceTo(at);
 			String text = corpse.type.label + " Corpse" + (corpse.looted ? " (looted)" : "")
 				+ String.format(Locale.ROOT, " %.0fm", dist);

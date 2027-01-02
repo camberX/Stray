@@ -31,44 +31,34 @@ public final class NeuIds {
 		if (tag == null) {
 			return id;
 		}
-		switch (id) {
-			case "ENCHANTED_BOOK" -> {
-				CompoundTag ench = tag.getCompoundOrEmpty("enchantments");
-				if (ench.size() == 1) {
-					String key = ench.keySet().iterator().next();
-					return key.toUpperCase(Locale.ROOT) + ";" + ench.getIntOr(key, 1);
-				}
-			}
-			case "RUNE", "UNIQUE_RUNE" -> {
-				CompoundTag runes = tag.getCompoundOrEmpty("runes");
-				if (runes.size() == 1) {
-					String key = runes.keySet().iterator().next();
-					return key.toUpperCase(Locale.ROOT) + "_RUNE;" + runes.getIntOr(key, 1);
-				}
-			}
-			case "PET" -> {
-				String info = tag.getStringOr("petInfo", "");
-				if (!info.isEmpty()) {
-					try {
-						JsonObject pet = JsonParser.parseString(info).getAsJsonObject();
-						String type = pet.get("type").getAsString().toUpperCase(Locale.ROOT);
-						int tier = RARITIES.indexOf(pet.get("tier").getAsString().toUpperCase(Locale.ROOT));
-						return type + ";" + Math.max(0, tier);
-					} catch (RuntimeException ignored) {
-					}
-				}
-			}
-			case "ATTRIBUTE_SHARD" -> {
-				CompoundTag attributes = tag.getCompoundOrEmpty("attributes");
-				if (attributes.size() == 1) {
-					String key = attributes.keySet().iterator().next();
-					return "ATTRIBUTE_SHARD_" + key.toUpperCase(Locale.ROOT) + ";1";
-				}
-			}
-			default -> {
-			}
+		String found = switch (id) {
+			case "ENCHANTED_BOOK" -> only(tag, "enchantments", "%s;%d");
+			case "RUNE", "UNIQUE_RUNE" -> only(tag, "runes", "%s_RUNE;%d");
+			case "ATTRIBUTE_SHARD" -> only(tag, "attributes", "ATTRIBUTE_SHARD_%s;1");
+			case "PET" -> pet(tag.getStringOr("petInfo", ""));
+			default -> null;
+		};
+		return found == null ? id : found;
+	}
+
+	/** The name and level of the one entry in a list of enchantments, runes or attributes; null when there are more or none. */
+	private static String only(CompoundTag tag, String list, String format) {
+		CompoundTag entries = tag.getCompoundOrEmpty(list);
+		if (entries.size() != 1) {
+			return null;
 		}
-		return id;
+		String key = entries.keySet().iterator().next();
+		return String.format(Locale.ROOT, format, key.toUpperCase(Locale.ROOT), entries.getIntOr(key, 1));
+	}
+
+	private static String pet(String info) {
+		try {
+			JsonObject pet = JsonParser.parseString(info).getAsJsonObject();
+			int tier = RARITIES.indexOf(pet.get("tier").getAsString().toUpperCase(Locale.ROOT));
+			return pet.get("type").getAsString().toUpperCase(Locale.ROOT) + ";" + Math.max(0, tier);
+		} catch (RuntimeException ignored) {
+			return null;
+		}
 	}
 
 	private static CompoundTag extra(ItemStack stack) {
@@ -87,9 +77,6 @@ public final class NeuIds {
 			return 0;
 		}
 		CompoundTag tag = extra(stack);
-		if (tag == null) {
-			return 0;
-		}
-		return tag.getCompoundOrEmpty("enchantments").getIntOr(name, 0);
+		return tag == null ? 0 : tag.getCompoundOrEmpty("enchantments").getIntOr(name, 0);
 	}
 }

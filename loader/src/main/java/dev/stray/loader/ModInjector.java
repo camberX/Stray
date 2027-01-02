@@ -79,15 +79,12 @@ final class ModInjector {
 	private List<ModCandidateImpl> pick(List<ModCandidateImpl> discovered) {
 		var picked = new LinkedHashMap<String, ModCandidateImpl>();
 		for (ModCandidateImpl candidate : discovered) {
-			if (candidate.isBuiltin()) {
-				continue;
-			}
+			String id = candidate.getId();
 			// The nested stub makes "stray" always loaded, so Stray itself replaces it; anything
 			// else already loaded (a library Stray bundles) keeps the copy that's there.
-			if (!candidate.getId().equals(StrayLoader.MOD_ID) && loader.isModLoaded(candidate.getId())) {
-				continue;
+			if (!candidate.isBuiltin() && (id.equals(StrayLoader.MOD_ID) || !loader.isModLoaded(id))) {
+				picked.merge(id, candidate, (a, b) -> a.getVersion().compareTo(b.getVersion()) >= 0 ? a : b);
 			}
-			picked.merge(candidate.getId(), candidate, (a, b) -> a.getVersion().compareTo(b.getVersion()) >= 0 ? a : b);
 		}
 		return new ArrayList<>(picked.values());
 	}

@@ -2,17 +2,14 @@ package dev.stray.client.item;
 
 import dev.stray.Stray;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.zip.GZIPInputStream;
+import java.util.Set;
 
 public final class SkyblockRecipes {
 	public record Recipe(String id, long output, Map<String, Long> ingredients, String type) {
@@ -34,9 +31,6 @@ public final class SkyblockRecipes {
 	 */
 	public interface Stock {
 		long take(String id, long quantity);
-
-		default void onIntermediate(String id, long taken) {
-		}
 	}
 
 	private SkyblockRecipes() {
@@ -47,29 +41,17 @@ public final class SkyblockRecipes {
 			return;
 		}
 		loaded = true;
-		try (InputStream raw = SkyblockRecipes.class.getResourceAsStream("/assets/stray/skyblock_recipes.tsv.gz")) {
-			if (raw == null) {
-				Stray.LOGGER.warn("Skyblock recipe catalog is missing");
-				return;
-			}
-			try (BufferedReader reader = new BufferedReader(new InputStreamReader(new GZIPInputStream(raw), StandardCharsets.UTF_8))) {
-				String line;
-				while ((line = reader.readLine()) != null) {
-					Recipe recipe = parse(line);
-					if (recipe != null) {
-						BY_ID.put(recipe.id, recipe);
-					}
+		try {
+			SkyblockItems.readCatalog("skyblock_recipes", line -> {
+				Recipe recipe = parse(line);
+				if (recipe != null) {
+					BY_ID.put(recipe.id, recipe);
 				}
-			}
-			Map<String, LinkedHashSet<String>> used = new HashMap<>();
+			});
 			for (Recipe recipe : BY_ID.values()) {
 				for (String ingredient : recipe.ingredients.keySet()) {
-					used.computeIfAbsent(ingredient, key -> new LinkedHashSet<>()).add(recipe.id);
+					USED_IN.computeIfAbsent(ingredient, key -> new ArrayList<>()).add(recipe.id);
 				}
-			}
-			USED_IN.clear();
-			for (Map.Entry<String, LinkedHashSet<String>> entry : used.entrySet()) {
-				USED_IN.put(entry.getKey(), List.copyOf(entry.getValue()));
 			}
 			Stray.LOGGER.info("Loaded {} Skyblock recipes", BY_ID.size());
 		} catch (Exception exception) {
@@ -80,18 +62,11 @@ public final class SkyblockRecipes {
 	/** Recipes that consume {@code id} directly. A drill's next tier is the only hit. */
 	public static List<String> usedIn(String id) {
 		load();
-		if (id == null || id.isBlank()) {
-			return List.of();
-		}
-		List<String> hits = USED_IN.get(normalize(id));
-		return hits == null ? List.of() : hits;
+		return USED_IN.getOrDefault(normalize(id), List.of());
 	}
 
 	public static Recipe get(String id) {
 		load();
-		if (id == null || id.isBlank()) {
-			return null;
-		}
 		return BY_ID.get(normalize(id));
 	}
 
@@ -121,31 +96,15 @@ public final class SkyblockRecipes {
 		Map<String, Long> have
 	) {
 		load();
-		if (id == null || id.isBlank() || quantity <= 0L || need == null) {
-			return;
-		}
-		walk(
-			normalize(id),
-			quantity,
-			need,
-			have,
-			new HashMap<>(),
-			expand == null ? Expand.RAW : expand,
-			new HashMap<>(),
-			stock,
-			true
-		);
+		walk(normalize(id), quantity, need, have, new HashSet<>(), expand, new HashMap<>(), stock);
 	}
 
 	/**
 	 * First enchanted compact form: Enchanted Iron, not Enchanted Iron Block
 	 * and not the collection item (Iron Ingot).
 	 */
-	public static boolean enchantedCompact(String id) {
-		if (id == null || !id.startsWith("ENCHANTED_") || id.endsWith("_BLOCK")) {
-			return false;
-		}
-		return id.length() > "ENCHANTED_".length();
+	private static boolean enchantedCompact(String id) {
+		return id.startsWith("ENCHANTED_") && !id.endsWith("_BLOCK") && id.length() > "ENCHANTED_".length();
 	}
 
 	private static void walk(
@@ -153,45 +112,24 @@ public final class SkyblockRecipes {
 		long quantity,
 		Map<String, Long> need,
 		Map<String, Long> have,
-		Map<String, Integer> stack,
+		Set<String> stack,
 		Expand mode,
 		Map<String, Long> remainder,
-		Stock stock,
-		boolean root
+		Stock stock
 	) {
-		if (quantity <= 0L) {
-			return;
-		}
 		long carried = Math.min(remainder.getOrDefault(id, 0L), quantity);
 		if (carried > 0L) {
-			long left = remainder.get(id) - carried;
-			if (left <= 0L) {
-				remainder.remove(id);
-			} else {
-				remainder.put(id, left);
-			}
+			remainder.merge(id, -carried, Long::sum);
 			quantity -= carried;
 		}
 		if (quantity <= 0L) {
 			return;
 		}
-		int depth = stack.getOrDefault(id, 0);
-		boolean leaf = depth > 0 || stack.size() > 32;
-		if (!leaf && mode == Expand.ENCHANTED && !stack.isEmpty() && enchantedCompact(id)) {
-			leaf = true;
-		}
+		boolean root = stack.isEmpty();
+		boolean leaf = stack.contains(id) || stack.size() > 32 || !root && mode == Expand.ENCHANTED && enchantedCompact(id);
 		Recipe recipe = leaf ? null : BY_ID.get(id);
-		if (recipe == null || recipe.ingredients.isEmpty()) {
-			leaf = true;
-		}
-		long taken = 0L;
-		if (!root && stock != null) {
-			taken = stock.take(id, quantity);
-			if (taken > quantity) {
-				taken = quantity;
-			}
-		}
-		if (leaf) {
+		long taken = root || stock == null ? 0L : stock.take(id, quantity);
+		if (recipe == null) {
 			need.merge(id, quantity, Long::sum);
 			if (have != null && taken > 0L) {
 				have.merge(id, taken, Long::sum);
@@ -204,15 +142,12 @@ public final class SkyblockRecipes {
 		if (still <= 0L) {
 			return;
 		}
-		if (taken > 0L && stock != null) {
-			stock.onIntermediate(id, taken);
-		}
-		long crafts = ceilDiv(still, recipe.output);
+		long crafts = Math.ceilDiv(still, recipe.output);
 		long produced = safeMul(crafts, recipe.output);
 		if (produced > still) {
 			remainder.merge(id, produced - still, Long::sum);
 		}
-		stack.put(id, 1);
+		stack.add(id);
 		for (Map.Entry<String, Long> ingredient : recipe.ingredients.entrySet()) {
 			walk(
 				ingredient.getKey(),
@@ -222,35 +157,15 @@ public final class SkyblockRecipes {
 				stack,
 				mode,
 				remainder,
-				stock,
-				false
+				stock
 			);
 		}
 		stack.remove(id);
 	}
 
-	private static long ceilDiv(long numerator, long denominator) {
-		if (numerator <= 0L) {
-			return 0L;
-		}
-		if (denominator <= 1L) {
-			return numerator;
-		}
-		long quotient = numerator / denominator;
-		if (numerator % denominator == 0L) {
-			return quotient;
-		}
-		return quotient == Long.MAX_VALUE ? Long.MAX_VALUE : quotient + 1L;
-	}
-
+	/** The product of two positive numbers, at most {@link Long#MAX_VALUE}. */
 	private static long safeMul(long left, long right) {
-		if (left <= 0L || right <= 0L) {
-			return 0L;
-		}
-		if (left > Long.MAX_VALUE / right) {
-			return Long.MAX_VALUE;
-		}
-		return left * right;
+		return left > Long.MAX_VALUE / right ? Long.MAX_VALUE : left * right;
 	}
 
 	public static String normalize(String raw) {
@@ -281,20 +196,15 @@ public final class SkyblockRecipes {
 		}
 		Map<String, Long> ingredients = new LinkedHashMap<>();
 		for (String piece : parts[2].split(",")) {
-			if (piece.isBlank()) {
-				continue;
-			}
 			int at = piece.lastIndexOf(':');
-			String name = at < 0 ? piece : piece.substring(0, at);
+			String name = normalize(at < 0 ? piece : piece.substring(0, at));
 			long count = 1L;
 			if (at >= 0) {
 				try {
 					count = Long.parseLong(piece.substring(at + 1).trim());
 				} catch (NumberFormatException ignored) {
-					count = 1L;
 				}
 			}
-			name = normalize(name);
 			if (!name.isBlank() && count > 0L) {
 				ingredients.merge(name, count, Long::sum);
 			}

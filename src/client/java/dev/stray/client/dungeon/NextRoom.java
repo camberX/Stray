@@ -2,8 +2,10 @@ package dev.stray.client.dungeon;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +40,7 @@ final class NextRoom {
 		}
 		double[][] best = new double[1 << n][n];
 		int[][] from = new int[1 << n][n];
-		for (double[] row : best) java.util.Arrays.fill(row, Double.MAX_VALUE);
+		for (double[] row : best) Arrays.fill(row, Double.MAX_VALUE);
 		for (int set = 0; set < 1 << n; set++) {
 			int left = 0;
 			for (int j = 0; j < n; j++) if ((set >> j & 1) == 0) left += stops.get(to.get(j)).secrets;
@@ -74,7 +76,7 @@ final class NextRoom {
 
 	/** Every room in reach, nearest first, with the one before it. */
 	private static Map<String, String> walk(String here, Map<String, Set<String>> links) {
-		Map<String, String> back = new java.util.LinkedHashMap<>();
+		Map<String, String> back = new LinkedHashMap<>();
 		Deque<String> next = new ArrayDeque<>(List.of(here));
 		back.put(here, null);
 		while (!next.isEmpty()) {

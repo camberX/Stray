@@ -26,7 +26,9 @@ public final class TooltipFrames {
 	static final int PAD = 5;
 
 	public interface Canvas {
-		void fill(int x0, int y0, int x1, int y1, int argb);
+		default void fill(int x0, int y0, int x1, int y1, int argb) {
+			gradient(x0, y0, x1, y1, argb, argb);
+		}
 
 		void gradient(int x0, int y0, int x1, int y1, int top, int bottom);
 	}
@@ -127,8 +129,8 @@ public final class TooltipFrames {
 		box(tint(0xF00E0B08, 0.10), tint(0xF0060505, 0.04));
 		line(1, light, dark);
 		line(3, alpha(dark, 0.55), alpha(deep, 0.75));
-		sweep(1, 0.16, 18, shine);
-		sweep(1, 0.16, 18, shine, 0.5);
+		sweep(0.16, 18, shine, 0);
+		sweep(0.16, 18, shine, 0.5);
 		corners(REGAL_CORNER, 3, 3);
 		if (w > 70) {
 			art(REGAL_CREST, x + w / 2 - 8, y - 5, false, false);
@@ -177,9 +179,8 @@ public final class TooltipFrames {
 		corners(ARCANE_CORNER, 3, 3);
 		for (int i = 0; i < 10; i++) {
 			double life = frac(time * 0.13 + noise(i * 7 + 1));
-			boolean left = i % 2 == 0;
 			double sway = Math.sin(time * 1.3 + i * 2.1) * 2;
-			int px = (int) Math.round((left ? x - 3 : x + w + 2) + sway);
+			int px = (int) Math.round((i % 2 == 0 ? x - 3 : x + w + 2) + sway);
 			int py = (int) Math.round(y + h - life * (h + 6));
 			dot(px, py, light, Math.sin(life * Math.PI) * 0.9);
 		}
@@ -343,12 +344,13 @@ public final class TooltipFrames {
 				continue;
 			}
 			int o = at + offset;
+			int color = offset < 0 ? light : base;
 			if (across) {
 				canvas.fill(x + runStart, o + 1, x + i, o + 2, dark);
-				canvas.fill(x + runStart, o, x + i, o + 1, offset < 0 ? light : base);
+				canvas.fill(x + runStart, o, x + i, o + 1, color);
 			} else {
 				canvas.fill(o + 1, y + runStart, o + 2, y + i, dark);
-				canvas.fill(o, y + runStart, o + 1, y + i, offset < 0 ? light : base);
+				canvas.fill(o, y + runStart, o + 1, y + i, color);
 			}
 			runStart = i;
 			offset = next;
@@ -381,7 +383,7 @@ public final class TooltipFrames {
 			dot(px, py, i % 5 == 0 ? light : 0xFFFFFFFF, 0.08 + 0.26 * Math.pow(0.5 + 0.5 * Math.sin(time * 1.2 + i * 2.7), 4));
 		}
 		line(1, light, dark);
-		sweep(1, 0.11, 34, 0xFFFFFFFF);
+		sweep(0.11, 34, 0xFFFFFFFF, 0);
 		star(x + 1, y + 1, 5, 0);
 		star(x + w - 2, y + 1, 4, 1.4);
 		star(x + 1, y + h - 2, 4, 2.6);
@@ -396,12 +398,8 @@ public final class TooltipFrames {
 	private void star(int cx, int cy, int size, double phase) {
 		double glow = 0.6 + 0.4 * Math.sin(time * 1.8 + phase);
 		int arm = (int) Math.round(size * (0.7 + 0.3 * glow));
-		int faint = alpha(light, 0.75 * glow);
-		canvas.fill(cx - arm, cy, cx + arm + 1, cy + 1, faint);
-		canvas.fill(cx, cy - arm, cx + 1, cy + arm + 1, faint);
-		int core = Math.max(1, arm / 3);
-		canvas.fill(cx - core, cy, cx + core + 1, cy + 1, 0xFFFFFFFF);
-		canvas.fill(cx, cy - core, cx + 1, cy + core + 1, 0xFFFFFFFF);
+		cross(cx, cy, arm, alpha(light, 0.75 * glow));
+		cross(cx, cy, Math.max(1, arm / 3), 0xFFFFFFFF);
 		if (size > 3) {
 			canvas.fill(cx - 1, cy - 1, cx + 2, cy + 2, shine);
 			canvas.fill(cx, cy, cx + 1, cy + 1, 0xFFFFFFFF);
@@ -426,12 +424,9 @@ public final class TooltipFrames {
 	/** Conductor paths with cut corners, solder points, and signals running through them. */
 	private void circuit() {
 		box(tint(0xF0060C0C, 0.10), tint(0xF0040708, 0.05));
-		for (int i = 0; i < Math.min(40, h / 9); i++) {
-			// Traces on the board, barely there.
+		// Traces on the board, barely there.
+		for (int i = 0; i < 40 && i * 9 <= h - 12; i++) {
 			int ty = y + 6 + i * 9;
-			if (ty > y + h - 6) {
-				break;
-			}
 			int tx = x + 4 + (int) (noise(i * 3 + 9) * w * 0.4);
 			int end = Math.min(x + w - 6, tx + 20 + (int) (noise(i * 7 + 1) * w * 0.6));
 			canvas.fill(tx, ty, end, ty + 1, alpha(base, 0.07));
@@ -439,7 +434,7 @@ public final class TooltipFrames {
 		}
 		line(1, base, base);
 		for (int i = 0; i < 6; i++) {
-			sweep(1, 0.09 * (i % 2 == 0 ? 1 : -1), 7, i % 2 == 0 ? shine : light, i / 6.0);
+			sweep(0.09 * (i % 2 == 0 ? 1 : -1), 7, i % 2 == 0 ? shine : light, i / 6.0);
 		}
 		for (int i = 20, n = 0; i < w - 22; i += 17, n++) {
 			pin(x + i, n % 2 == 0 ? y : y + h - 1, n % 2 == 0 ? -1 : 1, true, n);
@@ -499,11 +494,8 @@ public final class TooltipFrames {
 			int color = i % 3 == 0 ? shine : light;
 			double a = Math.sin(life * Math.PI);
 			dot((int) px, py, color, a);
-			if (Math.sin(time * 2.4 + i) > 0) {
-				dot((int) px + 1, py, base, a);
-			} else {
-				dot((int) px, py + 1, base, a);
-			}
+			boolean flat = Math.sin(time * 2.4 + i) > 0;
+			dot((int) px + (flat ? 1 : 0), flat ? py : py + 1, base, a);
 		}
 	}
 
@@ -558,14 +550,10 @@ public final class TooltipFrames {
 		canvas.gradient(x1 - 1, y + in + 1, x1, y1 - 1, top, bottom);
 	}
 
-	private void sweep(int in, double speed, int length, int color) {
-		sweep(in, speed, length, color, 0);
-	}
-
 	/** Light with a tail running along {@link #line}; {@code speed} in laps per second. */
-	private void sweep(int in, double speed, int length, int color, double start) {
-		int across = w - 1 - in * 2;
-		int down = h - 1 - in * 2;
+	private void sweep(double speed, int length, int color, double start) {
+		int across = w - 3;
+		int down = h - 3;
 		int lap = (across + down) * 2;
 		double head = frac(time * speed + start) * lap;
 		for (int i = 0; i < length; i++) {
@@ -585,7 +573,7 @@ public final class TooltipFrames {
 				px = 0;
 				py = lap - at;
 			}
-			dot(x + in + px, y + in + py, color, 1.0 - (double) i / length);
+			dot(x + 1 + px, y + 1 + py, color, 1.0 - (double) i / length);
 		}
 	}
 
@@ -600,9 +588,13 @@ public final class TooltipFrames {
 			double middle = 1 - Math.abs(i + 0.5 - steps) / steps;
 			canvas.fill(a, at, b, at + 1, alpha(base, 0.1 + 0.75 * middle));
 		}
-		int middle = x + w / 2;
-		canvas.fill(middle - 1, at, middle + 2, at + 1, light);
-		canvas.fill(middle, at - 1, middle + 1, at + 2, light);
+		cross(x + w / 2, at, 1, light);
+	}
+
+	/** Two one-pixel lines, {@code arm} pixels to each side. */
+	private void cross(int cx, int cy, int arm, int color) {
+		canvas.fill(cx - arm, cy, cx + arm + 1, cy + 1, color);
+		canvas.fill(cx, cy - arm, cx + 1, cy + arm + 1, color);
 	}
 
 	/** A small cross that lights up once every {@code every} seconds. */

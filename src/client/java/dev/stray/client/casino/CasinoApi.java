@@ -3,6 +3,7 @@ package dev.stray.client.casino;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.util.Json;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 
@@ -64,10 +65,7 @@ public final class CasinoApi {
 	 */
 	public static String authToken() {
 		synchronized (CasinoApi.class) {
-			if (token == null && !loginNow().ok()) {
-				return null;
-			}
-			return token;
+			return token == null && !loginNow().ok() ? null : token;
 		}
 	}
 
@@ -82,30 +80,32 @@ public final class CasinoApi {
 
 	public static CompletableFuture<Result> call(String path, JsonObject body) {
 		return CompletableFuture.supplyAsync(() -> {
-			if (token == null) {
-				Result login = loginNow();
-				if (!login.ok()) {
-					return login;
+			for (int attempt = 0; attempt < 2; attempt++) {
+				if (attempt > 0 || token == null) {
+					Result login = loginNow();
+					if (!login.ok()) {
+						return login;
+					}
+				}
+				Result result = send(path, body);
+				if (!"auth".equals(result.error)) {
+					return result;
 				}
 			}
-			Result result = send(path, body);
-			if (result.error != null && "auth".equals(result.error)) {
-				Result login = loginNow();
-				if (!login.ok()) {
-					return login;
-				}
-				result = send(path, body);
-			}
-			if ("auth".equals(result.error)) {
-				return new Result(null, "Could not log in to the casino.");
-			}
-			return result;
+			return new Result(null, "Could not log in to the casino.");
 		}, POOL);
 	}
 
+	private static HttpRequest.Builder request(String path, int seconds, JsonObject body) {
+		return HttpRequest.newBuilder(URI.create(BASE + path))
+			.timeout(Duration.ofSeconds(seconds))
+			.header("User-Agent", "Stray")
+			.header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofString(body == null ? "{}" : body.toString()));
+	}
+
 	private static Result loginNow() {
-		Minecraft client = Minecraft.getInstance();
-		User user = client.getUser();
+		User user = Minecraft.getInstance().getUser();
 		if (user == null || user.getAccessToken() == null || user.getAccessToken().isBlank()) {
 			return new Result(null, "You need to be logged in to a Minecraft account.");
 		}
@@ -118,13 +118,9 @@ public final class CasinoApi {
 			return new Result(null, "Mojang refused the login. Try again in a moment.");
 		}
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + "/login"))
-				.timeout(Duration.ofSeconds(20))
-				.header("User-Agent", "Stray")
-				.header("Content-Type", "application/json")
+			HttpRequest request = request("/login", 20, proof)
 				.header("x-minecraft-username", user.getName())
 				.header("x-minecraft-server", server)
-				.POST(HttpRequest.BodyPublishers.ofString(proof == null ? "{}" : proof.toString()))
 				.build();
 			HttpResponse<String> response = exchange(request, "/login");
 			JsonObject body = parse(response.body());
@@ -144,23 +140,13 @@ public final class CasinoApi {
 
 	private static Result send(String path, JsonObject body) {
 		try {
-			HttpRequest request = HttpRequest.newBuilder(URI.create(BASE + path))
-				.timeout(Duration.ofSeconds(12))
-				.header("User-Agent", "Stray")
-				.header("Content-Type", "application/json")
-				.header("Authorization", "Bearer " + token)
-				.POST(HttpRequest.BodyPublishers.ofString(body == null ? "{}" : body.toString()))
-				.build();
-			HttpResponse<String> response = exchange(request, path);
+			HttpResponse<String> response = exchange(request(path, 12, body).header("Authorization", "Bearer " + token).build(), path);
 			JsonObject json = parse(response.body());
 			if (response.statusCode() == 401) {
 				token = null;
 				return new Result(null, "auth");
 			}
-			if (response.statusCode() != 200) {
-				return new Result(json, explain(response.statusCode(), json, path));
-			}
-			return new Result(json, null);
+			return new Result(json, response.statusCode() == 200 ? null : explain(response.statusCode(), json, path));
 		} catch (Exception e) {
 			Stray.LOGGER.warn("Casino call {} failed", path, e);
 			return new Result(null, "Can't reach the casino.");
@@ -319,7 +305,7 @@ public final class CasinoApi {
 	 * older build without it, or the route doesn't point at it.
 	 */
 	private static String explain(int status, JsonObject body, String path) {
-		String msg = message(body, "");
+		String msg = Json.string(body, "error");
 		if (!msg.isBlank() && (msg.endsWith(".") || msg.endsWith(")"))) {
 			return msg;
 		}
@@ -327,12 +313,5 @@ public final class CasinoApi {
 			return "A Worker without the casino answered (" + status + " on " + path + "). Check the Worker's Deployments.";
 		}
 		return "Casino error (" + status + (msg.isBlank() ? "" : ": " + msg) + ").";
-	}
-
-	private static String message(JsonObject body, String fallback) {
-		if (body != null && body.has("error") && body.get("error").isJsonPrimitive()) {
-			return body.get("error").getAsString();
-		}
-		return fallback;
 	}
 }

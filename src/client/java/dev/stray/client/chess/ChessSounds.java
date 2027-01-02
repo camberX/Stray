@@ -15,11 +15,8 @@ final class ChessSounds {
 		if (san.endsWith("#") || san.endsWith("+")) {
 			play(SoundEvents.NOTE_BLOCK_BIT.value(), 1.2f, 0.35f);
 		}
-		if (san.indexOf('x') >= 0) {
-			play(SoundEvents.WOOD_BREAK, 1.25f, 0.55f);
-		} else {
-			play(SoundEvents.WOOD_PLACE, 1.45f, 0.5f);
-		}
+		boolean takes = san.indexOf('x') >= 0;
+		play(takes ? SoundEvents.WOOD_BREAK : SoundEvents.WOOD_PLACE, takes ? 1.25f : 1.45f, takes ? 0.55f : 0.5f);
 	}
 
 	static void start() {

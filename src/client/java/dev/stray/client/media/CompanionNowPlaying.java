@@ -4,17 +4,22 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.stray.client.config.StrayConfig;
-
+import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import static dev.stray.client.media.TrackLookup.text;
 
 final class CompanionNowPlaying {
 	private static final HttpClient CLIENT = HttpClient.newBuilder()
@@ -23,19 +28,19 @@ final class CompanionNowPlaying {
 		.build();
 	private static final String AUTH_ID = "stray";
 	private static final long AUTH_COOLDOWN_MS = 45_000L;
+	private static final String[] TITLE = {"title", "song", "name", "videoTitle"};
+	private static final String[] ARTIST = {"artist", "artists", "artistsName", "artistName", "author"};
+	private static final String[] STATUS = {"status", "playbackStatus", "playerState"};
+	private static final String[] COVER = {"imageSrc", "thumbnailUrl", "thumbnail", "cover", "albumArt", "image", "albumCover", "coverUrl", "artworkUrl"};
 
+	/** The endpoint that answered last, null while none is known. */
 	private String live;
-	private String kind;
 	private long quietUntil;
 	private int misses;
 	private volatile boolean awaitingAuth;
 	private volatile boolean reachable;
 	private volatile long lastAuthAskMs;
 	private volatile boolean authInFlight;
-
-	boolean awaitingAuth() {
-		return awaitingAuth;
-	}
 
 	boolean reachable() {
 		return reachable || awaitingAuth || live != null;
@@ -45,41 +50,27 @@ final class CompanionNowPlaying {
 		if (awaitingAuth) {
 			return "Allow Stray in YouTube Music";
 		}
-		if (reachable) {
-			return "YOUTUBE MUSIC";
-		}
-		return "YouTube Music API not connected";
+		return reachable ? "YOUTUBE MUSIC" : "YouTube Music API not connected";
 	}
 
 	NowPlaying snapshot() {
 		long now = System.currentTimeMillis();
 		if (live != null) {
-			Fetch result = fetch(live);
-			if (result.track().present()) {
-				return result.track();
-			}
-			if (result.reached()) {
-				return NowPlaying.none();
+			NowPlaying track = fetch(live);
+			if (track != null) {
+				return track;
 			}
 			live = null;
-			kind = null;
 		}
 		if (now < quietUntil) {
 			return NowPlaying.none();
 		}
 		for (String endpoint : endpoints()) {
-			Fetch result = fetch(endpoint);
-			if (result.track().present()) {
+			NowPlaying track = fetch(endpoint);
+			if (track != null) {
 				misses = 0;
 				live = endpoint;
-				kind = kindOf(endpoint);
-				return result.track();
-			}
-			if (result.reached()) {
-				misses = 0;
-				live = endpoint;
-				kind = kindOf(endpoint);
-				return NowPlaying.none();
+				return track;
 			}
 		}
 		// Nothing is listening: back off from 1.5 s up to 15 s instead of probing
@@ -91,87 +82,82 @@ final class CompanionNowPlaying {
 	}
 
 	boolean control(String action) {
-		if (live == null) {
+		String endpoint = live;
+		if (endpoint == null) {
 			return false;
 		}
-		if ("ytmd".equals(kind)) {
-			String command = switch (action) {
-				case "next" -> "track-next";
-				case "prev" -> "track-previous";
-				default -> "track-playPause";
-			};
-			return post(live, "{\"command\":\"" + command + "\"}");
-		}
-		String path = switch (action) {
-			case "next" -> "/api/v1/next";
-			case "prev" -> "/api/v1/previous";
-			default -> "/api/v1/toggle-play";
-		};
 		try {
-			URI base = URI.create(live);
-			URI target = new URI(base.getScheme(), null, base.getHost(), base.getPort(), path, null, null);
-			return getOk(target) || post(target.toString(), "{}");
+			if (kindOf(endpoint).equals("ytmd")) {
+				String command = switch (action) {
+					case "next" -> "track-next";
+					case "prev" -> "track-previous";
+					default -> "track-playPause";
+				};
+				return post(URI.create(endpoint), "{\"command\":\"" + command + "\"}");
+			}
+			URI target = URI.create(endpoint).resolve(switch (action) {
+				case "next" -> "/api/v1/next";
+				case "prev" -> "/api/v1/previous";
+				default -> "/api/v1/toggle-play";
+			});
+			return succeeds(request(target, 800L).GET()) || post(target, "{}");
 		} catch (Exception exception) {
 			return false;
 		}
 	}
 
-	private Fetch fetch(String endpoint) {
+	/** What the app at an endpoint plays (none when it plays nothing), or null when there is no app. */
+	private NowPlaying fetch(String endpoint) {
+		boolean ytm = ytmSong(endpoint);
 		try {
-			HttpResponse<String> response = sendGet(endpoint, ytmSong(endpoint) ? 8_000L : 600L);
+			HttpRequest.Builder request = request(URI.create(endpoint), ytm ? 8_000L : 600L).header("Accept", "application/json").GET();
+			HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
 			int code = response.statusCode();
 			reachable = true;
-			if (ytmSong(endpoint) && (code == 400 || code == 401 || code == 403)) {
+			if (ytm && (code == 400 || code == 401 || code == 403)) {
 				awaitingAuth = true;
-				StrayConfig config = StrayConfig.get();
-				if (config.musicApiToken != null && !config.musicApiToken.isBlank()) {
-					config.musicApiToken = "";
-					config.save();
+				if (!token().isEmpty()) {
+					saveToken("");
 				}
 				askAuth(originOf(endpoint));
-				return Fetch.idle();
-			}
-			if (code == 204) {
-				awaitingAuth = false;
-				return Fetch.idle();
+				return NowPlaying.none();
 			}
 			if (code < 200 || code >= 300) {
-				return Fetch.miss();
+				return null;
 			}
 			awaitingAuth = false;
-			NowPlaying track = parse(response.body(), endpoint);
-			if (!track.present()) {
-				return Fetch.idle();
-			}
-			return Fetch.ok(track);
+			return code == 204 ? NowPlaying.none() : parse(response.body(), endpoint);
 		} catch (Exception exception) {
-			return Fetch.miss();
+			return null;
 		}
 	}
 
-	private HttpResponse<String> sendGet(String endpoint, long timeoutMs) throws Exception {
-		HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint))
-			.version(HttpClient.Version.HTTP_1_1)
-			.timeout(Duration.ofMillis(timeoutMs))
-			.header("Accept", "application/json")
-			.GET();
-		authorize(builder);
-		return CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-	}
-
-	private void authorize(HttpRequest.Builder builder) {
+	/** The access token from the settings, "" when there is none. */
+	private static String token() {
 		String token = StrayConfig.get().musicApiToken;
-		if (token != null && !token.isBlank()) {
-			builder.header("Authorization", "Bearer " + token.trim());
-		}
+		return token == null || token.isBlank() ? "" : token.trim();
+	}
+
+	private static void saveToken(String token) {
+		StrayConfig config = StrayConfig.get();
+		config.musicApiToken = token;
+		config.save();
+	}
+
+	private static HttpRequest.Builder request(URI uri, long timeoutMs) {
+		HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
+			.version(HttpClient.Version.HTTP_1_1)
+			.timeout(Duration.ofMillis(timeoutMs));
+		String token = token();
+		return token.isEmpty() ? builder : builder.header("Authorization", "Bearer " + token);
 	}
 
 	private void askAuth(String origin) {
-		if (origin == null || origin.isBlank() || authInFlight) {
+		if (authInFlight) {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		if (now - lastAuthAskMs < AUTH_COOLDOWN_MS && (StrayConfig.get().musicApiToken == null || StrayConfig.get().musicApiToken.isBlank())) {
+		if (now - lastAuthAskMs < AUTH_COOLDOWN_MS && token().isEmpty()) {
 			return;
 		}
 		lastAuthAskMs = now;
@@ -187,13 +173,10 @@ final class CompanionNowPlaying {
 				if (response.statusCode() < 200 || response.statusCode() >= 300) {
 					return;
 				}
-				String token = accessToken(response.body());
-				if (token.isBlank()) {
-					return;
+				String token = text(JsonParser.parseString(response.body()).getAsJsonObject(), "accessToken", "token", "access_token");
+				if (!token.isBlank()) {
+					saveToken(token);
 				}
-				StrayConfig config = StrayConfig.get();
-				config.musicApiToken = token;
-				config.save();
 			} catch (Exception ignored) {
 			} finally {
 				authInFlight = false;
@@ -201,22 +184,6 @@ final class CompanionNowPlaying {
 		}, "stray-ytm-auth");
 		thread.setDaemon(true);
 		thread.start();
-	}
-
-	private static String accessToken(String body) {
-		if (body == null || body.isBlank()) {
-			return "";
-		}
-		try {
-			JsonElement root = JsonParser.parseString(body);
-			if (!root.isJsonObject()) {
-				return "";
-			}
-			JsonObject json = root.getAsJsonObject();
-			return Text.firstNonBlank(text(json, "accessToken"), text(json, "token"), text(json, "access_token"));
-		} catch (Exception exception) {
-			return "";
-		}
 	}
 
 	private static List<String> endpoints() {
@@ -244,43 +211,21 @@ final class CompanionNowPlaying {
 	}
 
 	private static boolean ytmSong(String endpoint) {
-		return endpoint != null && endpoint.contains("/api/v1/song") && !endpoint.contains(":10767");
+		return endpoint.contains("/api/v1/song") && !endpoint.contains(":10767");
 	}
 
 	private static String originOf(String endpoint) {
-		try {
-			URI uri = URI.create(endpoint);
-			int port = uri.getPort();
-			String host = uri.getHost();
-			if (host == null || host.isBlank()) {
-				return "";
-			}
-			if (port > 0) {
-				if (host.contains(":")) {
-					return uri.getScheme() + "://[" + host + "]:" + port;
-				}
-				return uri.getScheme() + "://" + host + ":" + port;
-			}
-			return uri.getScheme() + "://" + host;
-		} catch (Exception exception) {
-			return "";
-		}
+		URI uri = URI.create(endpoint);
+		String host = uri.getHost();
+		return uri.getScheme() + "://" + (host.contains(":") ? "[" + host + "]" : host) + ":" + uri.getPort();
 	}
 
-	private NowPlaying parse(String body, String endpoint) {
-		if (body == null || body.isBlank()) {
-			return NowPlaying.none();
-		}
-		char start = body.trim().charAt(0);
-		if (start != '{' && start != '[') {
+	private static NowPlaying parse(String body, String endpoint) {
+		if (body == null || !body.trim().startsWith("{")) {
 			return NowPlaying.none();
 		}
 		try {
-			JsonElement rootEl = JsonParser.parseString(body);
-			if (!rootEl.isJsonObject()) {
-				return NowPlaying.none();
-			}
-			JsonObject root = unwrapSong(rootEl.getAsJsonObject());
+			JsonObject root = unwrapSong(JsonParser.parseString(body).getAsJsonObject());
 			if (ytmSong(endpoint)) {
 				return parseYtmSong(root, endpoint);
 			}
@@ -288,42 +233,35 @@ final class CompanionNowPlaying {
 			JsonObject track = object(root, "track");
 			JsonObject info = object(root, "info");
 			JsonObject video = object(root, "video");
-			if (player.has("hasSong") && !bool(player, "hasSong", true)) {
+			if (!bool(player, "hasSong", true)) {
 				return NowPlaying.none();
 			}
-			String title = Text.firstNonBlank(
-				join(track, "title", "song", "name", "videoTitle"),
-				join(root, "title", "song", "name", "videoTitle"),
-				join(info, "name", "title"),
-				join(video, "title", "name")
-			);
+			String title = Text.firstNonBlank(join(track, TITLE), join(root, TITLE), join(info, "name", "title"), join(video, "title", "name"));
 			if (title.isBlank()) {
 				return NowPlaying.none();
 			}
 			String artist = Text.firstNonBlank(
-				join(track, "artist", "artists", "artistsName", "artistName", "author"),
-				join(root, "artist", "artists", "artistsName", "artistName", "author"),
+				join(track, ARTIST),
+				join(root, ARTIST),
 				join(info, "artistName", "artist", "artists"),
 				join(video, "artist", "artists", "author")
 			);
-			boolean paused = paused(player, root);
-			String app = kindOf(endpoint).equals("ytmd") ? "YouTube Music Desktop" : "YouTube Music";
+			String kind = kindOf(endpoint);
 			String videoId = Text.firstNonBlank(
 				join(root, "videoId"),
 				join(track, "videoId"),
 				join(video, "id", "videoId"),
 				videoIdFromUrl(join(root, "url", "videoUrl", "link"))
 			);
-			long position = positionMs(player, root);
 			return NowPlaying.sampled(
 				title,
 				artist,
 				Text.firstNonBlank(join(track, "album"), join(root, "album"), join(info, "albumName", "album"), join(video, "album")),
-				app,
-				kindOf(endpoint),
+				kind.equals("ytmd") ? "YouTube Music Desktop" : "YouTube Music",
+				kind,
 				cover(track, root, info, video, videoId),
-				!paused,
-				position,
+				!paused(player, root),
+				positionMs(player, root),
 				durationMs(player, track, root)
 			);
 		} catch (Exception exception) {
@@ -332,50 +270,39 @@ final class CompanionNowPlaying {
 	}
 
 	private static JsonObject unwrapSong(JsonObject root) {
-		if (root == null) {
-			return new JsonObject();
-		}
-		if (!text(root, "title").isBlank()) {
-			return root;
-		}
-		for (String key : new String[]{"song", "data", "info", "track", "payload"}) {
-			JsonObject nested = object(root, key);
-			if (!text(nested, "title").isBlank()) {
-				return nested;
+		if (text(root, "title").isBlank()) {
+			for (String key : new String[]{"song", "data", "info", "track", "payload"}) {
+				JsonObject nested = object(root, key);
+				if (!text(nested, "title").isBlank()) {
+					return nested;
+				}
 			}
 		}
 		return root;
 	}
 
 	private static NowPlaying parseYtmSong(JsonObject root, String endpoint) {
-		String title = Text.firstNonBlank(text(root, "title"), text(root, "alternativeTitle"));
+		String title = text(root, "title", "alternativeTitle");
 		if (title.isBlank()) {
 			return NowPlaying.none();
 		}
-		String artist = Text.firstNonBlank(text(root, "artist"), join(root, "artists", "author"));
-		String album = text(root, "album");
-		String videoId = Text.firstNonBlank(text(root, "videoId"), videoIdFromUrl(text(root, "url")));
-		String imageSrc = preferJpeg(text(root, "imageSrc"));
-		boolean paused = bool(root, "isPaused", false);
-		long position = positionMs(new JsonObject(), root);
-		long duration = durationMs(new JsonObject(), new JsonObject(), root);
+		JsonObject none = new JsonObject();
 		String art = Text.firstNonBlank(
-			imageSrc,
-			preferJpeg(join(root, "thumbnailUrl", "thumbnail", "cover", "albumArt", "artworkUrl")),
+			CoverArt.preferJpeg(Text.firstNonBlank(text(root, "imageSrc"), join(root, "thumbnailUrl", "thumbnail", "cover", "albumArt", "artworkUrl"))),
 			artworkUrl(root),
 			thumbnailUrl(root),
-			ytimg(videoId)
+			ytimg(Text.firstNonBlank(text(root, "videoId"), videoIdFromUrl(text(root, "url"))))
 		);
 		return NowPlaying.sampled(
 			title,
-			artist,
-			album,
+			Text.firstNonBlank(text(root, "artist"), join(root, "artists", "author")),
+			text(root, "album"),
 			"YouTube Music",
 			kindOf(endpoint),
 			art,
-			!paused,
-			position,
-			duration
+			!bool(root, "isPaused", false),
+			positionMs(none, root),
+			durationMs(none, none, root)
 		);
 	}
 
@@ -383,50 +310,30 @@ final class CompanionNowPlaying {
 		if (endpoint.contains(":9863")) {
 			return "ytmd";
 		}
-		if (endpoint.contains(":10767")) {
-			return "cider";
-		}
-		return "ytm";
+		return endpoint.contains(":10767") ? "cider" : "ytm";
 	}
 
-	private boolean getOk(URI uri) {
+	private static boolean succeeds(HttpRequest.Builder request) {
 		try {
-			HttpRequest.Builder builder = HttpRequest.newBuilder(uri)
-				.version(HttpClient.Version.HTTP_1_1)
-				.timeout(Duration.ofMillis(800))
-				.GET();
-			authorize(builder);
-			HttpResponse<String> response = CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-			return response.statusCode() >= 200 && response.statusCode() < 300;
+			int code = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+			return code >= 200 && code < 300;
 		} catch (Exception exception) {
 			return false;
 		}
 	}
 
-	private boolean post(String uri, String json) {
-		try {
-			HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(uri))
-				.version(HttpClient.Version.HTTP_1_1)
-				.timeout(Duration.ofMillis(800))
-				.header("Content-Type", "application/json")
-				.POST(HttpRequest.BodyPublishers.ofString(json));
-			authorize(builder);
-			HttpResponse<String> response = CLIENT.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-			return response.statusCode() >= 200 && response.statusCode() < 300;
-		} catch (Exception exception) {
-			return false;
-		}
+	private static boolean post(URI uri, String json) {
+		return succeeds(request(uri, 800L).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(json)));
 	}
 
+	/** The object under a key, empty when there is none. */
 	private static JsonObject object(JsonObject root, String key) {
-		if (root != null && root.has(key) && root.get(key).isJsonObject()) {
-			return root.getAsJsonObject(key);
-		}
-		return new JsonObject();
+		JsonObject object = Json.object(root, key);
+		return object == null ? new JsonObject() : object;
 	}
 
 	private static long positionMs(JsonObject player, JsonObject root) {
-		Long ms = optionalMillis(
+		Double ms = firstNumber(
 			player,
 			"seekbarCurrentPositionMilliSeconds",
 			"elapsedMilliSeconds",
@@ -436,29 +343,23 @@ final class CompanionNowPlaying {
 			"playbackPositionMs"
 		);
 		if (ms == null) {
-			ms = optionalMillis(
-				root,
-				"elapsedMilliSeconds",
-				"positionMs",
-				"currentTimeMs",
-				"progressMs",
-				"playbackPositionMs"
-			);
+			ms = firstNumber(root, "elapsedMilliSeconds", "positionMs", "currentTimeMs", "progressMs", "playbackPositionMs");
 		}
-		if (ms == null) {
-			ms = optionalSeconds(
-				player,
-				"seekbarCurrentPosition",
-				"elapsedSeconds",
-				"currentTime",
-				"position",
-				"progress",
-				"playbackTime",
-				"currentPlaybackTime"
-			);
+		if (ms != null) {
+			return Math.round(Math.max(0d, ms));
 		}
-		if (ms == null) {
-			ms = optionalSeconds(
+		Double seconds = firstNumber(
+			player,
+			"seekbarCurrentPosition",
+			"elapsedSeconds",
+			"currentTime",
+			"position",
+			"progress",
+			"playbackTime",
+			"currentPlaybackTime"
+		);
+		if (seconds == null) {
+			seconds = firstNumber(
 				root,
 				"elapsedSeconds",
 				"position",
@@ -469,21 +370,16 @@ final class CompanionNowPlaying {
 				"playbackTime"
 			);
 		}
-		return ms == null ? -1L : Math.max(0L, ms);
+		return seconds == null ? -1L : secondsToMs(seconds);
 	}
 
 	private static boolean paused(JsonObject player, JsonObject root) {
-		if (has(root, "playing")) {
-			return !bool(root, "playing", true);
-		}
-		if (has(player, "playing")) {
-			return !bool(player, "playing", true);
-		}
-		if (has(root, "isPlaying")) {
-			return !bool(root, "isPlaying", true);
-		}
-		if (has(player, "isPlaying")) {
-			return !bool(player, "isPlaying", true);
+		for (String key : new String[]{"playing", "isPlaying"}) {
+			for (JsonObject json : new JsonObject[]{root, player}) {
+				if (json.has(key) && !json.get(key).isJsonNull()) {
+					return !bool(json, key, true);
+				}
+			}
 		}
 		if (bool(player, "isPaused", false)
 			|| bool(root, "isPaused", false)
@@ -491,74 +387,29 @@ final class CompanionNowPlaying {
 			|| bool(root, "paused", false)) {
 			return true;
 		}
-		String status = Text.firstNonBlank(
-			join(player, "status", "playbackStatus", "playerState"),
-			join(root, "status", "playbackStatus", "playerState")
-		).toLowerCase();
-		if (status.contains("pause") || status.contains("stop")) {
-			return true;
-		}
-		if (status.contains("play")) {
-			return false;
-		}
-		return false;
-	}
-
-	private static boolean has(JsonObject json, String key) {
-		return json != null && json.has(key) && !json.get(key).isJsonNull();
+		String status = Text.firstNonBlank(join(player, STATUS), join(root, STATUS)).toLowerCase();
+		return status.contains("pause") || status.contains("stop");
 	}
 
 	private static long durationMs(JsonObject player, JsonObject track, JsonObject root) {
-		long ms = roundPositive(number(
-			player,
-			"songDurationMilliSeconds",
-			"durationMs",
-			"durationInMillis"
-		));
-		if (ms <= 0L) {
-			ms = roundPositive(number(track, "durationMs", "durationInMillis", "lengthMs"));
+		long[] found = {
+			Math.round(number(player, "songDurationMilliSeconds", "durationMs", "durationInMillis")),
+			Math.round(number(track, "durationMs", "durationInMillis", "lengthMs")),
+			Math.round(number(root, "durationMs", "durationInMillis")),
+			secondsToMs(number(player, "songDuration", "duration", "durationSeconds")),
+			secondsToMs(number(track, "duration", "durationSeconds", "length")),
+			secondsToMs(number(root, "duration", "durationSeconds", "songDuration"))
+		};
+		for (long ms : found) {
+			if (ms > 0L) {
+				return ms;
+			}
 		}
-		if (ms <= 0L) {
-			ms = roundPositive(number(root, "durationMs", "durationInMillis"));
-		}
-		if (ms <= 0L) {
-			ms = secondsToMs(number(player, "songDuration", "duration", "durationSeconds"));
-		}
-		if (ms <= 0L) {
-			ms = secondsToMs(number(track, "duration", "durationSeconds", "length"));
-		}
-		if (ms <= 0L) {
-			ms = secondsToMs(number(root, "duration", "durationSeconds", "songDuration"));
-		}
-		return ms;
+		return 0L;
 	}
 
-	private static Long optionalMillis(JsonObject json, String... keys) {
-		Double raw = firstNumber(json, keys);
-		if (raw == null) {
-			return null;
-		}
-		return Math.round(Math.max(0d, raw));
-	}
-
-	private static Long optionalSeconds(JsonObject json, String... keys) {
-		Double raw = firstNumber(json, keys);
-		if (raw == null) {
-			return null;
-		}
-		if (raw <= 0d) {
-			return 0L;
-		}
-		if (raw >= 10_000d) {
-			return Math.round(raw);
-		}
-		return Math.round(raw * 1000.0);
-	}
-
+	/** The first key that holds a number, null when none does. */
 	private static Double firstNumber(JsonObject json, String... keys) {
-		if (json == null) {
-			return null;
-		}
 		for (String key : keys) {
 			if (json.has(key) && json.get(key).isJsonPrimitive()) {
 				try {
@@ -570,54 +421,36 @@ final class CompanionNowPlaying {
 		return null;
 	}
 
-	private static long secondsToMs(double value) {
+	private static double number(JsonObject json, String... keys) {
+		Double value = firstNumber(json, keys);
+		return value == null ? 0d : value;
+	}
+
+	/** Seconds as milliseconds; a value too large for a track's seconds is taken as milliseconds already. */
+	static long secondsToMs(double value) {
 		if (value <= 0d) {
 			return 0L;
 		}
-		if (value >= 10_000d) {
-			return Math.round(value);
-		}
-		return Math.round(value * 1000.0);
+		return Math.round(value >= 10_000d ? value : value * 1000.0);
 	}
 
-	private static long roundPositive(double value) {
-		return value > 0d ? Math.round(value) : 0L;
-	}
-
+	/** Like {@link TrackLookup#text}, also taking a list of names or an object with a name. */
 	private static String join(JsonObject json, String... keys) {
-		if (json == null) {
-			return "";
-		}
 		for (String key : keys) {
-			if (!json.has(key) || json.get(key).isJsonNull()) {
-				continue;
-			}
-			JsonElement el = json.get(key);
-			try {
-				if (el.isJsonPrimitive()) {
-					String value = el.getAsString().trim();
-					if (!value.isBlank()) {
-						return value;
-					}
-				} else if (el.isJsonArray()) {
-					String value = artistsFrom(el.getAsJsonArray());
-					if (!value.isBlank()) {
-						return value;
-					}
-				} else if (el.isJsonObject()) {
-					String value = text(el.getAsJsonObject(), "name", "text", "title");
-					if (!value.isBlank()) {
-						return value;
-					}
-				}
-			} catch (Exception ignored) {
+			String value = switch (json.get(key)) {
+				case JsonArray array -> namesFrom(array);
+				case JsonObject object -> text(object, "name", "text", "title");
+				case null, default -> text(json, key);
+			};
+			if (!value.isBlank()) {
+				return value;
 			}
 		}
 		return "";
 	}
 
-	private static String artistsFrom(JsonArray array) {
-		StringBuilder out = new StringBuilder();
+	private static String namesFrom(JsonArray array) {
+		List<String> names = new ArrayList<>();
 		for (JsonElement el : array) {
 			String name = "";
 			if (el.isJsonPrimitive()) {
@@ -625,204 +458,81 @@ final class CompanionNowPlaying {
 			} else if (el.isJsonObject()) {
 				name = text(el.getAsJsonObject(), "name", "text", "title");
 			}
-			if (name == null || name.isBlank()) {
-				continue;
+			if (!name.isBlank()) {
+				names.add(name.trim());
 			}
-			if (out.length() > 0) {
-				out.append(", ");
-			}
-			out.append(name.trim());
 		}
-		return out.toString();
+		return String.join(", ", names);
 	}
 
 	private static boolean bool(JsonObject json, String key, boolean fallback) {
-		if (json == null || !json.has(key) || json.get(key).isJsonNull()) {
+		if (!(json.get(key) instanceof JsonPrimitive primitive)) {
 			return fallback;
 		}
-		try {
-			JsonElement el = json.get(key);
-			if (!el.isJsonPrimitive()) {
-				return fallback;
-			}
-			var primitive = el.getAsJsonPrimitive();
-			if (primitive.isBoolean()) {
-				return primitive.getAsBoolean();
-			}
-			if (primitive.isNumber()) {
-				return primitive.getAsDouble() != 0d;
-			}
-			String raw = primitive.getAsString().trim().toLowerCase();
-			if (raw.equals("true") || raw.equals("playing") || raw.equals("1") || raw.equals("yes")) {
-				return true;
-			}
-			if (raw.equals("false") || raw.equals("paused") || raw.equals("stopped") || raw.equals("0") || raw.equals("no")) {
-				return false;
-			}
-			return fallback;
-		} catch (Exception exception) {
-			return fallback;
+		if (primitive.isNumber()) {
+			return primitive.getAsDouble() != 0d;
 		}
-	}
-
-	private static String text(JsonObject json, String... keys) {
-		if (json == null) {
-			return "";
-		}
-		for (String key : keys) {
-			if (!json.has(key) || json.get(key).isJsonNull()) {
-				continue;
-			}
-			try {
-				if (json.get(key).isJsonPrimitive()) {
-					String value = json.get(key).getAsString().trim();
-					if (!value.isBlank()) {
-						return value;
-					}
-				}
-			} catch (Exception ignored) {
-			}
-		}
-		return "";
-	}
-
-	private static double number(JsonObject json, String... keys) {
-		if (json == null) {
-			return 0d;
-		}
-		for (String key : keys) {
-			if (json.has(key) && json.get(key).isJsonPrimitive()) {
-				try {
-					return json.get(key).getAsDouble();
-				} catch (Exception ignored) {
-				}
-			}
-		}
-		return 0d;
+		return switch (primitive.getAsString().trim().toLowerCase()) {
+			case "true", "playing", "1", "yes" -> true;
+			case "false", "paused", "stopped", "0", "no" -> false;
+			default -> fallback;
+		};
 	}
 
 	private static String cover(JsonObject track, JsonObject root, JsonObject info, JsonObject video, String videoId) {
-		return Text.firstNonBlank(
-			preferJpeg(join(track, "imageSrc", "thumbnailUrl", "thumbnail", "cover", "albumArt", "image", "albumCover", "coverUrl", "artworkUrl")),
-			preferJpeg(join(root, "imageSrc", "thumbnailUrl", "thumbnail", "cover", "albumArt", "image", "albumCover", "coverUrl", "artworkUrl")),
-			preferJpeg(join(info, "artworkUrl", "cover", "imageSrc", "thumbnailUrl")),
-			preferJpeg(join(video, "imageSrc", "thumbnailUrl", "cover")),
-			preferJpeg(artworkUrl(track)),
-			preferJpeg(artworkUrl(root)),
-			preferJpeg(artworkUrl(info)),
-			preferJpeg(thumbnailUrl(track)),
-			preferJpeg(thumbnailUrl(root)),
-			preferJpeg(thumbnailUrl(video)),
+		return CoverArt.preferJpeg(Text.firstNonBlank(
+			join(track, COVER),
+			join(root, COVER),
+			join(info, "artworkUrl", "cover", "imageSrc", "thumbnailUrl"),
+			join(video, "imageSrc", "thumbnailUrl", "cover"),
+			artworkUrl(track),
+			artworkUrl(root),
+			artworkUrl(info),
+			thumbnailUrl(track),
+			thumbnailUrl(root),
+			thumbnailUrl(video),
 			ytimg(videoId)
-		);
-	}
-
-	private static String preferJpeg(String url) {
-		if (url == null || url.isBlank()) {
-			return "";
-		}
-		String value = url.trim();
-		if (value.contains("googleusercontent") || value.contains("ggpht")) {
-			value = value.replace("-rw", "-rj").replace(".webp", ".jpg");
-			value = value.replaceAll("=w\\d+-h\\d+", "=w300-h300");
-		}
-		return value;
+		));
 	}
 
 	private static String thumbnailUrl(JsonObject json) {
-		if (json == null || !json.has("thumbnails") || !json.get("thumbnails").isJsonArray()) {
-			return "";
-		}
+		JsonArray thumbnails = Json.array(json, "thumbnails");
 		String best = "";
 		int bestArea = -1;
-		for (JsonElement el : json.getAsJsonArray("thumbnails")) {
+		for (JsonElement el : thumbnails == null ? new JsonArray() : thumbnails) {
 			if (el.isJsonPrimitive()) {
 				String url = el.getAsString().trim();
 				if (url.startsWith("http") || url.startsWith("data:")) {
 					return url;
 				}
-				continue;
-			}
-			if (!el.isJsonObject()) {
-				continue;
-			}
-			JsonObject obj = el.getAsJsonObject();
-			String url = text(obj, "url", "src", "uri");
-			if (url.isBlank()) {
-				continue;
-			}
-			int area = (int) (number(obj, "width") * number(obj, "height"));
-			if (area >= bestArea) {
-				bestArea = area;
-				best = url;
+			} else if (el.isJsonObject()) {
+				JsonObject obj = el.getAsJsonObject();
+				String url = text(obj, "url", "src", "uri");
+				int area = (int) (number(obj, "width") * number(obj, "height"));
+				if (!url.isBlank() && area >= bestArea) {
+					bestArea = area;
+					best = url;
+				}
 			}
 		}
 		return best;
 	}
 
 	private static String ytimg(String videoId) {
-		if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{11}")) {
-			return "";
-		}
-		return "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg";
+		return videoId.matches("[A-Za-z0-9_-]{11}") ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : "";
 	}
 
 	private static String videoIdFromUrl(String url) {
-		if (url == null || url.isBlank()) {
-			return "";
-		}
 		int v = url.indexOf("v=");
 		if (v >= 0 && v + 2 < url.length()) {
-			String id = url.substring(v + 2);
-			int amp = id.indexOf('&');
-			if (amp >= 0) {
-				id = id.substring(0, amp);
-			}
-			int hash = id.indexOf('#');
-			if (hash >= 0) {
-				id = id.substring(0, hash);
-			}
-			return id.trim();
+			return url.substring(v + 2).split("[&#]", 2)[0].trim();
 		}
 		int last = url.lastIndexOf('/');
-		if (last >= 0 && last + 1 < url.length()) {
-			String id = url.substring(last + 1);
-			int q = id.indexOf('?');
-			if (q >= 0) {
-				id = id.substring(0, q);
-			}
-			return id.trim();
-		}
-		return "";
+		return last >= 0 ? url.substring(last + 1).split("\\?", 2)[0].trim() : "";
 	}
 
 	private static String artworkUrl(JsonObject json) {
-		if (json == null || !json.has("artwork")) {
-			return "";
-		}
-		try {
-			if (json.get("artwork").isJsonPrimitive()) {
-				return json.get("artwork").getAsString().trim();
-			}
-			if (json.get("artwork").isJsonObject()) {
-				return text(json.getAsJsonObject("artwork"), "url", "src", "uri");
-			}
-		} catch (Exception ignored) {
-		}
-		return "";
-	}
-
-	private record Fetch(NowPlaying track, boolean reached) {
-		static Fetch miss() {
-			return new Fetch(NowPlaying.none(), false);
-		}
-
-		static Fetch idle() {
-			return new Fetch(NowPlaying.none(), true);
-		}
-
-		static Fetch ok(NowPlaying track) {
-			return new Fetch(track, true);
-		}
+		JsonObject artwork = Json.object(json, "artwork");
+		return artwork == null ? text(json, "artwork") : text(artwork, "url", "src", "uri");
 	}
 }

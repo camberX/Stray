@@ -1,7 +1,21 @@
 package dev.stray.client.render;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.stray.Stray;
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.ui.ExMotion;
+import dev.stray.client.ui.MenuLayouts;
+import dev.stray.client.ui.MoltenMenu;
+import dev.stray.client.ui.PanelLook;
+import dev.stray.client.ui.SignatureLook;
+import dev.stray.client.ui.StrayTitleScreen;
 import dev.stray.client.ui.Theme;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
 
 /** The backdrop of the title screen and the out-of-world menus, in the look in use. */
 public final class TitleBackdrop {
@@ -28,10 +42,10 @@ public final class TitleBackdrop {
 
 	/** Depth groups: every drop in a group shares one tail and one glow draw. */
 	private static final int GROUPS = 3;
-	private static final net.minecraft.resources.Identifier TAIL = dev.stray.Stray.id("dynamic/rain_tail");
-	private static final net.minecraft.resources.Identifier GLOW = dev.stray.Stray.id("dynamic/rain_glow");
+	private static final Identifier TAIL = Stray.id("dynamic/rain_tail");
+	private static final Identifier GLOW = Stray.id("dynamic/rain_glow");
 	/** A light without the rain's bright core. */
-	private static final net.minecraft.resources.Identifier SOFT = dev.stray.Stray.id("dynamic/soft_glow");
+	private static final Identifier SOFT = Stray.id("dynamic/soft_glow");
 	private static boolean rainTextures;
 
 	/**
@@ -42,12 +56,9 @@ public final class TitleBackdrop {
 	 * textures, not as hundreds of separate shapes.
 	 */
 	private static void rain(GuiGraphicsExtractor graphics, int width, int height) {
-		if (!rainTextures()) {
-			return;
-		}
-		int accent = dev.stray.client.ui.SignatureLook.accent() & 0xFFFFFF;
-		boolean still = dev.stray.client.ui.ExMotion.reduced();
-		float t = still ? 0f : (System.nanoTime() - START) / 1.0e9f;
+		rainTextures();
+		int accent = SignatureLook.accent() & 0xFFFFFF;
+		float t = time();
 		float px = GuiDraw.pixel() / GuiDraw.poseScale(graphics);
 		int drops = Math.max(24, Math.round(width / 11f));
 		float[][] tails = new float[GROUPS][drops * 8];
@@ -73,23 +84,20 @@ public final class TitleBackdrop {
 			put(glows[group], o, x - glow, y - glow, x + glow, y + glow);
 			count[group]++;
 		}
-		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
+		Matrix3x2f pose = new Matrix3x2f(graphics.pose());
 		for (int g = 0; g < GROUPS; g++) {
 			float z = 0.3f + 0.7f * (g + 0.5f) / GROUPS;
-			int tailAlpha = Math.round((0.12f + 0.6f * z * z) * 255f);
-			int glowAlpha = Math.round((0.35f + 0.65f * z) * 255f);
-			GuiDraw.quads(graphics, TAIL, pose, tails[g], count[g], (tailAlpha << 24) | accent);
-			GuiDraw.quads(graphics, GLOW, pose, glows[g], count[g], (glowAlpha << 24) | accent);
+			GuiDraw.quads(graphics, TAIL, pose, tails[g], count[g], RenderCompat.argb(accent, 0.12f + 0.6f * z * z));
+			GuiDraw.quads(graphics, GLOW, pose, glows[g], count[g], RenderCompat.argb(accent, 0.35f + 0.65f * z));
 		}
 	}
 
 	/** One soft light. */
 	public static void glow(GuiGraphicsExtractor graphics, float x0, float y0, float x1, float y1, int color) {
-		if (rainTextures()) {
-			float[] quad = new float[8];
-			put(quad, 0, x0, y0, x1, y1);
-			GuiDraw.quads(graphics, SOFT, new org.joml.Matrix3x2f(graphics.pose()), quad, 1, color);
-		}
+		rainTextures();
+		float[] quad = new float[8];
+		put(quad, 0, x0, y0, x1, y1);
+		GuiDraw.quads(graphics, SOFT, new Matrix3x2f(graphics.pose()), quad, 1, color);
 	}
 
 	/**
@@ -97,11 +105,12 @@ public final class TitleBackdrop {
 	 * their number. They sway, flicker, and burn out on the way up.
 	 */
 	private static void sparks(GuiGraphicsExtractor graphics, int width, int height) {
-		if (dev.stray.client.ui.ExMotion.reduced() || !rainTextures()) {
+		if (ExMotion.reduced()) {
 			return;
 		}
-		float t = (System.nanoTime() - START) / 1.0e9f;
-		float risen = dev.stray.client.ui.MoltenMenu.haze()[0];
+		rainTextures();
+		float t = time();
+		float risen = MoltenMenu.haze()[0];
 		int sparks = Math.max(14, Math.round(width / 22f));
 		float[][] quads = new float[GROUPS][sparks * 8];
 		int[] count = new int[GROUPS];
@@ -120,22 +129,27 @@ public final class TitleBackdrop {
 				put(quads[group], count[group]++ * 8, x - size * 5f, y - size * 5f, x + size * 5f, y + size * 5f);
 			}
 		}
-		org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(graphics.pose());
-		int hot = dev.stray.client.ui.PanelLook.lerp(dev.stray.client.ui.SignatureLook.accent(), 0xFFFFFFFF, 0.45f) & 0xFFFFFF;
+		Matrix3x2f pose = new Matrix3x2f(graphics.pose());
+		int hot = PanelLook.lerp(SignatureLook.accent(), 0xFFFFFFFF, 0.45f) & 0xFFFFFF;
 		for (int g = 0; g < GROUPS; g++) {
 			GuiDraw.quads(graphics, GLOW, pose, quads[g], count[g], (0x90 + 0x30 * g << 24) | hot);
 		}
 	}
 
+	/** Seconds the animation has been running; it stands still with reduced motion. */
+	private static float time() {
+		return ExMotion.reduced() ? 0f : (System.nanoTime() - START) / 1.0e9f;
+	}
+
 	/** The backgrounds drawn behind the GUI, dimmed as far as the screen on top needs to stay readable. */
 	private static boolean scene(GuiGraphicsExtractor graphics, int width, int height, int background, int layout) {
-		boolean title = net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof dev.stray.client.ui.StrayTitleScreen;
+		boolean title = Minecraft.getInstance().gui.screen() instanceof StrayTitleScreen;
 		if (background == MOLTEN) {
-			if (!TitleScene.show(TitleScene.Scene.MOLTEN, title && layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN || dev.stray.client.ui.MenuLayouts.leftShade() ? 1f : 0f)) {
+			if (!TitleScene.show(TitleScene.Scene.MOLTEN, title && layout == StrayTitleScreen.MOLTEN || MenuLayouts.leftShade() ? 1f : 0f)) {
 				return false;
 			}
 			if (!title) {
-				GuiDraw.fill(graphics, 0, 0, width, height, dev.stray.client.ui.MenuLayouts.leftShade() ? 0x58000000 : 0x80000000);
+				GuiDraw.fill(graphics, 0, 0, width, height, MenuLayouts.leftShade() ? 0x58000000 : 0x80000000);
 			}
 			return true;
 		}
@@ -145,7 +159,7 @@ public final class TitleBackdrop {
 		if (title) {
 			GuiDraw.fill(graphics, 0, 0, width, height, DIM);
 			GuiDraw.fillGradient(graphics, 0, 0, width, height * 0.6f, DIM_TOP, 0x00000000);
-			if (layout == dev.stray.client.ui.StrayTitleScreen.MOLTEN) {
+			if (layout == StrayTitleScreen.MOLTEN) {
 				leftShade(graphics, width, height);
 			}
 		} else {
@@ -165,7 +179,7 @@ public final class TitleBackdrop {
 
 	/** Behind Minecraft's menus in a world: the world, dimmed. */
 	public static void overWorld(GuiGraphicsExtractor graphics, int width, int height) {
-		if (dev.stray.client.ui.MenuLayouts.leftShade()) {
+		if (MenuLayouts.leftShade()) {
 			GuiDraw.fill(graphics, 0, 0, width, height, 0x8C000000);
 			leftShade(graphics, width, height);
 		} else {
@@ -188,22 +202,18 @@ public final class TitleBackdrop {
 	 * The two white textures the rain is tinted from: a tail that fades in from the top, and a
 	 * tip that is a bright point inside a soft halo. Made once.
 	 */
-	private static boolean rainTextures() {
+	private static void rainTextures() {
 		if (rainTextures) {
-			return true;
+			return;
 		}
-		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-		if (client == null) {
-			return false;
-		}
-		com.mojang.blaze3d.platform.NativeImage tail = new com.mojang.blaze3d.platform.NativeImage(1, 128, false);
+		NativeImage tail = new NativeImage(1, 128, false);
 		for (int y = 0; y < 128; y++) {
 			float f = (y + 0.5f) / 128f;
 			tail.setPixel(0, y, (channel(f * f * 255f) << 24) | 0xFFFFFF);
 		}
 		int n = 64;
-		com.mojang.blaze3d.platform.NativeImage glow = new com.mojang.blaze3d.platform.NativeImage(n, n, false);
-		com.mojang.blaze3d.platform.NativeImage soft = new com.mojang.blaze3d.platform.NativeImage(n, n, false);
+		NativeImage glow = new NativeImage(n, n, false);
+		NativeImage soft = new NativeImage(n, n, false);
 		for (int y = 0; y < n; y++) {
 			for (int x = 0; x < n; x++) {
 				float dx = (x + 0.5f) / n * 2f - 1f;
@@ -217,16 +227,16 @@ public final class TitleBackdrop {
 				soft.setPixel(x, y, (channel(s * 255f) << 24) | 0xFFFFFF);
 			}
 		}
-		client.getTextureManager().register(TAIL, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-rain-tail", tail));
-		client.getTextureManager().register(GLOW, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-rain-glow", glow));
-		client.getTextureManager().register(SOFT, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-soft-glow", soft));
+		TextureManager textures = Minecraft.getInstance().getTextureManager();
+		textures.register(TAIL, new DynamicTexture(() -> "stray-rain-tail", tail));
+		textures.register(GLOW, new DynamicTexture(() -> "stray-rain-glow", glow));
+		textures.register(SOFT, new DynamicTexture(() -> "stray-soft-glow", soft));
 		rainTextures = true;
-		return true;
 	}
 
 	/** Width of the backdrop texture; it is tiled across the screen. */
 	private static final int TILE = 64;
-	private static final net.minecraft.resources.Identifier BACKDROP = dev.stray.Stray.id("dynamic/title_backdrop");
+	private static final Identifier BACKDROP = Stray.id("dynamic/title_backdrop");
 	/** What the backdrop texture was made for: window height, accent and haze; -1 when none. */
 	private static long backdropKey = -1L;
 
@@ -237,19 +247,16 @@ public final class TitleBackdrop {
 	 * steps blend into each other. The texture is {@link #TILE} wide and as tall as the window,
 	 * tiled across. False when it couldn't be drawn (no window yet).
 	 */
-	private static boolean smoothBackdrop(GuiGraphicsExtractor graphics, int width, int height, boolean haze) {
-		net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-		if (client == null || client.getWindow() == null) {
-			return false;
-		}
-		int rows = client.getWindow().getHeight();
+	private static boolean smoothBackdrop(GuiGraphicsExtractor graphics, int width, boolean haze) {
+		Minecraft client = Minecraft.getInstance();
+		int rows = client.getWindow() == null ? 0 : client.getWindow().getHeight();
 		if (rows <= 0 || rows > 8192) {
 			return false;
 		}
-		int accent = dev.stray.client.ui.SignatureLook.accent() & 0xFFFFFF;
+		int accent = SignatureLook.accent() & 0xFFFFFF;
 		long key = ((long) rows << 32) | ((long) accent << 1) | (haze ? 1L : 0L);
 		if (key != backdropKey) {
-			com.mojang.blaze3d.platform.NativeImage image = new com.mojang.blaze3d.platform.NativeImage(TILE, rows, false);
+			NativeImage image = new NativeImage(TILE, rows, false);
 			float ar = (accent >> 16) & 0xFF;
 			float ag = (accent >> 8) & 0xFF;
 			float ab = accent & 0xFF;
@@ -262,12 +269,11 @@ public final class TitleBackdrop {
 				float cg = base + (ag - base) * a;
 				float cb = base + (ab - base) * a;
 				for (int x = 0; x < TILE; x++) {
-					int n = x * 0x1F123BB5 ^ y * 0x5F356495;
-					float d = hash(n, 5) - 0.5f;
+					float d = hash(x * 0x1F123BB5 ^ y * 0x5F356495, 5) - 0.5f;
 					image.setPixel(x, y, 0xFF000000 | (channel(cr + d) << 16) | (channel(cg + d) << 8) | channel(cb + d));
 				}
 			}
-			client.getTextureManager().register(BACKDROP, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-title-backdrop", image));
+			client.getTextureManager().register(BACKDROP, new DynamicTexture(() -> "stray-title-backdrop", image));
 			backdropKey = key;
 		}
 		// One texel per screen pixel: the tile is TILE screen pixels wide, the window tall.
@@ -276,22 +282,14 @@ public final class TitleBackdrop {
 		int tiles = (int) Math.ceil(width / tw);
 		float[] q = new float[tiles * 8];
 		for (int i = 0; i < tiles; i++) {
-			int o = i * 8;
-			q[o] = i * tw;
-			q[o + 1] = 0f;
-			q[o + 2] = (i + 1) * tw;
-			q[o + 3] = rows * px;
-			q[o + 4] = 0f;
-			q[o + 5] = 0f;
-			q[o + 6] = 1f;
-			q[o + 7] = 1f;
+			put(q, i * 8, i * tw, 0f, (i + 1) * tw, rows * px);
 		}
-		GuiDraw.quads(graphics, BACKDROP, new org.joml.Matrix3x2f(graphics.pose()), q, tiles, 0xFFFFFFFF);
+		GuiDraw.quads(graphics, BACKDROP, new Matrix3x2f(graphics.pose()), q, tiles, 0xFFFFFFFF);
 		return true;
 	}
 
 	private static int channel(float v) {
-		return Math.max(0, Math.min(255, Math.round(v)));
+		return Math.clamp(Math.round(v), 0, 255);
 	}
 
 	/** A steady 0..1 number for drop {@code i} and a salt. */
@@ -319,9 +317,8 @@ public final class TitleBackdrop {
 	 * colour the accent.
 	 */
 	private static void horizon(GuiGraphicsExtractor graphics, int width, int height) {
-		int accent = dev.stray.client.ui.SignatureLook.accent() & 0xFFFFFF;
-		boolean still = dev.stray.client.ui.ExMotion.reduced();
-		float t = still ? 0f : (System.nanoTime() - START) / 1.0e9f;
+		int accent = SignatureLook.accent() & 0xFFFFFF;
+		float t = time();
 		float px = GuiDraw.pixel();
 		float hz = Math.round(height * 0.48f);
 		float cx = width * 0.5f;
@@ -342,8 +339,7 @@ public final class TitleBackdrop {
 		for (int k = 0; k < ROWS; k++) {
 			float f = (k / (float) ROWS + t * 0.08f) % 1f;
 			float y = hz + floor * f * f;
-			int alpha = Math.round((0.04f + 0.22f * f) * 255f);
-			GuiDraw.fillSmooth(graphics, 0, y, width, px, (alpha << 24) | accent);
+			GuiDraw.fillSmooth(graphics, 0, y, width, px, RenderCompat.argb(accent, 0.04f + 0.22f * f));
 		}
 		// Streaks: a bright head with a tail fading back up the ray, fading in off the horizon
 		// and out before the edge.
@@ -377,27 +373,25 @@ public final class TitleBackdrop {
 	}
 
 	public static void draw(GuiGraphicsExtractor graphics, int width, int height) {
+		if (graphics == null || width <= 0 || height <= 0) {
+			return;
+		}
 		background(graphics, width, height);
-		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
-		if (graphics != null && config != null && config.mainMenuLayout == dev.stray.client.ui.StrayTitleScreen.MOLTEN
-			&& (dev.stray.client.ui.MenuLayouts.leftShade() || net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof dev.stray.client.ui.StrayTitleScreen)) {
+		if (StrayConfig.get().mainMenuLayout == StrayTitleScreen.MOLTEN && (MenuLayouts.leftShade() || Minecraft.getInstance().gui.screen() instanceof StrayTitleScreen)) {
 			sparks(graphics, width, height);
 		}
 	}
 
 	private static void background(GuiGraphicsExtractor graphics, int width, int height) {
-		if (graphics == null || width <= 0 || height <= 0) {
-			return;
-		}
 		Theme.refresh();
 		// Stray: the menu's near-black with the picked animation in the accent colour.
-		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
-		int background = config == null ? 0 : config.mainMenuBackground;
+		StrayConfig config = StrayConfig.get();
+		int background = config.mainMenuBackground;
 		if (background >= MOLTEN && scene(graphics, width, height, background, config.mainMenuLayout)) {
 			return;
 		}
 		boolean grid = background == 1;
-		if (!smoothBackdrop(graphics, width, height, !grid)) {
+		if (!smoothBackdrop(graphics, width, !grid)) {
 			GuiDraw.fillGradient(graphics, 0, 0, width, height, 0xFF0F0F0F, 0xFF090909);
 		}
 		if (grid) {
@@ -405,7 +399,5 @@ public final class TitleBackdrop {
 		} else {
 			rain(graphics, width, height);
 		}
-		return;
-		// Skeet: the cheat-menu backdrop, near-black with its colour strip along the top.
 	}
 }

@@ -3,8 +3,10 @@ package dev.stray.client.visual;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static java.lang.System.arraycopy;
@@ -50,11 +52,10 @@ public final class GifDecoder {
     public static GifImage read(final byte[] in, final int maxPixels) throws IOException {
         final GifImage img = new GifImage();
         GifFrame frame = null; // Currently open frame
-        int pos = readHeader(in, img); // Read header, get next byte position
+        int pos = readHeader(in); // Read header, get next byte position
         pos = readLogicalScreenDescriptor(img, in, pos);
         checkSize(img.w, img.h, maxPixels);
-        if (img.hasGlobColTbl) {
-            img.globalColTbl = new int[img.sizeOfGlobColTbl];
+        if (img.globalColTbl != null) {
             pos = readColTbl(in, img.globalColTbl, pos);
         }
         while (pos < in.length) {
@@ -74,27 +75,20 @@ public final class GifDecoder {
                             yield readTextExtension(in, pos);
                         }
                         case 0xF9 -> {
-                            if (frame == null) {
-                                frame = new GifFrame();
-                                img.frames.add(frame);
-                            }
+                            frame = open(frame, img);
                             yield readGraphicControlExt(frame, in, pos);
                         }
                         default -> throw new IOException("Unknown extension at " + pos);
                     };
                     break;
                 case 0x2C: // Image descriptor
-                    if (frame == null) {
-                        frame = new GifFrame();
-                        img.frames.add(frame);
-                    }
+                    frame = open(frame, img);
                     pos = readImgDescr(frame, in, pos);
                     checkSize(frame.w, frame.h, maxPixels);
                     if (img.frames.size() > MAX_FRAMES) {
                         throw new IOException("Too many frames.");
                     }
-                    if (frame.hasLocColTbl) {
-                        frame.localColTbl = new int[frame.sizeOfLocColTbl];
+                    if (frame.localColTbl != null) {
                         pos = readColTbl(in, frame.localColTbl, pos);
                     }
                     pos = readImgData(frame, in, pos);
@@ -117,10 +111,24 @@ public final class GifDecoder {
         return img;
     }
 
+    /** The frame that's already open, or a new one. */
+    private static GifFrame open(final GifFrame frame, final GifImage img) {
+        if (frame != null) {
+            return frame;
+        }
+        img.frames.add(new GifFrame());
+        return img.frames.getLast();
+    }
+
     private static void checkSize(final int w, final int h, final int maxPixels) throws IOException {
         if (w < 1 || h < 1 || (long) w * h > maxPixels) {
             throw new IOException("Bad size: " + w + "x" + h);
         }
+    }
+
+    /** 16 bit, least significant byte first. */
+    private static int readShort(final byte[] in, final int i) {
+        return in[i] & 0xFF | (in[i + 1] & 0xFF) << 8;
     }
 
     /**
@@ -130,17 +138,14 @@ public final class GifDecoder {
      * @return Index of the first byte after this extension
      */
     static int readAppExt(final GifImage img, final byte[] in, int i) {
-        img.appId = new String(in, i + 3, 8); // should be "NETSCAPE"
-        img.appAuthCode = new String(in, i + 11, 3); // should be "2.0"
         i += 14; // Go to sub-block size, it's value should be 3
-        final int subBlockSize = in[i] & 0xFF;
         // The only app extension widely used is NETSCAPE, it's got 3 data bytes
-        if (subBlockSize == 3) {
+        if (in[i] == 3) {
             // in[i+1] should have value 01, in[i+5] should be block terminator
             img.repetitions = in[i + 2] & 0xFF | in[i + 3] & 0xFF << 8; // Short
             return i + 5;
         } // Skip unknown application extensions
-        while ((in[i] & 0xFF) != 0) { // While sub-block size != 0
+        while (in[i] != 0) { // While sub-block size != 0
             i += (in[i] & 0xFF) + 1; // Skip to next sub-block
         }
         return i + 1;
@@ -153,13 +158,8 @@ public final class GifDecoder {
      * @return Index of the first byte after the color table
      */
     static int readColTbl(final byte[] in, final int[] colors, int i) {
-        final int numColors = colors.length;
-        for (int c = 0; c < numColors; c++) {
-            final int a = 0xFF; // Alpha 255 (opaque)
-            final int r = in[i++] & 0xFF; // 1st byte is red
-            final int g = in[i++] & 0xFF; // 2nd byte is green
-            final int b = in[i++] & 0xFF; // 3rd byte is blue
-            colors[c] = ((a << 8 | r) << 8 | g) << 8 | b;
+        for (int c = 0; c < colors.length; c++, i += 3) { // Opaque, a byte each for red, green and blue
+            colors[c] = 0xFF000000 | (in[i] & 0xFF) << 16 | (in[i + 1] & 0xFF) << 8 | in[i + 2] & 0xFF;
         }
         return i;
     }
@@ -173,23 +173,22 @@ public final class GifDecoder {
     static int readGraphicControlExt(final GifFrame fr, final byte[] in, final int i) {
         fr.disposalMethod = (in[i + 3] & 0b00011100) >>> 2; // Bits 4-2
         fr.transpColFlag = (in[i + 3] & 1) == 1; // Bit 0
-        fr.delay = in[i + 4] & 0xFF | (in[i + 5] & 0xFF) << 8; // 16 bit LSB
+        fr.delay = readShort(in, i + 4);
         fr.transpColIndex = in[i + 6] & 0xFF; // Byte 6
         return i + 8; // Skipped byte 7 (blockTerminator), as it's always 0x00
     }
 
     /**
      * @param in  Raw data
-     * @param img The GifImage object that is currently read
      * @return Index of the first byte after this block
      * @throws IOException If the GIF header/trailer is missing, incomplete or unknown
      */
-    static int readHeader(final byte[] in, final GifImage img) throws IOException {
+    static int readHeader(final byte[] in) throws IOException {
         if (in.length < 6) { // Check first 6 bytes
             throw new IOException("Image is truncated.");
         }
-        img.header = new String(in, 0, 6);
-        if (! img.header.equals("GIF87a") && ! img.header.equals("GIF89a")) {
+        final String header = new String(in, 0, 6);
+        if (! header.equals("GIF87a") && ! header.equals("GIF89a")) {
             throw new IOException("Invalid GIF header.");
         }
         return 6;
@@ -202,57 +201,28 @@ public final class GifDecoder {
      * @return Byte index
      */
     static int readImgData(final GifFrame fr, final byte[] in, int i) {
-        final int fileSize = in.length;
         final int minCodeSize = in[i++] & 0xFF; // Read code size, go to block
-        final int clearCode = 1 << minCodeSize; // CLEAR = 2^minCodeSize
         fr.firstCodeSize = minCodeSize + 1; // Add 1 bit for CLEAR and EOI
-        fr.clearCode = clearCode;
-        fr.endOfInfoCode = clearCode + 1;
-        final int imgDataSize = readImgDataSize(in, i);
-        final byte[] imgData = new byte[imgDataSize + 2];
-        int imgDataPos = 0;
+        fr.clearCode = 1 << minCodeSize; // CLEAR = 2^minCodeSize
+        fr.endOfInfoCode = fr.clearCode + 1;
+        final ByteArrayOutputStream imgData = new ByteArrayOutputStream();
         int subBlockSize = in[i] & 0xFF;
         while (subBlockSize > 0) { // While block has data
-            try { // Next line may throw exception if sub-block size is fake
-                final int nextSubBlockSizePos = i + subBlockSize + 1;
-                final int nextSubBlockSize = in[nextSubBlockSizePos] & 0xFF;
-                arraycopy(in, i + 1, imgData, imgDataPos, subBlockSize);
-                imgDataPos += subBlockSize; // Move output data position
-                i = nextSubBlockSizePos; // Move to next sub-block size
-                subBlockSize = nextSubBlockSize;
-            } catch (final Exception e) {
+            final int nextSubBlockSizePos = i + subBlockSize + 1;
+            if (nextSubBlockSizePos >= in.length) {
                 // Sub-block exceeds file end, only use remaining bytes
-                subBlockSize = fileSize - i - 1; // Remaining bytes
-                arraycopy(in, i + 1, imgData, imgDataPos, subBlockSize);
-                imgDataPos += subBlockSize; // Move output data position
-                i += subBlockSize + 1; // Move to next sub-block size
+                imgData.write(in, i + 1, in.length - i - 1);
+                i = in.length;
                 break;
             }
+            imgData.write(in, i + 1, subBlockSize);
+            i = nextSubBlockSizePos; // Move to next sub-block size
+            subBlockSize = in[i] & 0xFF;
         }
-        fr.data = imgData; // Holds LZW encoded data
-        i++; // Skip last sub-block size, should be 0
-        return i;
-    }
-
-    static int readImgDataSize(final byte[] in, int i) {
-        final int fileSize = in.length;
-        int imgDataPos = 0;
-        int subBlockSize = in[i] & 0xFF;
-        while (subBlockSize > 0) { // While block has data
-            try { // Next line may throw exception if sub-block size is fake
-                final int nextSubBlockSizePos = i + subBlockSize + 1;
-                final int nextSubBlockSize = in[nextSubBlockSizePos] & 0xFF;
-                imgDataPos += subBlockSize; // Move output data position
-                i = nextSubBlockSizePos; // Move to next sub-block size
-                subBlockSize = nextSubBlockSize;
-            } catch (final Exception e) {
-                // Sub-block exceeds file end, only use remaining bytes
-                subBlockSize = fileSize - i - 1; // Remaining bytes
-                imgDataPos += subBlockSize; // Move output data position
-                break;
-            }
-        }
-        return imgDataPos;
+        imgData.write(0); // BitReader needs 2 more 0-bytes
+        imgData.write(0);
+        fr.data = imgData.toByteArray(); // Holds LZW encoded data
+        return i + 1; // Skip last sub-block size, should be 0
     }
 
     /**
@@ -261,19 +231,20 @@ public final class GifDecoder {
      * @param i  Index of the image separator, i.e. the first block byte
      * @return Index of the first byte after this block
      */
-    static int readImgDescr(final GifFrame fr, final byte[] in, int i) {
-        fr.x = in[++ i] & 0xFF | (in[++ i] & 0xFF) << 8; // Byte 1-2: left
-        fr.y = in[++ i] & 0xFF | (in[++ i] & 0xFF) << 8; // Byte 3-4: top
-        fr.w = in[++ i] & 0xFF | (in[++ i] & 0xFF) << 8; // Byte 5-6: width
-        fr.h = in[++ i] & 0xFF | (in[++ i] & 0xFF) << 8; // Byte 7-8: height
-        fr.wh = fr.w * fr.h;
-        final byte b = in[++ i]; // Byte 9 is a packed byte
-        fr.hasLocColTbl = (b & 0b10000000) >>> 7 == 1; // Bit 7
-        fr.interlaceFlag = (b & 0b01000000) >>> 6 == 1; // Bit 6
-        fr.sortFlag = (b & 0b00100000) >>> 5 == 1; // Bit 5
-        final int colTblSizePower = (b & 7) + 1; // Bits 2-0
-        fr.sizeOfLocColTbl = 1 << colTblSizePower; // 2^(N+1), As per the spec
-        return ++ i;
+    static int readImgDescr(final GifFrame fr, final byte[] in, final int i) {
+        fr.x = readShort(in, i + 1); // Byte 1-2: left
+        fr.y = readShort(in, i + 3); // Byte 3-4: top
+        fr.w = readShort(in, i + 5); // Byte 5-6: width
+        fr.h = readShort(in, i + 7); // Byte 7-8: height
+        final byte b = in[i + 9]; // Byte 9 is a packed byte
+        fr.localColTbl = colTbl(b);
+        fr.interlaceFlag = (b & 0b01000000) != 0; // Bit 6
+        return i + 10;
+    }
+
+    /** An empty color table if the packed byte says there is one (bit 7), else null. */
+    private static int[] colTbl(final byte packed) {
+        return packed < 0 ? new int[2 << (packed & 7)] : null; // Bits 2-0: 2^(N+1), as per the spec
     }
 
     /**
@@ -282,19 +253,10 @@ public final class GifDecoder {
      * @return Index of the first byte after this block.
      */
     static int readLogicalScreenDescriptor(final GifImage img, final byte[] in, final int i) {
-        img.w = in[i] & 0xFF | (in[i + 1] & 0xFF) << 8; // 16 bit, LSB 1st
-        img.h = in[i + 2] & 0xFF | (in[i + 3] & 0xFF) << 8; // 16 bit
-        img.wh = img.w * img.h;
-        final byte b = in[i + 4]; // Byte 4 is a packed byte
-        img.hasGlobColTbl = (b & 0b10000000) >>> 7 == 1; // Bit 7
-        final int colResPower = ((b & 0b01110000) >>> 4) + 1; // Bits 6-4
-        img.colorResolution = 1 << colResPower; // 2^(N+1), As per the spec
-        img.sortFlag = (b & 0b00001000) >>> 3 == 1; // Bit 3
-        final int globColTblSizePower = (b & 7) + 1; // Bits 0-2
-        img.sizeOfGlobColTbl = 1 << globColTblSizePower; // 2^(N+1), see spec
-        img.bgColIndex = in[i + 5] & 0xFF; // 1 Byte
-        img.pxAspectRatio = in[i + 6] & 0xFF; // 1 Byte
-        return i + 7;
+        img.w = readShort(in, i);
+        img.h = readShort(in, i + 2);
+        img.globalColTbl = colTbl(in[i + 4]); // Byte 4 is a packed byte
+        return i + 7; // Skipped the background color and the pixel aspect ratio
     }
 
     /**
@@ -325,15 +287,9 @@ public final class GifDecoder {
         }
 
         private int read() {
-            // Byte indices: (bitPos / 8), (bitPos / 8) + 1, (bitPos / 8) + 2
-            int byteIndex = nextBitToRead >>> 3; // Byte = bit / 8
-            int bitsToShiftRight = nextBitToRead & 7; // & 7 is the same as MODULO 8
-            int byte0, byte1, byte2;
-            byte0 = bytes[byteIndex++] & 0xFF; // & 0xFF gives us the unsigned values
-            byte1 = bytes[byteIndex++] & 0xFF;
-            byte2 = bytes[byteIndex] & 0xFF;
-            // Glue the bytes together, don't do more shifting than necessary
-            int buffer = ((byte2 << 8 | byte1) << 8 | byte0) >>> bitsToShiftRight;
+            final int i = nextBitToRead >>> 3; // Byte = bit / 8
+            // Glue three bytes together, then drop the bits that were already read
+            final int buffer = (bytes[i] & 0xFF | (bytes[i + 1] & 0xFF) << 8 | (bytes[i + 2] & 0xFF) << 16) >>> (nextBitToRead & 7);
             nextBitToRead += numberOfBitsToRead;
             return buffer & bitMask; // Kill the unwanted higher bits
         }
@@ -345,44 +301,39 @@ public final class GifDecoder {
     }
 
     static final class CodeTable {
-        private final int[][] table; // Maps codes to lists of colors
+        private final int[][] table = new int[4096][1]; // Maps codes to lists of colors
         private int initTableSize; // Number of colors +2 for CLEAR + EOI
         private int initCodeSize; // Initial code size
-        private int initCodeLimit; // First code limit
         private int codeSize; // Current code size, maximum is 12 bits
         private int nextCode; // Next available code for a new entry
         private int nextCodeLimit; // Increase codeSize when nextCode == limit
         private BitReader bitReader; // Notify when code sizes increases
 
-        public CodeTable() {
-            table = new int[4096][1];
-        }
-
         private void add(final int[] indices) {
             if (nextCode < 4096) {
                 if (nextCode == nextCodeLimit && codeSize < 12) {
-                    codeSize++; // Max code size is 12
-                    bitReader.setNumberOfBitsToRead(codeSize);
-                    nextCodeLimit = (1 << codeSize) - 1; // 2^codeSize - 1
+                    setCodeSize(codeSize + 1); // Max code size is 12
                 }
                 table[nextCode++] = indices;
             }
         }
 
         private void clear() {
-            codeSize = initCodeSize;
-            bitReader.setNumberOfBitsToRead(codeSize);
-            nextCodeLimit = initCodeLimit;
+            setCodeSize(initCodeSize);
             nextCode = initTableSize; // Don't recreate table, reset pointer
+        }
+
+        private void setCodeSize(final int size) {
+            codeSize = size;
+            bitReader.setNumberOfBitsToRead(size);
+            nextCodeLimit = (1 << size) - 1; // 2^codeSize - 1
         }
 
         private void init(final GifFrame fr, final int[] activeColTbl, final BitReader br) {
             this.bitReader = br;
             final int numColors = activeColTbl.length;
             initCodeSize = fr.firstCodeSize;
-            initCodeLimit = (1 << initCodeSize) - 1; // 2^initCodeSize - 1
             initTableSize = fr.endOfInfoCode + 1;
-            nextCode = initTableSize;
             // Fresh arrays: a previous frame with a smaller code size may have stored multi-pixel
             // entries at these indices, writing [0] in place would leave them several pixels long
             for (int c = fr.clearCode - 1; c >= 0; c--) {
@@ -409,12 +360,7 @@ public final class GifDecoder {
         private int y; // Position on the canvas from the top
         private int w; // May be smaller than the base image
         private int h; // May be smaller than the base image
-        private int wh; // width * height
-        private boolean hasLocColTbl; // Has local color table? 1 Bit
         private boolean interlaceFlag; // Is an interlace image? 1 Bit
-        @SuppressWarnings("unused")
-        private boolean sortFlag; // True if local colors are sorted, 1 Bit
-        private int sizeOfLocColTbl; // Size of the local color table, 3 Bits
         private int[] localColTbl; // Local color table (optional)
         // Image data
         private int firstCodeSize; // LZW minimum code size + 1 for CLEAR & EOI
@@ -427,20 +373,10 @@ public final class GifDecoder {
         private final List<GifFrame> frames = new ArrayList<GifFrame>(64);
         private final BitReader bits = new BitReader();
         private final CodeTable codes = new CodeTable();
-        public String header; // Bytes 0-5, GIF87a or GIF89a
-        public boolean hasGlobColTbl; // 1 Bit
-        public int colorResolution; // 3 Bits
-        public boolean sortFlag; // True if global colors are sorted, 1 Bit
-        public int sizeOfGlobColTbl; // 2^(val(3 Bits) + 1), see spec
-        public int bgColIndex; // Background color index, 1 Byte
-        public int pxAspectRatio; // Pixel aspect ratio, 1 Byte
-        public int[] globalColTbl; // Global color table
-        public String appId = ""; // 8 Bytes at in[i+3], usually "NETSCAPE"
-        public String appAuthCode = ""; // 3 Bytes at in[i+11], usually "2.0"
+        public int[] globalColTbl; // Global color table (optional)
         public int repetitions = 0; // 0: infinite loop, N: number of loops
         private int w; // Unsigned 16 Bit, the least significant byte first
         private int h; // Unsigned 16 Bit, the least significant byte first
-        private int wh; // Image width * image height
         private BufferedImage img = null; // Currently, drawn frame
         private Graphics2D g;
         private int drawn = -1; // Last frame drawn on the canvas
@@ -449,45 +385,30 @@ public final class GifDecoder {
         private int[] decode(final GifFrame fr, final int[] activeColTbl) {
             codes.init(fr, activeColTbl, bits);
             bits.init(fr.data); // Incoming codes
-            final int clearCode = fr.clearCode, endCode = fr.endOfInfoCode;
-            final int[] out = new int[fr.wh]; // Target image pixel array
+            final int[] out = new int[fr.w * fr.h]; // Target image pixel array
             final int[][] tbl = codes.table; // Code table
-            int outPos = 0; // Next pixel position in the output image array
             codes.clear(); // Init code table
             bits.read(); // Skip leading clear code
             int code = bits.read(); // Read first code
-            int[] pixels = tbl[code]; // Output pixel for first code
-            arraycopy(pixels, 0, out, outPos, pixels.length);
-            outPos += pixels.length;
+            int outPos = write(tbl[code], out, 0); // Next pixel position in the output image array
             try {
                 while (true) {
-                    final int prevCode = code;
+                    final int[] prevVals = tbl[code];
                     code = bits.read(); // Get next code in stream
-                    if (code == clearCode) { // After a CLEAR table, there is
+                    if (code == fr.clearCode) { // After a CLEAR table, there is
                         codes.clear(); // no previous code, we need to read
                         code = bits.read(); // a new one
-                        pixels = tbl[code]; // Output pixels
-                        arraycopy(pixels, 0, out, outPos, pixels.length);
-                        outPos += pixels.length;
+                        outPos = write(tbl[code], out, outPos);
                         continue; // Back to the loop with a valid previous code
                     }
-                    else if (code == endCode) {
+                    else if (code == fr.endOfInfoCode) {
                         break;
                     }
-                    final int[] prevVals = tbl[prevCode];
-                    final int[] prevValsAndK = new int[prevVals.length + 1];
-                    arraycopy(prevVals, 0, prevValsAndK, 0, prevVals.length);
-                    if (code < codes.nextCode) { // Code table contains code
-                        pixels = tbl[code]; // Output pixels
-                        arraycopy(pixels, 0, out, outPos, pixels.length);
-                        outPos += pixels.length;
-                        prevValsAndK[prevVals.length] = tbl[code][0]; // K
-                    }
-                    else {
-                        prevValsAndK[prevVals.length] = prevVals[0]; // K
-                        arraycopy(prevValsAndK, 0, out, outPos, prevValsAndK.length);
-                        outPos += prevValsAndK.length;
-                    }
+                    final int[] prevValsAndK = Arrays.copyOf(prevVals, prevVals.length + 1);
+                    // A code that isn't in the table yet is the previous one and its own first pixel
+                    final int[] pixels = code < codes.nextCode ? tbl[code] : prevValsAndK;
+                    prevValsAndK[prevVals.length] = pixels[0]; // K
+                    outPos = write(pixels, out, outPos);
                     codes.add(prevValsAndK); // Previous indices + K
                 }
             } catch (final ArrayIndexOutOfBoundsException ignored) {
@@ -495,39 +416,30 @@ public final class GifDecoder {
             return out;
         }
 
+        /** Copies the pixels to the output and returns where the next ones go. */
+        private static int write(final int[] pixels, final int[] out, final int outPos) {
+            arraycopy(pixels, 0, out, outPos, pixels.length);
+            return outPos + pixels.length;
+        }
+
         private int[] deinterlace(final int[] src, final GifFrame fr) {
-            final int w = fr.w, h = fr.h, wh = fr.wh;
+            final int w = fr.w;
             final int[] dest = new int[src.length];
-            // Interlaced images are organized in 4 sets of pixel lines
-            final int set2Y = (h + 7) >>> 3; // Line no. = ceil(h/8.0)
-            final int set3Y = set2Y + ((h + 3) >>> 3); // ceil(h-4/8.0)
-            final int set4Y = set3Y + ((h + 1) >>> 2); // ceil(h-2/4.0)
-            // Sets' start indices in source array
-            final int set2 = w * set2Y, set3 = w * set3Y, set4 = w * set4Y;
-            // Line skips in destination array
-            final int w2 = w << 1, w4 = w2 << 1, w8 = w4 << 1;
-            // Group 1 contains every 8th line starting from 0
-            int from = 0, to = 0;
-            for (; from < set2; from += w, to += w8) {
-                arraycopy(src, from, dest, to, w);
-            } // Group 2 contains every 8th line starting from 4
-            for (to = w4; from < set3; from += w, to += w8) {
-                arraycopy(src, from, dest, to, w);
-            } // Group 3 contains every 4th line starting from 2
-            for (to = w2; from < set4; from += w, to += w4) {
-                arraycopy(src, from, dest, to, w);
-            } // Group 4 contains every 2nd line starting from 1 (biggest group)
-            for (to = w; from < wh; from += w, to += w2) {
-                arraycopy(src, from, dest, to, w);
+            // Interlaced images are organized in 4 sets of pixel lines: every 8th line starting
+            // from 0, every 8th from 4, every 4th from 2 and every 2nd from 1 (biggest group)
+            final int[][] sets = { { 0, 8 }, { 4, 8 }, { 2, 4 }, { 1, 2 } };
+            int from = 0;
+            for (final int[] set : sets) {
+                for (int y = set[0]; y < fr.h; y += set[1], from += w) {
+                    arraycopy(src, from, dest, y * w, w);
+                }
             }
             return dest; // All pixel lines have now been rearranged
         }
 
         private void drawFrame(final GifFrame fr) {
-            // Determine the color table that will be active for this frame
-            final int[] activeColTbl = fr.hasLocColTbl ? fr.localColTbl : globalColTbl;
-            // Get pixels from data stream
-            int[] pixels = decode(fr, activeColTbl);
+            // Get pixels from data stream, in the color table that is active for this frame
+            int[] pixels = decode(fr, fr.localColTbl != null ? fr.localColTbl : globalColTbl);
             if (fr.interlaceFlag) {
                 pixels = deinterlace(pixels, fr); // Rearrange pixel lines
             }
@@ -537,12 +449,12 @@ public final class GifDecoder {
 
             // Create image of type 2=ARGB for frame area
             final BufferedImage frame = new BufferedImage(fr.w, fr.h, 2);
-            arraycopy(pixels, 0, ((DataBufferInt) frame.getRaster().getDataBuffer()).getData(), 0, fr.wh);
+            arraycopy(pixels, 0, ((DataBufferInt) frame.getRaster().getDataBuffer()).getData(), 0, pixels.length);
             // Draw frame area on top of working image
             g.drawImage(frame, fr.x, fr.y, null);
 
             // Keep what this frame looks like: its disposal changes the canvas
-            arraycopy(canvas, 0, shown, 0, wh);
+            arraycopy(canvas, 0, shown, 0, shown.length);
 
             // Handle disposal of current frame
             if (fr.disposalMethod == 2) {
@@ -551,27 +463,8 @@ public final class GifDecoder {
             }
             else if (fr.disposalMethod == 3) {
                 // Restore previous frame
-                arraycopy(prevPx, 0, canvas, 0, wh);
+                arraycopy(prevPx, 0, canvas, 0, canvas.length);
             }
-        }
-
-        /**
-         * Returns the background color of the first frame in this GIF image. If
-         * the frame has a local color table, the returned color will be from
-         * that table. If not, the color will be from the global color table.
-         * Returns 0 if there is neither a local nor a global color table.
-         *
-         * @return 32 bit ARGB color in the form 0xAARRGGBB
-         */
-        public int getBackgroundColor() {
-            final GifFrame frame = frames.getFirst();
-            if (frame.hasLocColTbl) {
-                return frame.localColTbl[bgColIndex];
-            }
-            else if (hasGlobColTbl) {
-                return globalColTbl[bgColIndex];
-            }
-            return 0;
         }
 
         /**
@@ -595,7 +488,7 @@ public final class GifDecoder {
                 img = new BufferedImage(w, h, 2); // 2 = ARGB
                 g = img.createGraphics();
                 g.setBackground(new Color(0, true)); // Transparent color
-                shown = new int[wh];
+                shown = new int[w * h];
             }
             if (index < drawn) {
                 g.clearRect(0, 0, w, h);

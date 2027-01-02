@@ -3,12 +3,14 @@ package dev.stray.client.mining;
 import dev.stray.client.config.StrayConfig;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import it.unimi.dsi.fastutil.bytes.ByteArrayList;
 import it.unimi.dsi.fastutil.ints.IntArrays;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
@@ -19,6 +21,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -34,29 +37,27 @@ import net.minecraft.world.level.chunk.LevelChunkSection;
  */
 public final class GemstoneTracker {
 	public enum Gem {
-		RUBY("Ruby", 0xFF3B3B, Blocks.STAINED_GLASS.pick(DyeColor.RED), Blocks.STAINED_GLASS_PANE.pick(DyeColor.RED)),
-		AMBER("Amber", 0xFF9A1F, Blocks.STAINED_GLASS.pick(DyeColor.ORANGE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.ORANGE)),
-		AMETHYST("Amethyst", 0xA64DFF, Blocks.STAINED_GLASS.pick(DyeColor.PURPLE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.PURPLE)),
-		JADE("Jade", 0x7CFF4D, Blocks.STAINED_GLASS.pick(DyeColor.LIME), Blocks.STAINED_GLASS_PANE.pick(DyeColor.LIME)),
-		SAPPHIRE("Sapphire", 0x4DC3FF, Blocks.STAINED_GLASS.pick(DyeColor.LIGHT_BLUE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.LIGHT_BLUE)),
-		TOPAZ("Topaz", 0xFFE14D, Blocks.STAINED_GLASS.pick(DyeColor.YELLOW), Blocks.STAINED_GLASS_PANE.pick(DyeColor.YELLOW)),
-		JASPER("Jasper", 0xFF4DD2, Blocks.STAINED_GLASS.pick(DyeColor.MAGENTA), Blocks.STAINED_GLASS_PANE.pick(DyeColor.MAGENTA)),
-		OPAL("Opal", 0xF2F2F2, Blocks.STAINED_GLASS.pick(DyeColor.WHITE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.WHITE)),
-		AQUAMARINE("Aquamarine", 0x3D5BFF, Blocks.STAINED_GLASS.pick(DyeColor.BLUE), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BLUE)),
-		CITRINE("Citrine", 0xD6863A, Blocks.STAINED_GLASS.pick(DyeColor.BROWN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BROWN)),
-		ONYX("Onyx", 0x9696AF, Blocks.STAINED_GLASS.pick(DyeColor.BLACK), Blocks.STAINED_GLASS_PANE.pick(DyeColor.BLACK)),
-		PERIDOT("Peridot", 0x3FBE50, Blocks.STAINED_GLASS.pick(DyeColor.GREEN), Blocks.STAINED_GLASS_PANE.pick(DyeColor.GREEN));
+		RUBY("Ruby", 0xFF3B3B, DyeColor.RED),
+		AMBER("Amber", 0xFF9A1F, DyeColor.ORANGE),
+		AMETHYST("Amethyst", 0xA64DFF, DyeColor.PURPLE),
+		JADE("Jade", 0x7CFF4D, DyeColor.LIME),
+		SAPPHIRE("Sapphire", 0x4DC3FF, DyeColor.LIGHT_BLUE),
+		TOPAZ("Topaz", 0xFFE14D, DyeColor.YELLOW),
+		JASPER("Jasper", 0xFF4DD2, DyeColor.MAGENTA),
+		OPAL("Opal", 0xF2F2F2, DyeColor.WHITE),
+		AQUAMARINE("Aquamarine", 0x3D5BFF, DyeColor.BLUE),
+		CITRINE("Citrine", 0xD6863A, DyeColor.BROWN),
+		ONYX("Onyx", 0x9696AF, DyeColor.BLACK),
+		PERIDOT("Peridot", 0x3FBE50, DyeColor.GREEN);
 
 		public final String label;
 		public final int rgb;
-		private final Block glass;
-		private final Block pane;
+		private final DyeColor dye;
 
-		Gem(String label, int rgb, Block glass, Block pane) {
+		Gem(String label, int rgb, DyeColor dye) {
 			this.label = label;
 			this.rgb = rgb;
-			this.glass = glass;
-			this.pane = pane;
+			this.dye = dye;
 		}
 
 		public int bit() {
@@ -70,6 +71,14 @@ public final class GemstoneTracker {
 	/** Chunk columns read per tick, so a sweep is spread over many ticks instead of one spike. */
 	private static final int CHUNKS_PER_TICK = 3;
 	private static final Map<Block, Gem> BY_BLOCK = new IdentityHashMap<>();
+
+	static {
+		for (Gem gem : GEMS) {
+			BY_BLOCK.put(Blocks.STAINED_GLASS.pick(gem.dye), gem);
+			BY_BLOCK.put(Blocks.STAINED_GLASS_PANE.pick(gem.dye), gem);
+		}
+	}
+
 	private static final GemstoneTracker INSTANCE = new GemstoneTracker();
 
 	/**
@@ -103,7 +112,7 @@ public final class GemstoneTracker {
 	private GemstoneTracker() {
 		clearView();
 		// A column that (re)loads may hold other blocks than when it was read: read it again.
-		ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> scanned.remove(chunkKey(chunk.getPos().x(), chunk.getPos().z())));
+		ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> scanned.remove(CrystalHollowsScanner.chunkKey(chunk.getPos().x(), chunk.getPos().z())));
 	}
 
 	public static GemstoneTracker get() {
@@ -111,32 +120,16 @@ public final class GemstoneTracker {
 	}
 
 	/** The gemstone a block is, or null. */
-	public static Gem gem(BlockState state) {
-		if (state == null) {
-			return null;
-		}
-		if (BY_BLOCK.isEmpty()) {
-			synchronized (BY_BLOCK) {
-				if (BY_BLOCK.isEmpty()) {
-					for (Gem gem : GEMS) {
-						BY_BLOCK.put(gem.glass, gem);
-						BY_BLOCK.put(gem.pane, gem);
-					}
-				}
-			}
-		}
+	private static Gem gem(BlockState state) {
 		return BY_BLOCK.get(state.getBlock());
 	}
 
 	/** Gems an unfinished commission asks for, as a bit mask. */
-	public static int commissionGems() {
+	private static int commissionGems() {
 		int mask = 0;
 		for (MiningTracker.Commission commission : MiningTracker.commissions()) {
-			if (commission.done()) {
-				continue;
-			}
 			String name = commission.name().toLowerCase(Locale.ROOT);
-			if (!name.contains("gemstone")) {
+			if (commission.done() || !name.contains("gemstone")) {
 				continue;
 			}
 			// Only commissions that name a gemstone; the plain "Gemstone Collector" (any gemstone)
@@ -160,10 +153,7 @@ public final class GemstoneTracker {
 		int comMask = config.titaniumEsp && config.commissionEspGems ? needed : 0;
 		boolean changed = false;
 		for (Gem gem : GEMS) {
-			int range = 0;
-			if ((espMask & gem.bit()) != 0) {
-				range = config.gemstoneEspRange;
-			}
+			int range = (espMask & gem.bit()) != 0 ? config.gemstoneEspRange : 0;
 			if ((comMask & gem.bit()) != 0) {
 				range = Math.max(range, config.titaniumEspRange);
 			}
@@ -208,8 +198,8 @@ public final class GemstoneTracker {
 		}
 		for (int i = 0; i < CHUNKS_PER_TICK && !queue.isEmpty(); i++) {
 			long key = queue.poll();
-			int cx = chunkX(key);
-			int cz = chunkZ(key);
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
 			if (scanned.contains(key) || !level.hasChunk(cx, cz)) {
 				continue;
 			}
@@ -237,7 +227,7 @@ public final class GemstoneTracker {
 		List<long[]> order = new ArrayList<>();
 		for (int dx = -reach; dx <= reach; dx++) {
 			for (int dz = -reach; dz <= reach; dz++) {
-				long key = chunkKey(ocx + dx, ocz + dz);
+				long key = CrystalHollowsScanner.chunkKey(ocx + dx, ocz + dz);
 				if (!scanned.contains(key) && level.hasChunk(ocx + dx, ocz + dz)) {
 					order.add(new long[] {key, (long) dx * dx + (long) dz * dz});
 				}
@@ -251,22 +241,19 @@ public final class GemstoneTracker {
 
 	/** A block changed (broken, placed or regrown): update the cache right away. */
 	public void onBlockChanged(BlockPos pos, BlockState state) {
-		long key = chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
+		long key = CrystalHollowsScanner.chunkKey(pos.getX() >> 4, pos.getZ() >> 4);
 		if (!scanned.contains(key)) {
 			return; // read in full when it is needed
 		}
-		if (gem(state) != null || touchesGem(pos)) {
+		Gem gem = gem(state);
+		if (gem != null || touchesGem(pos)) {
 			revision++;
 		}
-		Gem gem = gem(state);
 		long packed = pos.asLong();
 		Long2ByteOpenHashMap inChunk = chunks.get(key);
 		if (gem == null) {
-			if (inChunk != null && inChunk.containsKey(packed)) {
-				int before = inChunk.remove(packed);
-				if (want[before] > 0) {
-					dirty = true;
-				}
+			if (inChunk != null && inChunk.containsKey(packed) && want[inChunk.remove(packed)] > 0) {
+				dirty = true;
 			}
 			return;
 		}
@@ -286,7 +273,7 @@ public final class GemstoneTracker {
 		if (isCachedGem(pos.getX(), pos.getY(), pos.getZ())) {
 			return true;
 		}
-		for (net.minecraft.core.Direction dir : net.minecraft.core.Direction.values()) {
+		for (Direction dir : Direction.values()) {
 			if (isCachedGem(pos.getX() + dir.getStepX(), pos.getY() + dir.getStepY(), pos.getZ() + dir.getStepZ())) {
 				return true;
 			}
@@ -295,7 +282,7 @@ public final class GemstoneTracker {
 	}
 
 	private boolean isCachedGem(int x, int y, int z) {
-		Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(x >> 4, z >> 4));
+		Long2ByteOpenHashMap inChunk = chunks.get(CrystalHollowsScanner.chunkKey(x >> 4, z >> 4));
 		return inChunk != null && inChunk.containsKey(BlockPos.asLong(x, y, z));
 	}
 
@@ -345,19 +332,17 @@ public final class GemstoneTracker {
 		int reach = (radius >> 4) + 1;
 		LongArrayList packedList = new LongArrayList();
 		LongArrayList distList = new LongArrayList();
-		it.unimi.dsi.fastutil.bytes.ByteArrayList gemList = new it.unimi.dsi.fastutil.bytes.ByteArrayList();
+		ByteArrayList gemList = new ByteArrayList();
 		long radiusSq = (long) radius * radius;
-		for (int cdx = -reach; cdx <= reach; cdx++) {
-			for (int cdz = -reach; cdz <= reach; cdz++) {
-				int cx = ocx + cdx;
-				int cz = ocz + cdz;
+		for (int cx = ocx - reach; cx <= ocx + reach; cx++) {
+			for (int cz = ocz - reach; cz <= ocz + reach; cz++) {
 				// Skip a column whose nearest point is out of range of every gem.
 				long nx = Math.max(0, Math.max((cx << 4) - ox, ox - ((cx << 4) + 15)));
 				long nz = Math.max(0, Math.max((cz << 4) - oz, oz - ((cz << 4) + 15)));
 				if (nx * nx + nz * nz > radiusSq) {
 					continue;
 				}
-				Long2ByteOpenHashMap inChunk = chunks.get(chunkKey(cx, cz));
+				Long2ByteOpenHashMap inChunk = chunks.get(CrystalHollowsScanner.chunkKey(cx, cz));
 				if (inChunk == null) {
 					continue;
 				}
@@ -411,7 +396,7 @@ public final class GemstoneTracker {
 		for (int g = 0; g < GEMS.length; g++) {
 			long[] sorted = packedByGem[g];
 			LongArrays.quickSort(sorted);
-			if (java.util.Arrays.equals(sorted, viewPacked[g])) {
+			if (Arrays.equals(sorted, viewPacked[g])) {
 				next[g] = view[g];
 				continue;
 			}
@@ -448,17 +433,5 @@ public final class GemstoneTracker {
 				}
 			}
 		}
-	}
-
-	private static long chunkKey(int x, int z) {
-		return ((long) x << 32) | (z & 0xFFFFFFFFL);
-	}
-
-	private static int chunkX(long key) {
-		return (int) (key >> 32);
-	}
-
-	private static int chunkZ(long key) {
-		return (int) key;
 	}
 }

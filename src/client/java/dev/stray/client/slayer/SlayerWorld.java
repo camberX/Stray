@@ -1,5 +1,8 @@
 package dev.stray.client.slayer;
 
+import dev.stray.Edition;
+import dev.stray.client.render.MobGlowRenderer;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.util.Text;
 import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
@@ -9,6 +12,7 @@ import dev.stray.client.profile.ProfileViewer;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.NametagRenderer;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
@@ -16,6 +20,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -36,9 +41,12 @@ import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 
@@ -62,9 +70,8 @@ public final class SlayerWorld {
 	private static volatile List<Fill> texts = List.of();
 	/** Hypixel name tags replaced by Stray's own text (shielded Inferno bosses and demons). */
 	private static volatile IntOpenHashSet hidden = new IntOpenHashSet();
-	private static final Pattern HEALTH = Pattern.compile("([\\d.,]+[kKmMbB]?)(?:/([\\d.,]+[kKmMbB]?))?\\s*❤");
 	/** Highest health seen per mob, for tags that only show current health. */
-	private static final it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap MAX_SEEN = new it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap();
+	private static final Int2LongOpenHashMap MAX_SEEN = new Int2LongOpenHashMap();
 
 	public static boolean hiddenTag(Entity entity) {
 		IntOpenHashSet set = hidden;
@@ -74,10 +81,7 @@ public final class SlayerWorld {
 	/** "20.3M❤" from a mob's tags, coloured from green (full) to dark red (almost dead). */
 	private static String health(Entity mob, List<String> tags) {
 		for (String line : tags) {
-			if (!line.contains("❤")) {
-				continue;
-			}
-			Matcher m = HEALTH.matcher(line);
+			Matcher m = SlayerApi.HEALTH.matcher(line);
 			String cur = null;
 			String max = null;
 			while (m.find()) {
@@ -98,17 +102,11 @@ public final class SlayerWorld {
 			double f = full <= 0 ? 1 : (double) now / full;
 			String color = f > 0.75 ? "§a" : f > 0.5 ? "§e" : f > 0.3 ? "§6" : f > 0.12 ? "§c" : "§4";
 			// Twilight Arrow Poison shows as a purple ᛤ in the boss's tags.
-			String twilight = "";
-			for (String t : tags) {
-				if (t.contains("ᛤ")) {
-					twilight = " §5ᛤ";
-					break;
-				}
-			}
-			return color + cur + "❤" + twilight;
+			return color + cur + "❤" + (SlayerTags.has(tags, "ᛤ") ? " §5ᛤ" : "");
 		}
 		return null;
 	}
+
 	private static final Pattern ZERO_HP = Pattern.compile("(?:^|\\s)0(?:/[\\d.,]+[kKmMbB]?)?\\s*❤");
 	private static final Pattern SHIELD_HITS = Pattern.compile("♨\\s*(\\d+)");
 
@@ -116,7 +114,6 @@ public final class SlayerWorld {
 	private static final String ICHOR = "c0340923a6de4825a176813d133503eff186db0896e32b6704928c2a2bf68422";
 	private static final String SPRING = "77f7a7bc8ac86f23ca7bf98afeb76960227e1832fe209a3026f6ceb8bde74f54";
 	private static final Pattern EGG_TIMER = Pattern.compile("^\\d+s \\d+/\\d+$");
-	private static final Pattern SPAWNED_BY = Pattern.compile("Spawned by: (\\w+)");
 
 	private static volatile Int2IntOpenHashMap glow = new Int2IntOpenHashMap();
 	private static volatile List<Line> lines = List.of();
@@ -148,12 +145,12 @@ public final class SlayerWorld {
 	public static String debug() {
 		Int2IntOpenHashMap map = glow;
 		Minecraft client = Minecraft.getInstance();
-		StringBuilder out = new StringBuilder("glow=" + map.size() + " (render on=" + dev.stray.client.render.MobGlowRenderer.glowEnabled() + ")");
+		StringBuilder out = new StringBuilder("glow=" + map.size() + " (render on=" + MobGlowRenderer.glowEnabled() + ")");
 		int n = 0;
 		for (var e : map.int2IntEntrySet()) {
 			Entity entity = client.level == null ? null : client.level.getEntity(e.getIntKey());
 			out.append(n == 0 ? ": " : ", ").append(entity == null ? "gone" : entity.getType().toShortString())
-				.append(String.format(java.util.Locale.ROOT, " #%06X", e.getIntValue() & 0xFFFFFF));
+				.append(String.format(Locale.ROOT, " #%06X", e.getIntValue() & 0xFFFFFF));
 			if (++n >= 6) {
 				break;
 			}
@@ -161,7 +158,6 @@ public final class SlayerWorld {
 		out.append(" lines=").append(lines.size());
 		return out.toString();
 	}
-
 
 	/**
 	 * Outline alpha that tells the glow shader to also fill the mob's shape: 231..234 out of
@@ -187,10 +183,7 @@ public final class SlayerWorld {
 
 	/** Dead or playing the death animation (or its tag already reads 0 health). */
 	static boolean dying(Entity entity) {
-		if (entity.isRemoved()) {
-			return true;
-		}
-		if (entity instanceof LivingEntity living && (living.isDeadOrDying() || living.deathTime > 0)) {
+		if (entity.isRemoved() || entity instanceof LivingEntity living && (living.isDeadOrDying() || living.deathTime > 0)) {
 			return true;
 		}
 		for (String line : SlayerTags.of(entity)) {
@@ -240,10 +233,7 @@ public final class SlayerWorld {
 		Int2IntOpenHashMap nextGlow = new Int2IntOpenHashMap();
 		List<Line> nextLines = new ArrayList<>();
 		List<Label> nextLabels = new ArrayList<>();
-		SlayerType area = SlayerApi.areaType();
-		boolean inArea = area != null;
-		AABB around = client.player.getBoundingBox().inflate(32);
-		List<Entity> nearby = client.level.getEntities(client.player, around, e -> true);
+		List<Entity> nearby = client.level.getEntities(client.player, client.player.getBoundingBox().inflate(32), e -> true);
 
 		LivingEntity boss = SlayerApi.boss();
 		SlayerType type = SlayerApi.type();
@@ -260,7 +250,7 @@ public final class SlayerWorld {
 				rgb = s.bossRgb;
 			}
 			if (rgb != 0) {
-				nextGlow.put(boss.getId(), 0xFF000000 | rgb);
+				nextGlow.put(boss.getId(), rgb);
 			}
 			if (s.esp && s.bossLine && (type == SlayerType.VOID || type == SlayerType.TARANTULA) && boss.distanceTo(client.player) < 30) {
 				nextLines.add(new Line(boss, null, s.bossLineRgb, 1.0));
@@ -275,7 +265,7 @@ public final class SlayerWorld {
 		if (wolf != null) {
 			boolean seen = wolf.distanceTo(client.player) < 30 && visible(client, wolf.getEyePosition());
 			if (s.wolfHighlight) {
-				nextGlow.put(wolf.getId(), 0xFF000000 | s.wolfRgb);
+				nextGlow.put(wolf.getId(), s.wolfRgb);
 				if (seen && wolf != SlayerWolf.boss()) {
 					nextFills.add(new Fill(wolf, 0xFF55FF, "§lPOSSESSED"));
 				}
@@ -285,7 +275,7 @@ public final class SlayerWorld {
 			}
 		}
 		if (s.inferno && (s.shieldColors || s.shieldText)) {
-			java.util.Set<Integer> seen = new java.util.HashSet<>();
+			Set<Integer> seen = new HashSet<>();
 			for (SlayerTags.Tag tag : SlayerTags.all()) {
 				LivingEntity mob = tag.owner();
 				if (mob == null || !seen.add(mob.getId())) {
@@ -296,33 +286,29 @@ public final class SlayerWorld {
 				if (shield == null) {
 					continue;
 				}
-				if (s.shieldColors && !nextGlow.containsKey(mob.getId())) {
-					nextGlow.put(mob.getId(), 0xFF000000 | shield.rgb);
+				if (s.shieldColors) {
+					nextGlow.putIfAbsent(mob.getId(), shield.rgb);
 				}
 				if (s.shieldText) {
-					String text = null;
-					{
-						StringBuilder b = new StringBuilder(shield.name());
-						// Hits only on the Demonlord itself, not on its demons (Quazii, Typhoeus).
-						for (String line : SlayerType.INFERNO.matches(mob) ? mobTags : List.<String>of()) {
-							Matcher m = SHIELD_HITS.matcher(line);
-							if (line.contains(shield.name()) && m.find()) {
-								int hits = Integer.parseInt(m.group(1));
-								b.append("  ").append(hits).append(hits == 1 ? " hit" : " hits");
-								break;
-							}
-						}
-						// Health above the shield, in place of Hypixel's name tags (hidden below).
-						String hp = health(mob, mobTags);
-						text = hp == null ? b.toString() : hp + "\n" + b;
-						for (SlayerTags.Tag t : SlayerTags.all()) {
-							if (t.owner() == mob || t.owner() == null
-								&& mob.getBoundingBox().inflate(1.5, 3.5, 1.5).contains(t.entity().position())) {
-								nextHidden.add(t.entity().getId());
-							}
+					String text = shield.name();
+					// Hits only on the Demonlord itself, not on its demons (Quazii, Typhoeus).
+					for (String line : SlayerType.INFERNO.matches(mob) ? mobTags : List.<String>of()) {
+						Matcher m = SHIELD_HITS.matcher(line);
+						if (line.contains(shield.name()) && m.find()) {
+							int hits = Integer.parseInt(m.group(1));
+							text += "  " + hits + (hits == 1 ? " hit" : " hits");
+							break;
 						}
 					}
-					nextFills.add(new Fill(mob, shield.rgb, text));
+					// Health above the shield, in place of Hypixel's name tags (hidden below).
+					String hp = health(mob, mobTags);
+					nextFills.add(new Fill(mob, shield.rgb, hp == null ? text : hp + "\n" + text));
+					for (SlayerTags.Tag t : SlayerTags.all()) {
+						if (t.owner() == mob || t.owner() == null
+							&& mob.getBoundingBox().inflate(1.5, 3.5, 1.5).contains(t.entity().position())) {
+							nextHidden.add(t.entity().getId());
+						}
+					}
 				}
 			}
 		}
@@ -336,27 +322,26 @@ public final class SlayerWorld {
 
 		// Mini-bosses (and their cocoons): any mob whose name tags name a slayer mini-boss.
 		if (s.esp && (s.miniHighlight || s.miniLine)) {
-			java.util.Set<Integer> done = new java.util.HashSet<>();
+			Set<Entity> mobs = new LinkedHashSet<>();
 			for (SlayerTags.Tag tag : SlayerTags.all()) {
-				LivingEntity mob = tag.owner();
-				if (mob == null || !done.add(mob.getId()) || !miniBoss(SlayerTags.of(mob))) {
-					continue;
-				}
-				if (s.miniHighlight) {
-					nextGlow.put(mob.getId(), 0xFF000000 | s.miniRgb);
-				}
-				if (s.miniLine && mob.distanceTo(client.player) < 10) {
-					nextLines.add(new Line(mob, null, s.miniRgb, 1.0));
+				if (tag.owner() != null) {
+					mobs.add(tag.owner());
 				}
 			}
 			for (Entity entity : nearby) {
-				if (entity instanceof LivingEntity mob && !SlayerTags.isTag(mob) && done.add(mob.getId()) && miniBoss(SlayerTags.of(mob))) {
-					if (s.miniHighlight) {
-						nextGlow.put(mob.getId(), 0xFF000000 | s.miniRgb);
-					}
-					if (s.miniLine && mob.distanceTo(client.player) < 10) {
-						nextLines.add(new Line(mob, null, s.miniRgb, 1.0));
-					}
+				if (entity instanceof LivingEntity && !SlayerTags.isTag(entity)) {
+					mobs.add(entity);
+				}
+			}
+			for (Entity mob : mobs) {
+				if (!miniBoss(SlayerTags.of(mob))) {
+					continue;
+				}
+				if (s.miniHighlight) {
+					nextGlow.put(mob.getId(), s.miniRgb);
+				}
+				if (s.miniLine && mob.distanceTo(client.player) < 10) {
+					nextLines.add(new Line(mob, null, s.miniRgb, 1.0));
 				}
 			}
 		}
@@ -375,34 +360,27 @@ public final class SlayerWorld {
 				}
 			}
 			for (Entity timer : timers) {
-				boolean near = false;
-				for (Entity sh : shoot) {
-					if (sh.distanceTo(timer) < 2.5) {
-						near = true;
-					}
-				}
-				if (!near) {
+				if (shoot.stream().noneMatch(sh -> sh.distanceTo(timer) < 2.5)) {
 					continue;
 				}
-				nextGlow.put(timer.getId(), 0xFF000000 | s.eggSacRgb);
+				nextGlow.put(timer.getId(), s.eggSacRgb);
 				for (ArmorStand part : stands) {
 					if (!part.hasCustomName() && part.distanceTo(timer) < 1.2) {
-						nextGlow.put(part.getId(), 0xFF000000 | s.eggSacRgb);
+						nextGlow.put(part.getId(), s.eggSacRgb);
 					}
 				}
 			}
 		}
 
 		// Voidgloom: beacons (carried, flying, placed) and Nukekubi skulls.
-		boolean end = "The End".equalsIgnoreCase(SkyblockLocation.area);
-		if (s.voidgloom && end) {
+		if (s.voidgloom && "The End".equalsIgnoreCase(SkyblockLocation.area)) {
 			boolean beaconAny = s.beaconHighlight || s.beaconWarning || s.beaconLine;
-			java.util.Set<Integer> seenFlying = new java.util.HashSet<>();
+			Set<Integer> seenFlying = new HashSet<>();
 			for (Entity entity : nearby) {
-				if (beaconAny && entity instanceof Enderman man && s.beaconHighlight) {
+				if (s.beaconHighlight && entity instanceof Enderman man) {
 					BlockState carried = man.getCarriedBlock();
 					if (carried != null && carried.is(Blocks.BEACON) && man.distanceTo(client.player) < 15) {
-						nextGlow.put(man.getId(), 0xFF000000 | s.beaconRgb);
+						nextGlow.put(man.getId(), s.beaconRgb);
 					}
 				}
 				if (!(entity instanceof ArmorStand stand)) {
@@ -413,7 +391,7 @@ public final class SlayerWorld {
 					seenFlying.add(stand.getId());
 					FLYING.put(stand.getId(), stand.position());
 					if (s.beaconHighlight) {
-						nextGlow.put(stand.getId(), 0xFF000000 | s.beaconRgb);
+						nextGlow.put(stand.getId(), s.beaconRgb);
 						nextLabels.add(new Label(stand.position().add(0, 2.2, 0), "Beacon", 0xAA0000, true));
 					}
 					if (s.beaconLine) {
@@ -425,7 +403,7 @@ public final class SlayerWorld {
 					continue;
 				}
 				if (s.skulls && nukekubi(stand) && !SlayerSeraph.hidden(stand)) {
-					nextGlow.put(stand.getId(), 0xFFFFAA00);
+					nextGlow.put(stand.getId(), 0xFFAA00);
 					nextLabels.add(new Label(stand.position().add(0, 2.0, 0), "Nukekubi Skull", 0xFFAA00, false));
 					if (s.skullLine && stand.distanceTo(client.player) < 20 && visible(client, stand.position().add(0, 1.5, 0))) {
 						nextLines.add(new Line(stand, null, 0xFFAA00, 1.5));
@@ -461,13 +439,13 @@ public final class SlayerWorld {
 					nextLabels.add(new Label(center.add(0, 1.0, 0), String.format(Locale.ROOT, "Beacon %.1fs", left), 0xAA0000, true));
 				}
 			}
-		} else if (!SITTING.isEmpty() || !FLYING.isEmpty()) {
+		} else {
 			SITTING.clear();
 			FLYING.clear();
 		}
 
 		// Riftstalker Bloodfiend: bosses, ichors, springs.
-		if (s.bloodfiend && type == SlayerType.VAMPIRE || s.bloodfiend && area == SlayerType.VAMPIRE) {
+		if (s.bloodfiend && (type == SlayerType.VAMPIRE || SlayerApi.areaType() == SlayerType.VAMPIRE)) {
 			String me = SlayerApi.playerName();
 			long now = System.currentTimeMillis();
 			for (Entity entity : nearby) {
@@ -481,8 +459,7 @@ public final class SlayerWorld {
 				boolean own = owner.equalsIgnoreCase(me);
 				boolean coop = !own && coop(owner);
 				boolean other = !own && !coop && TAGGED.contains(bf.getId());
-				boolean show = own && s.ownBoss || coop && s.coopBoss || other && s.othersBoss;
-				if (!show) {
+				if (!(own && s.ownBoss || coop && s.coopBoss || other && s.othersBoss)) {
 					continue;
 				}
 				float max = bf.getMaxHealth();
@@ -495,7 +472,7 @@ public final class SlayerWorld {
 					}
 				}
 				int rgb = steak && s.steakColor ? s.steakRgb : own ? s.ownRgb : coop ? s.coopRgb : s.othersRgb;
-				nextGlow.put(bf.getId(), 0xFF000000 | rgb);
+				nextGlow.put(bf.getId(), rgb);
 				if (s.bloodLine && visible(client, bf.getEyePosition())) {
 					nextLines.add(new Line(bf, null, s.bloodLineRgb, 1.4));
 				}
@@ -503,7 +480,7 @@ public final class SlayerWorld {
 					steakTitle = now;
 					SlayerAlerts.title("STEAK!", 0xFF5555, 6);
 				}
-				if (s.ownTwinclaws && (own || coop) && now - clawTitle > 5000 && twinclaws(client, bf)) {
+				if (s.ownTwinclaws && (own || coop) && now - clawTitle > 5000 && twinclaws(bf)) {
 					clawTitle = now + Math.max(0, s.twinclawsDelay);
 					int ticks = Math.max(5, (1750 - Math.max(0, s.twinclawsDelay)) / 50);
 					SlayerAlerts.title("TWINCLAWS", 0xFFAA00, ticks);
@@ -520,7 +497,7 @@ public final class SlayerWorld {
 					continue;
 				}
 				int rgb = ichor ? s.ichorRgb : s.springRgb;
-				nextGlow.put(stand.getId(), 0xFF000000 | rgb);
+				nextGlow.put(stand.getId(), rgb);
 				nextLabels.add(new Label(stand.position().add(0, 2.5, 0), ichor ? "Ichor" : "Spring", 0xAA0000, false));
 				if ((ichor && s.ichorLines || spring && s.springLines) && boss != null && visible(client, stand.position().add(0, 1.5, 0))) {
 					nextLines.add(new Line(stand, boss.getEyePosition(), rgb, 1.5));
@@ -537,10 +514,7 @@ public final class SlayerWorld {
 					continue;
 				}
 				ItemStack stack = item.getItem();
-				if (stack.getItem() instanceof SpawnEggItem) {
-					continue;
-				}
-				String id = NeuIds.of(stack);
+				String id = stack.getItem() instanceof SpawnEggItem ? null : NeuIds.of(stack);
 				if (id == null) {
 					continue;
 				}
@@ -579,7 +553,7 @@ public final class SlayerWorld {
 		hidden = nextHidden;
 	}
 
-	private static boolean twinclaws(Minecraft client, Entity bf) {
+	private static boolean twinclaws(Entity bf) {
 		for (String name : linesNear(bf)) {
 			if (name.matches(".*TWINCLAWS [0-9.,]+s.*")) {
 				return true;
@@ -591,12 +565,7 @@ public final class SlayerWorld {
 	/** A mob's tags plus unmatched tags floating right above it. */
 	private static List<String> linesNear(Entity mob) {
 		List<String> out = new ArrayList<>(SlayerTags.of(mob));
-		AABB above = mob.getBoundingBox().inflate(1.5, 3.5, 1.5);
-		for (SlayerTags.Tag tag : SlayerTags.all()) {
-			if (tag.owner() == null && above.contains(tag.entity().position())) {
-				out.addAll(tag.lines());
-			}
-		}
+		SlayerTags.addLoose(mob, out);
 		return out;
 	}
 
@@ -615,9 +584,9 @@ public final class SlayerWorld {
 
 	private static String owner(Entity mob) {
 		for (String line : linesNear(mob)) {
-			var m = SPAWNED_BY.matcher(line);
-			if (m.find()) {
-				return m.group(1);
+			String name = SlayerTags.spawnedBy(line);
+			if (name != null) {
+				return name;
 			}
 		}
 		return null;
@@ -626,7 +595,7 @@ public final class SlayerWorld {
 	private static boolean miniBoss(List<String> lines) {
 		for (String name : lines) {
 			// Hypixel marks them with a "[SLAYER MINIBOSS]" tag.
-			if (name.toUpperCase(java.util.Locale.ROOT).contains("SLAYER MINIBOSS")) {
+			if (name.toUpperCase(Locale.ROOT).contains("SLAYER MINIBOSS")) {
 				return true;
 			}
 			for (SlayerType type : SlayerType.values()) {
@@ -657,16 +626,10 @@ public final class SlayerWorld {
 	}
 
 	private static String shortCoins(double v) {
-		if (v >= 1e9) {
-			return String.format(Locale.ROOT, "%.1fB", v / 1e9);
-		}
-		if (v >= 1e6) {
-			return String.format(Locale.ROOT, "%.1fM", v / 1e6);
-		}
-		if (v >= 1e3) {
-			return String.format(Locale.ROOT, "%.1fk", v / 1e3);
-		}
-		return String.format(Locale.ROOT, "%.0f", v);
+		return v >= 1e9 ? String.format(Locale.ROOT, "%.1fB", v / 1e9)
+			: v >= 1e6 ? String.format(Locale.ROOT, "%.1fM", v / 1e6)
+			: v >= 1e3 ? String.format(Locale.ROOT, "%.1fk", v / 1e3)
+			: String.format(Locale.ROOT, "%.0f", v);
 	}
 
 	// ---------------------------------------------------------------- draw
@@ -682,19 +645,16 @@ public final class SlayerWorld {
 			return;
 		}
 		float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-		{
-			int alpha = Math.round(StrayConfig.clamp(settings().boxOpacity, 0.05f, 0.9f) * 255f);
-			for (Fill fill : boxes) {
-				if (dying(fill.entity)) {
-					continue;
-				}
-				AABB box = fill.entity.getBoundingBox().move(fill.entity.getPosition(partial).subtract(fill.entity.position())).inflate(0.05);
-				int edge = 0xFF000000 | fill.rgb;
-				var gizmo = net.minecraft.gizmos.Gizmos.cuboid(box, net.minecraft.gizmos.GizmoStyle.strokeAndFill(edge, 2.0f, (alpha << 24) | fill.rgb));
-				// Stray Legit has no through-walls ESP.
-				if (!dev.stray.Edition.LEGIT) {
-					gizmo.setAlwaysOnTop();
-				}
+		int alpha = Math.round(StrayConfig.clamp(settings().boxOpacity, 0.05f, 0.9f) * 255f);
+		for (Fill fill : boxes) {
+			if (dying(fill.entity)) {
+				continue;
+			}
+			AABB box = fill.entity.getBoundingBox().move(fill.entity.getPosition(partial).subtract(fill.entity.position())).inflate(0.05);
+			var gizmo = Gizmos.cuboid(box, GizmoStyle.strokeAndFill(0xFF000000 | fill.rgb, 2.0f, (alpha << 24) | fill.rgb));
+			// Stray Legit has no through-walls ESP.
+			if (!Edition.LEGIT) {
+				gizmo.setAlwaysOnTop();
 			}
 		}
 		Vec3 camera = client.gameRenderer.mainCamera().position();
@@ -702,21 +662,14 @@ public final class SlayerWorld {
 		Vec3 eye = camera.add(look.scale(0.4));
 		float width = Math.max(1, Math.min(10, settings().lineWidth));
 		for (Line line : current) {
-			Vec3 to;
-			Vec3 from = eye;
-			if (line.entity != null) {
-				if (dying(line.entity)) {
-					continue;
-				}
-				to = line.entity.getPosition(partial).add(0, line.up, 0);
-				if (line.fixed != null) {
-					from = line.fixed;
-				}
-			} else {
-				to = line.fixed;
+			if (line.entity != null && dying(line.entity)) {
+				continue;
 			}
+			// To the entity (from a fixed point if there is one) or from the crosshair to a fixed point.
+			Vec3 from = line.entity != null && line.fixed != null ? line.fixed : eye;
+			Vec3 to = line.entity != null ? line.entity.getPosition(partial).add(0, line.up, 0) : line.fixed;
 			var gizmo = Gizmos.line(from, to, 0xFF000000 | line.rgb, width);
-			if (!dev.stray.Edition.LEGIT) {
+			if (!Edition.LEGIT) {
 				gizmo.setAlwaysOnTop();
 			}
 		}
@@ -725,38 +678,28 @@ public final class SlayerWorld {
 	public static void extract(GuiGraphicsExtractor graphics) {
 		List<Label> current = labels;
 		List<Fill> boxes = texts;
-		if (!boxes.isEmpty()) {
-			Minecraft client = Minecraft.getInstance();
-			if (client.player != null && client.font != null && !client.gui.hud.isHidden() && client.gameRenderer.mainCamera().isInitialized()) {
-				float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
-				List<Label> moving = new ArrayList<>(current);
-				for (Fill fill : boxes) {
-					if (fill.text != null && !dying(fill.entity)) {
-						// In the middle of the mob, so it sits on the fill and stays readable.
-						Vec3 at = fill.entity.getPosition(partial).add(0, fill.entity.getBbHeight() * 0.5, 0);
-						moving.add(new Label(at, fill.text, fill.rgb, true));
-					}
-				}
-				current = moving;
-			}
-		}
-		if (current.isEmpty()) {
-			return;
-		}
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.level == null || client.font == null || client.gui.hud.isHidden()
-			|| !client.gameRenderer.mainCamera().isInitialized()) {
+		if (current.isEmpty() && boxes.isEmpty() || client.player == null || client.level == null || client.font == null
+			|| client.gui.hud.isHidden() || !client.gameRenderer.mainCamera().isInitialized()) {
 			return;
+		}
+		if (!boxes.isEmpty()) {
+			float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(true);
+			current = new ArrayList<>(current);
+			for (Fill fill : boxes) {
+				if (!dying(fill.entity)) {
+					// In the middle of the mob, so it sits on the fill and stays readable.
+					Vec3 at = fill.entity.getPosition(partial).add(0, fill.entity.getBbHeight() * 0.5, 0);
+					current.add(new Label(at, fill.text, fill.rgb, true));
+				}
+			}
 		}
 		Vec3 camera = client.gameRenderer.mainCamera().position();
 		Vector3fc forward = client.gameRenderer.mainCamera().forwardVector();
 		Font font = client.font;
 		for (Label label : current) {
 			Vec3 rel = label.at.subtract(camera);
-			if (rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z() <= 0.12) {
-				continue;
-			}
-			if (!label.through && !visible(client, label.at)) {
+			if (rel.x * forward.x() + rel.y * forward.y() + rel.z * forward.z() <= 0.12 || !label.through && !visible(client, label.at)) {
 				continue;
 			}
 			Vec3 ndc = client.gameRenderer.projectPointToScreen(label.at);
@@ -769,7 +712,7 @@ public final class SlayerWorld {
 			// Several lines stack upwards from the point, first line on top.
 			String[] rows = label.text.split("\n");
 			for (int i = 0; i < rows.length; i++) {
-				Component text = dev.stray.client.ui.MenuFont.hudText(rows[i]);
+				Component text = MenuFont.hudText(rows[i]);
 				float w = font.width(text);
 				float rowY = y - (rows.length - i) * (font.lineHeight + 1) * scale;
 				GuiDraw.text(graphics, font, text, x - w * scale * 0.5f, rowY, scale, 0xFF000000 | label.rgb, true);

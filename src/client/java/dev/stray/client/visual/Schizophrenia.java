@@ -1,20 +1,25 @@
 package dev.stray.client.visual;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.mixin.ChatComponentAccessor;
 import dev.stray.client.util.Chat;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -87,15 +92,15 @@ public final class Schizophrenia {
 		if (until != null && System.currentTimeMillis() < until && state.nameTag != null) {
 			Player me = Minecraft.getInstance().player;
 			state.nameTag = (entity.getId() & 1) == 0 || me == null
-				? Component.literal("...").withStyle(net.minecraft.ChatFormatting.GRAY)
-				: Component.literal(me.getGameProfile().name()).withStyle(net.minecraft.ChatFormatting.RED);
+				? Component.literal("...").withStyle(ChatFormatting.GRAY)
+				: Component.literal(me.getGameProfile().name()).withStyle(ChatFormatting.RED);
 		}
 	}
 
 	/** A mob (Mobs too): the same stare. */
 	public static void applyMob(LivingEntity entity, LivingEntityRenderState state, float partial) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.schizophrenia || !config.schizophreniaMobs || !(entity instanceof net.minecraft.world.entity.Mob)) {
+		if (!config.schizophrenia || !config.schizophreniaMobs || !(entity instanceof Mob)) {
 			return;
 		}
 		stare(entity, state, partial, config);
@@ -250,11 +255,6 @@ public final class Schizophrenia {
 			return;
 		}
 		nextEpisode = ticks + gap(GAPS, intensity);
-		if (choices(config).isEmpty() && forced >= 0) {
-			net.minecraft.client.Minecraft.getInstance().player.sendSystemMessage(Chat.line("Schizophrenia: turn on Whispers, Nametags, Fake pings or Shadow people first."));
-			forced = -1;
-			return;
-		}
 		List<Runnable> choices = new ArrayList<>();
 		if (config.schizophreniaWhispers) {
 			choices.add(() -> whisper(client));
@@ -268,15 +268,12 @@ public final class Schizophrenia {
 		if (config.schizophreniaShadows) {
 			choices.add(() -> spawnShadow(client));
 		}
-		if (choices.isEmpty()) {
-			return;
+		if (!choices.isEmpty()) {
+			choices.get(forced >= 0 ? forced % choices.size() : RANDOM.nextInt(choices.size())).run();
+		} else if (forced >= 0) {
+			client.player.sendSystemMessage(Chat.line("Schizophrenia: turn on Whispers, Nametags, Fake pings or Shadow people first."));
 		}
-		if (forced >= 0) {
-			choices.get(forced % choices.size()).run();
-			forced = -1;
-			return;
-		}
-		choices.get(RANDOM.nextInt(choices.size())).run();
+		forced = -1;
 	}
 
 	/** Starts one episode now, for testing: /stray debug dev schizo. */
@@ -286,16 +283,6 @@ public final class Schizophrenia {
 	}
 
 	private static int pressed = -1;
-
-	private static List<Boolean> choices(StrayConfig config) {
-		List<Boolean> on = new ArrayList<>();
-		for (boolean b : new boolean[]{config.schizophreniaWhispers, config.schizophreniaNametags, config.schizophreniaPings, config.schizophreniaShadows}) {
-			if (b) {
-				on.add(true);
-			}
-		}
-		return on;
-	}
 
 	private static int gap(int[][] gaps, int intensity) {
 		int[] g = gaps[intensity];
@@ -371,15 +358,15 @@ public final class Schizophrenia {
 		List<AbstractClientPlayer> near = nearPlayers(client);
 		String me = client.player.getGameProfile().name();
 		String[] parts = PINGS[RANDOM.nextInt(PINGS.length)].split("%s", -1);
-		net.minecraft.network.chat.MutableComponent line = Component.empty();
+		MutableComponent line = Component.empty();
 		if (!near.isEmpty()) {
-			line.append(Component.literal(near.get(RANDOM.nextInt(near.size())).getGameProfile().name()).withStyle(net.minecraft.ChatFormatting.GRAY))
-				.append(Component.literal(": ").withStyle(net.minecraft.ChatFormatting.WHITE));
+			line.append(Component.literal(near.get(RANDOM.nextInt(near.size())).getGameProfile().name()).withStyle(ChatFormatting.GRAY))
+				.append(Component.literal(": ").withStyle(ChatFormatting.WHITE));
 		}
 		for (int i = 0; i < parts.length; i++) {
-			line.append(Component.literal(parts[i]).withStyle(net.minecraft.ChatFormatting.WHITE));
+			line.append(Component.literal(parts[i]).withStyle(ChatFormatting.WHITE));
 			if (i < parts.length - 1) {
-				line.append(Component.literal(me).withStyle(net.minecraft.ChatFormatting.YELLOW));
+				line.append(Component.literal(me).withStyle(ChatFormatting.YELLOW));
 			}
 		}
 		// A real line in your own chat (never sent, no chat event), taken out again a second later.
@@ -398,12 +385,12 @@ public final class Schizophrenia {
 		if (line == null || client.gui == null) {
 			return;
 		}
-		dev.stray.client.mixin.ChatComponentAccessor chat = (dev.stray.client.mixin.ChatComponentAccessor) client.gui.hud.getChat();
+		ChatComponentAccessor chat = (ChatComponentAccessor) client.gui.hud.getChat();
 		String text = line.getString();
 		boolean removed = chat.stray$allMessages().removeIf(m -> m.content() == line);
 		if (!removed) {
 			// Another mod may have rebuilt the line on the way in; the newest matching text is ours.
-			List<net.minecraft.client.multiplayer.chat.GuiMessage> all = chat.stray$allMessages();
+			List<GuiMessage> all = chat.stray$allMessages();
 			for (int i = 0; i < Math.min(all.size(), 20); i++) {
 				if (all.get(i).content().getString().equals(text)) {
 					all.remove(i);
@@ -477,19 +464,18 @@ public final class Schizophrenia {
 		if (s == null || !StrayConfig.get().schizophrenia) {
 			return;
 		}
-		int ink = 0xF2060606;
-		box(s, -0.25, 0.25, 0.0, 0.75, 0.125, ink);
-		box(s, -0.25, 0.25, 0.75, 1.5, 0.125, ink);
-		box(s, -0.5, -0.25, 0.78, 1.5, 0.125, ink);
-		box(s, 0.25, 0.5, 0.78, 1.5, 0.125, ink);
-		box(s, -0.25, 0.25, 1.5, 2.0, 0.25, ink);
+		box(s, -0.25, 0.25, 0.0, 0.75, 0.125);
+		box(s, -0.25, 0.25, 0.75, 1.5, 0.125);
+		box(s, -0.5, -0.25, 0.78, 1.5, 0.125);
+		box(s, 0.25, 0.5, 0.78, 1.5, 0.125);
+		box(s, -0.25, 0.25, 1.5, 2.0, 0.25);
 	}
 
 	/** One part of the figure: {@code u} across its shoulders, {@code depth} half its thickness. */
-	private static void box(Shadow s, double u0, double u1, double y0, double y1, double depth, int ink) {
+	private static void box(Shadow s, double u0, double u1, double y0, double y1, double depth) {
 		AABB box = s.alongX
 			? new AABB(s.x + u0, s.y + y0, s.z - depth, s.x + u1, s.y + y1, s.z + depth)
 			: new AABB(s.x - depth, s.y + y0, s.z + u0, s.x + depth, s.y + y1, s.z + u1);
-		Gizmos.cuboid(box, GizmoStyle.fill(ink));
+		Gizmos.cuboid(box, GizmoStyle.fill(0xF2060606));
 	}
 }

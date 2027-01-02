@@ -1,8 +1,12 @@
 package dev.stray.client.movement;
 
+import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.PositionPlacer;
+import dev.stray.client.editor.EditorScreen;
 import dev.stray.client.editor.WorldEditor;
 import dev.stray.client.mixin.ClientInputAccessor;
+import dev.stray.client.visual.SkyEditor;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -28,12 +32,8 @@ public final class Freecam {
 
 	private static boolean active;
 	private static ClientLevel level;
-	private static double x;
-	private static double y;
-	private static double z;
-	private static double prevX;
-	private static double prevY;
-	private static double prevZ;
+	private static Vec3 position = Vec3.ZERO;
+	private static Vec3 previous = Vec3.ZERO;
 	private static float yaw;
 	private static float pitch;
 	private static Vec3 velocity = Vec3.ZERO;
@@ -60,10 +60,7 @@ public final class Freecam {
 		if (player == null || client.level == null || active) {
 			return;
 		}
-		Vec3 eye = player.getEyePosition();
-		x = prevX = eye.x;
-		y = prevY = eye.y;
-		z = prevZ = eye.z;
+		position = previous = player.getEyePosition();
 		yaw = player.getYRot();
 		pitch = player.getXRot();
 		velocity = Vec3.ZERO;
@@ -73,7 +70,7 @@ public final class Freecam {
 		// through walls here, so turn it off while flying.
 		savedSmartCull = client.smartCull;
 		client.smartCull = false;
-		releaseMovementKeys(client);
+		player.setSprinting(false);
 	}
 
 	public static void disable() {
@@ -85,9 +82,7 @@ public final class Freecam {
 		velocity = Vec3.ZERO;
 		Minecraft client = Minecraft.getInstance();
 		client.smartCull = savedSmartCull;
-		if (WorldEditor.active()) {
-			WorldEditor.disable();
-		}
+		WorldEditor.disable();
 	}
 
 	/** Runs at the end of every client tick: moves the camera from the movement keys. */
@@ -99,11 +94,9 @@ public final class Freecam {
 			disable();
 			return;
 		}
-		prevX = x;
-		prevY = y;
-		prevZ = z;
+		previous = position;
 		Vec3 target = Vec3.ZERO;
-		workspace = dev.stray.client.editor.EditorScreen.flyable(client.gui.screen());
+		workspace = EditorScreen.flyable(client.gui.screen());
 		if (client.gui.screen() == null || workspace) {
 			var options = client.options;
 			double forward = (down(options.keyUp) ? 1 : 0) - (down(options.keyDown) ? 1 : 0);
@@ -128,9 +121,7 @@ public final class Freecam {
 		if (velocity.lengthSqr() < 1.0E-6) {
 			velocity = Vec3.ZERO;
 		}
-		x += velocity.x;
-		y += velocity.y;
-		z += velocity.z;
+		position = position.add(velocity);
 	}
 
 	/** The world editor's workspace is open (cursor free): movement keys are read directly. */
@@ -138,7 +129,7 @@ public final class Freecam {
 
 	private static boolean down(KeyMapping key) {
 		if (workspace) {
-			return dev.stray.client.combat.OdinClicks.isPressed(dev.stray.client.combat.OdinClicks.parseKey(key.saveString()));
+			return OdinClicks.isPressed(OdinClicks.parseKey(key.saveString()));
 		}
 		return key.isDown();
 	}
@@ -152,9 +143,6 @@ public final class Freecam {
 
 	/** While flying the player stays put: no movement keys reach it. */
 	public static void applyInput(ClientInput input) {
-		if (!active || input == null) {
-			return;
-		}
 		input.keyPresses = Input.EMPTY;
 		((ClientInputAccessor) input).stray$setMoveVector(Vec2.ZERO);
 	}
@@ -178,32 +166,31 @@ public final class Freecam {
 			return;
 		}
 		var options = client.options;
-		int attacks = drain(options.keyAttack);
-		int uses = drain(options.keyUse);
-		int picks = drain(options.keyPickItem);
-		boolean attackHeld = options.keyAttack.isDown();
-		boolean useHeld = options.keyUse.isDown();
-		options.keyAttack.setDown(false);
-		options.keyUse.setDown(false);
-		options.keyPickItem.setDown(false);
-		if (dev.stray.client.visual.SkyEditor.active()) {
-			dev.stray.client.visual.SkyEditor.onInput(client, picks);
+		swallow(options.keyAttack);
+		swallow(options.keyUse);
+		int picks = swallow(options.keyPickItem);
+		if (SkyEditor.active()) {
+			SkyEditor.onInput(client, picks);
 		}
-		dev.stray.client.dungeon.PositionPlacer.onInput(client);
+		PositionPlacer.onInput(client);
 		if (WorldEditor.active()) {
-			int[] slots = new int[options.keyHotbarSlots.length];
-			for (int i = 0; i < slots.length; i++) {
-				slots[i] = drain(options.keyHotbarSlots[i]);
-			}
-			WorldEditor.onInput(client, attacks, uses, picks, attackHeld, useHeld, slots);
+			WorldEditor.onInput(options);
 		}
 	}
 
-	private static int drain(KeyMapping key) {
+	/** Takes the key's waiting clicks away from vanilla. Returns how many there were. */
+	public static int drain(KeyMapping key) {
 		int count = 0;
 		while (key.consumeClick()) {
 			count++;
 		}
+		return count;
+	}
+
+	/** {@link #drain}, and the key also counts as let go. */
+	public static int swallow(KeyMapping key) {
+		int count = drain(key);
+		key.setDown(false);
 		return count;
 	}
 
@@ -215,36 +202,25 @@ public final class Freecam {
 		if (WorldEditor.active()) {
 			return WorldEditor.scroll(amount);
 		}
-		if (dev.stray.client.visual.SkyEditor.active()) {
-			return dev.stray.client.visual.SkyEditor.scroll(amount);
+		if (SkyEditor.active()) {
+			return SkyEditor.scroll(amount);
 		}
-		if (dev.stray.client.dungeon.PositionPlacer.scroll(amount)) {
-			return true;
+		if (!PositionPlacer.scroll(amount)) {
+			scaleSpeed(amount > 0 ? 1.15 : 1 / 1.15);
 		}
-		StrayConfig config = StrayConfig.get();
-		double next = speed() * (amount > 0 ? 1.15 : 1 / 1.15);
-		config.freecamSpeed = (float) Mth.clamp(next, MIN_SPEED, MAX_SPEED);
 		return true;
+	}
+
+	public static void scaleSpeed(double factor) {
+		StrayConfig.get().freecamSpeed = (float) Mth.clamp(speed() * factor, MIN_SPEED, MAX_SPEED);
 	}
 
 	public static double speed() {
 		return Mth.clamp(StrayConfig.get().freecamSpeed, MIN_SPEED, MAX_SPEED);
 	}
 
-	public static double x(float partial) {
-		return Mth.lerp(partial, prevX, x);
-	}
-
-	public static double y(float partial) {
-		return Mth.lerp(partial, prevY, y);
-	}
-
-	public static double z(float partial) {
-		return Mth.lerp(partial, prevZ, z);
-	}
-
 	public static Vec3 position(float partial) {
-		return new Vec3(x(partial), y(partial), z(partial));
+		return previous.lerp(position, partial);
 	}
 
 	public static float yaw() {
@@ -258,12 +234,5 @@ public final class Freecam {
 	/** Unit vector the camera looks along. */
 	public static Vec3 look() {
 		return Vec3.directionFromRotation(pitch, yaw);
-	}
-
-	private static void releaseMovementKeys(Minecraft client) {
-		LocalPlayer player = client.player;
-		if (player != null) {
-			player.setSprinting(false);
-		}
 	}
 }

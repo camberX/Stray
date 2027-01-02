@@ -1,11 +1,13 @@
 package dev.stray.client.search;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.profile.AttributeShards;
 import dev.stray.client.ui.ProfileViewerScreen;
+import dev.stray.client.util.Json;
 import dev.stray.client.util.Text;
 import dev.stray.client.value.ItemPrices;
 import dev.stray.client.value.ItemValue;
@@ -14,6 +16,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -23,7 +26,7 @@ import java.util.Set;
 
 /** What the auction house and the bazaar sell right now, by name, for the search window's suggestions. */
 public final class MarketIndex {
-	private static final String[] TIERS = {"COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE"};
+	private static final List<String> TIERS = List.of("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "DIVINE");
 	private static final String[] ROMAN = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
 	/** Enchantments whose name in game is not their id. */
 	private static final Map<String, String> ENCHANTS = Map.ofEntries(
@@ -127,41 +130,22 @@ public final class MarketIndex {
 			return List.of();
 		}
 		String[] words = query.split("\\s+");
-		List<Entry> found = new ArrayList<>();
-		for (Entry entry : all) {
-			boolean fits = true;
-			for (String word : words) {
-				if (!entry.match.contains(word)) {
-					fits = false;
-					break;
-				}
-			}
-			if (fits) {
-				found.add(entry);
-			}
-		}
-		found.sort(Comparator.comparingInt((Entry entry) -> rank(entry, query))
-			.thenComparingInt(entry -> entry.order)
-			.thenComparing(entry -> entry.name));
-		return found.size() > limit ? List.copyOf(found.subList(0, limit)) : found;
+		return all.stream()
+			.filter(entry -> Arrays.stream(words).allMatch(entry.match::contains))
+			.sorted(Comparator.comparingInt((Entry entry) -> rank(entry, query))
+				.thenComparingInt(entry -> entry.order)
+				.thenComparing(entry -> entry.name))
+			.limit(limit).toList();
 	}
 
 	private static int rank(Entry entry, String query) {
 		String name = entry.name.toLowerCase(Locale.ROOT);
-		if (name.equals(query)) {
-			return 0;
-		}
-		return name.startsWith(query) ? 1 : name.contains(" " + query) ? 2 : 3;
+		return name.equals(query) ? 0 : name.startsWith(query) ? 1 : name.contains(" " + query) ? 2 : 3;
 	}
 
 	/** The entry with exactly this name, or null. */
 	public static Entry byName(List<Entry> all, String name) {
-		for (Entry entry : all) {
-			if (entry.name.equalsIgnoreCase(name)) {
-				return entry;
-			}
-		}
-		return null;
+		return all.stream().filter(entry -> entry.name.equalsIgnoreCase(name)).findFirst().orElse(null);
 	}
 
 	// ------------------------------------------------------------------ auction house
@@ -193,22 +177,13 @@ public final class MarketIndex {
 			if (name == null && id.startsWith("DYE_")) {
 				name = title(id.substring(4)) + " Dye";
 			}
-			if (name == null) {
-				continue;
+			if (name != null) {
+				JsonArray costs = Json.array(items.get(id), "upgrade_costs");
+				String essence = costs == null ? null : essence(costs);
+				int stars = essence == null ? 0 : Math.min(5, costs.size());
+				// Kuudra gear has its own upgrades and never shows a master star.
+				put(byName, plain(id, name, tier(id, items), price, stars, stars == 5 && !essence.equals("CRIMSON")));
 			}
-			int stars = 0;
-			boolean master = false;
-			JsonObject item = items.get(id);
-			JsonElement costs = item == null ? null : item.get("upgrade_costs");
-			if (costs != null && costs.isJsonArray()) {
-				String essence = essence(costs);
-				if (essence != null) {
-					stars = Math.min(5, costs.getAsJsonArray().size());
-					// Kuudra gear has its own upgrades and never shows a master star.
-					master = stars == 5 && !essence.equals("CRIMSON");
-				}
-			}
-			put(byName, plain(id, name, tier(id, items), price, stars, master));
 		}
 		for (Map.Entry<String, Map<String, Double>> pet : pets.entrySet()) {
 			Entry entry = pet(pet.getKey(), pet.getValue());
@@ -229,11 +204,7 @@ public final class MarketIndex {
 		int max = 100;
 		for (String key : prices.keySet()) {
 			String[] parts = key.split("-");
-			for (int i = 0; i < TIERS.length; i++) {
-				if (TIERS[i].equals(parts[0])) {
-					top = Math.max(top, i);
-				}
-			}
+			top = Math.max(top, TIERS.indexOf(parts[0]));
 			if (parts.length > 1 && parts[1].equals("200")) {
 				max = 200;
 			}
@@ -241,7 +212,7 @@ public final class MarketIndex {
 		if (top < 0) {
 			return null;
 		}
-		String tier = TIERS[top];
+		String tier = TIERS.get(top);
 		double maxPrice = prices.getOrDefault(tier + "-" + max, 0d);
 		double price = prices.getOrDefault(tier, maxPrice);
 		String name = PETS.getOrDefault(type, title(type));
@@ -260,14 +231,13 @@ public final class MarketIndex {
 		});
 	}
 
-	private static String essence(JsonElement costs) {
-		for (JsonElement step : costs.getAsJsonArray()) {
-			if (!step.isJsonArray()) {
-				continue;
-			}
-			for (JsonElement cost : step.getAsJsonArray()) {
-				if (cost.isJsonObject() && cost.getAsJsonObject().has("essence_type")) {
-					return cost.getAsJsonObject().get("essence_type").getAsString();
+	private static String essence(JsonArray costs) {
+		for (JsonElement step : costs) {
+			if (step instanceof JsonArray parts) {
+				for (JsonElement part : parts) {
+					if (part instanceof JsonObject cost && cost.has("essence_type")) {
+						return cost.get("essence_type").getAsString();
+					}
 				}
 			}
 		}
@@ -284,8 +254,6 @@ public final class MarketIndex {
 		List<Entry> all = new ArrayList<>(quotes.size());
 		for (Map.Entry<String, ItemPrices.Quote> quote : quotes.entrySet()) {
 			String id = quote.getKey();
-			double buy = quote.getValue().buy();
-			double sell = quote.getValue().sell();
 			String name;
 			String search = null;
 			String tier = "";
@@ -300,12 +268,10 @@ public final class MarketIndex {
 				} catch (NumberFormatException e) {
 					continue;
 				}
-				String base = ENCHANTS.get(key);
-				if (base == null) {
-					base = title(key.startsWith("ULTIMATE_") ? key.substring(9) : key);
-				}
+				boolean ultimate = key.startsWith("ULTIMATE_");
+				String base = ENCHANTS.getOrDefault(key, title(ultimate ? key.substring(9) : key));
 				name = base + " " + (level > 0 && level < ROMAN.length ? ROMAN[level] : String.valueOf(level));
-				tier = key.startsWith("ULTIMATE_") ? "MYTHIC" : "RARE";
+				tier = ultimate ? "MYTHIC" : "RARE";
 				extra = " " + level;
 				// Highest level first within one enchantment.
 				order = base.length() * 20 + 19 - Math.min(19, level);
@@ -317,18 +283,17 @@ public final class MarketIndex {
 			} else if (id.startsWith("ESSENCE_")) {
 				name = title(id.substring(8)) + " Essence";
 			} else {
-				String itemId = id.replace(':', '-');
 				name = name(id, items);
 				if (name == null) {
-					name = name(itemId, items);
+					name = name(id.replace(':', '-'), items);
 				}
 				if (name == null) {
 					continue;
 				}
 				tier = tier(id, items);
 			}
-			all.add(new Entry(id, name, search == null ? name : search, tier, buy, sell, 0, false, 0, 0, name + extra,
-				order < 0 ? name.length() * 20 : order));
+			all.add(new Entry(id, name, search == null ? name : search, tier, quote.getValue().buy(), quote.getValue().sell(), 0, false, 0, 0,
+				name + extra, order < 0 ? name.length() * 20 : order));
 		}
 		return List.copyOf(all);
 	}
@@ -369,14 +334,8 @@ public final class MarketIndex {
 			if (word.isEmpty()) {
 				continue;
 			}
-			if (!out.isEmpty()) {
-				out.append(' ');
-				if (word.equals("of") || word.equals("the")) {
-					out.append(word);
-					continue;
-				}
-			}
-			out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+			boolean small = !out.isEmpty() && (word.equals("of") || word.equals("the"));
+			out.append(out.isEmpty() ? "" : " ").append(small ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1));
 		}
 		return out.toString();
 	}
@@ -391,15 +350,8 @@ public final class MarketIndex {
 			return new ItemStack(Items.ENCHANTED_BOOK);
 		}
 		SkyblockItems.Entry known = SkyblockItems.get(id);
-		if (known != null) {
-			ItemStack stack = ItemIds.catalogStack(known);
-			if (!stack.isEmpty()) {
-				return stack;
-			}
-		}
-		if (id.startsWith("SHARD_")) {
-			return new ItemStack(Items.PRISMARINE_SHARD);
-		}
-		return new ItemStack(id.startsWith("ESSENCE_") ? Items.NETHER_STAR : id.startsWith("RUNE-") ? Items.MAGMA_CREAM : Items.PAPER);
+		ItemStack stack = known == null ? ItemStack.EMPTY : ItemIds.catalogStack(known);
+		return !stack.isEmpty() ? stack : new ItemStack(id.startsWith("SHARD_") ? Items.PRISMARINE_SHARD
+			: id.startsWith("ESSENCE_") ? Items.NETHER_STAR : id.startsWith("RUNE-") ? Items.MAGMA_CREAM : Items.PAPER);
 	}
 }

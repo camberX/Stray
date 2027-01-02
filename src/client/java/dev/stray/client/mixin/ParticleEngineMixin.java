@@ -1,5 +1,6 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.dungeon.m4.M4Features;
 import dev.stray.client.slayer.SlayerFx;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
@@ -14,7 +15,7 @@ public class ParticleEngineMixin {
 	@Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
 	private void stray$slayerParticles(ParticleOptions options, double x, double y, double z, double dx, double dy, double dz,
 		CallbackInfoReturnable<Particle> cir) {
-		if (SlayerFx.hideParticle(options, x, y, z) || dev.stray.client.dungeon.m4.M4Features.hideParticle(options)) {
+		if (SlayerFx.hideParticle(options, x, y, z) || M4Features.hideParticle(options)) {
 			cir.setReturnValue(null);
 		}
 	}

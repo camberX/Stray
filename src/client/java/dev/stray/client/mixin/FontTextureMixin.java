@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import dev.stray.client.ui.MenuFont;
 import net.minecraft.client.gui.font.FontTexture;
 import net.minecraft.client.gui.font.GlyphRenderTypes;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -26,7 +27,7 @@ public abstract class FontTextureMixin extends AbstractTexture {
 		String name = label.get();
 		if (name != null && name.startsWith("stray:") && this.textureView != null) {
 			stray$clear();
-			dev.stray.client.ui.MenuFont.SMOOTH_ATLASES.add(this.textureView);
+			MenuFont.SMOOTH_ATLASES.add(this.textureView);
 		}
 	}
 

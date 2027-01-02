@@ -1,5 +1,6 @@
 package dev.stray.client.cs2.anim;
 
+import dev.stray.client.cs2.s2.Kv3;
 import dev.stray.client.cs2.s2.Resource;
 
 import java.nio.ByteBuffer;
@@ -22,40 +23,35 @@ public final class NmClip {
 		float[] constRot, boolean rotStatic, boolean posStatic, boolean scaleStatic) {
 	}
 
-	@SuppressWarnings("unchecked")
 	public NmClip(Resource res) {
-		this((Map<String, Object>) res.kv3("DATA"));
+		this(res.kv3("DATA"));
 	}
 
-	@SuppressWarnings("unchecked")
-	NmClip(Map<String, Object> d) {
+	private NmClip(Map<String, Object> d) {
 		skeleton = String.valueOf(d.get("m_skeleton"));
 		frames = ((Number) d.getOrDefault("m_nNumFrames", 1L)).intValue();
 		duration = ((Number) d.getOrDefault("m_flDuration", 1.0)).floatValue();
 		byte[] raw = (byte[]) d.get("m_compressedPoseData");
-		if (raw == null) {
-			raw = new byte[0];
+		data = new short[raw == null ? 0 : raw.length / 2];
+		if (raw != null) {
+			ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(data);
 		}
-		ByteBuffer b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-		data = new short[raw.length / 2];
-		b.asShortBuffer().get(data);
 		offsets = NmSkeleton.toInts(d.get("m_compressedPoseOffsets"), frames);
-		List<Object> settings = (List<Object>) d.getOrDefault("m_trackCompressionSettings", List.of());
+		List<Map<String, Object>> settings = Kv3.maps(d, "m_trackCompressionSettings");
 		tracks = new Track[settings.size()];
 		for (int i = 0; i < tracks.length; i++) {
-			Map<String, Object> s = (Map<String, Object>) settings.get(i);
+			Map<String, Object> s = settings.get(i);
 			float[] x = range(s.get("m_translationRangeX"));
 			float[] y = range(s.get("m_translationRangeY"));
 			float[] z = range(s.get("m_translationRangeZ"));
 			float[] sc = range(s.get("m_scaleRange"));
-			float[] q = quat(s.get("m_constantRotation"));
-			tracks[i] = new Track(x[0], x[1], y[0], y[1], z[0], z[1], sc[0], sc[1], q,
+			tracks[i] = new Track(x[0], x[1], y[0], y[1], z[0], z[1], sc[0], sc[1], quat(s.get("m_constantRotation")),
 				Boolean.TRUE.equals(s.get("m_bIsRotationStatic")),
 				Boolean.TRUE.equals(s.get("m_bIsTranslationStatic")),
 				Boolean.TRUE.equals(s.get("m_bIsScaleStatic")));
 		}
-		for (Object o : (List<Object>) d.getOrDefault("m_secondaryAnimations", List.of())) {
-			secondary.add(new NmClip((Map<String, Object>) o));
+		for (Map<String, Object> clip : Kv3.maps(d, "m_secondaryAnimations")) {
+			secondary.add(new NmClip(clip));
 		}
 	}
 
@@ -69,15 +65,8 @@ public final class NmClip {
 	}
 
 	private static float[] quat(Object o) {
-		float[] q = {0, 0, 0, 1};
-		if (o instanceof double[] d && d.length >= 4) {
-			for (int i = 0; i < 4; i++) {
-				q[i] = (float) d[i];
-			}
-		} else if (o instanceof float[] f && f.length >= 4) {
-			System.arraycopy(f, 0, q, 0, 4);
-		}
-		return q;
+		float[] q = NmSkeleton.floats(o);
+		return q == null || q.length < 4 ? new float[]{0, 0, 0, 1} : q;
 	}
 
 	private static final float RMIN = (float) (-1.0 / Math.sqrt(2.0));

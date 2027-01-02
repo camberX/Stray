@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ambient.Bat;
 import net.minecraft.world.entity.animal.chicken.Chicken;
@@ -19,7 +18,6 @@ import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -27,9 +25,13 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.regex.Pattern;
+
+import static dev.stray.client.dungeon.m4.M4.config;
 
 /**
  * Per-feature logic of BirdAddon's M4 modules (Stun, Highlight's damage flash, Decoy, Tac,
@@ -40,15 +42,13 @@ public final class M4Features {
 	private M4Features() {
 	}
 
-	private static M4Config config() {
-		return M4.config();
-	}
-
 	// ================================================================ server tick
 
 	static void serverTick(Minecraft client) {
 		M4Config config = config();
-		tacTick();
+		if (tacTime >= 0) {
+			tacTime--;
+		}
 		if (!M4.inBoss()) {
 			return;
 		}
@@ -160,7 +160,7 @@ public final class M4Features {
 	);
 	private static final Set<String> NPC_NAMES = Set.of("Lost Adventurer", "Crypt Souleater", "Crypt Dreadlord", "Diamond Guy");
 
-	static final Set<Entity> npcs = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+	static final Set<Entity> npcs = Collections.newSetFromMap(new WeakHashMap<>());
 	private static int bestSpotIndex = 100;
 	static Vec3 bestSpot;
 	static Vec3 caveSpot;
@@ -170,9 +170,8 @@ public final class M4Features {
 			return;
 		}
 		for (Entity entity : client.level.getEntities((Entity) null, NPC_BOX, e -> true)) {
-			boolean npc = entity instanceof Zombie || entity instanceof Skeleton || entity instanceof WitherSkeleton
-				|| entity instanceof Player player && NPC_NAMES.contains(player.getGameProfile().name());
-			if (npc) {
+			if (entity instanceof Zombie || entity instanceof Skeleton || entity instanceof WitherSkeleton
+				|| entity instanceof Player player && NPC_NAMES.contains(player.getGameProfile().name())) {
 				addNpc(entity);
 			}
 		}
@@ -200,23 +199,15 @@ public final class M4Features {
 
 	// ================================================================ tac
 
+	/** Ticks until Tactical Insertion takes you back, -1 when it isn't running. */
 	static int tacTime = -1;
-
-	private static void tacTick() {
-		if (tacTime >= 0) {
-			tacTime--;
-		}
-	}
 
 	/** The player used an item (sent to the server). */
 	public static void onUseItem() {
 		M4Config config = config();
 		Minecraft client = Minecraft.getInstance();
-		if (!config.tac || client.player == null) {
-			return;
-		}
-		ItemStack held = client.player.getItemInHand(InteractionHand.MAIN_HAND);
-		if (!held.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains("tactical insertion")) {
+		if (!config.tac || client.player == null
+			|| !client.player.getMainHandItem().getHoverName().getString().toLowerCase(Locale.ROOT).contains("tactical insertion")) {
 			return;
 		}
 		if (config.tacTimer && tacTime == -1) {
@@ -321,12 +312,9 @@ public final class M4Features {
 	private static final Pattern CHICKEN_MINE = Pattern.compile("^A Chicken Mine exploded, hitting you for [\\d,]+(?:\\.\\d+)? damage\\.$");
 	private static final Pattern CROWD = Pattern.compile("^\\[CROWD] [^:]+: (.+)$");
 	private static final Pattern THORN = Pattern.compile("^\\[BOSS] Thorn: .+$");
-	private static final Pattern BEAR_SPAWN = Pattern.compile("^A Spirit Bear has appeared!$");
-	private static final Pattern BOW_DROP = Pattern.compile("^The Spirit Bow has dropped!$");
-	private static final Pattern BOW_PICKUP = Pattern.compile("^You picked up the Spirit Bow! Use it to attack Thorn!$");
 	private static final Pattern CHICKEN_LIGHTNING = Pattern.compile("^The Spirit Chicken's lightning struck you for [\\d,]+(?:\\.\\d+)? damage\\.$");
 	private static final Pattern SHEEP_EXPLOSION = Pattern.compile("^A Spirit Sheep exploded, hitting you for [\\d,]+(?:\\.\\d+)? damage\\.$");
-	private static final Pattern BOW_SHOT = Pattern.compile("^The Spirit Bow disintegrates as you fire off the shot!$");
+	private static final String BOW_SHOT = "The Spirit Bow disintegrates as you fire off the shot!";
 
 	static boolean allowChat(String message) {
 		M4Config c = config();
@@ -336,12 +324,12 @@ public final class M4Features {
 		return !(c.hideChickenMines && CHICKEN_MINE.matcher(message).matches()
 			|| c.hideCrowd && CROWD.matcher(message).matches()
 			|| c.hideThorn && THORN.matcher(message).matches()
-			|| c.hideBearSpawn && BEAR_SPAWN.matcher(message).matches()
-			|| c.hideBowDrop && BOW_DROP.matcher(message).matches()
-			|| c.hideBowPickup && BOW_PICKUP.matcher(message).matches()
+			|| c.hideBearSpawn && message.equals(M4.BEAR_SPAWN)
+			|| c.hideBowDrop && message.equals(M4.BOW_DROP)
+			|| c.hideBowPickup && message.equals(M4Titles.BOW_PICKUP)
 			|| c.hideChickenLightning && CHICKEN_LIGHTNING.matcher(message).matches()
 			|| c.hideSheepExplosion && SHEEP_EXPLOSION.matcher(message).matches()
-			|| c.hideBowShot && BOW_SHOT.matcher(message).matches());
+			|| c.hideBowShot && message.equals(BOW_SHOT));
 	}
 
 	// ================================================================ hide entities and particles
@@ -361,33 +349,24 @@ public final class M4Features {
 				return true;
 			}
 		}
-		if (c.highlight) {
-			if (c.highlightHideNametags && entity instanceof ArmorStand && entity.getName().getString().contains("❤")) {
-				return true;
-			}
-			if (c.highlightHideMobs) {
-				return entity instanceof Bat && c.highlightBats
-					|| entity instanceof Chicken && c.highlightChickens
-					|| entity instanceof Rabbit && c.highlightRabbits
-					|| entity instanceof Sheep && c.highlightSheep
-					|| entity instanceof Cow && c.highlightCows
-					|| entity instanceof Wolf && c.highlightWolves
-					|| entity instanceof Ghast && c.highlightThorn;
-			}
+		if (!c.highlight) {
+			return false;
 		}
-		return false;
+		return c.highlightHideNametags && entity instanceof ArmorStand && entity.getName().getString().contains("❤")
+			|| c.highlightHideMobs && (entity instanceof Bat && c.highlightBats
+				|| entity instanceof Chicken && c.highlightChickens
+				|| entity instanceof Rabbit && c.highlightRabbits
+				|| entity instanceof Sheep && c.highlightSheep
+				|| entity instanceof Cow && c.highlightCows
+				|| entity instanceof Wolf && c.highlightWolves
+				|| entity instanceof Ghast && c.highlightThorn);
 	}
 
 	public static boolean hideParticle(ParticleOptions options) {
 		M4Config c = config();
-		if (!c.renderOptimizer || !c.hideParticles || !M4.inBoss()) {
-			return false;
-		}
-		var type = options.getType();
-		if (type == ParticleTypes.HAPPY_VILLAGER && c.keepHealerCircle) {
-			return false;
-		}
-		return !(type == ParticleTypes.FIREWORK && c.keepMageBeam);
+		return c.renderOptimizer && c.hideParticles && M4.inBoss()
+			&& !(c.keepHealerCircle && options.getType() == ParticleTypes.HAPPY_VILLAGER)
+			&& !(c.keepMageBeam && options.getType() == ParticleTypes.FIREWORK);
 	}
 
 	// ================================================================ sounds
@@ -412,11 +391,8 @@ public final class M4Features {
 
 	public static boolean muteSound(String id) {
 		M4Config c = config();
-		if (!c.sounds || !M4.inBoss()) {
-			return false;
-		}
-		return c.muteAnimals && ANIMAL_SOUNDS.contains(id)
+		return c.sounds && M4.inBoss() && (c.muteAnimals && ANIMAL_SOUNDS.contains(id)
 			|| c.muteThorn && GHAST_SOUNDS.contains(id)
-			|| c.muteMisc && MISC_SOUNDS.contains(id);
+			|| c.muteMisc && MISC_SOUNDS.contains(id));
 	}
 }

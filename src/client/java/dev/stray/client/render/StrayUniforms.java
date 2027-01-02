@@ -2,7 +2,6 @@ package dev.stray.client.render;
 
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.UniformType;
 import java.nio.ByteBuffer;
 //? if >=26.3 {
 import net.minecraft.client.renderer.DynamicGpuDataStorage;
@@ -35,9 +34,6 @@ public final class StrayUniforms {
 	private static DynamicGpuDataStorageMapped<Block> storage;
 	//?} else {
 	/*private static DynamicUniformStorage<Block> storage;*///?}
-	private static float cutY;
-	private static float cutRadius;
-	private static float cutEnabled;
 	private static float tintRed;
 	private static float tintGreen;
 	private static float tintBlue;
@@ -55,7 +51,6 @@ public final class StrayUniforms {
 	}
 
 	private record Block(
-		float cutY, float cutRadius, float cutEnabled,
 		float tintRed, float tintGreen, float tintBlue, float tintStrength,
 		float focus, float fog, Mono mono
 	//? if >=26.3 {
@@ -65,35 +60,26 @@ public final class StrayUniforms {
 		@Override
 		public void write(ByteBuffer buffer) {
 			int base = buffer.position();
-			buffer.putFloat(base, cutY);
-			buffer.putFloat(base + 4, cutRadius);
-			buffer.putFloat(base + 8, cutEnabled);
-			buffer.putFloat(base + 12, 0f);
-			buffer.putFloat(base + 16, tintRed);
-			buffer.putFloat(base + 20, tintGreen);
-			buffer.putFloat(base + 24, tintBlue);
-			buffer.putFloat(base + 28, tintStrength);
-			buffer.putFloat(base + 32, focus);
-			buffer.putFloat(base + 36, fog);
-			buffer.putFloat(base + 40, 0f);
-			buffer.putFloat(base + 44, 0f);
-			buffer.putFloat(base + 48, mono.r());
-			buffer.putFloat(base + 52, mono.g());
-			buffer.putFloat(base + 56, mono.b());
-			buffer.putFloat(base + 60, mono.on());
-			buffer.putFloat(base + 64, mono.hue());
-			buffer.putFloat(base + 68, mono.width());
-			buffer.putFloat(base + 72, mono.splash());
-			buffer.putFloat(base + 76, mono.contrast());
+			// The top-down cut is off.
+			vec4(buffer, base, 0f, 0f, 0f, 0f);
+			vec4(buffer, base + 16, tintRed, tintGreen, tintBlue, tintStrength);
+			vec4(buffer, base + 32, focus, fog, 0f, 0f);
+			vec4(buffer, base + 48, mono.r(), mono.g(), mono.b(), mono.on());
+			vec4(buffer, base + 64, mono.hue(), mono.width(), mono.splash(), mono.contrast());
+		}
+
+		private static void vec4(ByteBuffer buffer, int at, float x, float y, float z, float w) {
+			buffer.putFloat(at, x);
+			buffer.putFloat(at + 4, y);
+			buffer.putFloat(at + 8, z);
+			buffer.putFloat(at + 12, w);
 		}
 	}
 
 	public static BindGroupLayout layout() {
 		BindGroupLayout current = layout;
 		if (current == null) {
-			current = BindGroupLayout.builder()
-				.withUniform("StrayBlock", UniformType.UNIFORM_BUFFER)
-				.build();
+			current = RenderCompat.uniform("StrayBlock");
 			layout = current;
 		}
 		return current;
@@ -150,9 +136,9 @@ public final class StrayUniforms {
 			/*storage = new DynamicUniformStorage<>("Stray block UBO", BLOCK_BYTES, 64);*///?}
 		}
 		//? if >=26.3 {
-		return storage.writeData(new Block(cutY, cutRadius, cutEnabled, tintRed, tintGreen, tintBlue, tintStrength, focus, fog, mono));
+		return storage.writeData(new Block(tintRed, tintGreen, tintBlue, tintStrength, focus, fog, mono));
 		//?} else {
-		/*return storage.writeUniform(new Block(cutY, cutRadius, cutEnabled, tintRed, tintGreen, tintBlue, tintStrength, focus, fog, mono));*///?}
+		/*return storage.writeUniform(new Block(tintRed, tintGreen, tintBlue, tintStrength, focus, fog, mono));*///?}
 	}
 
 	/** Called once per frame together with vanilla's dynamic uniforms. */

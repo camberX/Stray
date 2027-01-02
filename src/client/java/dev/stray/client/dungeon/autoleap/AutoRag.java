@@ -3,16 +3,26 @@ package dev.stray.client.dungeon.autoleap;
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DevMode;
+import dev.stray.client.item.AutoHotbar;
+import dev.stray.client.item.AutoLoadout;
+import dev.stray.client.item.AutoPet;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.item.ItemIds;
+import dev.stray.client.item.LoadoutsMenus;
+import dev.stray.client.item.WardrobeMenus;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.net.ServerTicks;
 import dev.stray.client.net.SlotGuard;
+import dev.stray.client.ui.LoadoutSwap;
+import dev.stray.client.ui.LoadoutsScreen;
+import dev.stray.client.ui.WardrobeScreen;
 import dev.stray.client.util.Chat;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
@@ -20,16 +30,17 @@ import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Auto Rag (M7 P5): once the relic you carried is placed, pick your Ragnarock in the hotbar
@@ -46,7 +57,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * now isn't.
  */
 public final class AutoRag {
-	private static final Set<String> RELICS = Set.of("GREEN_KING_RELIC", "PURPLE_KING_RELIC", "BLUE_KING_RELIC", "ORANGE_KING_RELIC", "RED_KING_RELIC");
 	private static final String RAGNAROCK = "RAGNAROCK_AXE";
 	/** Menu job for wardrobe set N: "wardrobe:N". Anything else is a pet name. */
 	private static final String WARDROBE = "wardrobe:";
@@ -95,8 +105,7 @@ public final class AutoRag {
 
 	/** A menu for a pet, wardrobe or loadout swap was asked for or is open. */
 	public static boolean menuJob() {
-		return Pets.pstep == Pets.PStep.WAIT || Pets.pstep == Pets.PStep.SCAN || Pets.pstep == Pets.PStep.CLOSE
-			|| Pets.pstep == Pets.PStep.SETTLE;
+		return Pets.pstep != Pets.PStep.IDLE && Pets.pstep != Pets.PStep.OPEN;
 	}
 
 	/** Auto Pet's or Auto Loadout's menu was asked for or is open. */
@@ -172,11 +181,7 @@ public final class AutoRag {
 			reset();
 		}
 		if (player == null || !StrayConfig.get().autoRag) {
-			step = Step.IDLE;
-			hadRelic = false;
-			started = false;
-			listening = false;
-			ticks = 0;
+			stop();
 			if (player == null || !othersOn()) {
 				Pets.clear();
 			}
@@ -184,7 +189,7 @@ public final class AutoRag {
 		}
 		if (listening && step != Step.BLOCK) {
 			ticks++;
-			if (dev.stray.client.net.ServerTicks.seen() - clickMark > LISTEN || ticks > LISTEN_CAP) {
+			if (ServerTicks.seen() - clickMark > LISTEN || ticks > LISTEN_CAP) {
 				listening = false;
 			}
 		}
@@ -195,13 +200,11 @@ public final class AutoRag {
 			case BLOCK -> {
 				drainHotbarKeys(client);
 				ticks++;
-				long server = dev.stray.client.net.ServerTicks.seen() - clickMark;
+				long server = ServerTicks.seen() - clickMark;
 				if (!started && (server > START_TIMEOUT || ticks > START_CAP) || server > MAX_BLOCK || ticks > BLOCK_CAP) {
 					step = Step.IDLE;
 					listening = true;
 				}
-			}
-			default -> {
 			}
 		}
 	}
@@ -211,8 +214,7 @@ public final class AutoRag {
 			hadRelic = false;
 			return;
 		}
-		String id = ItemIds.skyblockId(player.getInventory().getItem(8));
-		boolean relic = id != null && RELICS.contains(id);
+		boolean relic = AutoLeap.hasRelic(player);
 		if (hadRelic && !relic && player.isAlive()) {
 			relicPlaced(true);
 		}
@@ -223,7 +225,7 @@ public final class AutoRag {
 	private static void relicPlaced(boolean now) {
 		LocalPlayer player = Minecraft.getInstance().player;
 		if (player == null || ragSlot(player) < 0) {
-			message("§cAuto Rag: no Ragnarock in your hotbar.");
+			LeapRunner.tell("§cAuto Rag: no Ragnarock in your hotbar.");
 			return;
 		}
 		step = Step.SWAP;
@@ -235,7 +237,7 @@ public final class AutoRag {
 	private static void swap(Minecraft client, LocalPlayer player) {
 		int slot = ragSlot(player);
 		if (slot < 0) {
-			message("§cAuto Rag: no Ragnarock in your hotbar.");
+			LeapRunner.tell("§cAuto Rag: no Ragnarock in your hotbar.");
 			step = Step.IDLE;
 			return;
 		}
@@ -246,8 +248,7 @@ public final class AutoRag {
 			if (client.gui.screen() != null || LeapRunner.busy() || !SlotGuard.canSwap()) {
 				return;
 			}
-			player.getInventory().setSelectedSlot(slot);
-			SlotGuard.markSwapped();
+			LeapRunner.select(player, slot);
 		}
 		step = Step.CLICK;
 		click(client, player);
@@ -267,11 +268,8 @@ public final class AutoRag {
 		// The normal use key, handled by vanilla right after this in the same tick, after the
 		// new slot goes out: like pressing the number key and right clicking in one tick.
 		OdinClicks.rightClick();
-		step = Step.BLOCK;
+		block();
 		started = false;
-		listening = false;
-		ticks = 0;
-		clickMark = dev.stray.client.net.ServerTicks.seen();
 		Pets.owner = "Auto Rag";
 		Pets.queue("Golden Dragon");
 		// The armor swap right after, still during the cast's countdown (wardrobe mode).
@@ -279,6 +277,13 @@ public final class AutoRag {
 		if (StrayConfig.get().autoRagMode == 0 && set > 0) {
 			Pets.queue(WARDROBE + set);
 		}
+	}
+
+	private static void block() {
+		step = Step.BLOCK;
+		listening = false;
+		ticks = 0;
+		clickMark = ServerTicks.seen();
 	}
 
 	/** Not on an entity, and not on a block that does something when used (it'd take the click). */
@@ -290,8 +295,7 @@ public final class AutoRag {
 		if (hit.getType() == HitResult.Type.ENTITY || client.level == null) {
 			return false;
 		}
-		BlockState state = client.level.getBlockState(((BlockHitResult) hit).getBlockPos());
-		return !usable(state.getBlock());
+		return !usable(client.level.getBlockState(((BlockHitResult) hit).getBlockPos()).getBlock());
 	}
 
 	private static final Map<Class<?>, Boolean> USABLE = new ConcurrentHashMap<>();
@@ -300,7 +304,7 @@ public final class AutoRag {
 	private static boolean usable(Block block) {
 		return USABLE.computeIfAbsent(block.getClass(), type -> {
 			for (Class<?> c = type; c != null && c != BlockBehaviour.class && c != Block.class; c = c.getSuperclass()) {
-				for (java.lang.reflect.Method method : c.getDeclaredMethods()) {
+				for (Method method : c.getDeclaredMethods()) {
 					String name = method.getName();
 					if (name.equals("useWithoutItem") || name.equals("useItemOn") || name.equals("getMenuProvider")) {
 						return true;
@@ -323,10 +327,7 @@ public final class AutoRag {
 		} else if (text.contains("CASTING IN")) {
 			if (step != Step.BLOCK) {
 				// The countdown came late: block your hotbar again, timed from now.
-				step = Step.BLOCK;
-				listening = false;
-				ticks = 0;
-				clickMark = dev.stray.client.net.ServerTicks.seen();
+				block();
 			}
 			started = true;
 		} else if (text.contains("CASTING")) {
@@ -352,36 +353,29 @@ public final class AutoRag {
 	}
 
 	private static int ragSlot(LocalPlayer player) {
-		for (int i = 0; i < 9; i++) {
-			if (RAGNAROCK.equals(ItemIds.skyblockId(player.getInventory().getItem(i)))) {
-				return i;
-			}
-		}
-		return -1;
+		return LeapRunner.hotbarSlot(player, stack -> RAGNAROCK.equals(ItemIds.skyblockId(stack)));
 	}
 
-	private static void drainHotbarKeys(Minecraft client) {
+	/** Drops your own presses of the hotbar keys. */
+	public static void drainHotbarKeys(Minecraft client) {
 		for (KeyMapping key : client.options.keyHotbarSlots) {
 			while (key.consumeClick()) {
-				// ignored while casting
+				// ignored
 			}
 		}
 	}
 
 	private static void reset() {
+		stop();
+		Pets.clear();
+	}
+
+	private static void stop() {
 		step = Step.IDLE;
 		hadRelic = false;
 		started = false;
 		listening = false;
 		ticks = 0;
-		Pets.clear();
-	}
-
-	private static void message(String text) {
-		LocalPlayer player = Minecraft.getInstance().player;
-		if (player != null) {
-			player.sendSystemMessage(Chat.line(text));
-		}
 	}
 
 	/**
@@ -442,19 +436,19 @@ public final class AutoRag {
 
 		private static void restart() {
 			waited = 0;
-			mark = dev.stray.client.net.ServerTicks.seen();
+			mark = ServerTicks.seen();
 		}
 
 		/** This many server ticks since {@link #restart}, or the client tick cap. */
 		private static boolean over(int server, int cap) {
-			return dev.stray.client.net.ServerTicks.seen() - mark >= server || waited >= cap;
+			return ServerTicks.seen() - mark >= server || waited >= cap;
 		}
 
 		/** Remember the page, right as its turn is clicked. */
 		private static void turning(Minecraft client, LocalPlayer player, String page) {
 			turned = true;
 			turnId = player.containerMenu.containerId;
-			turnTitle = client.gui.screen() == null ? "" : client.gui.screen().getTitle().getString();
+			turnTitle = title(client);
 			turnPrint = print(player.containerMenu);
 			turnPage = page;
 			pages++;
@@ -473,8 +467,7 @@ public final class AutoRag {
 			if (turnPage != null) {
 				arrived = !turnPage.equals(pageNow);
 			} else {
-				String title = client.gui.screen() == null ? "" : client.gui.screen().getTitle().getString();
-				arrived = player.containerMenu.containerId != turnId || !title.equals(turnTitle) || print(player.containerMenu) != turnPrint;
+				arrived = player.containerMenu.containerId != turnId || !title(client).equals(turnTitle) || print(player.containerMenu) != turnPrint;
 			}
 			if (arrived || over(PAGE_WAIT, PAGE_CAP)) {
 				turned = false;
@@ -485,7 +478,11 @@ public final class AutoRag {
 			return false;
 		}
 
-		private static int print(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+		private static String title(Minecraft client) {
+			return client.gui.screen() == null ? "" : client.gui.screen().getTitle().getString();
+		}
+
+		private static int print(AbstractContainerMenu menu) {
 			int hash = 1;
 			for (int i = 0; i < menu.slots.size() - 36; i++) {
 				ItemStack stack = menu.slots.get(i).getItem();
@@ -496,11 +493,10 @@ public final class AutoRag {
 
 		static void queue(String pet) {
 			// Already being done (a second Death Bow shot right after the first): once is enough.
-			if (pstep != PStep.IDLE && pet.equals(target)) {
-				return;
+			if (pstep == PStep.IDLE || !pet.equals(target)) {
+				QUEUE.remove(pet);
+				QUEUE.add(pet);
 			}
-			QUEUE.remove(pet);
-			QUEUE.add(pet);
 		}
 
 		static void clear() {
@@ -527,35 +523,16 @@ public final class AutoRag {
 				}
 				case OPEN -> open(client, player);
 				case WAIT -> {
-					if (wardrobe() || loadout()) {
-						if (wardrobe() ? wardrobeOpen(client, player) : loadoutsOpen(client, player)) {
-							// Loaded: click in this same tick.
-							pstep = PStep.SCAN;
-							restart();
-							pages = 0;
-							turned = false;
-							clickAt = clickTime();
-							if (wardrobe()) {
-								scanWardrobe(client, player);
-							} else {
-								scanLoadouts(client, player);
-							}
-						} else if (over(OPEN_TIMEOUT, OPEN_CAP)) {
-							message(wardrobe() ? "§c" + Pets.owner + ": the wardrobe didn't open." : "§c" + Pets.owner + ": the loadouts menu didn't open.");
-							pstep = PStep.IDLE;
-						}
-						return;
-					}
-					net.minecraft.world.inventory.AbstractContainerMenu menu = petsMenu(client);
-					if (menu != null && hasItems(menu)) {
+					if (filledIn(client, player)) {
+						// Loaded: click in this same tick.
 						pstep = PStep.SCAN;
 						restart();
 						pages = 0;
 						turned = false;
 						clickAt = clickTime();
-						scan(client, player, menu);
+						scan(client, player);
 					} else if (over(OPEN_TIMEOUT, OPEN_CAP)) {
-						message("§c" + Pets.owner + ": the pets menu didn't open.");
+						message("the " + (wardrobe() ? "wardrobe" : loadout() ? "loadouts menu" : "pets menu") + " didn't open.");
 						pstep = PStep.IDLE;
 					}
 				}
@@ -566,46 +543,28 @@ public final class AutoRag {
 						pstep = PStep.IDLE;
 						return;
 					}
-					if (jobMenu(client, player) == null || petsJob() && !hasItems(player.containerMenu)) {
+					if (!filledIn(client, player)) {
 						if (over(OPEN_TIMEOUT, OPEN_CAP)) {
 							pstep = PStep.IDLE;
 						}
-						return;
-					}
-					if (wardrobe()) {
-						if (turnDone(client, player, wardrobePage(client, player))) {
-							scanWardrobe(client, player);
-						}
-						return;
-					}
-					if (loadout()) {
-						if (turnDone(client, player, loadoutsPage(client, player))) {
-							scanLoadouts(client, player);
-						}
-						return;
-					}
-					net.minecraft.world.inventory.AbstractContainerMenu menu = petsMenu(client);
-					if (turnDone(client, player, null)) {
-						scan(client, player, menu);
+					} else if (turnDone(client, player, wardrobe() ? wardrobe(client, player).page() : loadout() ? loadouts(client, player).page() : null)) {
+						scan(client, player);
 					}
 				}
 				case CLOSE -> {
 					// Hypixel closes the menu after summoning; if it's still open, close it.
-					if (waited >= CLOSE_WAIT) {
-						if (jobMenu(client, player) != null) {
-							player.closeContainer();
-						}
-						pstep = PStep.IDLE;
-					} else if (jobMenu(client, player) == null) {
+					boolean open = jobMenuOpen(client, player);
+					if (open && waited >= CLOSE_WAIT) {
+						player.closeContainer();
+					}
+					if (!open || waited >= CLOSE_WAIT) {
 						pstep = PStep.IDLE;
 					}
 				}
 				case SETTLE -> {
-					if (dev.stray.client.ui.LoadoutsScreen.dropped() != droppedBefore || over(SETTLE_WAIT, SETTLE_CAP)) {
+					if (LoadoutsScreen.dropped() != droppedBefore || over(SETTLE_WAIT, SETTLE_CAP)) {
 						pstep = PStep.IDLE;
 					}
-				}
-				default -> {
 				}
 			}
 		}
@@ -614,28 +573,87 @@ public final class AutoRag {
 			// Your own menu is open, or a leap is running: wait.
 			// Chat jobs also let a queued leap and Auto Hotbar's swaps go first.
 			if (client.gui.screen() != null || LeapRunner.busy()
-				|| chatJob() && (LeapRunner.wanted() || dev.stray.client.ui.LoadoutSwap.busy() || dev.stray.client.item.AutoHotbar.midSwap())) {
+				|| chatJob() && (LeapRunner.wanted() || LoadoutSwap.busy() || AutoHotbar.midSwap())) {
 				if (chatJob() && waited > PET_WAIT) {
-					message("§c" + Pets.owner + ": skipped, something else was in the way for too long.");
+					message("skipped, something else was in the way for too long.");
 					pstep = PStep.IDLE;
 				}
 				return;
 			}
 			// This open is wanted: lift the reopen block a previous swap left behind.
 			if (wardrobe()) {
-				dev.stray.client.ui.WardrobeScreen.allowReopen();
+				WardrobeScreen.allowReopen();
 			} else if (loadout()) {
-				dev.stray.client.ui.LoadoutsScreen.allowReopen();
+				LoadoutsScreen.allowReopen();
 			}
 			player.connection.sendCommand(wardrobe() ? "wardrobe" : loadout() ? "loadouts" : "pets");
 			pstep = PStep.WAIT;
 			restart();
 		}
 
-		private static void scan(Minecraft client, LocalPlayer player, net.minecraft.world.inventory.AbstractContainerMenu menu) {
+		/** Looks for the job's pet, set or loadout on this page and clicks it, once the delay is over. */
+		private static void scan(Minecraft client, LocalPlayer player) {
 			if (System.currentTimeMillis() < clickAt) {
 				return;
 			}
+			if (wardrobe()) {
+				scanWardrobe(client, player);
+			} else if (loadout()) {
+				scanLoadouts(client, player);
+			} else {
+				scanPets(client, player, player.containerMenu);
+			}
+		}
+
+		private static void message(String text) {
+			LeapRunner.tell("§c" + owner + ": " + text);
+		}
+
+		/** The job is over: close its menu. */
+		private static void close(LocalPlayer player) {
+			player.closeContainer();
+			pstep = PStep.IDLE;
+		}
+
+		/** What the job looks for isn't here: say so and close, once Hypixel had time to fill it in. */
+		private static void missing(LocalPlayer player, String what) {
+			if (over(MISSING_WAIT, MISSING_CAP)) {
+				message(what);
+				close(player);
+			}
+		}
+
+		/**
+		 * Turns to page {@code want} when another one is open; {@code next} and {@code prev} are the
+		 * slots of the arrows, -1 for none. False when the wanted page is the open one.
+		 */
+		private static boolean turnPage(Minecraft client, LocalPlayer player, String label, int want, int next, int prev, String missing) {
+			int page = 1;
+			String[] parts = label.split("/");
+			if (parts.length == 2) {
+				try {
+					page = Integer.parseInt(parts[0].trim());
+				} catch (NumberFormatException ignored) {
+					// page 1
+				}
+			}
+			if (page == want) {
+				return false;
+			}
+			int turn = page < want ? next : prev;
+			if (turn < 0) {
+				missing(player, missing);
+			} else if (pages >= MAX_PAGES) {
+				message(missing);
+				close(player);
+			} else {
+				OdinClicks.guiClick(player.containerMenu.containerId, turn, 0, ContainerInput.PICKUP);
+				turning(client, player, label);
+			}
+			return true;
+		}
+
+		private static void scanPets(Minecraft client, LocalPlayer player, AbstractContainerMenu menu) {
 			List<Slot> slots = menu.slots;
 			int size = slots.size() - 36;
 			int next = -1;
@@ -646,11 +664,10 @@ public final class AutoRag {
 					continue;
 				}
 				String name = name(stack);
-				if (key != null ? key.equals(dev.stray.client.item.AutoPet.keyOf(stack)) : name.contains(target)) {
-					if (lore(stack).contains("click to despawn")) {
+				if (key != null ? key.equals(AutoPet.keyOf(stack)) : name.contains(target)) {
+					if (active(stack)) {
 						// Already your active pet: clicking would despawn it.
-						player.closeContainer();
-						pstep = PStep.IDLE;
+						close(player);
 						return;
 					}
 					OdinClicks.guiClick(menu.containerId, i, 0, ContainerInput.PICKUP);
@@ -665,26 +682,24 @@ public final class AutoRag {
 			if (next >= 0 && pages < MAX_PAGES) {
 				OdinClicks.guiClick(menu.containerId, next, 0, ContainerInput.PICKUP);
 				turning(client, player, null);
-				return;
+			} else if (next >= 0 || over(MISSING_WAIT, MISSING_CAP)) {
+				message((key != null ? "couldn't find " + AutoPet.label(key) : "no " + target) + " in your pets menu.");
+				close(player);
 			}
-			if (next < 0 && !over(MISSING_WAIT, MISSING_CAP)) {
-				return;
-			}
-			message("§c" + Pets.owner + (key != null ? ": couldn't find " + dev.stray.client.item.AutoPet.label(key) : ": no " + target) + " in your pets menu.");
-			player.closeContainer();
-			pstep = PStep.IDLE;
 		}
 
 		private static boolean wardrobe() {
 			return target != null && target.startsWith(WARDROBE);
 		}
 
-		private static String wardrobePage(Minecraft client, LocalPlayer player) {
-			return client.gui.screen() == null ? "" : dev.stray.client.item.WardrobeMenus.read(player.containerMenu, client.gui.screen().getTitle()).page();
+		/** The open menu read as the wardrobe; only with a screen open. */
+		private static WardrobeMenus.Snapshot wardrobe(Minecraft client, LocalPlayer player) {
+			return WardrobeMenus.read(player.containerMenu, client.gui.screen().getTitle());
 		}
 
-		private static String loadoutsPage(Minecraft client, LocalPlayer player) {
-			return client.gui.screen() == null ? "" : dev.stray.client.item.LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle()).page();
+		/** The open menu read as the loadouts; only with a screen open. */
+		private static LoadoutsMenus.Snapshot loadouts(Minecraft client, LocalPlayer player) {
+			return LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle());
 		}
 
 		private static boolean exactPet() {
@@ -698,183 +713,98 @@ public final class AutoRag {
 
 		private static long clickTime() {
 			return !chatJob() ? 0L : System.currentTimeMillis()
-				+ (exactPet() ? dev.stray.client.item.AutoPet.delay() : dev.stray.client.item.AutoLoadout.delay());
-		}
-
-		private static boolean petsJob() {
-			return !wardrobe() && !loadout();
+				+ (exactPet() ? AutoPet.delay() : AutoLoadout.delay());
 		}
 
 		private static boolean loadout() {
 			return target != null && target.startsWith(LOADOUT);
 		}
 
-		/** The loadouts menu is the server's open container, with its loadouts read. */
-		private static boolean loadoutsOpen(Minecraft client, LocalPlayer player) {
-			if (client.gui.screen() == null || player.containerMenu == player.inventoryMenu) {
-				return false;
-			}
-			dev.stray.client.item.LoadoutsMenus.Snapshot snap = dev.stray.client.item.LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle());
-			return snap.hasLoadouts() && snap.hasItems();
-		}
-
 		private static void scanLoadouts(Minecraft client, LocalPlayer player) {
-			if (System.currentTimeMillis() < clickAt) {
-				return;
-			}
 			int number = Integer.parseInt(target.substring(target.lastIndexOf(':') + 1));
-			dev.stray.client.item.LoadoutsMenus.Snapshot snap = dev.stray.client.item.LoadoutsMenus.read(player.containerMenu, client.gui.screen().getTitle());
-			int page = 1;
-			String[] label = snap.page().split("/");
-			if (label.length == 2) {
-				try {
-					page = Integer.parseInt(label[0].trim());
-				} catch (NumberFormatException ignored) {
-					page = 1;
-				}
-			}
-			int wantPage = (number - 1) / LOADOUTS_PER_PAGE + 1;
-			int id = player.containerMenu.containerId;
-			if (page != wantPage) {
-				dev.stray.client.item.LoadoutsMenus.Piece turn = page < wantPage ? snap.next() : snap.prev();
-				if (turn == null && !over(MISSING_WAIT, MISSING_CAP)) {
-					return;
-				}
-				if (turn == null || pages >= MAX_PAGES) {
-					message("§c" + Pets.owner + ": loadout " + number + " isn't there.");
-					player.closeContainer();
-					pstep = PStep.IDLE;
-					return;
-				}
-				OdinClicks.guiClick(id, turn.slot(), 0, ContainerInput.PICKUP);
-				turning(client, player, snap.page());
+			String missing = "loadout " + number + " isn't there.";
+			LoadoutsMenus.Snapshot snap = loadouts(client, player);
+			if (turnPage(client, player, snap.page(), (number - 1) / LOADOUTS_PER_PAGE + 1,
+				snap.next() == null ? -1 : snap.next().slot(), snap.prev() == null ? -1 : snap.prev().slot(), missing)) {
 				return;
 			}
 			int index = (number - 1) % LOADOUTS_PER_PAGE;
 			if (index >= snap.loadouts().size() || snap.loadouts().get(index).stack().isEmpty()) {
-				if (!over(MISSING_WAIT, MISSING_CAP)) {
-					return;
-				}
-				message("§c" + Pets.owner + ": loadout " + number + " isn't there.");
-				player.closeContainer();
-				pstep = PStep.IDLE;
+				missing(player, missing);
 				return;
 			}
-			dev.stray.client.item.LoadoutsMenus.Piece piece = snap.loadouts().get(index);
+			LoadoutsMenus.Piece piece = snap.loadouts().get(index);
 			if (piece.selected()) {
 				// Already your loadout.
-				player.closeContainer();
-				pstep = PStep.IDLE;
+				close(player);
 				return;
 			}
-			OdinClicks.guiClick(id, piece.slot(), 0, ContainerInput.PICKUP);
+			OdinClicks.guiClick(player.containerMenu.containerId, piece.slot(), 0, ContainerInput.PICKUP);
 			// Like the loadouts menu does: close right after the click, and drop the menu
 			// Hypixel sends again a moment later, so it doesn't pop open a second time.
 			player.closeContainer();
-			dev.stray.client.ui.LoadoutsScreen.blockReopen();
+			LoadoutsScreen.blockReopen();
 			pstep = chatJob() ? PStep.SETTLE : PStep.IDLE;
-			droppedBefore = dev.stray.client.ui.LoadoutsScreen.dropped();
+			droppedBefore = LoadoutsScreen.dropped();
 			restart();
 		}
 
-		/** The menu this job works in, if it's open. */
-		private static Object jobMenu(Minecraft client, LocalPlayer player) {
-			if (wardrobe()) {
-				return wardrobeOpen(client, player) ? player.containerMenu : null;
-			}
-			if (loadout()) {
-				return loadoutsOpen(client, player) ? player.containerMenu : null;
-			}
-			return petsMenu(client);
-		}
-
 		/**
-		 * The wardrobe is the server's open container (Stray's own Wardrobe screen may be shown
-		 * over it, with the same title), with its items in.
+		 * The menu this job works in is the server's open container (Stray's own Wardrobe screen may
+		 * be shown over it, with the same title); the wardrobe and the loadouts with their items in.
 		 */
-		private static boolean wardrobeOpen(Minecraft client, LocalPlayer player) {
+		private static boolean jobMenuOpen(Minecraft client, LocalPlayer player) {
 			if (client.gui.screen() == null || player.containerMenu == player.inventoryMenu) {
 				return false;
 			}
-			dev.stray.client.item.WardrobeMenus.Snapshot snap = dev.stray.client.item.WardrobeMenus.read(player.containerMenu, client.gui.screen().getTitle());
-			// Hypixel sends all items at once: any item means the menu is filled in.
-			return snap.hasSets() && hasItems(player.containerMenu);
+			if (wardrobe()) {
+				// Hypixel sends all items at once: any item means the menu is filled in.
+				return wardrobe(client, player).hasSets() && hasItems(player.containerMenu);
+			}
+			if (loadout()) {
+				LoadoutsMenus.Snapshot snap = loadouts(client, player);
+				return snap.hasLoadouts() && snap.hasItems();
+			}
+			// "Pets", "Pets (1/2)", "(1/2) Pets"
+			return PETS_TITLE.matcher(OdinClicks.noControlCodes(title(client))).find();
+		}
+
+		private static boolean filledIn(Minecraft client, LocalPlayer player) {
+			return jobMenuOpen(client, player) && (wardrobe() || loadout() || hasItems(player.containerMenu));
 		}
 
 		private static void scanWardrobe(Minecraft client, LocalPlayer player) {
 			int set = Integer.parseInt(target.substring(WARDROBE.length()));
-			dev.stray.client.item.WardrobeMenus.Snapshot snap = dev.stray.client.item.WardrobeMenus.read(player.containerMenu, client.gui.screen().getTitle());
-			int page = 1;
-			String[] label = snap.page().split("/");
-			if (label.length == 2) {
-				try {
-					page = Integer.parseInt(label[0].trim());
-				} catch (NumberFormatException ignored) {
-					page = 1;
-				}
-			}
-			int wantPage = (set - 1) / 9 + 1;
-			int id = player.containerMenu.containerId;
-			if (page != wantPage) {
-				dev.stray.client.item.WardrobeMenus.Piece turn = page < wantPage ? snap.next() : snap.prev();
-				if (turn == null && !over(MISSING_WAIT, MISSING_CAP)) {
-					return;
-				}
-				if (turn == null || pages >= MAX_PAGES) {
-					message("§c" + Pets.owner + ": wardrobe set " + set + " isn't there.");
-					player.closeContainer();
-					pstep = PStep.IDLE;
-					return;
-				}
-				OdinClicks.guiClick(id, turn.slot(), 0, ContainerInput.PICKUP);
-				turning(client, player, snap.page());
+			String missing = "wardrobe set " + set + " isn't there.";
+			WardrobeMenus.Snapshot snap = wardrobe(client, player);
+			if (turnPage(client, player, snap.page(), (set - 1) / 9 + 1,
+				snap.next() == null ? -1 : snap.next().slot(), snap.prev() == null ? -1 : snap.prev().slot(), missing)) {
 				return;
 			}
-			int col = (set - 1) % 9;
-			for (dev.stray.client.item.WardrobeMenus.ArmorSet armor : snap.sets()) {
-				if (armor.index() != col) {
+			for (WardrobeMenus.ArmorSet armor : snap.sets()) {
+				if (armor.index() != (set - 1) % 9) {
 					continue;
 				}
 				if (armor.locked()) {
-					message("§c" + Pets.owner + ": wardrobe set " + set + " is locked.");
+					message("wardrobe set " + set + " is locked.");
 				} else if (!armor.selected()) {
 					// Not already worn (clicking a worn set takes it off).
-					OdinClicks.guiClick(id, armor.slot(), 0, ContainerInput.PICKUP);
+					OdinClicks.guiClick(player.containerMenu.containerId, armor.slot(), 0, ContainerInput.PICKUP);
 					// Close right away and drop Hypixel's late resend, like the wardrobe menu does.
 					player.closeContainer();
-					dev.stray.client.ui.WardrobeScreen.blockReopen();
+					WardrobeScreen.blockReopen();
 					pstep = PStep.IDLE;
 					return;
 				}
-				player.closeContainer();
-				pstep = PStep.IDLE;
+				close(player);
 				return;
 			}
-			if (!over(MISSING_WAIT, MISSING_CAP)) {
-				return;
-			}
-			message("§c" + Pets.owner + ": wardrobe set " + set + " isn't there.");
-			player.closeContainer();
-			pstep = PStep.IDLE;
+			missing(player, missing);
 		}
 
-		private static final java.util.regex.Pattern PETS_TITLE = java.util.regex.Pattern.compile("\\bPets\\b");
+		private static final Pattern PETS_TITLE = Pattern.compile("\\bPets\\b");
 
-		/**
-		 * The pets menu: the server's open container while the shown screen's title says Pets
-		 * ("Pets", "Pets (1/2)", "(1/2) Pets"). Read from the container itself, so it works
-		 * under any screen drawn over it.
-		 */
-		private static net.minecraft.world.inventory.AbstractContainerMenu petsMenu(Minecraft client) {
-			LocalPlayer player = client.player;
-			if (player == null || client.gui.screen() == null || player.containerMenu == player.inventoryMenu) {
-				return null;
-			}
-			String title = OdinClicks.noControlCodes(client.gui.screen().getTitle().getString());
-			return PETS_TITLE.matcher(title).find() ? player.containerMenu : null;
-		}
-
-		private static boolean hasItems(net.minecraft.world.inventory.AbstractContainerMenu menu) {
+		private static boolean hasItems(AbstractContainerMenu menu) {
 			List<Slot> slots = menu.slots;
 			for (int i = 0; i < slots.size() - 36; i++) {
 				if (!slots.get(i).getItem().isEmpty()) {
@@ -893,18 +823,13 @@ public final class AutoRag {
 			}
 		}
 
-		private static String lore(ItemStack stack) {
+		/** A pet that is out: its lore says a click despawns it. */
+		private static boolean active(ItemStack stack) {
 			boolean prior = ItemAppearance.suppress();
 			try {
 				ItemLore lore = stack.get(DataComponents.LORE);
-				if (lore == null) {
-					return "";
-				}
-				StringBuilder text = new StringBuilder();
-				for (Component line : lore.lines()) {
-					text.append(OdinClicks.noControlCodes(line.getString()).toLowerCase(Locale.ROOT)).append('\n');
-				}
-				return text.toString();
+				return lore != null && lore.lines().stream()
+					.anyMatch(line -> OdinClicks.noControlCodes(line.getString()).toLowerCase(Locale.ROOT).contains("click to despawn"));
 			} finally {
 				ItemAppearance.resume(prior);
 			}

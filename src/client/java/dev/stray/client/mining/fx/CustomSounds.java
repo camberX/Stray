@@ -1,5 +1,7 @@
 package dev.stray.client.mining.fx;
 
+import dev.stray.Stray;
+import fr.delthas.javamp3.Sound;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,11 +11,13 @@ import java.nio.ShortBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,19 +61,13 @@ public final class CustomSounds {
 			{"proc4", "4x proc"},
 			{"proc5", "5x+ proc"}};
 
-	public static final String[] EXTENSIONS = {"ogg", "mp3", "wav", "aiff", "aif", "au"};
+	private static final List<String> EXTENSIONS = List.of("ogg", "mp3", "wav", "aiff", "aif", "au");
 	/** Longer files are cut off here (they're for short effects; also keeps memory use small). */
 	private static final double MAX_SECONDS = 12;
 	/** At most this many custom sounds at once (fast mining can trigger a lot). */
 	private static final int MAX_PLAYING = 16;
 
-	public record Pack(String name, Map<String, List<Path>> slots, List<String> unknown) {
-		public int fileCount() {
-			int n = 0;
-			for (List<Path> l : slots.values()) n += l.size();
-			return n;
-		}
-	}
+	public record Pack(String name, Map<String, List<Path>> slots) {}
 
 	private record Pcm(byte[] data, AudioFormat format, double seconds) {}
 
@@ -80,67 +78,69 @@ public final class CustomSounds {
 	private static final Map<Path, Pcm> CACHE = new ConcurrentHashMap<>();
 	private static final Map<Path, String> ERRORS = new ConcurrentHashMap<>();
 	/** Daemon threads, so they never keep the game from closing. */
-	private static final ExecutorService WORKER = Executors.newFixedThreadPool(2, r -> {
-		Thread t = new Thread(r, "Stray mining sounds");
-		t.setDaemon(true);
-		return t;
-	});
+	private static final ExecutorService WORKER = Executors.newFixedThreadPool(2,
+			Thread.ofPlatform().daemon().name("Stray mining sounds").factory());
 	private static final AtomicInteger PLAYING = new AtomicInteger();
-	private static final AtomicInteger PLAYED = new AtomicInteger();
-	private static final java.util.Random RANDOM = new java.util.Random();
+	private static final Random RANDOM = new Random();
 
 	// ---------------------------------------------------------------- packs
 
 	/** Scans the folder again (and makes it, with a README, if it isn't there yet). */
 	public static void reload() {
-		try {
-			Files.createDirectories(DIR);
-			Path readme = DIR.resolve("README.txt");
-			if (!Files.exists(readme)) Files.writeString(readme, readme());
-		} catch (IOException e) {
-			dev.stray.Stray.LOGGER.warn("Could not create {}", DIR, e);
-		}
-		List<Pack> found = new ArrayList<>();
-		try (Stream<Path> dirs = Files.list(DIR)) {
-			for (Path d : dirs.filter(Files::isDirectory).sorted(Comparator.comparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT))).toList()) {
-				Pack p = scan(d);
-				if (p.fileCount() > 0 || !p.unknown().isEmpty()) found.add(p);
-			}
-		} catch (IOException e) {
-			dev.stray.Stray.LOGGER.warn("Could not read {}", DIR, e);
-		}
-		packs = List.copyOf(found);
+		packs = readPacks(DIR, readme(), CustomSounds::scan);
 		CACHE.clear();
 		ERRORS.clear();
 		try {
 			Path dir = FabricLoader.getInstance().getModContainer("stray").flatMap(m -> m.findPath("stray_mining_fx/sounds/Winter")).orElse(null);
 			if (dir != null) winter = scan(dir);
 		} catch (IOException e) {
-			dev.stray.Stray.LOGGER.warn("Could not read the Winter sounds", e);
+			Stray.LOGGER.warn("Could not read the Winter sounds", e);
 		}
 		preload(WINTER);
 		preload(FxConfig.get().funSoundPack);
 	}
 
+	/** Reads one pack folder, null when there is nothing in it. */
+	interface PackReader<P> {
+		P read(Path dir) throws IOException;
+	}
+
+	/** The packs in a folder, sorted by name. Makes the folder, with a README, if it isn't there yet. */
+	static <P> List<P> readPacks(Path folder, String readme, PackReader<P> reader) {
+		try {
+			Files.createDirectories(folder);
+			Path file = folder.resolve("README.txt");
+			if (!Files.exists(file)) Files.writeString(file, readme);
+		} catch (IOException e) {
+			Stray.LOGGER.warn("Could not create {}", folder, e);
+		}
+		List<P> found = new ArrayList<>();
+		try (Stream<Path> dirs = Files.list(folder)) {
+			for (Path d : dirs.filter(Files::isDirectory).sorted(Comparator.comparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT))).toList()) {
+				P pack = reader.read(d);
+				if (pack != null) found.add(pack);
+			}
+		} catch (IOException e) {
+			Stray.LOGGER.warn("Could not read {}", folder, e);
+		}
+		return List.copyOf(found);
+	}
+
 	private static Pack scan(Path dir) throws IOException {
 		Map<String, List<Path>> slots = new LinkedHashMap<>();
-		List<String> unknown = new ArrayList<>();
+		boolean unknown = false;
 		try (Stream<Path> files = Files.list(dir)) {
 			for (Path f : files.filter(Files::isRegularFile).sorted().toList()) {
 				String file = f.getFileName().toString();
 				int dot = file.lastIndexOf('.');
 				if (dot <= 0) continue;
-				String ext = file.substring(dot + 1).toLowerCase(Locale.ROOT);
-				if (!List.of(EXTENSIONS).contains(ext)) {
-					if (!file.equalsIgnoreCase("readme.txt")) unknown.add(file);
-					continue;
-				}
-				String slot = slotOf(file.substring(0, dot));
-				if (slot == null) unknown.add(file);
+				boolean sound = EXTENSIONS.contains(file.substring(dot + 1).toLowerCase(Locale.ROOT));
+				String slot = sound ? slotOf(file.substring(0, dot)) : null;
+				if (slot == null) unknown |= sound || !file.equalsIgnoreCase("readme.txt");
 				else slots.computeIfAbsent(slot, k -> new ArrayList<>()).add(f);
 			}
 		}
-		return new Pack(dir.getFileName().toString(), slots, unknown);
+		return slots.isEmpty() && !unknown ? null : new Pack(dir.getFileName().toString(), slots);
 	}
 
 	/** "proc1", "proc1_2", "proc1-3", "proc1 (4)" -> "proc1"; anything else -> null. */
@@ -158,7 +158,6 @@ public final class CustomSounds {
 	private static final Pattern VARIANT = Pattern.compile("[ _-]\\(?\\d+\\)?");
 
 	public static Pack find(String name) {
-		if (name == null || name.isEmpty()) return null;
 		if (name.equals(WINTER)) return winter;
 		for (Pack p : packs) if (p.name().equals(name)) return p;
 		return null;
@@ -190,14 +189,11 @@ public final class CustomSounds {
 			files = files.stream().filter(f -> !ERRORS.containsKey(f)).toList();
 			if (files.isEmpty()) continue;
 			Path f = files.get(RANDOM.nextInt(files.size()));
-			float vol = volume * PristineFx.master();
-			Minecraft mc = Minecraft.getInstance();
-			if (mc.options != null) vol *= mc.options.getFinalSoundSourceVolume(SoundSource.MASTER);
+			float vol = volume * PristineFx.master() * Minecraft.getInstance().options.getFinalSoundSourceVolume(SoundSource.MASTER);
 			if (vol <= 0.001f) return true;
-			float v = vol;
 			WORKER.submit(() -> {
 				Pcm pcm = pcm(f);
-				if (pcm != null) output(pcm, v, pitch);
+				if (pcm != null) output(pcm, vol, pitch);
 			});
 			return true;
 		}
@@ -215,7 +211,6 @@ public final class CustomSounds {
 
 	private static void output(Pcm pcm, float volume, float pitch) {
 		if (PLAYING.get() >= MAX_PLAYING) return;
-		PLAYED.incrementAndGet();
 		try {
 			Clip clip = AudioSystem.getClip();
 			AudioFormat f = pcm.format();
@@ -245,7 +240,7 @@ public final class CustomSounds {
 			});
 			clip.start();
 		} catch (Exception | LinkageError e) {
-			dev.stray.Stray.LOGGER.debug("Could not play custom sound", e);
+			Stray.LOGGER.debug("Could not play custom sound", e);
 		}
 	}
 
@@ -258,7 +253,7 @@ public final class CustomSounds {
 			return p;
 		} catch (Exception | LinkageError e) {
 			ERRORS.put(f, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-			dev.stray.Stray.LOGGER.warn("Mining effects: could not read sound {}: {}", f, e.toString());
+			Stray.LOGGER.warn("Mining effects: could not read sound {}: {}", f, e.toString());
 			return null;
 		}
 	}
@@ -301,12 +296,12 @@ public final class CustomSounds {
 
 	private static Pcm decodeMp3(Path f) throws Exception {
 		try (InputStream in = new BufferedInputStream(Files.newInputStream(f));
-				fr.delthas.javamp3.Sound sound = new fr.delthas.javamp3.Sound(in)) {
+				Sound sound = new Sound(in)) {
 			AudioFormat format = sound.getAudioFormat();
 			int ch = format.getChannels(), hz = (int) format.getSampleRate();
 			byte[] data = sound.readNBytes((int) (MAX_SECONDS * hz) * ch * 2);
 			if (data.length < ch * 2) throw new IOException("no MP3 audio found");
-			return pcm16(java.util.Arrays.copyOf(data, data.length - data.length % (ch * 2)), ch, hz);
+			return pcm16(Arrays.copyOf(data, data.length - data.length % (ch * 2)), ch, hz);
 		}
 	}
 
@@ -339,25 +334,35 @@ public final class CustomSounds {
 		return new Pcm(data, fmt, data.length / (double) (channels * 2 * hz));
 	}
 
-	// ---------------------------------------------------------------- tests
-
 	// ---------------------------------------------------------------- readme
 
-	public static String readme() {
-		StringBuilder sb = new StringBuilder();
-		sb.append("Stray mining effects - custom sound packs\n");
-		sb.append("=================================\n\n");
-		sb.append("Make a folder in here (its name is the pack's name), put sound files in it, then pick the pack\n");
-		sb.append("in the Stray menu (Mining, Pristine procs).\n");
-		sb.append("Press \"Reload packs\" in the menu after adding or changing files.\n\n");
-		sb.append("Supported: .ogg (Vorbis), .mp3, .wav, .aiff, .au. Sounds longer than 12 seconds are cut off.\n\n");
-		sb.append("Name each file after the moment it plays at:\n");
+	private static String readme() {
+		StringBuilder sb = new StringBuilder("""
+				Stray mining effects - custom sound packs
+				=================================
+
+				Make a folder in here (its name is the pack's name), put sound files in it, then pick the pack
+				in the Stray menu (Mining, Pristine procs).
+				Press "Reload packs" in the menu after adding or changing files.
+
+				Supported: .ogg (Vorbis), .mp3, .wav, .aiff, .au. Sounds longer than 12 seconds are cut off.
+
+				Name each file after the moment it plays at:
+				""");
 		for (String[] s : SLOTS) sb.append(String.format(Locale.ROOT, "  %-16s %s%n", s[0], s[1]));
-		sb.append("\nSeveral files for one moment are picked at random: proc1.ogg, proc1_2.ogg, proc1 (3).mp3, ...\n");
-		sb.append("Missing proc sizes use the next smaller one (proc4 -> proc3 -> ... -> proc).\n");
-		sb.append("Anything still missing plays the built-in sound style you had picked before.\n\n");
-		sb.append("Example:\n  soundpacks/\n    My Pack/\n      break.ogg\n      proc1.mp3\n      proc1_2.mp3\n");
-		sb.append("      proc5.wav\n");
-		return sb.toString();
+		return sb.append("""
+
+				Several files for one moment are picked at random: proc1.ogg, proc1_2.ogg, proc1 (3).mp3, ...
+				Missing proc sizes use the next smaller one (proc4 -> proc3 -> ... -> proc).
+				Anything still missing plays the built-in sound style you had picked before.
+
+				Example:
+				  soundpacks/
+				    My Pack/
+				      break.ogg
+				      proc1.mp3
+				      proc1_2.mp3
+				      proc5.wav
+				""").toString();
 	}
 }

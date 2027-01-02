@@ -5,7 +5,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
+import dev.stray.client.item.SkyblockLore;
 import dev.stray.client.util.Json;
+import dev.stray.client.util.Text;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -15,10 +17,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
@@ -33,10 +38,6 @@ final class AccessoryData {
 	/** Magical power by rarity: common, uncommon, rare, epic, legendary, mythic, special, very special. */
 	private static final int[] POWER = {3, 5, 8, 12, 16, 22, 3, 5};
 	static final List<String> TIERS = List.of("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC", "SPECIAL", "VERY_SPECIAL");
-	private static final String[] URLS = {
-		"https://cdn.jsdelivr.net/gh/NotEnoughUpdates/NotEnoughUpdates-REPO@master/constants/misc.json",
-		"https://raw.githubusercontent.com/NotEnoughUpdates/NotEnoughUpdates-REPO/master/constants/misc.json"
-	};
 	private static final long RETRY_MS = 60_000L;
 	private static final Pattern LINE_NAME = Pattern.compile("_(TALISMAN|RING|ARTIFACT|RELIC|HEIRLOOM)$");
 	private static final Pattern MARK = Pattern.compile("%%\\w+%%");
@@ -61,10 +62,7 @@ final class AccessoryData {
 	}
 
 	static int power(String id, int tier) {
-		if (id.equals("RIFT_PRISM")) {
-			return 11;
-		}
-		return POWER[tier] * (id.equals("HEGEMONY_ARTIFACT") ? 2 : 1);
+		return id.equals("RIFT_PRISM") ? 11 : POWER[tier] * (id.equals("HEGEMONY_ARTIFACT") ? 2 : 1);
 	}
 
 	/** The rarity a recombobulator makes of this one. */
@@ -95,7 +93,8 @@ final class AccessoryData {
 
 	private static void load() {
 		try (HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(8)).build()) {
-			for (String url : URLS) {
+			for (String template : SkyblockLore.URLS) {
+				String url = template.formatted("constants/misc");
 				try {
 					HttpRequest request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15)).header("User-Agent", "Stray").GET().build();
 					HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -118,7 +117,7 @@ final class AccessoryData {
 
 	static Families build(Map<String, JsonObject> items, JsonObject misc) {
 		JsonObject upgrades = Json.object(misc, "talisman_upgrades");
-		Set<String> ignored = new java.util.HashSet<>();
+		Set<String> ignored = new HashSet<>();
 		JsonArray skip = Json.array(misc, "ignored_talisman");
 		if (skip != null) {
 			skip.forEach(id -> ignored.add(id.getAsString()));
@@ -128,16 +127,16 @@ final class AccessoryData {
 			String id = entry.getKey();
 			JsonObject item = entry.getValue();
 			// Hypixel lists the big personal compactors without a category.
-			if (ignored.contains(id) || !("ACCESSORY".equals(text(item, "category")) || id.startsWith("PERSONAL_COMPACTOR_"))) {
+			if (ignored.contains(id) || !("ACCESSORY".equals(Json.string(item, "category")) || id.startsWith("PERSONAL_COMPACTOR_"))) {
 				continue;
 			}
 			// From the Rift and stuck there: it can never be in the normal bag.
-			if ("RIFT".equals(text(item, "origin")) && !(item.has("rift_transferrable") && item.get("rift_transferrable").getAsBoolean())) {
+			if ("RIFT".equals(Json.string(item, "origin")) && !Json.bool(item, "rift_transferrable")) {
 				continue;
 			}
-			int tier = Math.max(0, TIERS.indexOf(text(item, "tier")));
+			int tier = Math.max(0, TIERS.indexOf(Json.string(item, "tier")));
 			boolean recombs = !item.has("can_recombobulate") || item.get("can_recombobulate").getAsBoolean();
-			all.put(id, new Accessory(id, text(item, "name").replaceAll("\u00A7.", ""), tier, !item.has("soulbound"), recombs, source(text(item, "obtainment"), items)));
+			all.put(id, new Accessory(id, Text.strip(Json.string(item, "name")), tier, !item.has("soulbound"), recombs, source(Json.string(item, "obtainment"), items)));
 		}
 
 		Map<String, String> parent = new HashMap<>();
@@ -175,11 +174,10 @@ final class AccessoryData {
 	}
 
 	private static String root(Map<String, String> parent, String id) {
-		String at = id;
-		while (parent.containsKey(at)) {
-			at = parent.get(at);
+		while (parent.containsKey(id)) {
+			id = parent.get(id);
 		}
-		return at;
+		return id;
 	}
 
 	private static void join(Map<String, String> parent, String a, String b) {
@@ -196,26 +194,20 @@ final class AccessoryData {
 			return "Crafted, once its recipe is unlocked."; // the reference only names the recipe itself
 		}
 		return REF.matcher(MARK.matcher(raw).replaceAll("")).replaceAll(m -> {
-			String key = m.group(2) == null ? "" : m.group(2);
+			String key = Objects.requireNonNullElse(m.group(2), "");
 			JsonObject item = items.get(key);
-			String name = item != null ? text(item, "name").replaceAll("\u00A7.", "") : key.isEmpty() ? "???" : key.contains(" ") ? key : title(key);
-			String after = m.group(3) == null ? "" : m.group(3);
-			return Matcher.quoteReplacement(name + after);
+			String name = item != null ? Text.strip(Json.string(item, "name")) : key.isEmpty() ? "???" : key.contains(" ") ? key : title(key);
+			return Matcher.quoteReplacement(name + Objects.requireNonNullElse(m.group(3), ""));
 		}).trim();
 	}
 
 	private static String title(String key) {
-		StringBuilder out = new StringBuilder();
+		StringJoiner out = new StringJoiner(" ");
 		for (String word : key.toLowerCase(Locale.ROOT).split("_")) {
 			if (!word.isEmpty()) {
-				out.append(out.isEmpty() ? "" : " ").append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+				out.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
 			}
 		}
 		return out.toString();
-	}
-
-	private static String text(JsonObject item, String key) {
-		JsonElement value = item.get(key);
-		return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
 	}
 }

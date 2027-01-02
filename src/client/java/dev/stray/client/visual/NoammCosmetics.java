@@ -6,10 +6,11 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.serialization.JsonOps;
 import dev.stray.Stray;
+import net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.Identifier;
@@ -17,9 +18,7 @@ import net.minecraft.util.Util;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -97,12 +96,7 @@ public final class NoammCosmetics {
 	}
 
 	private static JsonObject json(String url) throws Exception {
-		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-			.timeout(Duration.ofSeconds(15))
-			.header("User-Agent", "Stray")
-			.GET()
-			.build();
-		HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+		HttpResponse<String> response = HTTP.send(Images.request(url, 15).build(), HttpResponse.BodyHandlers.ofString());
 		if (response.statusCode() != 200) {
 			throw new IllegalStateException("HTTP " + response.statusCode());
 		}
@@ -154,8 +148,7 @@ public final class NoammCosmetics {
 				byte[] png = Base64.getDecoder().decode(entry.getValue().getAsJsonObject().get("image").getAsString());
 				NativeImage image = NativeImage.read(png);
 				Identifier id = Stray.id("noamm_badge/" + entry.getKey().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_"));
-				Minecraft.getInstance().execute(() ->
-					Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "stray-noamm-badge", image)));
+				Minecraft.getInstance().execute(() -> Images.register(id, "stray-noamm-badge", image));
 				out.put(entry.getKey(), id);
 			} catch (Exception ignored) {
 				// A badge that can't be read is left out.
@@ -181,8 +174,8 @@ public final class NoammCosmetics {
 				}
 			}
 		}
-		if (profileKey instanceof net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey key) {
-			((net.fabricmc.fabric.api.client.rendering.v1.FabricRenderState) state).setData(key, null);
+		if (profileKey instanceof RenderStateDataKey key) {
+			((FabricRenderState) state).setData(key, null);
 		}
 	}
 }

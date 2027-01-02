@@ -1,8 +1,10 @@
 package dev.stray.client.mining.fx;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import net.minecraft.client.DeltaTracker;
+import java.util.Locale;
+import java.util.Map;
 import dev.stray.client.render.HudLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -10,6 +12,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 
 /**
  * Ported from Kamie's GlassAddons (MIT, see assets/stray/mining_fx/LICENSE-GlassAddons.txt).
@@ -32,8 +36,7 @@ public final class ProcTracker {
 
 	/** A proc happened (size 1..5, 5 = 5x or more). */
 	public static void onProc(int mult, long coins) {
-		FxConfig cfg = FxConfig.get();
-		if (!cfg.trackerHud) return;
+		if (!FxConfig.get().trackerHud) return;
 		FxStats.get().procCounts[Math.clamp(mult, 1, 5)]++;
 		FxStats.get().procCoins += coins;
 		dirty = true;
@@ -75,7 +78,7 @@ public final class ProcTracker {
 		// Spread gemstones the server removed just before yours.
 		EARLY.remove(pos.asLong());
 		EARLY.entrySet().removeIf(e -> {
-			if (now - e.getValue() <= EARLY_MS && near(pos, BlockPos.of(e.getKey()))) spread(BlockPos.of(e.getKey()));
+			if (now - e.getValue() <= EARLY_MS && near(pos, BlockPos.of(e.getKey()))) spread();
 			return true;
 		});
 	}
@@ -86,16 +89,15 @@ public final class ProcTracker {
 	/** Your last break already had a spread gemstone. */
 	private static boolean spreadThisBreak;
 	/** Gemstones that vanished without you hitting them, and when: spread if yours breaks right after. */
-	private static final java.util.Map<Long, Long> EARLY = new java.util.HashMap<>();
+	private static final Map<Long, Long> EARLY = new HashMap<>();
 	private static final long EARLY_MS = 150;
 
 	private static boolean near(BlockPos a, BlockPos b) {
 		return a.distChessboard(b) <= 4;
 	}
 
-	private static void spread(BlockPos pos) {
-		FxConfig cfg = FxConfig.get();
-		if (cfg.trackerHud) {
+	private static void spread() {
+		if (FxConfig.get().trackerHud) {
 			FxStats.get().spreadGems++;
 			if (!spreadThisBreak) FxStats.get().spreadProcs++;
 		}
@@ -104,7 +106,7 @@ public final class ProcTracker {
 	}
 
 	/** Gemstones that just disappeared (yours, Gemstone Spread, other players'): position -> when. */
-	private static final java.util.Map<Long, Long> GONE = new java.util.HashMap<>();
+	private static final Map<Long, Long> GONE = new HashMap<>();
 	private static final long GONE_MS = 1000;
 
 	private static void gone(BlockPos pos) {
@@ -133,7 +135,7 @@ public final class ProcTracker {
 	 * anything itself: the gemstone you were hitting just turns into something else. Count that too.
 	 */
 	public static void onBlockChanged(BlockPos pos, BlockState oldState, BlockState newState) {
-		if (!FxConfig.get().on() || oldState == null || !isGem(oldState) || isGem(newState)) return;
+		if (!isGem(oldState) || isGem(newState)) return;
 		long now = System.currentTimeMillis();
 		Long before = GONE.get(pos.asLong());
 		gone(pos);
@@ -144,7 +146,7 @@ public final class ProcTracker {
 		if (pos.asLong() == countedPos && now - countedAt < 1000) return; // your own break, seen again
 		if (before != null && now - before < GONE_MS) return; // counted a moment ago
 		if (countedPos != Long.MIN_VALUE && now - countedAt < 600 && near(BlockPos.of(countedPos), pos)) {
-			spread(pos);
+			spread();
 		} else {
 			if (EARLY.size() > 256) EARLY.clear();
 			EARLY.put(pos.asLong(), now);
@@ -154,28 +156,40 @@ public final class ProcTracker {
 	/** Remembers which block you're mining. */
 	private static void trackTarget(Minecraft mc) {
 		if (mc.options.keyAttack.isDown()
-				&& mc.hitResult instanceof net.minecraft.world.phys.BlockHitResult bhr
-				&& bhr.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
+				&& mc.hitResult instanceof BlockHitResult bhr
+				&& bhr.getType() == HitResult.Type.BLOCK) {
 			targetPos = bhr.getBlockPos().asLong();
 			targetAt = System.currentTimeMillis();
 			if (mc.level != null && isGem(mc.level.getBlockState(bhr.getBlockPos()))) minedGemAt = targetAt;
 		}
 	}
 
-	public static int totalProcs() {
+	private static int procs(FxStats stats) {
 		int n = 0;
-		for (int i = 1; i <= 5; i++) n += FxStats.get().procCounts[i];
+		for (int i = 1; i <= 5; i++) n += stats.procCounts[i];
 		return n;
 	}
 
+	/** Made-up counts, for the HUD editor while there are none yet. */
+	private static FxStats sampleStats() {
+		FxStats stats = new FxStats();
+		stats.procCounts = new int[] {0, 31, 5, 2, 1, 0};
+		stats.procCoins = 1_234_560;
+		stats.gemBreaks = 300;
+		stats.spreadGems = 74;
+		stats.spreadProcs = 51;
+		stats.spreadBreaks = 300;
+		return stats;
+	}
+
 	public static void reset() {
-		FxConfig cfg = FxConfig.get();
-		FxStats.get().procCounts = new int[6];
-		FxStats.get().gemBreaks = 0;
-		FxStats.get().procCoins = 0;
-		FxStats.get().spreadGems = 0;
-		FxStats.get().spreadProcs = 0;
-		FxStats.get().spreadBreaks = 0;
+		FxStats stats = FxStats.get();
+		stats.procCounts = new int[6];
+		stats.gemBreaks = 0;
+		stats.procCoins = 0;
+		stats.spreadGems = 0;
+		stats.spreadProcs = 0;
+		stats.spreadBreaks = 0;
 		FxStats.save();
 	}
 
@@ -195,34 +209,29 @@ public final class ProcTracker {
 	private static String percent(int n, int of) {
 		if (of <= 0) return "";
 		double p = 100.0 * n / of;
-		return String.format(java.util.Locale.ROOT, n > 0 && p < 1 ? " (%.2f%%)" : " (%.1f%%)", p);
+		return String.format(Locale.ROOT, n > 0 && p < 1 ? " (%.2f%%)" : " (%.1f%%)", p);
 	}
 
 	private record Line(String text, int color) {}
 
 	private static List<Line> lines(boolean sample) {
-		FxConfig cfg = FxConfig.get();
-		int[] c = sample ? new int[] {0, 31, 5, 2, 1, 0} : FxStats.get().procCounts;
-		int procs = 0;
-		for (int i = 1; i <= 5; i++) procs += c[i];
-		int breaks = sample ? 300 : FxStats.get().gemBreaks;
-		long coins = sample ? 1_234_560 : FxStats.get().procCoins;
-		int none = Math.max(0, breaks - procs);
-		int spreadGems = sample ? 74 : FxStats.get().spreadGems, spreadProcs = sample ? 51 : FxStats.get().spreadProcs;
-		int spreadOf = sample ? breaks : FxStats.get().spreadBreaks;
-		int of = Math.max(breaks, procs); // chance per gemstone you break
+		FxStats stats = sample ? sampleStats() : FxStats.get();
+		int procs = procs(stats);
+		int none = Math.max(0, stats.gemBreaks - procs);
+		int of = Math.max(stats.gemBreaks, procs); // chance per gemstone you break
 
 		List<Line> out = new ArrayList<>();
 		out.add(new Line("Pristine Tracker", GOLD));
-		out.add(new Line(String.format(java.util.Locale.ROOT, "Gems mined: %,d", breaks + spreadGems), WHITE));
+		out.add(new Line(String.format(Locale.ROOT, "Gems mined: %,d", stats.gemBreaks + stats.spreadGems), WHITE));
 		out.add(new Line("Procs: " + procs + percent(procs, of), WHITE));
 		out.add(new Line("No proc: " + none + percent(none, of), GRAY));
 		for (int i = 1; i <= 5; i++) {
-			out.add(new Line((i == 5 ? "5x+" : i + "x") + ": " + c[i] + percent(c[i], of), TIER_COLORS[i]));
+			int count = stats.procCounts[i];
+			out.add(new Line((i == 5 ? "5x+" : i + "x") + ": " + count + percent(count, of), TIER_COLORS[i]));
 		}
-		out.add(new Line("Spread: " + spreadProcs + percent(spreadProcs, spreadOf), SPREAD));
-		out.add(new Line(String.format(java.util.Locale.ROOT, "Spread gems: +%,d", spreadGems), SPREAD));
-		out.add(new Line("Coins: " + PristineFx.formatCoins(coins), GOLD));
+		out.add(new Line("Spread: " + stats.spreadProcs + percent(stats.spreadProcs, stats.spreadBreaks), SPREAD));
+		out.add(new Line(String.format(Locale.ROOT, "Spread gems: +%,d", stats.spreadGems), SPREAD));
+		out.add(new Line("Coins: " + PristineFx.formatCoins(stats.procCoins), GOLD));
 		return out;
 	}
 
@@ -236,22 +245,16 @@ public final class ProcTracker {
 	}
 
 	/** HUD callback. */
-	public static void render(GuiGraphicsExtractor g, DeltaTracker delta) {
+	public static void render(GuiGraphicsExtractor g) {
 		FxConfig cfg = FxConfig.get();
-		Minecraft mc = Minecraft.getInstance();
 		if (!cfg.trackerHud) return;
-		if (HudLayout.editorOpen()) {
-			boolean sample = FxStats.get().gemBreaks == 0 && totalProcs() == 0;
-			HudLayout.apply(g, mc.font, HudLayout.Id.PROC_TRACKER, () -> draw(g, sample));
-			return;
-		}
-		if (!cfg.on()) return;
-		if (FxStats.get().gemBreaks == 0 && totalProcs() == 0 && !cfg.trackerAlways) return;
-		HudLayout.apply(g, mc.font, HudLayout.Id.PROC_TRACKER, () -> draw(g, false));
+		boolean editor = HudLayout.editorOpen();
+		boolean empty = FxStats.get().gemBreaks == 0 && procs(FxStats.get()) == 0;
+		if (!editor && (!cfg.on() || empty && !cfg.trackerAlways)) return;
+		HudLayout.apply(g, Minecraft.getInstance().font, HudLayout.Id.PROC_TRACKER, () -> draw(g, editor && empty));
 	}
 
-	public static void draw(GuiGraphicsExtractor g, boolean sample) {
-		FxConfig cfg = FxConfig.get();
+	private static void draw(GuiGraphicsExtractor g, boolean sample) {
 		Font font = Minecraft.getInstance().font;
 		int[] s = size(sample);
 		g.pose().pushMatrix();

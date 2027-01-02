@@ -91,7 +91,8 @@ public final class LoadingLook {
 			float size = big(text, 2.2f * s, screen.width - 40);
 			dotted(graphics, text, cx - width(text, size) * 0.5f, cy - 26 * s, size);
 			float w = Math.min(240, screen.width - 40);
-			MenuLayouts.glass(graphics, cx - w * 0.5f, cy + 8 * s, w, 14, 7, 0f, true);
+			ShadowLook.shadow(graphics, cx - w * 0.5f, cy + 8 * s, w, 14, 7, 12, 0x60);
+			MenuLayouts.glass(graphics, cx - w * 0.5f, cy + 8 * s, w, 14, 7, 0f, 1f);
 			bar(graphics, cx - w * 0.5f + 7, cy + 8 * s + 5.5f, w - 14, 3f, progress);
 			return;
 		}

@@ -9,14 +9,17 @@ import com.sun.jna.platform.win32.WinUser;
 import com.sun.jna.ptr.IntByReference;
 
 import java.util.Locale;
+import java.util.Set;
 
 final class WindowTitleNowPlaying {
 	private static final int PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-	private static final String[] IDLE = {
+	private static final Set<String> IDLE = Set.of(
 		"spotify", "spotify premium", "spotify free",
 		"youtube music", "youtube music desktop app", "youtube",
 		"microsoft text input application", "windows input experience"
-	};
+	);
+	private static final String[] SEPARATORS = {" • ", " · ", " – ", " — ", " - "};
+	private static final String[] YOUTUBE_SEPARATORS = {" • ", " · ", " – ", " — ", " | "};
 
 	NowPlaying snapshot() {
 		if (!MediaKeys.windows()) {
@@ -29,9 +32,6 @@ final class WindowTitleNowPlaying {
 				return true;
 			};
 			User32.INSTANCE.EnumWindows(callback, Pointer.NULL);
-			if (best.track == null) {
-				return NowPlaying.none();
-			}
 			return best.track;
 		} catch (Throwable ignored) {
 			return NowPlaying.none();
@@ -62,23 +62,15 @@ final class WindowTitleNowPlaying {
 		if (score <= 0 || score <= best.score) {
 			return;
 		}
-		Parsed parsed = parse(title);
-		if (parsed.title.isBlank()) {
+		String[] separators = title.toLowerCase(Locale.ROOT).contains("youtube") ? YOUTUBE_SEPARATORS : SEPARATORS;
+		NowPlaying.Split parsed = NowPlaying.Split.of(title
+			.replaceAll("(?i)\\s+[|\\-]\\s+YouTube Music.*$", "")
+			.replaceAll("(?i)\\s+[|\\-]\\s+Spotify.*$", ""), separators);
+		if (parsed.title().isBlank()) {
 			return;
 		}
-		String app = exe.isBlank() ? title : exe;
 		best.score = score;
-		best.track = NowPlaying.sampled(
-			parsed.title,
-			NowPlaying.placeholder(parsed.artist) ? "" : parsed.artist,
-			"",
-			app,
-			"window",
-			"",
-			true,
-			-1L,
-			0L
-		);
+		best.track = NowPlaying.sampled(parsed.title(), parsed.artist(), "", exe.isBlank() ? title : exe, "window", "", true, -1L, 0L);
 	}
 
 	private static String processPath(int pid) {
@@ -92,10 +84,8 @@ final class WindowTitleNowPlaying {
 		try {
 			char[] name = new char[1024];
 			IntByReference size = new IntByReference(name.length);
-			if (!Kernel32.INSTANCE.QueryFullProcessImageName(handle, 0, name, size)) {
-				return "";
-			}
-			return new String(name, 0, Math.max(0, size.getValue())).trim();
+			boolean read = Kernel32.INSTANCE.QueryFullProcessImageName(handle, 0, name, size);
+			return read ? new String(name, 0, Math.max(0, size.getValue())).trim() : "";
 		} catch (Throwable ignored) {
 			return "";
 		} finally {
@@ -133,42 +123,11 @@ final class WindowTitleNowPlaying {
 
 	private static boolean idle(String title) {
 		String lower = title.toLowerCase(Locale.ROOT);
-		for (String value : IDLE) {
-			if (lower.equals(value)) {
-				return true;
-			}
-		}
-		return lower.startsWith("minecraft") || lower.contains("stray");
-	}
-
-	private static Parsed parse(String title) {
-		String lower = title.toLowerCase(Locale.ROOT);
-		boolean youtube = lower.contains("youtube");
-		String trimmed = title
-			.replaceAll("(?i)\\s+[|\\-]\\s+YouTube Music.*$", "")
-			.replaceAll("(?i)\\s+[|\\-]\\s+Spotify.*$", "")
-			.trim();
-		String[] seps = youtube
-			? new String[]{" • ", " · ", " – ", " — ", " | "}
-			: new String[]{" • ", " · ", " – ", " — ", " - "};
-		for (String sep : seps) {
-			int at = trimmed.indexOf(sep);
-			if (at > 0 && at + sep.length() < trimmed.length()) {
-				String left = trimmed.substring(0, at).trim();
-				String right = trimmed.substring(at + sep.length()).trim();
-				if (!NowPlaying.placeholder(right) && !left.isBlank()) {
-					return new Parsed(left, right);
-				}
-			}
-		}
-		return new Parsed(trimmed, "");
+		return IDLE.contains(lower) || lower.startsWith("minecraft") || lower.contains("stray");
 	}
 
 	private static final class Holder {
 		int score = -1;
-		NowPlaying track;
-	}
-
-	private record Parsed(String title, String artist) {
+		NowPlaying track = NowPlaying.none();
 	}
 }

@@ -1,14 +1,15 @@
 package dev.stray.client.ui;
 
-import dev.stray.client.config.StrayConfig;
-
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import dev.stray.client.config.StrayConfig;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.util.FilePicker;
 import dev.stray.client.visual.CosmeticsApi;
 import dev.stray.client.visual.CustomCape;
+import dev.stray.client.visual.DevTag;
 import dev.stray.client.visual.ShopCape;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,10 +22,13 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
+import org.joml.Matrix3x2f;
 import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import java.nio.file.Files;
+import java.util.Locale;
 
 /**
  * Cosmetics: a live 3D preview of your player on the left, and on the right the cosmetics you
@@ -66,7 +70,6 @@ public final class CosmeticsScreen extends SubScreen {
 		CosmeticsApi.refresh();
 	}
 
-
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 		super.extractRenderState(graphics, mouseX, mouseY, delta);
@@ -99,8 +102,7 @@ public final class CosmeticsScreen extends SubScreen {
 			return headTagCard(cx, cy, cw);
 		});
 		y += h + 4f;
-		String status = CosmeticsApi.status();
-		return hint(status, x, y + 2f, w, false);
+		return hint(CosmeticsApi.status(), x, y + 2f, w, false);
 	}
 
 	// ------------------------------------------------------------------ preview
@@ -110,12 +112,11 @@ public final class CosmeticsScreen extends SubScreen {
 		previewY = y;
 		previewW = w;
 		previewH = h;
-		GuiDraw.roundedFine(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, w, h, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		panel(x, y, w, h);
 		LocalPlayer player = minecraft.player;
 		if (player == null) {
-			GuiDraw.small(graphics, font, "Join a world", x + (w - GuiDraw.smallWidth(font, "Join a world")) / 2f, y + h / 2f - 8, ink(MUTED));
-			GuiDraw.small(graphics, font, "to see the preview", x + (w - GuiDraw.smallWidth(font, "to see the preview")) / 2f, y + h / 2f + 2, ink(MUTED));
+			smallCentred("Join a world", x, y + h / 2f - 8, w, MUTED);
+			smallCentred("to see the preview", x, y + h / 2f + 2, w, MUTED);
 			return;
 		}
 		if (!draggingModel && Util.getMillis() - lastDragAt > 2500L) {
@@ -127,8 +128,11 @@ public final class CosmeticsScreen extends SubScreen {
 		int y1 = Math.round(y + h - 14);
 		int scale = Math.round(Math.min((y1 - y0) / 2.4f, (x1 - x0) / 1.4f));
 		renderPlayer(graphics, player, x0, y0, x1, y1, scale, yaw, pitch);
-		String drag = "DRAG TO TURN";
-		GuiDraw.small(graphics, font, drag, x + (w - GuiDraw.smallWidth(font, drag)) / 2f, y + h - 12, ink(FAINT));
+		smallCentred("DRAG TO TURN", x, y + h - 12, w, FAINT);
+	}
+
+	private void smallCentred(String value, float x, float y, float w, int color) {
+		small(value, x + (w - GuiDraw.smallWidth(font, value)) / 2f, y, ink(color));
 	}
 
 	/** The side of the player that shows what you are editing. */
@@ -166,9 +170,9 @@ public final class CosmeticsScreen extends SubScreen {
 		// The 3D preview is placed in plain screen coordinates and ignores the GUI transform,
 		// but this screen is drawn scaled to Stray's menu size: put the box (and the model's
 		// size) through that transform first, or the model lands somewhere else, too big or small.
-		org.joml.Matrix3x2f m = graphics.pose();
-		org.joml.Vector2f a = m.transformPosition(x0, y0, new org.joml.Vector2f());
-		org.joml.Vector2f b = m.transformPosition(x1, y1, new org.joml.Vector2f());
+		Matrix3x2f m = graphics.pose();
+		Vector2f a = m.transformPosition(x0, y0, new Vector2f());
+		Vector2f b = m.transformPosition(x1, y1, new Vector2f());
 		float k = (float) Math.sqrt(Math.abs(m.m00() * m.m11() - m.m01() * m.m10()));
 		int sx0 = Math.round(Math.min(a.x, b.x));
 		int sy0 = Math.round(Math.min(a.y, b.y));
@@ -184,25 +188,41 @@ public final class CosmeticsScreen extends SubScreen {
 
 	/** A cosmetic's card: title, a note on the right, then {@code bodyH} of controls. Returns the body's y. */
 	private float card(String id, String title, String note, float x, float y, float w, float bodyH) {
-		float h = bodyH <= 0f ? 30f : 30f + bodyH + CARD_PAD;
+		float h = cardH(bodyH);
 		if (hovered(x, y, w, h) && !draggingModel) {
 			focus = id;
 		}
-		SignatureLook.control(graphics, x, y, w, h, false, focus.equals(id));
+		card(x, y, w, h, false, focus.equals(id));
 		text(title, x + CARD_PAD, y + 6f, 18f, TEXT);
 		if (note != null && !note.isBlank()) {
 			String shown = fit(note, w - CARD_PAD * 2 - textWidth(title) - 12f);
-			GuiDraw.small(graphics, font, shown, x + w - CARD_PAD - GuiDraw.smallWidth(font, shown), smallMiddle(y + 6f, 18f), ink(MUTED));
+			small(shown, x + w - CARD_PAD - GuiDraw.smallWidth(font, shown), smallMiddle(y + 6f, 18f), ink(MUTED));
 		}
 		return y + 30f;
 	}
 
-	private float end(float y, float bodyH) {
-		return y + (bodyH <= 0f ? 30f : 30f + bodyH + CARD_PAD) + 6f;
+	/** A card without controls, for a cosmetic you can't change. */
+	private float emptyCard(String id, String title, String note, float x, float y, float w) {
+		card(id, title, note, x, y, w, 0f);
+		return end(y, 0f);
+	}
+
+	private static float cardH(float bodyH) {
+		return bodyH <= 0f ? 30f : 30f + bodyH + CARD_PAD;
+	}
+
+	private static float end(float y, float bodyH) {
+		return y + cardH(bodyH) + 6f;
+	}
+
+	/** The chip that shows or hides a cosmetic; returns where the next one goes. */
+	private float hideChip(String part, boolean hidden, boolean server, float x, float y) {
+		return x + (chip(hidden ? "Show" : "Hide", x, y, false,
+			() -> CosmeticsApi.change(part, "hidden", new JsonPrimitive(!currentBool(part, "hidden", server)))) + 8f);
 	}
 
 	private float note(String value, float x, float y, float w) {
-		GuiDraw.small(graphics, font, dev.stray.client.util.TextFit.small(font, value, (int) (w - CARD_PAD * 2)), x + CARD_PAD, y + 3f, ink(FAINT));
+		smallFit(value, w - CARD_PAD * 2, x + CARD_PAD, y + 3f, ink(FAINT));
 		return y + 12f;
 	}
 
@@ -228,8 +248,7 @@ public final class CosmeticsScreen extends SubScreen {
 	private float capeCard(CosmeticsApi.Mine mine, float x, float y, float w) {
 		float top = y;
 		if (!mine.whitelisted()) {
-			y = card("cape", "Cape", "Not on the cape list", x, y, w, 0f);
-			return end(top, 0f);
+			return emptyCard("cape", "Cape", "Not on the cape list", x, y, w);
 		}
 		String sub = mine.hasCape() ? "Live" : "No cape yet";
 		if (mine.capeRetry() > 0) {
@@ -267,35 +286,33 @@ public final class CosmeticsScreen extends SubScreen {
 	private float headTagCard(float x, float y, float w) {
 		float top = y;
 		LocalPlayer player = minecraft.player;
-		String tag = player == null ? "" : dev.stray.client.render.NametagRenderer.titleFor(player.getUUID()).getString();
+		String tag = player == null ? "" : NametagRenderer.titleFor(player.getUUID()).getString();
 		if (tag.isBlank()) {
-			y = card("headtag", "Head tag", player == null ? "Join a world" : "No head tag", x, y, w, 0f);
-			return end(top, 0f);
+			return emptyCard("headtag", "Head tag", player == null ? "Join a world" : "No head tag", x, y, w);
 		}
-		dev.stray.client.config.StrayConfig config = dev.stray.client.config.StrayConfig.get();
+		StrayConfig config = StrayConfig.get();
 		float bodyH = 18f + 4f + 12f;
 		y = card("headtag", "Head tag", tag, x, y, w, bodyH);
 		float cx = x + CARD_PAD;
-		cx += chip("Show on me", cx, y, config.ownHeadTag, () -> {
-			config.ownHeadTag = true;
-			config.save();
-		}) + 3f;
-		cx += chip("Hide on me", cx, y, !config.ownHeadTag, () -> {
-			config.ownHeadTag = false;
-			config.save();
-		}) + 3f;
-		if (dev.stray.client.visual.DevTag.mine()) {
+		cx += chip("Show on me", cx, y, config.ownHeadTag, () -> showOwnTag(true)) + 3f;
+		cx += chip("Hide on me", cx, y, !config.ownHeadTag, () -> showOwnTag(false)) + 3f;
+		if (DevTag.mine()) {
 			chip("Edit", cx, y, false, () -> minecraft.gui.setScreen(new DevTagScreen(this)));
 		}
 		note("Above you in third person (F5). Others always see it.", x, y + 18f + 4f, w);
 		return end(top, bodyH);
 	}
 
+	private static void showOwnTag(boolean show) {
+		StrayConfig config = StrayConfig.get();
+		config.ownHeadTag = show;
+		config.save();
+	}
+
 	private float wingsCard(CosmeticsApi.Mine mine, float x, float y, float w) {
 		float top = y;
 		if (!mine.wingsGranted()) {
-			y = card("wings", "Wings", "Not unlocked", x, y, w, 0f);
-			return end(top, 0f);
+			return emptyCard("wings", "Wings", "Not unlocked", x, y, w);
 		}
 		boolean hidden = currentBool("wings", "hidden", mine.wingsHidden());
 		String style = currentText("wings", "style", mine.wingsStyle());
@@ -315,9 +332,8 @@ public final class CosmeticsScreen extends SubScreen {
 		float chipsH = lines * 21f - 3f;
 		float bodyH = chipsH + 6f + 14f;
 		y = card("wings", "Wings", hidden ? "Hidden" : "Showing", x, y, w, bodyH);
-		float cx = x + CARD_PAD;
+		float cx = hideChip("wings", hidden, mine.wingsHidden(), x + CARD_PAD, y);
 		float cy = y;
-		cx += chip(hidden ? "Show" : "Hide", cx, cy, false, () -> CosmeticsApi.change("wings", "hidden", new JsonPrimitive(!currentBool("wings", "hidden", mine.wingsHidden())))) + 8f;
 		for (int i = 0; i < WING_STYLES.length; i++) {
 			String id = WING_STYLES[i];
 			String defaultRgb = String.format("%06X", WING_DEFAULTS[i]);
@@ -396,26 +412,22 @@ public final class CosmeticsScreen extends SubScreen {
 	private float chestCard(CosmeticsApi.Mine mine, float x, float y, float w) {
 		float top = y;
 		if (!mine.chestGranted()) {
-			y = card("chest", "Chest", "Not unlocked", x, y, w, 0f);
-			return end(top, 0f);
+			return emptyCard("chest", "Chest", "Not unlocked", x, y, w);
 		}
 		boolean hidden = currentBool("chest", "hidden", mine.chestHidden());
 		float size = currentFloat("chest", "size", mine.chestSize());
 		float lift = currentFloat("chest", "y", mine.chestY());
 		float bodyH = 18f + 6f + 20f + 20f - 2f;
 		y = card("chest", "Chest", hidden ? "Hidden" : "Showing", x, y, w, bodyH);
-		float chipX = x + CARD_PAD;
-		chipX += chip(hidden ? "Show" : "Hide", chipX, y, false, () -> CosmeticsApi.change("chest", "hidden", new JsonPrimitive(!currentBool("chest", "hidden", mine.chestHidden())))) + 8f;
+		float cx = hideChip("chest", hidden, mine.chestHidden(), x + CARD_PAD, y);
 		// Only on your screen: your own chest when you look down in first person.
-		chip("First person", chipX, y, StrayConfig.get().chestFirstPerson, () -> {
-			StrayConfig.get().chestFirstPerson = !StrayConfig.get().chestFirstPerson;
-			dev.stray.client.config.UnloadState.markDirty();
-		});
+		StrayConfig config = StrayConfig.get();
+		chip("First person", cx, y, config.chestFirstPerson, () -> config.chestFirstPerson = !config.chestFirstPerson);
 		y += 18f + 6f;
 		float sw = w - CARD_PAD * 2;
 		y = slider("Size", Math.round(size * 100) + "%", (size - 0.5f) / 1.1f, x + CARD_PAD, y, sw,
 			t -> CosmeticsApi.change("chest", "size", new JsonPrimitive(Math.round((0.5f + (float) t * 1.1f) * 100f) / 100f)));
-		slider("Position", Math.abs(lift) < 0.05f ? "0" : String.format(java.util.Locale.ROOT, "%+.1f", -lift), (lift + 1.5f) / 3.5f, x + CARD_PAD, y, sw,
+		slider("Position", Math.abs(lift) < 0.05f ? "0" : String.format(Locale.ROOT, "%+.1f", -lift), (lift + 1.5f) / 3.5f, x + CARD_PAD, y, sw,
 			t -> CosmeticsApi.change("chest", "y", new JsonPrimitive(Math.round((-1.5f + (float) t * 3.5f) * 20f) / 20f)));
 		return end(top, bodyH);
 	}

@@ -6,6 +6,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -67,11 +68,12 @@ public final class PlayerStats {
 
 	/** What {@link #read} may take out of the action bar. */
 	public record Hide(boolean health, boolean defense, boolean mana, boolean overflow, boolean vitality, boolean stacks, boolean skill) {
+		public static final Hide NOTHING = new Hide(false, false, false, false, false, false, false);
 	}
 
 	/**
-	 * Reads the stats in an action bar message. Returns it without the ones in {@code hide}
-	 * (null hides none), or the message itself when nothing was taken out.
+	 * Reads the stats in an action bar message. Returns it without the ones in {@code hide},
+	 * or the message itself when nothing was taken out.
 	 */
 	public static Component read(Component message, Hide hide) {
 		if (message == null || !SkyblockLocation.inSkyblock) {
@@ -90,58 +92,49 @@ public final class PlayerStats {
 		}, Style.EMPTY);
 
 		boolean[] drop = new boolean[plain.length()];
-		Matcher m = HEALTH.matcher(plain);
-		boolean stats = false;
-		if (m.find()) {
-			stats = true;
-			health = number(m.group(1));
-			maxHealth = number(m.group(2));
-			mark(drop, m, hide != null && hide.health);
+		Matcher life = take(HEALTH, plain, drop, hide.health);
+		if (life != null) {
+			health = number(life.group(1));
+			maxHealth = number(life.group(2));
 		}
-		m = MANA.matcher(plain);
-		if (m.find()) {
-			stats = true;
+		Matcher m = take(MANA, plain, drop, hide.mana);
+		if (m != null) {
 			mana = number(m.group(1));
 			maxMana = number(m.group(2));
-			mark(drop, m, hide != null && hide.mana);
-		}
-		if (!stats) {
+		} else if (life == null) {
 			// Something else ("Press Shift to dismount"): the stats stay as they were.
 			return message;
 		}
 		seen = true;
 		seenAt = System.nanoTime();
-		m = DEFENSE.matcher(plain);
-		if (m.find()) {
+		m = take(DEFENSE, plain, drop, hide.defense);
+		if (m != null) {
 			// Left alone when missing: the mana cost of an ability takes its place for a moment.
 			defense = number(m.group(1));
-			mark(drop, m, hide != null && hide.defense);
 		}
-		m = OVERFLOW.matcher(plain);
-		boolean found = m.find();
-		overflow = found ? number(m.group(1)) : 0;
-		mark(drop, m, found && hide != null && hide.overflow);
-		m = VITALITY.matcher(plain);
-		found = m.find();
-		vitality = found ? number(m.group(1)) : 0;
-		maxVitality = found ? number(m.group(2)) : 0;
-		mark(drop, m, found && hide != null && hide.vitality);
-		m = STACKS.matcher(plain);
-		found = m.find();
-		stacks = found ? number(m.group(1)) : 0;
-		mark(drop, m, found && hide != null && hide.stacks);
-		m = SKILL.matcher(plain);
-		found = m.find();
-		skill = found ? m.group().trim() : "";
-		skillPart = found ? part(m.group(1)) : 0f;
-		mark(drop, m, found && hide != null && hide.skill);
+		m = take(OVERFLOW, plain, drop, hide.overflow);
+		overflow = m == null ? 0 : number(m.group(1));
+		m = take(VITALITY, plain, drop, hide.vitality);
+		vitality = m == null ? 0 : number(m.group(1));
+		maxVitality = m == null ? 0 : number(m.group(2));
+		m = take(STACKS, plain, drop, hide.stacks);
+		stacks = m == null ? 0 : number(m.group(1));
+		m = take(SKILL, plain, drop, hide.skill);
+		skill = m == null ? "" : m.group().trim();
+		skillPart = m == null ? 0f : part(m.group(1));
 		return without(message, plain, drop);
 	}
 
-	private static void mark(boolean[] drop, Matcher m, boolean on) {
-		if (on) {
-			java.util.Arrays.fill(drop, m.start(), m.end(), true);
+	/** Finds a stat, and marks it to be dropped when it is hidden. Null when it isn't there. */
+	private static Matcher take(Pattern pattern, CharSequence plain, boolean[] drop, boolean hidden) {
+		Matcher m = pattern.matcher(plain);
+		if (!m.find()) {
+			return null;
 		}
+		if (hidden) {
+			Arrays.fill(drop, m.start(), m.end(), true);
+		}
+		return m;
 	}
 
 	/** The message without the dropped characters, its colours and styles kept. */

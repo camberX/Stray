@@ -1,12 +1,19 @@
 package dev.stray.client.dungeon;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
+import dev.stray.client.dungeon.DungeonParty.Member;
+import dev.stray.client.dungeon.autoleap.InstantLeap;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.net.PacketDebug;
 import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -14,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +29,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.ARCHER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.BERSERK;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.HEALER;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.MAGE;
+import static dev.stray.client.dungeon.DungeonParty.DungeonClass.TANK;
 
 /**
  * Custom Spirit Leap / "Teleport to Player" menu. The leap logic is NoammAddons'
@@ -33,12 +47,12 @@ public final class LeapMenu {
 	/** Custom order ({@link StrayConfig#leapOrder}), after Odin's "Custom sorting". */
 	public static final int CUSTOM = 4;
 
-	public record Entry(int slotIndex, DungeonParty.Member player) {
+	public record Entry(int slotIndex, Member player) {
 	}
 
 	private static final Pattern HEAD_NAME = Pattern.compile("(?:\\[.+?] )?(\\w+)");
 	private static volatile boolean testMode;
-	private static final List<DungeonParty.Member> TEST_TEAM = new ArrayList<>();
+	private static final List<Member> TEST_TEAM = new ArrayList<>();
 	private static final Entry[] PLAYERS = new Entry[4];
 	private static boolean clicked;
 	/** The menu's items haven't arrived yet: nothing to say "No players found" about. */
@@ -71,12 +85,12 @@ public final class LeapMenu {
 	}
 
 	public static boolean isLeapMenu(Screen screen) {
-		if (!dev.stray.Edition.LEGIT && dev.stray.client.dungeon.autoleap.InstantLeap.isScreen(screen)) {
+		if (!Edition.LEGIT && InstantLeap.isScreen(screen)) {
 			return true;
 		}
 		if (testMode && screen instanceof AbstractContainerScreen<?>
-			&& !(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)
-			&& !(screen instanceof net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen)) {
+			&& !(screen instanceof InventoryScreen)
+			&& !(screen instanceof CreativeModeInventoryScreen)) {
 			return true;
 		}
 		if (!(screen instanceof AbstractContainerScreen<?>) || !StrayConfig.get().leapMenuEnabled || !SkyblockLocation.inDungeon) {
@@ -91,7 +105,7 @@ public final class LeapMenu {
 	}
 
 	public static void updateLeapMenu() {
-		java.util.Arrays.fill(PLAYERS, null);
+		Arrays.fill(PLAYERS, null);
 		Minecraft client = Minecraft.getInstance();
 		if (client.player == null) {
 			return;
@@ -112,21 +126,20 @@ public final class LeapMenu {
 		loading = empty;
 		// Instant leap menu: until the heads arrive, every teammate gets a placeholder (slot -1)
 		// and a click on it is queued (Noamm's change). Not in Stray Legit.
-		boolean awaiting = empty && !dev.stray.Edition.LEGIT && dev.stray.client.dungeon.autoleap.InstantLeap.enabled();
+		boolean awaiting = empty && !Edition.LEGIT && InstantLeap.enabled();
 		for (int i = 0; i < size; i++) {
 			ItemStack stack = menu.slots.get(i).getItem();
-			if (stack.isEmpty() || !stack.is(Items.PLAYER_HEAD)) {
+			if (!stack.is(Items.PLAYER_HEAD)) {
 				continue;
 			}
 			Matcher m = HEAD_NAME.matcher(stack.getHoverName().getString());
-			if (!m.find()) {
-				continue;
+			if (m.find()) {
+				loadedHeads.put(m.group(1), i);
 			}
-			loadedHeads.put(m.group(1), i);
 		}
-		List<DungeonParty.Member> sorted = sortTeammates(DungeonParty.others());
+		List<Member> sorted = sortTeammates(DungeonParty.others());
 		for (int i = 0; i < Math.min(4, sorted.size()); i++) {
-			DungeonParty.Member player = sorted.get(i);
+			Member player = sorted.get(i);
 			Integer slotIndex = loadedHeads.get(player.name);
 			if (slotIndex == null && awaiting) {
 				slotIndex = -1;
@@ -139,15 +152,11 @@ public final class LeapMenu {
 
 	private static void fillTest(Minecraft client, AbstractContainerMenu menu) {
 		if (TEST_TEAM.isEmpty()) {
-			String[] names = {"TestMage", "TestArcher", "TestHealer", "TestTank"};
-			DungeonParty.DungeonClass[] classes = {
-				DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.TANK
-			};
-			for (int i = 0; i < 4; i++) {
-				TEST_TEAM.add(DungeonParty.testMember(names[i], classes[i], client.player.getSkin()));
+			for (DungeonClass clazz : List.of(MAGE, ARCHER, HEALER, TANK)) {
+				TEST_TEAM.add(DungeonParty.testMember("Test" + clazz.label, clazz, client.player.getSkin()));
 			}
 		}
-		for (DungeonParty.Member member : TEST_TEAM) {
+		for (Member member : TEST_TEAM) {
 			member.entity = client.player;
 		}
 		int size = menu.slots.size() - 36;
@@ -159,10 +168,10 @@ public final class LeapMenu {
 		}
 	}
 
-	public static List<DungeonParty.Member> sortTeammates(List<DungeonParty.Member> teammates) {
-		List<DungeonParty.Member> out = new ArrayList<>(teammates);
+	public static List<Member> sortTeammates(List<Member> teammates) {
+		List<Member> out = new ArrayList<>(teammates);
 		switch (StrayConfig.get().leapSorting) {
-			case 0 -> out.sort(Comparator.<DungeonParty.Member>comparingInt(m -> m.clazz.ordinal()).thenComparing(m -> m.name));
+			case 0 -> out.sort(Comparator.<Member>comparingInt(m -> m.clazz.ordinal()).thenComparing(m -> m.name));
 			case 1 -> out.sort(Comparator.comparing(m -> m.name));
 			case 2 -> {
 				return odinSorting(out);
@@ -174,8 +183,6 @@ public final class LeapMenu {
 					int at = order.indexOf(m.name.toLowerCase(Locale.ROOT));
 					return at < 0 ? Integer.MAX_VALUE : at;
 				}));
-			}
-			default -> {
 			}
 		}
 		return out;
@@ -199,39 +206,36 @@ public final class LeapMenu {
 		StrayConfig.get().leapOrder = order;
 	}
 
-	private static final Map<DungeonParty.DungeonClass, List<DungeonParty.DungeonClass>> ODIN = Map.of(
-		DungeonParty.DungeonClass.ARCHER, List.of(DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.BERSERK, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.TANK),
-		DungeonParty.DungeonClass.MAGE, List.of(DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.BERSERK, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.TANK),
-		DungeonParty.DungeonClass.BERSERK, List.of(DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.TANK),
-		DungeonParty.DungeonClass.HEALER, List.of(DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.BERSERK, DungeonParty.DungeonClass.MAGE, DungeonParty.DungeonClass.TANK),
-		DungeonParty.DungeonClass.TANK, List.of(DungeonParty.DungeonClass.ARCHER, DungeonParty.DungeonClass.BERSERK, DungeonParty.DungeonClass.HEALER, DungeonParty.DungeonClass.MAGE)
+	private static final Map<DungeonClass, List<DungeonClass>> ODIN = Map.of(
+		ARCHER, List.of(MAGE, BERSERK, HEALER, TANK),
+		MAGE, List.of(ARCHER, BERSERK, HEALER, TANK),
+		BERSERK, List.of(ARCHER, MAGE, HEALER, TANK),
+		HEALER, List.of(ARCHER, BERSERK, MAGE, TANK),
+		TANK, List.of(ARCHER, BERSERK, HEALER, MAGE)
 	);
 
-	private static List<DungeonParty.Member> odinSorting(List<DungeonParty.Member> teammates) {
-		DungeonParty.Member self = DungeonParty.self();
-		List<DungeonParty.DungeonClass> needed = self == null ? null : ODIN.get(self.clazz);
+	private static List<Member> odinSorting(List<Member> teammates) {
+		Member self = DungeonParty.self();
+		List<DungeonClass> needed = self == null ? null : ODIN.get(self.clazz);
 		if (needed == null) {
 			return teammates;
 		}
-		DungeonParty.Member[] quadrants = new DungeonParty.Member[4];
-		List<DungeonParty.Member> secondRound = new ArrayList<>();
-		for (DungeonParty.Member player : teammates) {
+		Member[] quadrants = new Member[4];
+		List<Member> secondRound = new ArrayList<>();
+		for (Member player : teammates) {
 			int preferred = needed.indexOf(player.clazz);
-			if (preferred != -1 && preferred < 4 && quadrants[preferred] == null) {
+			if (preferred != -1 && quadrants[preferred] == null) {
 				quadrants[preferred] = player;
 			} else {
 				secondRound.add(player);
 			}
 		}
-		for (int i = 0; i < quadrants.length; i++) {
-			if (quadrants[i] == null && !secondRound.isEmpty()) {
-				quadrants[i] = secondRound.remove(0);
-			}
-		}
-		List<DungeonParty.Member> out = new ArrayList<>();
-		for (DungeonParty.Member member : quadrants) {
+		List<Member> out = new ArrayList<>();
+		for (Member member : quadrants) {
 			if (member != null) {
 				out.add(member);
+			} else if (!secondRound.isEmpty()) {
+				out.add(secondRound.remove(0));
 			}
 		}
 		out.addAll(secondRound);
@@ -260,11 +264,8 @@ public final class LeapMenu {
 				client.player.closeContainer();
 			}
 		}
-		if (!StrayConfig.get().leapKeybinds) {
-			return false;
-		}
 		int index = key - InputConstants.KEY_1;
-		if (index < 0 || index >= PLAYERS.length) {
+		if (!StrayConfig.get().leapKeybinds || index < 0 || index >= PLAYERS.length) {
 			return false;
 		}
 		triggerLeap(index);
@@ -272,33 +273,30 @@ public final class LeapMenu {
 	}
 
 	private static void triggerLeap(int index) {
-		Entry entry = index >= 0 && index < PLAYERS.length ? PLAYERS[index] : null;
-		if (entry == null) {
-			return;
-		}
+		Entry entry = PLAYERS[index];
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gameMode == null) {
+		if (entry == null || client.player == null || client.gameMode == null) {
 			return;
 		}
 		if (entry.player().dead) {
 			client.player.sendSystemMessage(Chat.line("Leap menu", "§c" + entry.player().name + " is dead!"));
 			return;
 		}
-		dev.stray.client.net.PacketDebug.note("§b[leap] §7panel " + (index + 1) + " → slot " + entry.slotIndex());
+		PacketDebug.note("§b[leap] §7panel " + (index + 1) + " → slot " + entry.slotIndex());
 		client.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.25f, 1f);
 		if (entry.slotIndex() < 0) {
 			// A placeholder: the leap goes through once the server's menu and heads arrive.
-			if (!dev.stray.Edition.LEGIT) {
-				dev.stray.client.dungeon.autoleap.InstantLeap.queue(entry);
+			if (!Edition.LEGIT) {
+				InstantLeap.queue(entry);
 			}
 			return;
 		}
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.autoleap.InstantLeap.onHeadClicked();
+		if (!Edition.LEGIT) {
+			InstantLeap.onLeap();
 		}
 		int containerId = client.player.containerMenu.containerId;
 		client.gameMode.handleContainerInput(containerId, entry.slotIndex(), 0, ContainerInput.PICKUP, client.player);
-		if (!dev.stray.Edition.LEGIT) {
+		if (!Edition.LEGIT) {
 			client.player.closeContainer();
 		} else {
 			clicked = true;
@@ -311,8 +309,8 @@ public final class LeapMenu {
 			return;
 		}
 		String name = plain.substring("You have teleported to ".length(), plain.length() - 1);
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.dungeon.autoleap.InstantLeap.onLeap();
+		if (!Edition.LEGIT) {
+			InstantLeap.onLeap();
 		}
 		StrayConfig config = StrayConfig.get();
 		// Like the original, only with someone to tell: in a party of more than one.

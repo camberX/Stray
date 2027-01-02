@@ -14,12 +14,15 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.EquipmentAssetManager;
 import net.minecraft.client.resources.model.EquipmentClientInfo;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.DyedItemColor;
 import net.minecraft.world.item.equipment.Equippable;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Chest cosmetic in the style of the Female Gender Mod (Stray's own geometry, not its code):
@@ -31,6 +34,7 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 	/** Body area of the torso front in skin / armor textures: x 20..28, y 20..32 (64 wide). */
 	private static final float BODY_U = 20f;
 	private static final float BODY_V = 20f;
+	private static final float TEX_W = 64f;
 	/** Breast box in torso pixels: top edge, height, depth. */
 	private static final float TOP = 2.5f;
 	private static final float HEIGHT = 4f;
@@ -41,7 +45,7 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 
 	private final EquipmentAssetManager equipment;
 	/** The layer of each player renderer (wide and slim), for drawing your own in first person. */
-	private static final java.util.Map<Object, ChestLayer> BY_RENDERER = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+	private static final Map<Object, ChestLayer> BY_RENDERER = Collections.synchronizedMap(new WeakHashMap<>());
 
 	public ChestLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent, EquipmentAssetManager equipment) {
 		super(parent);
@@ -67,16 +71,13 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		pose.pushPose();
 		getParentModel().body.translateAndRotate(pose);
 		pose.scale(1f / 16f, 1f / 16f, 1f / 16f);
-		ItemStack chest = state.chestEquipment;
 		pose.translate(0f, lift, 0f);
-		boolean armored = drawArmor(pose, collector, light, chest, bounce, size);
-		if (!armored) {
-			Identifier skin = state.skin.body().texturePath();
-			RenderType type = RenderTypes.entityTranslucent(skin);
-			drawPair(pose, collector, type, light, -1, 64f, 64f, BODY_U, BODY_V, 0f, bounce, size);
+		if (!drawArmor(pose, collector, light, state.chestEquipment, bounce, size)) {
+			RenderType type = RenderTypes.entityTranslucent(state.skin.body().texturePath());
+			drawPair(pose, collector, type, light, -1, 64f, BODY_V, 0f, bounce, size);
 			if (state.showJacket) {
 				// Jacket (outer) layer: same area 16 rows lower, a quarter pixel bigger.
-				drawPair(pose, collector, type, light, -1, 64f, 64f, BODY_U, BODY_V + 16f, 0.25f, bounce, size);
+				drawPair(pose, collector, type, light, -1, 64f, BODY_V + 16f, 0.25f, bounce, size);
 			}
 		}
 		pose.popPose();
@@ -104,25 +105,15 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 				color = 0xFF000000 | dyed;
 			}
 			RenderType type = RenderTypes.armorCutoutNoCull(layer.getTextureLocation(EquipmentClientInfo.LayerType.HUMANOID));
-			drawPair(pose, collector, type, light, color, 64f, 32f, BODY_U, BODY_V, 1f, bounce, size);
+			drawPair(pose, collector, type, light, color, 32f, BODY_V, 1f, bounce, size);
 			drew = true;
 		}
 		return drew;
 	}
 
 	private static void drawPair(
-		PoseStack pose,
-		SubmitNodeCollector collector,
-		RenderType type,
-		int light,
-		int color,
-		float texW,
-		float texH,
-		float u,
-		float v,
-		float grow,
-		float bounce,
-		float size
+		PoseStack pose, SubmitNodeCollector collector, RenderType type, int light, int color,
+		float texH, float v, float grow, float bounce, float size
 	) {
 		// Size makes it stick out further and hang a little lower, not wider.
 		float depth = DEPTH * size;
@@ -140,8 +131,8 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 			//?} else {
 			/*pose.mulPose(Axis.YP.rotationDegrees(side == 0 ? -SPLAY : SPLAY));
 			pose.mulPose(Axis.XP.rotationDegrees(tilt));*///?}
-			float bu0 = u + (x0 + 4f);
-			float bu1 = u + (x1 + 4f);
+			float bu0 = BODY_U + (x0 + 4f);
+			float bu1 = BODY_U + (x1 + 4f);
 			float bv0 = v + TOP;
 			float bv1 = v + TOP + Math.min(HEIGHT, height);
 			float gx0 = x0 - grow;
@@ -150,7 +141,7 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 			float gy1 = height + grow;
 			float gz0 = -depth - grow;
 			float gz1 = 0.5f;
-			collector.submitCustomGeometry(pose, type, (p, consumer) -> box(p, consumer, gx0, gy0, gz0, gx1, gy1, gz1, bu0, bv0, bu1, bv1, texW, texH, color, light));
+			collector.submitCustomGeometry(pose, type, (p, consumer) -> box(p, consumer, gx0, gy0, gz0, gx1, gy1, gz1, bu0, bv0, bu1, bv1, texH, color, light));
 			pose.popPose();
 		}
 	}
@@ -164,14 +155,13 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		VertexConsumer c,
 		float x0, float y0, float z0, float x1, float y1, float z1,
 		float u0, float v0, float u1, float v1,
-		float texW, float texH,
-		int color, int light
+		float texH, int color, int light
 	) {
-		float a = u0 / texW;
-		float b = u1 / texW;
+		float a = u0 / TEX_W;
+		float b = u1 / TEX_W;
 		float t = v0 / texH;
 		float d = v1 / texH;
-		float px = 1f / texW;
+		float px = 1f / TEX_W;
 		float py = 1f / texH;
 		// Front (faces -z).
 		quad(p, c, color, light, 0, 0, -1,
@@ -217,7 +207,7 @@ public final class ChestLayer extends RenderLayer<AvatarRenderState, PlayerModel
 		vertex(p, c, x0, y0, z0, u0, v0, color, light, nx, ny, nz);
 	}
 
-	private static void vertex(PoseStack.Pose p, VertexConsumer c, float x, float y, float z, float u, float v, int color, int light, float nx, float ny, float nz) {
+	static void vertex(PoseStack.Pose p, VertexConsumer c, float x, float y, float z, float u, float v, int color, int light, float nx, float ny, float nz) {
 		c.addVertex(p, x, y, z)
 			.setColor(color)
 			.setUv(u, v)

@@ -2,7 +2,6 @@ package dev.stray.client.dungeon.map;
 
 import dev.stray.client.location.SkyblockLocation;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -60,12 +59,7 @@ public final class SpecialColumn {
 					if (x == column || surrounded(x, z)) {
 						KNOWN_1X1S.add(index);
 					}
-					continue;
-				}
-				if (tile.state() == RoomState.UNDISCOVERED) {
-					continue;
-				}
-				if (type == CHAMPION || type == TRAP || type == PUZZLE) {
+				} else if (tile.state() != RoomState.UNDISCOVERED && (type == CHAMPION || type == TRAP || type == PUZZLE)) {
 					OPENED_1X1S.put(index, type);
 				}
 			}
@@ -76,12 +70,9 @@ public final class SpecialColumn {
 			int missing = 0;
 			for (int z = 0; z < roomsZ; z++) {
 				int index = index(column - 1, z);
-				if (KNOWN_1X1S.contains(index)) {
-					continue;
-				}
 				Tile tile = Scanner.GRID[index];
-				if (tile.state() == RoomState.UNDISCOVERED
-					|| (tile.state() == RoomState.UNOPENED && !(tile instanceof RoomTile r && r.data.type() == RoomType.BLOOD))) {
+				if (!KNOWN_1X1S.contains(index) && (tile.state() == RoomState.UNDISCOVERED
+					|| tile.state() == RoomState.UNOPENED && !(tile instanceof RoomTile r && r.data.type() == RoomType.BLOOD))) {
 					missing++;
 				}
 			}
@@ -90,11 +81,8 @@ public final class SpecialColumn {
 	}
 
 	public static List<RoomType> predict(int index) {
-		if (!KNOWN_1X1S.contains(index)) {
-			return null;
-		}
 		int puzzleCount = DungeonMap.maxPuzzleCount;
-		if (puzzleCount <= 0 || seenDoors(index) != 1) {
+		if (!KNOWN_1X1S.contains(index) || puzzleCount <= 0 || seenDoors(index) != 1) {
 			return null;
 		}
 		int columnRooms = 0;
@@ -110,14 +98,7 @@ public final class SpecialColumn {
 		boolean openedChampion = OPENED_1X1S.containsValue(CHAMPION);
 		if (special(index)) {
 			int specialSize = roomsZ - discoveredFullSpecialColumn + columnRooms;
-			boolean trapOutside = false;
-			for (Map.Entry<Integer, RoomType> e : OPENED_1X1S.entrySet()) {
-				trapOutside |= e.getValue() == TRAP && !special(e.getKey());
-			}
-			if (specialSize <= puzzleCount || KNOWN_1X1S.size() - columnRooms >= 2) {
-				return List.of(PUZZLE);
-			}
-			if (trapOutside) {
+			if (specialSize <= puzzleCount || KNOWN_1X1S.size() - columnRooms >= 2 || openedOutside(TRAP) > 0) {
 				return List.of(PUZZLE);
 			}
 			if (specialSize == puzzleCount + 1 || KNOWN_1X1S.size() - columnRooms == 1) {
@@ -125,13 +106,7 @@ public final class SpecialColumn {
 			}
 			return openedChampion ? List.of(CHAMPION, TRAP) : List.of(CHAMPION, TRAP, PUZZLE);
 		}
-		int totalPuzzles = columnRooms;
-		for (Map.Entry<Integer, RoomType> e : OPENED_1X1S.entrySet()) {
-			if (e.getValue() == PUZZLE && !special(e.getKey())) {
-				totalPuzzles++;
-			}
-		}
-		if (totalPuzzles == puzzleCount) {
+		if (columnRooms + openedOutside(PUZZLE) == puzzleCount) {
 			if (openedTrap) {
 				return List.of(CHAMPION);
 			}
@@ -147,28 +122,28 @@ public final class SpecialColumn {
 		if (OPENED_1X1S.size() == specialRoomCount(puzzleCount) - 1) {
 			return openedTrap ? List.of(CHAMPION) : List.of(TRAP);
 		}
-		List<RoomType> out = new ArrayList<>(3);
-		out.add(PUZZLE);
-		if (!openedTrap) {
-			out.add(TRAP);
+		if (openedTrap) {
+			return List.of(PUZZLE, CHAMPION);
 		}
-		if (!openedChampion) {
-			out.add(CHAMPION);
+		return openedChampion ? List.of(PUZZLE, TRAP) : List.of(PUZZLE, TRAP, CHAMPION);
+	}
+
+	/** Opened rooms of a kind that are not in the special column. */
+	private static int openedOutside(RoomType type) {
+		int count = 0;
+		for (Map.Entry<Integer, RoomType> e : OPENED_1X1S.entrySet()) {
+			if (e.getValue() == type && !special(e.getKey())) {
+				count++;
+			}
 		}
-		return out;
+		return count;
 	}
 
 	private static boolean surrounded(int x, int z) {
-		if (x != roomsX - 1 && x + 1 != column && !revealed(x + 1, z)) {
-			return false;
-		}
-		if (x != 0 && !revealed(x - 1, z)) {
-			return false;
-		}
-		if (z != roomsZ - 1 && !revealed(x, z + 1)) {
-			return false;
-		}
-		return z == 0 || revealed(x, z - 1);
+		return (x == roomsX - 1 || x + 1 == column || revealed(x + 1, z))
+			&& (x == 0 || revealed(x - 1, z))
+			&& (z == roomsZ - 1 || revealed(x, z + 1))
+			&& (z == 0 || revealed(x, z - 1));
 	}
 
 	private static boolean revealed(int x, int z) {
@@ -182,10 +157,8 @@ public final class SpecialColumn {
 		int[][] around = {{x - 1, z}, {x + 1, z}, {x, z - 1}, {x, z + 1}};
 		int count = 0;
 		for (int[] p : around) {
-			if (p[0] < 0 || p[0] > 10 || p[1] < 0 || p[1] > 10) {
-				continue;
-			}
-			if (Scanner.GRID[p[1] * 11 + p[0]] instanceof DoorTile door && door.state() != RoomState.UNDISCOVERED) {
+			if (p[0] >= 0 && p[0] <= 10 && p[1] >= 0 && p[1] <= 10
+				&& Scanner.GRID[p[1] * 11 + p[0]] instanceof DoorTile door && door.state() != RoomState.UNDISCOVERED) {
 				count++;
 			}
 		}

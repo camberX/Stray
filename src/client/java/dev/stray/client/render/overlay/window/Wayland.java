@@ -6,6 +6,7 @@ import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
 import com.sun.jna.Pointer;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -64,7 +65,7 @@ final class Wayland {
 	}
 
 	private static Pointer str(String s) {
-		byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+		byte[] bytes = s.getBytes(StandardCharsets.US_ASCII);
 		Memory m = keep(new Memory(bytes.length + 1L));
 		m.write(0, bytes, 0, bytes.length);
 		m.setByte(bytes.length, (byte) 0);

@@ -4,8 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.stray.client.ui.Theme;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.util.Chat;
 
@@ -37,16 +37,16 @@ public final class FarmKeys {
 		if (enabled) {
 			disable(client, "Farm keys disabled · controls and sensitivity restored");
 		} else {
-			enable(client);
+			enable(client.options);
 		}
 		return 1;
 	}
 
 	public static void tick(Minecraft client) {
-		if (!enabled || client == null || attackKey == null || client.getWindow() == null) {
+		if (!enabled) {
 			return;
 		}
-		boolean physicalDown = physicalDown(client, jumpKey);
+		boolean physicalDown = physicalDown(jumpKey);
 		if (client.gui.screen() == null && physicalDown && !physicalWasDown) {
 			attackLatched = !attackLatched;
 		}
@@ -66,46 +66,42 @@ public final class FarmKeys {
 		}
 	}
 
-	private static void enable(Minecraft client) {
-		attackKey = InputConstants.getKey(client.options.keyAttack.saveString());
-		jumpKey = InputConstants.getKey(client.options.keyJump.saveString());
-		sensitivity = client.options.sensitivity().get();
+	private static void enable(Options options) {
+		attackKey = InputConstants.getKey(options.keyAttack.saveString());
+		jumpKey = InputConstants.getKey(options.keyJump.saveString());
+		sensitivity = options.sensitivity().get();
 		attackLatched = false;
-		physicalWasDown = physicalDown(client, jumpKey);
-
-		client.options.keyAttack.setDown(false);
-		client.options.keyJump.setDown(false);
-		client.options.keyAttack.setKey(jumpKey);
-		client.options.keyJump.setKey(attackKey);
-		client.options.sensitivity().set(0.0);
-		KeyMapping.resetMapping();
+		physicalWasDown = physicalDown(jumpKey);
+		bind(options, jumpKey, attackKey, 0.0);
 		enabled = true;
-		message(client, "Farm keys enabled · controls swapped · attack toggles · sensitivity minimum");
+		message("Farm keys enabled · controls swapped · attack toggles · sensitivity minimum");
+	}
+
+	private static void bind(Options options, InputConstants.Key attack, InputConstants.Key jump, double sensitivity) {
+		options.keyAttack.setDown(false);
+		options.keyJump.setDown(false);
+		options.keyAttack.setKey(attack);
+		options.keyJump.setKey(jump);
+		options.sensitivity().set(sensitivity);
+		KeyMapping.resetMapping();
 	}
 
 	private static void disable(Minecraft client, String chat) {
-		if (client != null && client.options != null && attackKey != null && jumpKey != null) {
-			client.options.keyAttack.setDown(false);
-			client.options.keyJump.setDown(false);
-			client.options.keyAttack.setKey(attackKey);
-			client.options.keyJump.setKey(jumpKey);
-			client.options.sensitivity().set(sensitivity);
-			KeyMapping.resetMapping();
-			client.options.save();
-		}
+		bind(client.options, attackKey, jumpKey, sensitivity);
+		client.options.save();
 
 		enabled = false;
 		attackLatched = false;
 		physicalWasDown = false;
 		attackKey = null;
 		jumpKey = null;
-		if (chat != null && client != null) {
-			message(client, chat);
+		if (chat != null) {
+			message(chat);
 		}
 	}
 
-	private static boolean physicalDown(Minecraft client, InputConstants.Key key) {
-		if (key == null || key.equals(InputConstants.UNKNOWN)) {
+	static boolean physicalDown(InputConstants.Key key) {
+		if (key.equals(InputConstants.UNKNOWN)) {
 			return false;
 		}
 		return switch (key.getType()) {
@@ -115,13 +111,7 @@ public final class FarmKeys {
 		};
 	}
 
-	private static void message(Minecraft client, String text) {
-		if (client.gui != null) {
-			Chat.tell(Chat.line(Component.literal(text).withStyle(style(Theme.TEXT))));
-		}
-	}
-
-	private static Style style(int color) {
-		return Style.EMPTY.withColor(color & 0xFFFFFF);
+	private static void message(String text) {
+		Chat.tell(Chat.line(Component.literal(text).withColor(Theme.TEXT & 0xFFFFFF)));
 	}
 }

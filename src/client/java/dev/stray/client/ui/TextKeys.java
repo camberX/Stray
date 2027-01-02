@@ -73,52 +73,59 @@ public final class TextKeys {
 			insert(field, clip == null ? "" : clip);
 			return true;
 		}
-		if (event.key() == InputConstants.KEY_BACKSPACE || event.key() == InputConstants.KEY_DELETE) {
-			String value = field.value();
-			int at = caret(field.key(), value);
-			// Ctrl+Delete, or Cmd+Backspace on macOS (where the Cmd check differs from Ctrl), clears the text.
-			boolean clearAll = event.key() == InputConstants.KEY_DELETE && event.hasControlDown()
-				|| event.key() == InputConstants.KEY_BACKSPACE && event.hasControlDownWithQuirk() && !event.hasControlDown();
-			if (isSelected(field.key()) || clearAll) {
+		int key = event.key();
+		String value = field.value();
+		int at = caret(field.key(), value);
+		boolean ctrl = event.hasControlDown();
+		boolean word = ctrl || event.hasAltDown();
+		// Cmd on macOS, where the Cmd check differs from Ctrl.
+		boolean cmd = event.hasControlDownWithQuirk() && !ctrl;
+		if (key == InputConstants.KEY_BACKSPACE || key == InputConstants.KEY_DELETE) {
+			boolean back = key == InputConstants.KEY_BACKSPACE;
+			// Ctrl+Delete, or Cmd+Backspace on macOS, clears the text.
+			if (isSelected(field.key()) || (back ? cmd : ctrl)) {
 				field.set().accept("");
 				moveCaret(field.key(), 0);
-			} else if (event.key() == InputConstants.KEY_BACKSPACE && at > 0) {
-				int from = event.hasControlDown() || event.hasAltDown() ? wordLeft(value, at) : value.offsetByCodePoints(at, -1);
-				field.set().accept(value.substring(0, from) + value.substring(at));
+			} else if (back ? at > 0 : at < value.length()) {
+				int from = back ? before(value, at, word) : at;
+				int to = back ? at : after(value, at, word);
+				field.set().accept(value.substring(0, from) + value.substring(to));
 				moveCaret(field.key(), from);
-			} else if (event.key() == InputConstants.KEY_DELETE && at < value.length()) {
-				int to = event.hasAltDown() ? wordRight(value, at) : value.offsetByCodePoints(at, 1);
-				field.set().accept(value.substring(0, at) + value.substring(to));
-				moveCaret(field.key(), at);
 			}
 			selected = null;
 			return true;
 		}
-		int arrow = event.key();
-		if (arrow == InputConstants.KEY_LEFT || arrow == InputConstants.KEY_RIGHT || arrow == InputConstants.KEY_HOME || arrow == InputConstants.KEY_END) {
-			String value = field.value();
-			int at = caret(field.key(), value);
-			boolean word = event.hasControlDown() || event.hasAltDown();
-			if (isSelected(field.key())) {
-				// Left / Home from a full selection go to the start, Right / End to the end.
-				at = arrow == InputConstants.KEY_LEFT || arrow == InputConstants.KEY_HOME ? 0 : value.length();
-			} else if (arrow == InputConstants.KEY_HOME || arrow == InputConstants.KEY_LEFT && event.hasControlDownWithQuirk() && !event.hasControlDown()) {
+		boolean left = key == InputConstants.KEY_LEFT;
+		boolean right = key == InputConstants.KEY_RIGHT;
+		boolean home = key == InputConstants.KEY_HOME;
+		if (left || right || home || key == InputConstants.KEY_END) {
+			// Left / Home from a full selection go to the start, Right / End to the end.
+			boolean jump = isSelected(field.key()) || cmd;
+			if (home || left && jump) {
 				at = 0;
-			} else if (arrow == InputConstants.KEY_END || arrow == InputConstants.KEY_RIGHT && event.hasControlDownWithQuirk() && !event.hasControlDown()) {
+			} else if (!left && !right || jump) {
 				at = value.length();
-			} else if (arrow == InputConstants.KEY_LEFT) {
-				at = at <= 0 ? 0 : word ? wordLeft(value, at) : value.offsetByCodePoints(at, -1);
 			} else {
-				at = at >= value.length() ? value.length() : word ? wordRight(value, at) : value.offsetByCodePoints(at, 1);
+				at = left ? before(value, at, word) : after(value, at, word);
 			}
 			selected = null;
 			moveCaret(field.key(), at);
 			return true;
 		}
-		if (movesCaret(event.key())) {
+		if (movesCaret(key)) {
 			selected = null;
 		}
 		return false;
+	}
+
+	/** The caret one character or word back from {@code at}. */
+	private static int before(String value, int at, boolean word) {
+		return at <= 0 ? 0 : word ? wordLeft(value, at) : value.offsetByCodePoints(at, -1);
+	}
+
+	/** The caret one character or word on from {@code at}. */
+	private static int after(String value, int at, boolean word) {
+		return at >= value.length() ? value.length() : word ? wordRight(value, at) : value.offsetByCodePoints(at, 1);
 	}
 
 	/** Where the caret is in {@code key}'s text: its end unless it was moved there. */
@@ -142,12 +149,7 @@ public final class TextKeys {
 
 	/** The field's text with "|" at the caret (nothing while the whole text is selected). */
 	public static String withCaret(Field field, String value) {
-		String text = value == null ? "" : value;
-		if (field == null || isSelected(field.key())) {
-			return text;
-		}
-		int at = caret(field.key(), text);
-		return text.substring(0, at) + "|" + text.substring(at);
+		return shown(field == null ? null : field.key(), value, field != null);
 	}
 
 	/** Typed characters: replaces the text when it is all selected, otherwise appends. */

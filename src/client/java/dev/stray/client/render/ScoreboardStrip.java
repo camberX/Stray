@@ -3,7 +3,9 @@ package dev.stray.client.render;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.BossHealthOverlayAccessor;
+import dev.stray.client.render.overlay.Canvas;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.SignatureLook;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
@@ -13,9 +15,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -64,12 +68,6 @@ public final class ScoreboardStrip {
 	private static final Pattern LABELLED = Pattern.compile("^([^:]{2,18}): (\\S.{0,17})$");
 	private static final Pattern TASK = Pattern.compile("^.{1,16} (?:activated|completed) a (?:terminal|lever|device)! \\((\\d)/(\\d)\\)$");
 
-	/** Vanilla's sixteen colours, by the hex digit after a section sign. */
-	private static final int[] CODES = {
-		0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xFFAA00, 0xAAAAAA,
-		0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF
-	};
-
 	private static int layoutTick = Integer.MIN_VALUE;
 	private static float layoutRoom;
 	private static Layout cached;
@@ -114,12 +112,10 @@ public final class ScoreboardStrip {
 				advance();
 			}
 			default -> {
+				Matcher task = TASK.matcher(plain);
 				if (plain.startsWith("[BOSS] Wither King:")) {
 					phase(5);
-					return;
-				}
-				Matcher task = TASK.matcher(plain);
-				if (phase == 3 && section > 0 && task.matches()) {
+				} else if (phase == 3 && section > 0 && task.matches()) {
 					done = Integer.parseInt(task.group(1));
 					total = Integer.parseInt(task.group(2));
 					advance();
@@ -161,11 +157,7 @@ public final class ScoreboardStrip {
 					if (c == '\u00A7' && i + 1 < part.length()) {
 						char code = Character.toLowerCase(part.charAt(++i));
 						int digit = Character.digit(code, 16);
-						if (digit >= 0) {
-							now = CODES[digit];
-						} else if (code == 'r') {
-							now = base;
-						}
+						now = digit >= 0 ? Canvas.CODES[digit] : code == 'r' ? base : now;
 						continue;
 					}
 					// Hypixel pads its lines with emoji that are only there to keep them apart.
@@ -215,7 +207,7 @@ public final class ScoreboardStrip {
 	private record Cell(int order, float w, Painter painter) {
 	}
 
-	private record Row(List<Cell> cells, float w, float h, float gap) {
+	private record Row(List<Cell> cells, float w, float h) {
 	}
 
 	private record Layout(List<Row> rows, float w, float h, float part) {
@@ -269,18 +261,16 @@ public final class ScoreboardStrip {
 	private record Mate(String letter, String health, int color) {
 		static Mate of(Matcher line, Ink ink) {
 			String health = line.group(3);
-			int at = -1;
-			for (int i = 0; i < health.length() && at < 0; i++) {
-				if (Character.isDigit(health.charAt(i))) {
-					at = i;
-				}
+			int at = 0;
+			while (at < health.length() && !Character.isDigit(health.charAt(at))) {
+				at++;
 			}
-			if (at < 0) {
+			if (at == health.length()) {
 				return new Mate(line.group(1), health, RED);
 			}
 			// Hypixel colours the number itself: green while healthy, yellow or red when low.
 			int rgb = ink.rgb()[line.start(3) + at];
-			boolean healthy = rgb == CODES[10] || rgb == CODES[2];
+			boolean healthy = rgb == Canvas.CODES[10] || rgb == Canvas.CODES[2];
 			return new Mate(line.group(1), health.replace("❤", "").trim(), healthy ? GREEN : YELLOW);
 		}
 	}
@@ -292,14 +282,10 @@ public final class ScoreboardStrip {
 	}
 
 	private static float number(String text) {
-		String t = text.replace(",", "").toLowerCase(java.util.Locale.ROOT);
-		float by = 1f;
-		if (t.endsWith("k") || t.endsWith("m")) {
-			by = t.endsWith("k") ? 1_000f : 1_000_000f;
-			t = t.substring(0, t.length() - 1);
-		}
+		String t = text.replace(",", "").toLowerCase(Locale.ROOT);
+		float by = t.endsWith("k") ? 1_000f : t.endsWith("m") ? 1_000_000f : 1f;
 		try {
-			return Float.parseFloat(t) * by;
+			return Float.parseFloat(by == 1f ? t : t.substring(0, t.length() - 1)) * by;
 		} catch (NumberFormatException e) {
 			return 0f;
 		}
@@ -313,21 +299,15 @@ public final class ScoreboardStrip {
 		} catch (NumberFormatException e) {
 			return amount;
 		}
-		if (value >= 1_000_000_000L) {
-			return decimals(value / 10_000_000L, 2) + "B";
-		}
-		if (value >= 1_000_000L) {
-			return decimals(value / 10_000L, 2) + "M";
-		}
-		if (value >= 1_000L) {
-			return decimals(value / 100L, 1) + "k";
-		}
-		return String.valueOf(value);
+		return value >= 1_000_000_000L ? decimals(value / 10_000_000L, 2) + "B"
+			: value >= 1_000_000L ? decimals(value / 10_000L, 2) + "M"
+			: value >= 1_000L ? decimals(value / 100L, 1) + "k"
+			: String.valueOf(value);
 	}
 
 	/** {@code scaled} with its last {@code places} digits after the point, without trailing zeros. */
 	private static String decimals(long scaled, int places) {
-		return java.math.BigDecimal.valueOf(scaled, places).stripTrailingZeros().toPlainString();
+		return BigDecimal.valueOf(scaled, places).stripTrailingZeros().toPlainString();
 	}
 
 	private static Layout read(Font font, List<Component> lines, float room) {
@@ -433,9 +413,9 @@ public final class ScoreboardStrip {
 				}));
 			}
 		}
-		wrap(rows, cells, room, ROW, GAP);
-		wrap(rows, mates, room, ROW, GAP);
-		wrap(rows, extra, room, SMALL_ROW, GAP);
+		wrap(rows, cells, room, ROW);
+		wrap(rows, mates, room, ROW);
+		wrap(rows, extra, room, SMALL_ROW);
 		float w = 0f;
 		float h = 0f;
 		for (Row row : rows) {
@@ -449,20 +429,20 @@ public final class ScoreboardStrip {
 	}
 
 	/** Fills rows left to right and starts a new one when the next cell would run past {@code room}. */
-	private static void wrap(List<Row> rows, List<Cell> cells, float room, float h, float gap) {
+	private static void wrap(List<Row> rows, List<Cell> cells, float room, float h) {
 		List<Cell> row = new ArrayList<>();
 		float w = 0f;
 		for (Cell cell : cells) {
-			if (!row.isEmpty() && w + gap + cell.w() > room) {
-				rows.add(new Row(row, w, h, gap));
+			if (!row.isEmpty() && w + GAP + cell.w() > room) {
+				rows.add(new Row(row, w, h));
 				row = new ArrayList<>();
 				w = 0f;
 			}
-			w += (row.isEmpty() ? 0f : gap) + cell.w();
+			w += (row.isEmpty() ? 0f : GAP) + cell.w();
 			row.add(cell);
 		}
 		if (!row.isEmpty()) {
-			rows.add(new Row(row, w, h, gap));
+			rows.add(new Row(row, w, h));
 		}
 	}
 
@@ -547,21 +527,19 @@ public final class ScoreboardStrip {
 	}
 
 	private static void draw(GuiGraphicsExtractor graphics, Font font, Layout layout) {
-		HudChrome.panel(graphics, 0, 0, layout.w(), layout.h(), 5, Theme.HUD_WINDOW, Theme.HUD_LINE);
-		if (layout.part() >= 0f && shownPart > 0.001f) {
-			// The panel's own shape cut down to its bottom edge, so the line follows the corners.
-			if (GuiDraw.scissor(graphics, 0, layout.h() - 2f, layout.w() * shownPart, 2f)) {
-				float r = Math.min(dev.stray.client.ui.SignatureLook.WINDOW_R, layout.h() / 2f);
-				GuiDraw.roundedFine(graphics, 0, 0, layout.w(), layout.h(), r, Theme.ACCENT);
-				GuiDraw.disableScissor(graphics);
-			}
+		HudChrome.panel(graphics, 0, 0, layout.w(), layout.h());
+		// The panel's own shape cut down to its bottom edge, so the line follows the corners.
+		if (layout.part() >= 0f && shownPart > 0.001f && GuiDraw.scissor(graphics, 0, layout.h() - 2f, layout.w() * shownPart, 2f)) {
+			float r = Math.min(SignatureLook.WINDOW_R, layout.h() / 2f);
+			GuiDraw.roundedFine(graphics, 0, 0, layout.w(), layout.h(), r, Theme.ACCENT);
+			GuiDraw.disableScissor(graphics);
 		}
 		float y = 0f;
 		for (Row row : layout.rows()) {
 			float x = (layout.w() - row.w()) / 2f;
 			for (Cell cell : row.cells()) {
 				cell.painter().paint(graphics, font, x, y + (row.h() - 10f) / 2f);
-				x += cell.w() + row.gap();
+				x += cell.w() + GAP;
 			}
 			y += row.h();
 		}

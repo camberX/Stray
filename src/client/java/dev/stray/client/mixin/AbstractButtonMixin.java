@@ -15,34 +15,30 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class AbstractButtonMixin {
 	@Inject(method = "extractDefaultSprite", at = @At("HEAD"), cancellable = true)
 	private void stray$button(GuiGraphicsExtractor graphics, CallbackInfo ci) {
-		if (!MenuChrome.enabled()) {
-			return;
+		if (MenuChrome.enabled()) {
+			AbstractWidget self = (AbstractWidget) (Object) this;
+			if (MenuLayouts.active()) {
+				MenuLayouts.widget(graphics, self, -1);
+			} else {
+				MenuChrome.button(graphics, self);
+			}
+			ci.cancel();
 		}
-		AbstractWidget self = (AbstractWidget) (Object) this;
-		if (MenuLayouts.active()) {
-			MenuLayouts.widget(graphics, self, -1);
-		} else {
-			MenuChrome.button(graphics, self);
-		}
-		ci.cancel();
 	}
 
 	@Inject(method = "extractDefaultLabel", at = @At("HEAD"), cancellable = true)
 	private void stray$label(ActiveTextCollector collector, CallbackInfo ci) {
-		if (!MenuChrome.enabled()) {
-			return;
-		}
-		AbstractWidget self = (AbstractWidget) (Object) this;
-		if (MenuLayouts.active() && !MenuLayouts.iconOnly(self)) {
-			// Drawn with its box.
+		if (MenuChrome.enabled()) {
+			AbstractWidget self = (AbstractWidget) (Object) this;
+			// In a menu layout the label is drawn with its box.
+			if (!MenuLayouts.active() || MenuLayouts.iconOnly(self)) {
+				((AbstractWidgetInvoker) (Object) this).stray$extractScrollingStringOverContents(
+					collector,
+					MenuChrome.bodyLabel(self.getMessage(), self.active),
+					2
+				);
+			}
 			ci.cancel();
-			return;
 		}
-		((AbstractWidgetInvoker) (Object) this).stray$extractScrollingStringOverContents(
-			collector,
-			MenuChrome.bodyLabel(self.getMessage(), self.active),
-			2
-		);
-		ci.cancel();
 	}
 }

@@ -1,8 +1,10 @@
 package dev.stray.client.render;
 
+import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mining.GemstoneTracker;
 import dev.stray.client.mining.TitaniumTracker;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -10,14 +12,22 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gizmos.Gizmo;
 import net.minecraft.gizmos.GizmoPrimitives;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.util.ARGB;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 public final class MiningWorldRenderer {
 	public static final int STYLE_FILL = 1;
@@ -130,7 +140,7 @@ public final class MiningWorldRenderer {
 		});
 		//? if <26.3 {
 		/*LevelRenderEvents.END_MAIN.register(context -> drawHaze());*///?}
-		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
+		ClientChunkEvents.CHUNK_LOAD.register((level, chunk) ->
 			EspParts.onChunkLoaded(chunk.getPos().x(), chunk.getPos().z()));
 		LevelRenderEvents.END_MAIN.register(context -> EspGpu.draw(context.levelState().cameraRenderState.pos));
 	}
@@ -154,12 +164,10 @@ public final class MiningWorldRenderer {
 		GemstoneTracker tracker = GemstoneTracker.get();
 		for (GemstoneTracker.Gem gem : GemstoneTracker.Gem.values()) {
 			List<BlockPos> blocks = tracker.snapshot(gem);
-			if (blocks.isEmpty()) {
-				forget("gem:" + gem.name());
-				continue;
-			}
 			String key = "gem:" + gem.name();
-			if (GemstoneTracker.fromCommission(gem)) {
+			if (blocks.isEmpty()) {
+				forget(key);
+			} else if (GemstoneTracker.fromCommission(gem)) {
 				drawGems(key, blocks, ARGB.opaque(gem.rgb), StrayConfig.clamp(config.titaniumEspOpacity, 0.05f, 0.9f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
 			} else {
 				drawGems(key, blocks, ARGB.opaque(gem.rgb), StrayConfig.clamp(config.gemstoneEspOpacity, 0.05f, 0.9f), config.gemstoneEspThroughWalls, config.gemstoneEspStyle);
@@ -188,11 +196,6 @@ public final class MiningWorldRenderer {
 
 	private static final int[] DRAW_ORDER = {0, 4, 1, 2, 5, 3, 6};
 
-	/** How far you can mine, from your eye. */
-	private static double reach(Minecraft client) {
-		return client.player.blockInteractionRange();
-	}
-
 	/** Blocks you can see and reach, the others near you that you can see, those further away, the rest, and the same three of the pieces of partly covered near blocks. */
 	private record Split(List<BlockPos> reached, List<BlockPos> near, List<BlockPos> visible, List<BlockPos> hidden,
 		ShapeMesher.Mesh openReached, ShapeMesher.Mesh open, ShapeMesher.Mesh covered) {
@@ -209,22 +212,22 @@ public final class MiningWorldRenderer {
 		/** Whether you can't see through the blocks (titanium). */
 		final boolean solid;
 		List<BlockPos> blocks = List.of();
-		it.unimi.dsi.fastutil.longs.LongOpenHashSet set = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+		LongOpenHashSet set = new LongOpenHashSet();
 		/** Answers of the pass that is running, and of the last finished one (kept for new blocks). */
-		final it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<BlockPos> running = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>();
-		it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<BlockPos> done = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>();
+		final Object2BooleanOpenHashMap<BlockPos> running = new Object2BooleanOpenHashMap<>();
+		Object2BooleanOpenHashMap<BlockPos> done = new Object2BooleanOpenHashMap<>();
 		int next;
 		boolean passing;
 		long passStartNs = Long.MIN_VALUE / 2;
-		net.minecraft.world.phys.Vec3 passEye = net.minecraft.world.phys.Vec3.ZERO;
+		Vec3 passEye = Vec3.ZERO;
 		Split split = new Split(List.of(), List.of(), List.of(), List.of(), ShapeMesher.EMPTY, ShapeMesher.EMPTY, ShapeMesher.EMPTY);
 		/** The near blocks cut up, and the next cut being worked out. */
 		EspParts.Result parts = EspParts.NONE;
 		CompletableFuture<EspParts.Result> cutting;
 		EspParts.Scan cutScan;
 		long cutCheckNs = Long.MIN_VALUE / 2;
-		net.minecraft.world.phys.Vec3 cutEye = net.minecraft.world.phys.Vec3.ZERO;
-		List<net.minecraft.world.phys.AABB> cutMobs = List.of();
+		Vec3 cutEye = Vec3.ZERO;
+		List<AABB> cutMobs = List.of();
 		List<BlockPos> cutBlocks = List.of();
 		double reach;
 		/** The line of sight answers the cut used. */
@@ -252,7 +255,7 @@ public final class MiningWorldRenderer {
 		EspParts.onBlockChanged(pos);
 	}
 
-	private static void cutNear(Minecraft client, SightState state, net.minecraft.world.phys.Vec3 eye, long now, boolean solid) {
+	private static void cutNear(Minecraft client, SightState state, Vec3 eye, long now, boolean solid) {
 		if (state.cutting != null) {
 			if (!state.cutting.isDone()) {
 				return;
@@ -264,7 +267,7 @@ public final class MiningWorldRenderer {
 					publish(state);
 				}
 			} catch (RuntimeException e) {
-				dev.stray.Stray.LOGGER.warn("Could not cut up the gemstones near you", e);
+				Stray.LOGGER.warn("Could not cut up the gemstones near you", e);
 			}
 			state.cutting = null;
 		}
@@ -272,9 +275,9 @@ public final class MiningWorldRenderer {
 			return;
 		}
 		state.cutCheckNs = now;
-		List<net.minecraft.world.phys.AABB> mobs = state.walls ? EspParts.mobs(client.level, client.player, eye) : List.of();
+		List<AABB> mobs = state.walls ? EspParts.mobs(client.level, client.player, eye) : List.of();
 		EspParts.Scan world = EspParts.scan(client.level, eye);
-		double reach = reach(client);
+		double reach = client.player.blockInteractionRange();
 		if (world == state.cutScan && state.done == state.cutDone && reach == state.reach && state.cutBlocks == state.blocks && eye.distanceToSqr(state.cutEye) < 1.0e-6 && mobs.equals(state.cutMobs)) {
 			return;
 		}
@@ -284,14 +287,14 @@ public final class MiningWorldRenderer {
 		var done = state.done; // never written to once it is there
 		state.cutEye = eye;
 		state.cutMobs = mobs;
-		state.cutBlocks = state.blocks;
 		List<BlockPos> blocks = state.blocks;
-		it.unimi.dsi.fastutil.longs.LongOpenHashSet vein = state.set;
+		state.cutBlocks = blocks;
+		LongOpenHashSet vein = state.set;
 		state.cutting = CompletableFuture.supplyAsync(() -> EspParts.find(eye, blocks, vein, world, mobs, reach, solid, state.walls,
 			pos -> !state.walls || done.getOrDefault(pos, false)), MESHER);
 	}
 
-	private static final java.util.Map<String, SightState> SIGHT = new java.util.HashMap<>();
+	private static final Map<String, SightState> SIGHT = new HashMap<>();
 	/** Rays cast per frame for each list. */
 	private static final int RAYS_PER_FRAME = 200;
 	/** A new pass starts at most this often. */
@@ -299,7 +302,7 @@ public final class MiningWorldRenderer {
 
 	private static Split split(String key, List<BlockPos> blocks, boolean solid, boolean walls) {
 		Minecraft client = Minecraft.getInstance();
-		net.minecraft.world.phys.Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
+		Vec3 eye = client.player.getEyePosition(client.getDeltaTracker().getGameTimeDeltaPartialTick(true));
 		SightState state = SIGHT.get(key);
 		if (state == null || state.walls != walls) {
 			state = new SightState(walls, solid);
@@ -308,7 +311,7 @@ public final class MiningWorldRenderer {
 		if (state.blocks != blocks) {
 			state.blocks = blocks;
 			// A new set each time: the mesher thread may still be reading the old one.
-			state.set = new it.unimi.dsi.fastutil.longs.LongOpenHashSet(blocks.size());
+			state.set = new LongOpenHashSet(blocks.size());
 			for (BlockPos pos : blocks) {
 				state.set.add(pos.asLong());
 			}
@@ -336,7 +339,7 @@ public final class MiningWorldRenderer {
 			state.next = end;
 			if (end >= blocks.size()) {
 				state.passing = false;
-				state.done = new it.unimi.dsi.fastutil.objects.Object2BooleanOpenHashMap<>(state.running);
+				state.done = new Object2BooleanOpenHashMap<>(state.running);
 				publish(state);
 			}
 		}
@@ -345,11 +348,11 @@ public final class MiningWorldRenderer {
 
 	/** Makes the visible/hidden lists from the last answers; keeps the old lists if nothing moved between them. */
 	private static void publish(SightState state) {
-		List<BlockPos> reached = new java.util.ArrayList<>();
-		List<BlockPos> open = new java.util.ArrayList<>();
-		List<BlockPos> visible = new java.util.ArrayList<>();
-		List<BlockPos> hidden = new java.util.ArrayList<>();
-		net.minecraft.world.phys.Vec3 eye = Minecraft.getInstance().player.getEyePosition();
+		List<BlockPos> reached = new ArrayList<>();
+		List<BlockPos> open = new ArrayList<>();
+		List<BlockPos> visible = new ArrayList<>();
+		List<BlockPos> hidden = new ArrayList<>();
+		Vec3 eye = Minecraft.getInstance().player.getEyePosition();
 		for (BlockPos pos : state.blocks) {
 			if (state.solid && state.walls && inner(state.set, pos, eye)) {
 				continue;
@@ -364,18 +367,21 @@ public final class MiningWorldRenderer {
 			}
 		}
 		Split old = state.split;
-		state.split = new Split(reached.equals(old.reached()) ? old.reached() : List.copyOf(reached),
-			open.equals(old.near()) ? old.near() : List.copyOf(open),
-			visible.equals(old.visible()) ? old.visible() : List.copyOf(visible),
-			hidden.equals(old.hidden()) ? old.hidden() : List.copyOf(hidden),
-			state.parts.reached().equals(old.openReached()) ? old.openReached() : state.parts.reached(),
-			state.parts.open().equals(old.open()) ? old.open() : state.parts.open(),
-			state.parts.covered().equals(old.covered()) ? old.covered() : state.parts.covered());
+		state.split = new Split(keep(old.reached(), reached), keep(old.near(), open), keep(old.visible(), visible), keep(old.hidden(), hidden),
+			keep(old.openReached(), state.parts.reached()), keep(old.open(), state.parts.open()), keep(old.covered(), state.parts.covered()));
+	}
+
+	private static List<BlockPos> keep(List<BlockPos> old, List<BlockPos> made) {
+		return made.equals(old) ? old : List.copyOf(made);
+	}
+
+	private static ShapeMesher.Mesh keep(ShapeMesher.Mesh old, ShapeMesher.Mesh made) {
+		return made.equals(old) ? old : made;
 	}
 
 	/** Whether every side towards your eye touches the vein: of a solid block there is nothing to see then. */
-	private static boolean inner(it.unimi.dsi.fastutil.longs.LongOpenHashSet vein, BlockPos pos, net.minecraft.world.phys.Vec3 eye) {
-		for (net.minecraft.core.Direction.Axis axis : net.minecraft.core.Direction.Axis.values()) {
+	private static boolean inner(LongOpenHashSet vein, BlockPos pos, Vec3 eye) {
+		for (Direction.Axis axis : Direction.Axis.values()) {
 			double at = eye.get(axis) - pos.get(axis);
 			if (at <= 1 && at >= 0) {
 				continue; // level with it: neither side faces you
@@ -392,43 +398,48 @@ public final class MiningWorldRenderer {
 	 * the same vein (gemstone is glass: you see through it to this one; titanium is solid, so there
 	 * it has to touch this one).
 	 */
-	private static boolean seen(Minecraft client, net.minecraft.world.phys.Vec3 eye, BlockPos pos, it.unimi.dsi.fastutil.longs.LongOpenHashSet vein, boolean solid) {
-		net.minecraft.world.phys.Vec3 center = net.minecraft.world.phys.Vec3.atCenterOf(pos);
-		net.minecraft.world.phys.BlockHitResult hit = client.level.clip(new net.minecraft.world.level.ClipContext(eye, center,
-			net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, client.player));
+	private static boolean seen(Minecraft client, Vec3 eye, BlockPos pos, LongOpenHashSet vein, boolean solid) {
+		Vec3 center = Vec3.atCenterOf(pos);
+		BlockHitResult hit = clip(client, eye, center);
 		if (hit.isInside()) {
 			// Your head is in a block: look on from where the line leaves it.
-			net.minecraft.world.phys.Vec3 way = center.subtract(eye);
+			Vec3 way = center.subtract(eye);
 			BlockPos in = hit.getBlockPos();
 			double out = 1.0;
-			for (net.minecraft.core.Direction.Axis axis : net.minecraft.core.Direction.Axis.values()) {
+			for (Direction.Axis axis : Direction.Axis.values()) {
 				double step = way.get(axis);
 				if (Math.abs(step) > 1.0e-6) {
 					out = Math.min(out, (in.get(axis) + (step > 0 ? 1 : 0) - eye.get(axis)) / step);
 				}
 			}
-			hit = client.level.clip(new net.minecraft.world.level.ClipContext(eye.add(way.scale(Math.min(1.0, out + 1.0e-3))), center,
-				net.minecraft.world.level.ClipContext.Block.VISUAL, net.minecraft.world.level.ClipContext.Fluid.NONE, client.player));
+			hit = clip(client, eye.add(way.scale(Math.min(1.0, out + 1.0e-3))), center);
 		}
-		if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+		if (hit.getType() == HitResult.Type.MISS) {
 			return true;
 		}
 		BlockPos at = hit.getBlockPos();
 		return at.equals(pos) || vein.contains(at.asLong()) && (!solid || EspParts.touches(pos, at.getX(), at.getY(), at.getZ()));
 	}
 
+	private static BlockHitResult clip(Minecraft client, Vec3 from, Vec3 to) {
+		return client.level.clip(new ClipContext(from, to, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, client.player));
+	}
+
 	private static void drawTitanium(StrayConfig config) {
-		if (!TitaniumTracker.active()) {
-			forget(TITANIUM);
-			return;
-		}
-		List<BlockPos> blocks = TitaniumTracker.get().snapshot();
+		List<BlockPos> blocks = TitaniumTracker.active() ? TitaniumTracker.get().snapshot() : List.of();
 		if (blocks.isEmpty()) {
 			forget(TITANIUM);
 			return;
 		}
 		drawBlocks(TITANIUM, blocks, config.commissionEspReachColor, ARGB.opaque(config.titaniumEspRgb), config.commissionEspHiddenColor,
 			StrayConfig.clamp(config.titaniumEspOpacity, 0.08f, 0.85f), config.titaniumEspThroughWalls, config.titaniumEspStyle);
+	}
+
+	private static EspGpu.Uploaded uploaded(Meshes meshes, int index) {
+		if (meshes.uploaded[index] == null) {
+			meshes.uploaded[index] = new EspGpu.Uploaded(meshes.data[index]);
+		}
+		return meshes.uploaded[index];
 	}
 
 	/** The colour's own alpha counts on top of the opacity; at 0 nothing is drawn. */
@@ -438,37 +449,26 @@ public final class MiningWorldRenderer {
 			return;
 		}
 		float own = ARGB.alphaFloat(color);
-		int rgb = color & 0xFFFFFF;
 		int mode = Math.floorMod(style, STYLE_LABELS.length);
+		int body = RenderCompat.argb(color, opacity * own);
 		if (mode == STYLE_HAZE && VeinHaze.ready()) {
-			int haze = Math.round(opacity * own * 255f);
-			if (haze == 0) {
-				return;
+			if (ARGB.alpha(body) != 0) {
+				VeinHaze.add(uploaded(meshes, index), body, through);
 			}
-			if (meshes.uploaded[index] == null) {
-				meshes.uploaded[index] = EspGpu.upload(meshes.data[index]);
-			}
-			VeinHaze.add(meshes.uploaded[index], haze << 24 | rgb, through);
 			return;
 		}
-		int fill = mode == STYLE_OUTLINE ? 0 : (Math.round(opacity * own * 255f) << 24) | rgb;
+		int fill = mode == STYLE_OUTLINE ? 0 : body;
 		// Outline only: the lines carry the whole look, so draw them solid.
 		float alpha = mode == STYLE_OUTLINE ? 1f : Math.min(1f, opacity + 0.45f);
-		int line = mode == STYLE_FILL ? 0 : (Math.round(alpha * own * 255f) << 24) | rgb;
+		int line = mode == STYLE_FILL ? 0 : RenderCompat.argb(color, alpha * own);
 		if (ARGB.alpha(fill) == 0 && ARGB.alpha(line) == 0) {
 			return;
 		}
 		if (through && EspGpu.ready()) {
-			if (meshes.uploaded[index] == null) {
-				meshes.uploaded[index] = EspGpu.upload(meshes.data[index]);
-			}
-			EspGpu.add(meshes.uploaded[index], fill, line);
+			EspGpu.add(uploaded(meshes, index), fill, line);
 			return;
 		}
-		GizmoProperties properties = Gizmos.addGizmo(new MeshGizmo(mesh, fill, line));
-		if (through) {
-			properties.setAlwaysOnTop();
-		}
+		RenderCompat.top(Gizmos.addGizmo(new MeshGizmo(mesh, fill, line)), through);
 	}
 
 	/**
@@ -491,7 +491,7 @@ public final class MiningWorldRenderer {
 			try {
 				state.take(state.building.join());
 			} catch (RuntimeException e) {
-				dev.stray.Stray.LOGGER.warn("Could not build the {} outline", key, e);
+				Stray.LOGGER.warn("Could not build the {} outline", key, e);
 			}
 			state.building = null;
 		}
@@ -523,12 +523,10 @@ public final class MiningWorldRenderer {
 		if (any) {
 			state.builtNs = now;
 			ShapeMesher.Input input = state.input;
-			ShapeMesher.Mesh[] oldMeshes = state.meshes;
-			EspGpu.Data[] oldData = state.data;
-			ShapeMesher.Mesh[] meshes = oldMeshes.clone();
-			EspGpu.Data[] data = oldData.clone();
+			ShapeMesher.Mesh[] meshes = state.meshes.clone();
+			EspGpu.Data[] data = state.data.clone();
 			// Each list on its own thread; together they are handed over once all are done.
-			List<CompletableFuture<Void>> parts = new java.util.ArrayList<>();
+			List<CompletableFuture<Void>> parts = new ArrayList<>();
 			for (int i = 0; i < meshes.length; i++) {
 				int at = i;
 				List<BlockPos> list = i < rebuild.length && rebuild[i] ? blocks.get(i) : null;

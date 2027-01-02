@@ -1,7 +1,7 @@
 package dev.stray.client.farming;
 
 import dev.stray.client.config.StrayConfig;
-import net.minecraft.ChatFormatting;
+import dev.stray.client.hud.StrayTitle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -17,9 +17,7 @@ import java.util.regex.Pattern;
  * or a few times in a row.
  */
 public final class PestAlert {
-	/** {@code GROSS! A Pest has appeared in Plot - 3!}, {@code YUCK! 4 Pests have spawned in Plot - 12!}. */
-	private static final Pattern SPAWN = Pattern.compile(
-		"(?i)^\\w+!\\s+(?:a\\s+)?(?:[\\uE018\\uE07F]\\s*)?(?:(\\d+)\\s+)?(?:[\\uE018\\uE07F]\\s*)?pests?\\s+(?:has appeared|have spawned|has spawned)\\b");
+	/** The end of {@code GROSS! A Pest has appeared in Plot - 3!}. */
 	private static final Pattern PLOT = Pattern.compile("(?i)plot\\s*-?\\s*([\\w ]+?)[!.]?$");
 
 	/** The sounds to pick from: label and sound id. */
@@ -41,12 +39,8 @@ public final class PestAlert {
 		if (!config.pestAlert || overlay || message == null) {
 			return;
 		}
-		String plain = ChatFormatting.stripFormatting(message.getString());
-		if (plain == null) {
-			return;
-		}
-		plain = plain.replace('\n', ' ').trim();
-		Matcher spawn = SPAWN.matcher(plain);
+		String plain = PestCooldown.plain(message);
+		Matcher spawn = PestCooldown.SPAWN_CHAT.matcher(plain);
 		if (!spawn.find()) {
 			return;
 		}
@@ -54,7 +48,7 @@ public final class PestAlert {
 		Matcher plot = PLOT.matcher(plain);
 		String where = plot.find() ? plot.group(1).trim() : "";
 		if (config.pestAlertTitle) {
-			dev.stray.client.hud.StrayTitle.show("§c" + (count == 1 ? "Pest" : count + " Pests") + " spawned!", where.isEmpty() ? "" : "§7in Plot §f" + where, 55 * 50);
+			StrayTitle.show("§c" + (count == 1 ? "Pest" : count + " Pests") + " spawned!", where.isEmpty() ? "" : "§7in Plot §f" + where, 55 * 50);
 		}
 		if (config.pestAlertSound) {
 			repeatsLeft = Math.max(1, Math.min(5, config.pestAlertRepeat));

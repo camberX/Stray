@@ -19,27 +19,22 @@ public final class Tex {
 		int y0 = (int) Math.floor(y);
 		float fx = x - x0;
 		float fy = y - y0;
-		int x1 = x0 + 1;
-		int y1 = y0 + 1;
-		if (wrap) {
-			x0 = Math.floorMod(x0, w);
-			x1 = Math.floorMod(x1, w);
-			y0 = Math.floorMod(y0, h);
-			y1 = Math.floorMod(y1, h);
-		} else {
-			x0 = Math.max(0, Math.min(w - 1, x0));
-			x1 = Math.max(0, Math.min(w - 1, x1));
-			y0 = Math.max(0, Math.min(h - 1, y0));
-			y1 = Math.max(0, Math.min(h - 1, y1));
-		}
-		int a = (y0 * w + x0) * 4;
-		int b = (y0 * w + x1) * 4;
-		int c = (y1 * w + x0) * 4;
-		int d = (y1 * w + x1) * 4;
+		int left = inside(x0, w, wrap);
+		int right = inside(x0 + 1, w, wrap);
+		int upper = inside(y0, h, wrap) * w;
+		int lower = inside(y0 + 1, h, wrap) * w;
+		int a = (upper + left) * 4;
+		int b = (upper + right) * 4;
+		int c = (lower + left) * 4;
+		int d = (lower + right) * 4;
 		for (int k = 0; k < 4; k++) {
 			float top = px[a + k] + (px[b + k] - px[a + k]) * fx;
 			float bot = px[c + k] + (px[d + k] - px[c + k]) * fx;
 			out[k] = top + (bot - top) * fy;
 		}
+	}
+
+	private static int inside(int i, int size, boolean wrap) {
+		return wrap ? Math.floorMod(i, size) : Math.max(0, Math.min(size - 1, i));
 	}
 }

@@ -18,19 +18,12 @@ public final class HudStats {
 		return Minecraft.getInstance().getFps();
 	}
 
-	public static int ping() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.isLocalServer()) {
-			return -1;
-		}
-		return ConnectionPing.get();
-	}
-
 	public static String pingLabel() {
-		if (Minecraft.getInstance().isLocalServer()) {
+		Minecraft client = Minecraft.getInstance();
+		if (client.isLocalServer()) {
 			return "singleplayer";
 		}
-		int ping = ping();
+		int ping = client.player == null ? -1 : ConnectionPing.get();
 		return ping < 0 ? "…" : ping + " ms";
 	}
 
@@ -52,11 +45,7 @@ public final class HudStats {
 			String nick = NickHider.plainNick();
 			return nick.isBlank() ? "" : nick;
 		}
-		Minecraft client = Minecraft.getInstance();
-		String name = client.getGameProfile().name();
-		if (name == null || name.isBlank()) {
-			return "Player";
-		}
-		return name;
+		String name = Minecraft.getInstance().getGameProfile().name();
+		return name == null || name.isBlank() ? "Player" : name;
 	}
 }

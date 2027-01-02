@@ -2,12 +2,23 @@ package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.stray.client.render.NametagRenderer;
+import dev.stray.client.visual.ChestHolder;
+import dev.stray.client.visual.ChestLayer;
+import dev.stray.client.visual.EarsHolder;
+import dev.stray.client.visual.EarsLayer;
 import dev.stray.client.visual.HeldItemShader;
+import dev.stray.client.visual.NoammHolder;
+import dev.stray.client.visual.NoammLayer;
+import dev.stray.client.visual.PlayerSize;
+import dev.stray.client.visual.Schizophrenia;
 import dev.stray.client.visual.ShopCape;
+import dev.stray.client.visual.ShopChest;
+import dev.stray.client.visual.ShopEars;
 import dev.stray.client.visual.ShopWings;
 import dev.stray.client.visual.WingsHolder;
 import dev.stray.client.visual.WingsLayer;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
@@ -33,12 +44,12 @@ public class AvatarRendererMixin {
 		if (entity == null) {
 			return;
 		}
-		dev.stray.client.visual.PlayerSize.extract(entity, state);
-		if (state instanceof dev.stray.client.visual.NoammHolder noamm) {
+		PlayerSize.extract(entity, state);
+		if (state instanceof NoammHolder noamm) {
 			noamm.stray$setNoamm(null);
 		}
-		if (entity instanceof net.minecraft.client.player.AbstractClientPlayer player) {
-			dev.stray.client.visual.Schizophrenia.applyPlayer(player, state, tickDelta);
+		if (entity instanceof AbstractClientPlayer player) {
+			Schizophrenia.applyPlayer(player, state, tickDelta);
 		}
 		if (state.skin == null) {
 			return;
@@ -51,35 +62,33 @@ public class AvatarRendererMixin {
 		if (state instanceof WingsHolder holder) {
 			holder.stray$setWings(ShopWings.get(entity.getUUID()));
 		}
-		if (state instanceof dev.stray.client.visual.EarsHolder ears) {
-			ears.stray$setEars(dev.stray.client.visual.ShopEars.get(entity.getUUID()));
+		if (state instanceof EarsHolder ears) {
+			ears.stray$setEars(ShopEars.get(entity.getUUID()));
 		}
-		if (state instanceof dev.stray.client.visual.ChestHolder chest) {
-			chest.stray$setChest(dev.stray.client.visual.ShopChest.has(entity.getUUID()));
-			chest.stray$setChestLook(dev.stray.client.visual.ShopChest.get(entity.getUUID()));
+		if (state instanceof ChestHolder chest) {
+			chest.stray$setChest(ShopChest.has(entity.getUUID()));
+			chest.stray$setChestLook(ShopChest.get(entity.getUUID()));
 		}
 	}
 
 	@Inject(method = "scale(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V", at = @At("HEAD"))
 	private void stray$playerSize(AvatarRenderState state, PoseStack pose, CallbackInfo ci) {
-		dev.stray.client.visual.PlayerSize.scale(state, pose);
+		PlayerSize.scale(state, pose);
 	}
 
 	@Inject(method = "<init>", at = @At("RETURN"))
 	private void stray$addWings(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
 		((LivingEntityRendererInvoker) this).stray$addLayer(new WingsLayer((AvatarRenderer<?>) (Object) this));
-		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.ChestLayer((AvatarRenderer<?>) (Object) this, context.getEquipmentAssets()));
-		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.NoammLayer((AvatarRenderer<?>) (Object) this));
-		((LivingEntityRendererInvoker) this).stray$addLayer(new dev.stray.client.visual.EarsLayer((AvatarRenderer<?>) (Object) this));
+		((LivingEntityRendererInvoker) this).stray$addLayer(new ChestLayer((AvatarRenderer<?>) (Object) this, context.getEquipmentAssets()));
+		((LivingEntityRendererInvoker) this).stray$addLayer(new NoammLayer((AvatarRenderer<?>) (Object) this));
+		((LivingEntityRendererInvoker) this).stray$addLayer(new EarsLayer((AvatarRenderer<?>) (Object) this));
 	}
 
 	@Inject(method = "shouldShowName(Lnet/minecraft/world/entity/Avatar;D)Z", at = @At("HEAD"), cancellable = true)
 	private void stray$hideNametag(Avatar entity, double dist, CallbackInfoReturnable<Boolean> cir) {
 		if (NametagRenderer.hidingVanilla(entity)) {
 			cir.setReturnValue(false);
-			return;
-		}
-		if (NametagRenderer.showOwnVanilla(entity)) {
+		} else if (NametagRenderer.showOwnVanilla(entity)) {
 			cir.setReturnValue(true);
 		}
 	}

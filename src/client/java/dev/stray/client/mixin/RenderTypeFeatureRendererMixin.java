@@ -24,10 +24,9 @@ public class RenderTypeFeatureRendererMixin {
 		StagedVertexBuffer.ExecuteInfo info,
 		RenderPass pass
 	) {
-		if (HeldItemShader.captureOffscreen(type, info)) {
-			return;
+		if (!HeldItemShader.captureOffscreen(type, info)) {
+			type.drawFromBuffer(info, pass);
 		}
-		type.drawFromBuffer(info, pass);
 	}
 }
 //?}

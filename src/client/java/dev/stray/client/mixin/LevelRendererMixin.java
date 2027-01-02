@@ -1,22 +1,33 @@
 package dev.stray.client.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.GlowBox;
+import dev.stray.client.render.GlowBoxModels;
+import dev.stray.client.render.MobGlowRenderer;
+import dev.stray.client.render.PovCapture;
 import dev.stray.client.visual.motionblur.MotionBlurShaders;
 import net.minecraft.client.CameraType;
 //? if <26.3 {
 /*import net.minecraft.client.DeltaTracker;*///?}
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector4f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -42,18 +53,18 @@ public class LevelRendererMixin {
 	private boolean stray$previousFrameReady;
 
 	/** Skips the glow's passes over the whole screen while only the haze uses the outlines. */
-	@com.llamalad7.mixinextras.injector.v2.WrapWithCondition(
+	@WrapWithCondition(
 		method = "render",
 		at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/client/renderer/PostChain;addToFrame(Lcom/mojang/blaze3d/framegraph/FrameGraphBuilder;IILnet/minecraft/client/renderer/PostChain$TargetBundle;)V")
 	)
 	private boolean stray$glowPasses(
-		net.minecraft.client.renderer.PostChain chain,
-		com.mojang.blaze3d.framegraph.FrameGraphBuilder builder,
+		PostChain chain,
+		FrameGraphBuilder builder,
 		int width,
 		int height,
-		net.minecraft.client.renderer.PostChain.TargetBundle targets
+		PostChain.TargetBundle targets
 	) {
-		return dev.stray.client.render.MobGlowRenderer.needsGlowPass();
+		return MobGlowRenderer.needsGlowPass();
 	}
 
 	//? if >=26.3 {
@@ -63,21 +74,21 @@ public class LevelRendererMixin {
 	 */
 	@Inject(method = "executeOutline", at = @At("HEAD"))
 	private void stray$glowBoxes(CallbackInfo ci) {
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.render.GlowBox.draw();
+		if (!Edition.LEGIT) {
+			GlowBox.draw();
 		}
 		dev.stray.client.render.MiningWorldRenderer.drawHaze();
 	}
 
-	@org.spongepowered.asm.mixin.Shadow
-	@org.spongepowered.asm.mixin.Final
-	private com.mojang.blaze3d.pipeline.RenderTarget entityOutlineTarget;
+	@Shadow
+	@Final
+	private RenderTarget entityOutlineTarget;
 
 	/** The haze in mobs: right after their silhouettes are drawn, before those become the glow. */
 	@Inject(method = "executeOutline", at = @At("RETURN"))
 	private void stray$glowModels(CallbackInfo ci) {
-		if (!dev.stray.Edition.LEGIT) {
-			dev.stray.client.render.GlowBoxModels.draw(entityOutlineTarget);
+		if (!Edition.LEGIT) {
+			GlowBoxModels.draw(entityOutlineTarget);
 		}
 	}
 	//?}
@@ -99,52 +110,35 @@ public class LevelRendererMixin {
 		//?}
 		CallbackInfo ci
 	) {
-		if (dev.stray.client.render.PovCapture.capturing() || cameraState.viewRotationMatrix == null) {
+		if (PovCapture.capturing() || cameraState.viewRotationMatrix == null) {
 			return;
 		}
-		Matrix4fc modelViewMatrix = cameraState.viewRotationMatrix;
-		boolean blurActive = MotionBlurShaders.active();
-		boolean needsVelocity = blurActive && StrayConfig.get().motionBlurUsesVelocity();
 		double cx = cameraState.pos.x();
 		double cy = cameraState.pos.y();
 		double cz = cameraState.pos.z();
-		if (!blurActive) {
+		if (!MotionBlurShaders.active()) {
 			MotionBlurShaders.clearFrameAllocator();
 			MotionBlurShaders.releaseIfInactive();
-			stray$rememberFrame(modelViewMatrix, cameraState.projectionMatrix, cx, cy, cz);
-			return;
+		} else {
+			MotionBlurShaders.captureAllocator(resourceAllocator);
+			MotionBlurShaders.beginFrame();
+			if (StrayConfig.get().motionBlurUsesVelocity()) {
+				stray$scratchModelView.set(cameraState.viewRotationMatrix);
+				stray$scratchProjection.set(cameraState.projectionMatrix);
+				// The first frame counts as standing still.
+				boolean moved = stray$previousFrameReady;
+				MotionBlurShaders.setFrameMotionBlur(
+					stray$scratchModelView,
+					moved ? stray$prevModelView : stray$scratchModelView,
+					stray$scratchProjection,
+					moved ? stray$prevProjection : stray$scratchProjection,
+					moved ? (float) (cx - stray$prevCamX) : 0.0f,
+					moved ? (float) (cy - stray$prevCamY) : 0.0f,
+					moved ? (float) (cz - stray$prevCamZ) : 0.0f
+				);
+			}
 		}
-		MotionBlurShaders.captureAllocator(resourceAllocator);
-		MotionBlurShaders.beginFrame();
-		if (!needsVelocity) {
-			stray$rememberFrame(modelViewMatrix, cameraState.projectionMatrix, cx, cy, cz);
-			return;
-		}
-		stray$scratchModelView.set(modelViewMatrix);
-		stray$scratchProjection.set(cameraState.projectionMatrix);
-		if (!stray$previousFrameReady) {
-			MotionBlurShaders.setFrameMotionBlur(
-				stray$scratchModelView,
-				stray$scratchModelView,
-				stray$scratchProjection,
-				stray$scratchProjection,
-				0.0f,
-				0.0f,
-				0.0f
-			);
-			stray$rememberFrame(stray$scratchModelView, stray$scratchProjection, cx, cy, cz);
-			return;
-		}
-		MotionBlurShaders.setFrameMotionBlur(
-			stray$scratchModelView,
-			stray$prevModelView,
-			stray$scratchProjection,
-			stray$prevProjection,
-			(float) (cx - stray$prevCamX),
-			(float) (cy - stray$prevCamY),
-			(float) (cz - stray$prevCamZ)
-		);
-		stray$rememberFrame(stray$scratchModelView, stray$scratchProjection, cx, cy, cz);
+		stray$rememberFrame(cameraState.viewRotationMatrix, cameraState.projectionMatrix, cx, cy, cz);
 	}
 
 	@Unique
@@ -159,17 +153,14 @@ public class LevelRendererMixin {
 
 	@Inject(method = "submitEntities", at = @At("HEAD"))
 	private void stray$motionBlurBeforeEntities(PoseStack poseStack, LevelRenderState levelRenderState, SubmitNodeCollector output, CallbackInfo ci) {
-		if (dev.stray.client.render.PovCapture.capturing()) {
-			return;
-		}
-		if (!MotionBlurShaders.active() || !StrayConfig.get().motionBlurUsesVelocity()) {
+		if (PovCapture.capturing() || !MotionBlurShaders.active() || !StrayConfig.get().motionBlurUsesVelocity()) {
 			return;
 		}
 		if (stray$thirdPersonOrPassenger()) {
 			MotionBlurShaders.applyF5EntityRideBlur();
-			return;
+		} else {
+			MotionBlurShaders.applyPreEntityBlur();
 		}
-		MotionBlurShaders.applyPreEntityBlur();
 	}
 
 	@Inject(method = "render", at = @At("TAIL"))
@@ -189,14 +180,9 @@ public class LevelRendererMixin {
 		//?}
 		CallbackInfo ci
 	) {
-		if (dev.stray.client.render.PovCapture.capturing()) {
-			return;
-		}
 		StrayConfig.MotionBlurAlgorithm algorithm = StrayConfig.get().motionBlurAlgorithm();
-		boolean special = stray$thirdPersonOrPassenger();
-		if (algorithm == StrayConfig.MotionBlurAlgorithm.HYBRID_BLENDING && !special) {
-			MotionBlurShaders.applyPostRenderVelocityOnly();
-		} else if (algorithm == StrayConfig.MotionBlurAlgorithm.VELOCITY_BASED && !special) {
+		if (!PovCapture.capturing() && !stray$thirdPersonOrPassenger()
+			&& (algorithm == StrayConfig.MotionBlurAlgorithm.HYBRID_BLENDING || algorithm == StrayConfig.MotionBlurAlgorithm.VELOCITY_BASED)) {
 			MotionBlurShaders.applyPostRenderVelocityOnly();
 		}
 	}
@@ -204,9 +190,6 @@ public class LevelRendererMixin {
 	@Unique
 	private boolean stray$thirdPersonOrPassenger() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.options.getCameraType() != CameraType.FIRST_PERSON) {
-			return true;
-		}
-		return client.player != null && client.player.isPassenger();
+		return client.options.getCameraType() != CameraType.FIRST_PERSON || client.player != null && client.player.isPassenger();
 	}
 }

@@ -4,18 +4,46 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.stray.Edition;
 import dev.stray.Stray;
+import dev.stray.client.dungeon.PositionAlerts;
+import dev.stray.client.dungeon.m4.M4Config;
+import dev.stray.client.mining.CorpseProfit;
+import dev.stray.client.mining.fx.FxConfig;
 import dev.stray.client.render.GlowBlurRadius;
+import dev.stray.client.render.HudGlow;
 import dev.stray.client.render.MobCatalog;
 import dev.stray.client.hud.CustomTitle;
 import dev.stray.client.ui.CommandShortcuts;
+import dev.stray.client.util.MathText;
+import dev.stray.client.util.SafeFiles;
+import dev.stray.client.util.Json;
+import dev.stray.client.visual.Crosshair;
+import dev.stray.client.visual.VisualWords;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static java.util.Objects.requireNonNullElse;
 
 public final class StrayConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -23,8 +51,8 @@ public final class StrayConfig {
 	private static final Path LEGACY_PATH = FabricLoader.getInstance().getConfigDir().resolve("voidmark.json");
 	private static StrayConfig instance = new StrayConfig();
 	private static final long SAVE_DELAY_MS = 750;
-	private static final java.util.concurrent.atomic.AtomicBoolean SAVE_QUEUED = new java.util.concurrent.atomic.AtomicBoolean();
-	private static final java.util.concurrent.ScheduledExecutorService SAVER = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(runnable -> {
+	private static final AtomicBoolean SAVE_QUEUED = new AtomicBoolean();
+	private static final ScheduledExecutorService SAVER = Executors.newSingleThreadScheduledExecutor(runnable -> {
 		Thread thread = new Thread(runnable, "Stray config save");
 		thread.setDaemon(true);
 		return thread;
@@ -83,7 +111,7 @@ public final class StrayConfig {
 	/** Starlit floor: how strong the reflection is (1 = as made). */
 	public float spaceRoofReflectStrength = 1f;
 	/** Blocks each roof piece's sky is moved up (+) or down (-) from where it was placed, by piece name. */
-	public java.util.Map<String, Integer> spaceRoofHeights = new java.util.LinkedHashMap<>();
+	public Map<String, Integer> spaceRoofHeights = new LinkedHashMap<>();
 	/** Footstep ripples: a ring of light spreading from every step people take. */
 	public boolean monochromeSplash = true;
 	/** Index into Monochrome.SPLASH_LABELS: 0 is the accent's own hue. */
@@ -95,7 +123,7 @@ public final class StrayConfig {
 	/** Also the finished frame: items, GUI, mobs, sky and every resource pack texture. */
 	public boolean monochromeScreen = false;
 	/** Your own blocks to accent, as block ids (minecraft:oak_planks). */
-	public java.util.List<String> monochromeBlocks = new java.util.ArrayList<>();
+	public List<String> monochromeBlocks = new ArrayList<>();
 	public int worldTintRgb = 0x2FB5FF;
 	public float worldTintStrength = 0.70f;
 	public String worldTintMode = "shader";
@@ -183,7 +211,7 @@ public final class StrayConfig {
 	public float[] cs2ViewOffset = {0f, 0f, 0f};
 	/** Per sword: each sword (by its UUID, else its item id) can have its own knife and skin. */
 	public boolean cs2PerSword = false;
-	public java.util.Map<String, Cs2Skin> cs2SwordSkins = new java.util.HashMap<>();
+	public Map<String, Cs2Skin> cs2SwordSkins = new HashMap<>();
 	public Cs2Skin cs2DefaultSkin;
 	/** Which sword's skin the knife fields hold (per-sword mode), so a restart stores it back to the right sword. */
 	public String cs2ActiveSword;
@@ -208,21 +236,21 @@ public final class StrayConfig {
 
 		@Override
 		public boolean equals(Object o) {
-			return o instanceof Cs2Skin s && java.util.Objects.equals(knife, s.knife) && java.util.Objects.equals(finish, s.finish)
+			return o instanceof Cs2Skin s && Objects.equals(knife, s.knife) && Objects.equals(finish, s.finish)
 				&& seed == s.seed && Float.compare(wear, s.wear) == 0;
 		}
 
 		@Override
 		public int hashCode() {
-			return java.util.Objects.hash(knife, finish, seed, wear);
+			return Objects.hash(knife, finish, seed, wear);
 		}
 	}
 	public boolean cs2Animations = true;
 	public String cs2InspectKey = "key.keyboard.g";
 	/** Per knife grip tweak: x y z (blocks), pitch yaw roll (degrees), scale. */
-	public java.util.Map<String, float[]> cs2Grip = new java.util.HashMap<>();
+	public Map<String, float[]> cs2Grip = new HashMap<>();
 	/** HUD elements drawn without their background panel. */
-	public java.util.List<String> hudNoBackground = new java.util.ArrayList<>();
+	public List<String> hudNoBackground = new ArrayList<>();
 	/** "stray" or "hypr": look of themed chat. */
 	public float hyprFloatX = -1f;
 	public float hyprFloatY = -1f;
@@ -245,7 +273,7 @@ public final class StrayConfig {
 	public String spotifyAccessToken = "";
 	public boolean rawmatsHudEnabled = false;
 	/** Mining HUD: when each forge slot is done, as "epoch-ms item", once the exact time was seen. */
-	public java.util.TreeMap<Integer, String> forgeReadyAt = new java.util.TreeMap<>();
+	public TreeMap<Integer, String> forgeReadyAt = new TreeMap<>();
 	/** Forge recipes: how many of each ingredient you have in your inventory and sacks (ForgeOwned). */
 	public boolean forgeOwned = false;
 	/** Forge planner: the panel, and the forge items on it (SkyBlock id to count). */
@@ -254,7 +282,7 @@ public final class StrayConfig {
 	public boolean forgeCraftDirect = false;
 	/** Mining HUD: commissions and HOTM XP per hour under the commissions. */
 	public boolean commissionRates = true;
-	public java.util.LinkedHashMap<String, Long> forgeCraftGoals = new java.util.LinkedHashMap<>();
+	public LinkedHashMap<String, Long> forgeCraftGoals = new LinkedHashMap<>();
 	public boolean miningHudEnabled = false;
 	public boolean miningAbilityAlert = false;
 	/** Mining HUDs: the one switch for every mining HUD; each still has its own toggle. */
@@ -263,11 +291,11 @@ public final class StrayConfig {
 	public boolean crystalsHud = true;
 	public boolean pickaxeAbilityHud = false;
 	/** Seconds each pickaxe ability lasts, learned from its "expired" message. */
-	public java.util.Map<String, Integer> pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
+	public Map<String, Integer> pickaxeAbilityDurations = new LinkedHashMap<>();
 	/** The same in server ticks. Used first; the seconds are only for abilities not timed in ticks yet. */
-	public java.util.Map<String, Integer> pickaxeAbilityTicks = new java.util.LinkedHashMap<>();
+	public Map<String, Integer> pickaxeAbilityTicks = new LinkedHashMap<>();
 	/** Custom storage page names (page index 0-8 ender chest, 9-26 backpack). */
-	public java.util.Map<String, String> storageNames = new java.util.LinkedHashMap<>();
+	public Map<String, String> storageNames = new LinkedHashMap<>();
 	/** HOTM helper: presets beside the HOTM menu; the picked one marks what to unlock, upgrade or toggle. Look only. */
 	public boolean hotmHelper = false;
 	/** The preset the HOTM helper shows, or null. */
@@ -285,7 +313,7 @@ public final class StrayConfig {
 	public int hotmPanelDx = 0;
 	public int hotmPanelDy = 0;
 	/** HOTM presets: name -> perk -> "level:enabled" (level -1 = locked, enabled 1/0/?). */
-	public java.util.Map<String, java.util.Map<String, String>> hotmPresets = new java.util.LinkedHashMap<>();
+	public Map<String, Map<String, String>> hotmPresets = new LinkedHashMap<>();
 	public HudSlot slotPickaxeAbility = new HudSlot();
 	public boolean miningPowders = true;
 	public boolean miningForges = true;
@@ -302,7 +330,7 @@ public final class StrayConfig {
 	public int positionAreasStyle = 2;
 	public int positionAreaColor = 0x80FFFF55;
 	public boolean positionAreasLight = true;
-	public java.util.List<dev.stray.client.dungeon.PositionAlerts.Area> positionAreas = new java.util.ArrayList<>();
+	public List<PositionAlerts.Area> positionAreas = new ArrayList<>();
 	public int mineColorReady = 0xFF55FF55;
 	public int mineColorWorking = 0xFFFFFF55;
 	public int mineColorEmpty = 0xFFAAAAAA;
@@ -341,7 +369,7 @@ public final class StrayConfig {
 	public int dianaWarpDiff = 22;
 	public boolean dianaWarpNotClose = true;
 	/** Unlocked warps to use besides /warp hub. */
-	public java.util.List<String> dianaWarps = new java.util.ArrayList<>(java.util.List.of("wizard", "da", "castle"));
+	public List<String> dianaWarps = new ArrayList<>(List.of("wizard", "da", "castle"));
 	public boolean commissionsHighlight = true;
 	public boolean commissionsHud = true;
 	public boolean commissionsAutoClaim = false;
@@ -405,7 +433,7 @@ public final class StrayConfig {
 	public boolean customTitleEnabled = false;
 	public String customTitleTrigger = "";
 	public String customTitleText = "";
-	public java.util.List<CustomTitleRule> customTitles = new java.util.ArrayList<>();
+	public List<CustomTitleRule> customTitles = new ArrayList<>();
 	public boolean lassoDisplay = false;
 	public boolean composterHudEnabled = false;
 	public boolean composterUpgradesKnown = false;
@@ -430,7 +458,7 @@ public final class StrayConfig {
 	public String collectionTracked = "";
 	public long collectionGoal = 0L;
 	/** Last known amounts by "profile:collection", for players whose API hides them. */
-	public java.util.Map<String, Long> collectionTotals = new java.util.HashMap<>();
+	public Map<String, Long> collectionTotals = new HashMap<>();
 	public boolean crystalHollowsScan = true;
 	public boolean crystalHollowsMap = false;
 	public boolean scathaHudEnabled = false;
@@ -460,7 +488,7 @@ public final class StrayConfig {
 	/** The HUD counts this session instead of all time. */
 	public boolean corpseProfitSession = true;
 	public int corpseProfitRows = 5;
-	public java.util.Map<String, dev.stray.client.mining.CorpseProfit.Totals> corpseProfitData = new java.util.HashMap<>();
+	public Map<String, CorpseProfit.Totals> corpseProfitData = new HashMap<>();
 	public boolean titaniumEspAll = false;
 	/** Commission ESP: also show the gemstones an unfinished "… Gemstone Collector" commission needs. */
 	public boolean commissionEspGems = true;
@@ -492,11 +520,11 @@ public final class StrayConfig {
 	/** Chat filter (Blade Addons): game messages that fully match one of these regexes are hidden. */
 	public boolean chatFilterEnabled = true;
 	public boolean chatFilterIgnoreColors = false;
-	public java.util.List<String> chatFilters = new java.util.ArrayList<>();
-	public java.util.List<CommandShortcut> commandShortcuts = new java.util.ArrayList<>();
+	public List<String> chatFilters = new ArrayList<>();
+	public List<CommandShortcut> commandShortcuts = new ArrayList<>();
 	/** Command keys: press the key in game, the command runs. */
 	public boolean commandKeysEnabled = false;
-	public java.util.List<CommandKey> commandKeys = new java.util.ArrayList<>();
+	public List<CommandKey> commandKeys = new ArrayList<>();
 	/** Freecam: flight speed in blocks per tick, and the toggle key. */
 	public float freecamSpeed = 1.0f;
 	public String freecamKey = "key.keyboard.unknown";
@@ -510,7 +538,7 @@ public final class StrayConfig {
 	public String editorAreaAs = "";
 	/** /st customize: the dyes and head skins of the armor you wear are shown to other Stray users. */
 	public boolean customizeShare = false;
-	public java.util.List<String> editorPalette = new java.util.ArrayList<>();
+	public List<String> editorPalette = new ArrayList<>();
 	public int editorBrush = 2;
 	public boolean nucleusAlertParts = false;
 	public boolean nucleusAlertTools = false;
@@ -563,7 +591,7 @@ public final class StrayConfig {
 	/** Click GUI layout: 0 the window, 1 a panel per category (like NoammAddons). */
 	public int strayLayout = 0;
 	/** The list layout's panels by category: x, y, and 1 when folded. */
-	public java.util.Map<String, int[]> strayListPanels = new java.util.HashMap<>();
+	public Map<String, int[]> strayListPanels = new HashMap<>();
 	/** Your own chest cosmetic also in first person (seen when you look down). Only on your screen. */
 	public boolean chestFirstPerson = false;
 	/** Stray look: theme (SignatureLook.THEMES), corners (Sharp, Soft, Round), density (Compact, Normal, Roomy). */
@@ -574,9 +602,9 @@ public final class StrayConfig {
 	/** Where the stats show: 0 on screen, 1 chat, 2 both. */
 	public int partyStatsMode = 2;
 	/** PartyFinderStats.Stat names that are left out. */
-	public java.util.List<String> partyStatsHidden = new java.util.ArrayList<>(java.util.List.of("BLOOD", "POWER", "ARROW"));
+	public List<String> partyStatsHidden = new ArrayList<>(List.of("BLOOD", "POWER", "ARROW"));
 	/** Pet types that are always listed, in red when the player doesn't have one. */
-	public java.util.List<String> partyStatsPets = new java.util.ArrayList<>(java.util.List.of("GOLDEN_DRAGON", "ENDER_DRAGON", "SPIRIT"));
+	public List<String> partyStatsPets = new ArrayList<>(List.of("GOLDEN_DRAGON", "ENDER_DRAGON", "SPIRIT"));
 	public boolean partyStatsOtherPets = true;
 	/** Seconds the card stays on screen. */
 	public int partyStatsSeconds = 10;
@@ -586,7 +614,7 @@ public final class StrayConfig {
 	public boolean leapPov = false;
 	public int leapSorting = 0;
 	/** The leap menu's Custom order: player names, first panel first. */
-	public java.util.List<String> leapOrder = new java.util.ArrayList<>();
+	public List<String> leapOrder = new ArrayList<>();
 	public boolean leapLeftClickOnly = false;
 	public boolean leapKeybinds = false;
 	/**
@@ -832,8 +860,8 @@ public final class StrayConfig {
 	public int autoLoadoutJitter = 100;
 	/** M4 (Thorn) features from BirdAddon. */
 	/** Pristine procs and the proc tracker (dev.stray.client.mining.fx). */
-	public dev.stray.client.mining.fx.FxConfig miningFx = new dev.stray.client.mining.fx.FxConfig();
-	public dev.stray.client.dungeon.m4.M4Config m4 = new dev.stray.client.dungeon.m4.M4Config();
+	public FxConfig miningFx = new FxConfig();
+	public M4Config m4 = new M4Config();
 	public boolean f7CrystalTitles = true;
 	public boolean f7WitherTitles = true;
 	public boolean f7LightningTimer = true;
@@ -951,7 +979,7 @@ public final class StrayConfig {
 	public int dungeonMapColorOpenWitherDoor = 0xFF72431B;
 	public int dungeonMapColorEntranceDoor = 0xFF007C00;
 	/** Features pinned to the top of the Stray look's click GUI, by name. */
-	public java.util.List<String> pinnedFeatures = new java.util.ArrayList<>();
+	public List<String> pinnedFeatures = new ArrayList<>();
 	/** Loadouts module: swap keys and, with Custom GUI (loadoutsMenuEnabled), Stray's menu. */
 	public boolean loadoutsEnabled = false;
 	public boolean loadoutsMenuEnabled = true;
@@ -983,8 +1011,8 @@ public final class StrayConfig {
 	public boolean petsMenu = false;
 	/** The search window in place of the auction house and bazaar search signs (MarketSearch). */
 	public boolean marketSearch = false;
-	public java.util.List<String> marketRecentAuction = new java.util.ArrayList<>();
-	public java.util.List<String> marketRecentBazaar = new java.util.ArrayList<>();
+	public List<String> marketRecentAuction = new ArrayList<>();
+	public List<String> marketRecentBazaar = new ArrayList<>();
 	/** Beside the accessory bag: missing accessories and upgrades with their BIN (TalismanGuide). */
 	public boolean talismanGuide = false;
 	/** Only the last step of every upgrade line, not the ones on the way there. */
@@ -1056,8 +1084,8 @@ public final class StrayConfig {
 	public float autoClickerRightCps = 5.0f;
 	public String autoClickerLeftKey = "key.keyboard.unknown";
 	public String autoClickerRightKey = "key.keyboard.unknown";
-	public java.util.List<String> autoClickerLeftWhitelist = new java.util.ArrayList<>();
-	public java.util.List<String> autoClickerRightWhitelist = new java.util.ArrayList<>();
+	public List<String> autoClickerLeftWhitelist = new ArrayList<>();
+	public List<String> autoClickerRightWhitelist = new ArrayList<>();
 	public boolean experimentSolver = false;
 	public boolean experimentSuperpairs = true;
 	public boolean experimentPreventMisclicks = true;
@@ -1156,7 +1184,7 @@ public final class StrayConfig {
 	/** A glow behind the HUD elements (see render.HudGlow). */
 	public boolean hudGlow = false;
 	/** Elements without it, by name. */
-	public java.util.List<String> hudNoGlow = new java.util.ArrayList<>();
+	public List<String> hudNoGlow = new ArrayList<>();
 	/** 0 the accent, 1 a colour, 2 fading between two. */
 	public int hudGlowMode = 0;
 	public int hudGlowColor = 0xFFFF6A3D;
@@ -1193,7 +1221,7 @@ public final class StrayConfig {
 	public int playerHudStacksColor = 0xFFF0A13C;
 	public int playerHudSkillColor = 0xFF5FD0D6;
 	/** Where each stat sits, by PlayerHud.Stat name. */
-	public java.util.Map<String, HudSlot> playerHudSlots = new java.util.HashMap<>();
+	public Map<String, HudSlot> playerHudSlots = new HashMap<>();
 	/** Hides the lobby id after the date on the SkyBlock scoreboard (vanilla and Stray's). */
 	public boolean hideLobbyId = false;
 	/** Joining a server you were on in the last recentLobbyMinutes says "Recent Server" in chat with when you last joined it. */
@@ -1251,9 +1279,9 @@ public final class StrayConfig {
 	/** I4 leap goes to whoever last posted Melody progress in party chat. */
 	public boolean autoLeapMelody = false;
 	public boolean fastLeapMelody = false;
-	public java.util.Map<String, LeapTargetConfig> autoLeapTargets = new java.util.LinkedHashMap<>();
-	public java.util.Map<String, LeapTargetConfig> fastLeapTargets = new java.util.LinkedHashMap<>();
-	public java.util.Map<String, LeapPreset> leapPresets = new java.util.LinkedHashMap<>();
+	public Map<String, LeapTargetConfig> autoLeapTargets = new LinkedHashMap<>();
+	public Map<String, LeapTargetConfig> fastLeapTargets = new LinkedHashMap<>();
+	public Map<String, LeapPreset> leapPresets = new LinkedHashMap<>();
 	public String leapPresetName = "";
 	/**
 	 * Class profiles: one set of leap settings (class or name targets alike) per class you play,
@@ -1261,7 +1289,7 @@ public final class StrayConfig {
 	 */
 	public boolean leapClassProfiles = false;
 	/** Your class's label ("Mage") to its saved leap settings. */
-	public java.util.Map<String, LeapPreset> leapClassPresets = new java.util.LinkedHashMap<>();
+	public Map<String, LeapPreset> leapClassPresets = new LinkedHashMap<>();
 	/** The class whose profile the live leap settings belong to; empty before the first one. */
 	public String leapClassActive = "";
 	public HudSlot slotHotbar = new HudSlot();
@@ -1353,7 +1381,7 @@ public final class StrayConfig {
 	public boolean visualWordsEnabled = false;
 	public boolean visualWordsMatchCase = false;
 	public boolean visualWordsWhole = false;
-	public java.util.List<VisualWord> visualWords = new java.util.ArrayList<>();
+	public List<VisualWord> visualWords = new ArrayList<>();
 	public boolean nickEnabled = false;
 	public String nick = "";
 	public String nickStealTarget = "";
@@ -1418,12 +1446,12 @@ public final class StrayConfig {
 	public int blockOutlineRgb = 0x2FB5FF;
 	public String mobGlowId = "";
 	public String mobGlowName = "";
-	public java.util.List<String> mobGlowNames = new java.util.ArrayList<>();
-	public java.util.List<String> mobGlowIds = new java.util.ArrayList<>();
+	public List<String> mobGlowNames = new ArrayList<>();
+	public List<String> mobGlowIds = new ArrayList<>();
 	public float mobGlowRadius = GlowBlurRadius.DEFAULT;
 	public float mobGlowOpacity = 0.58f;
 	public int mobGlowRgb = 0x2FB5FF;
-	public java.util.List<ItemSkin> itemSkins = new java.util.ArrayList<>();
+	public List<ItemSkin> itemSkins = new ArrayList<>();
 
 	private StrayConfig() {
 	}
@@ -1450,7 +1478,7 @@ public final class StrayConfig {
 	}
 
 	/** The star mobs' haze used to have fields of its own (up to 1.6.22). */
-	private void migrateStarHaze(com.google.gson.JsonObject json) {
+	private void migrateStarHaze(JsonObject json) {
 		starVisuals.hazeEnabled = json.has("starHaze") && json.get("starHaze").getAsBoolean();
 		starVisuals.hazeThroughWalls = json.has("starHazeThroughWalls") && json.get("starHazeThroughWalls").getAsBoolean();
 		starVisuals.hazeColor = json.has("starHazeColor") ? json.get("starHazeColor").getAsInt() : 0x59FFD84A;
@@ -1460,7 +1488,13 @@ public final class StrayConfig {
 	}
 
 	private void migrateLegacyVisuals() {
-		copyNametags(playerVisuals, nametagsEnabled, nametagThroughWalls, nametagDistance, nametagStyle, nametagRange, nametagScale, nametagOpacity);
+		playerVisuals.nametagsEnabled = nametagsEnabled;
+		playerVisuals.nametagThroughWalls = nametagThroughWalls;
+		playerVisuals.nametagDistance = nametagDistance;
+		playerVisuals.nametagStyle = nametagStyle;
+		playerVisuals.nametagRange = nametagRange;
+		playerVisuals.nametagScale = nametagScale;
+		playerVisuals.nametagOpacity = nametagOpacity;
 		copyHealth(playerVisuals, healthBarEnabled && healthBarPlayers);
 		copyHealth(mobVisuals, healthBarEnabled);
 		copyBox(playerVisuals, boxEspEnabled && boxEspPlayers);
@@ -1474,10 +1508,8 @@ public final class StrayConfig {
 		starVisuals.glowThroughWalls = starMobThroughWalls;
 		starVisuals.glowRadius = starMobRadius;
 		starVisuals.glowOpacity = starMobOpacity;
-		starVisuals.glowRgb = starMobRgb == 0 ? 0xFFD84A : starMobRgb;
-		copyShader(playerVisuals, playerFillEsp);
-		copyShader(mobVisuals, playerFillMobs && playerFillEsp);
-		copyShader(starVisuals, playerFillStarMobs);
+		starVisuals.glowRgb = starMobRgb;
+		migrateShaderVisuals();
 	}
 
 	private void migrateShaderVisuals() {
@@ -1496,25 +1528,6 @@ public final class StrayConfig {
 		visuals.shaderOutline = playerFillOutline;
 		visuals.shaderSmoke = playerFillSmoke;
 		visuals.shaderStyle = playerFillStyle;
-	}
-
-	private void copyNametags(
-		EntityVisuals visuals,
-		boolean enabled,
-		boolean through,
-		boolean distance,
-		String style,
-		int range,
-		float scale,
-		float opacity
-	) {
-		visuals.nametagsEnabled = enabled;
-		visuals.nametagThroughWalls = through;
-		visuals.nametagDistance = distance;
-		visuals.nametagStyle = style;
-		visuals.nametagRange = range;
-		visuals.nametagScale = scale;
-		visuals.nametagOpacity = opacity;
 	}
 
 	private void copyHealth(EntityVisuals visuals, boolean enabled) {
@@ -1594,7 +1607,7 @@ public final class StrayConfig {
 	}
 
 	public void normalizeMobGlowIds() {
-		mobGlowIds = new java.util.ArrayList<>(MobCatalog.normalizeIds(mobGlowIds));
+		mobGlowIds = new ArrayList<>(MobCatalog.normalizeIds(mobGlowIds));
 		mobGlowId = mobGlowIds.isEmpty() ? "" : mobGlowIds.get(0);
 	}
 
@@ -1617,31 +1630,27 @@ public final class StrayConfig {
 		if (key == null || key.isEmpty()) {
 			return;
 		}
-		java.util.List<String> next = new java.util.ArrayList<>(MobCatalog.normalizeIds(mobGlowIds));
+		List<String> next = new ArrayList<>(MobCatalog.normalizeIds(mobGlowIds));
 		if (next.contains(key)) {
 			next.remove(key);
 		} else {
 			next.add(key);
-			if (!mobVisuals.glowEnabled) {
-				mobVisuals.glowEnabled = true;
-			}
-			if (!mobGlowEnabled) {
-				mobGlowEnabled = true;
-			}
+			mobVisuals.glowEnabled = true;
+			mobGlowEnabled = true;
 		}
 		mobGlowIds = next;
 		mobGlowId = next.isEmpty() ? "" : next.get(0);
 	}
 
-	public java.util.List<String> nametagEspLabels() {
+	public List<String> nametagEspLabels() {
 		normalizeNametagEsp();
 		return mobGlowNames;
 	}
 
-	public java.util.List<String> nametagEspNeedles() {
-		java.util.List<String> needles = new java.util.ArrayList<>();
+	public List<String> nametagEspNeedles() {
+		List<String> needles = new ArrayList<>();
 		for (String label : nametagEspLabels()) {
-			needles.add(label.toLowerCase(java.util.Locale.ROOT));
+			needles.add(label.toLowerCase(Locale.ROOT));
 		}
 		return needles;
 	}
@@ -1661,9 +1670,7 @@ public final class StrayConfig {
 			mobGlowNames.remove(0);
 		}
 		mobGlowNames.add(label);
-		if (!mobVisuals.glowEnabled) {
-			mobVisuals.glowEnabled = true;
-		}
+		mobVisuals.glowEnabled = true;
 		mobGlowEnabled = true;
 		syncNametagEsp();
 		return true;
@@ -1683,30 +1690,24 @@ public final class StrayConfig {
 	}
 
 	public void clearNametagEsp() {
-		if (mobGlowNames == null) {
-			mobGlowNames = new java.util.ArrayList<>();
-		} else {
+		if (mobGlowNames != null) {
 			mobGlowNames.clear();
 		}
 		syncNametagEsp();
 	}
 
 	public void normalizeNametagEsp() {
-		java.util.List<String> next = new java.util.ArrayList<>();
-		java.util.Set<String> seen = new java.util.HashSet<>();
+		List<String> next = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
 		if (mobGlowNames != null) {
 			for (String raw : mobGlowNames) {
 				String label = raw == null ? "" : raw.trim();
-				if (label.isEmpty()) {
-					continue;
-				}
-				String key = label.toLowerCase(java.util.Locale.ROOT);
-				if (seen.add(key)) {
+				if (!label.isEmpty() && seen.add(label.toLowerCase(Locale.ROOT))) {
 					next.add(label);
 				}
 			}
 		}
-		if (next.isEmpty() && mobGlowName != null && !mobGlowName.isBlank()) {
+		if (next.isEmpty() && !blank(mobGlowName)) {
 			next.add(mobGlowName.trim());
 		}
 		mobGlowNames = next;
@@ -1715,7 +1716,7 @@ public final class StrayConfig {
 
 	private void syncNametagEsp() {
 		if (mobGlowNames == null) {
-			mobGlowNames = new java.util.ArrayList<>();
+			mobGlowNames = new ArrayList<>();
 		}
 		mobGlowName = mobGlowNames.isEmpty() ? "" : mobGlowNames.get(0);
 	}
@@ -1744,7 +1745,7 @@ public final class StrayConfig {
 			}
 		} catch (Exception exception) {
 			Stray.LOGGER.warn("Could not read stray.json, using defaults (the old file is kept as stray.json.bad)", exception);
-			dev.stray.client.util.SafeFiles.keepBroken(path);
+			SafeFiles.keepBroken(path);
 			instance = new StrayConfig();
 		}
 		instance.applyEdition();
@@ -1756,895 +1757,436 @@ public final class StrayConfig {
 	 * that isn't a config.
 	 */
 	public static StrayConfig decode(JsonObject json, boolean[] resave) {
-		boolean dropCapeServerUrl = json.remove("capeServerUrl") != null;
+		resave[0] |= json.remove("capeServerUrl") != null;
 		StrayConfig loaded = GSON.fromJson(json, StrayConfig.class);
-		if (loaded == null) {
-			return null;
-		}
-		{
-				loaded.fillOpacity = clamp(loaded.fillOpacity, 0.08f, 0.85f);
-				loaded.worldTintStrength = clamp(loaded.worldTintStrength, 0f, 1f);
-				loaded.worldTintMode = normalizeWorldTintMode(loaded.worldTintMode);
-				loaded.skyTintStrength = clamp(loaded.skyTintStrength, 0f, 1f);
-				// Was tooltipStyleFrom with "common" as the default, which left out every menu button.
-				if (!json.has("tooltipStyleMin") && json.has("tooltipStyleFrom") && json.get("tooltipStyleFrom").getAsInt() > 1) {
-					loaded.tooltipStyleMin = json.get("tooltipStyleFrom").getAsInt();
-				}
-				if (!json.has("endSkybox")) {
-					loaded.endSkybox = false;
-				}
-				if (!json.has("fogStart")) {
-					loaded.fogStart = 0.12f;
-				}
-				if (!json.has("fogEnd")) {
-					loaded.fogEnd = 0.72f;
-				}
-				loaded.fogStart = clamp(loaded.fogStart, 0f, 0.95f);
-				loaded.fogEnd = clamp(loaded.fogEnd, 0.05f, 1f);
-				if (!json.has("fogDensity") || !loaded.fogDensityInitialized && loaded.fogDensity <= 0f) {
-					loaded.fogDensity = 1f;
-				}
-				loaded.fogDensity = clamp(loaded.fogDensity, 0f, 1f);
-				loaded.fogDensityInitialized = true;
-				loaded.aspectRatio = clamp(loaded.aspectRatio, 0.50f, 1.20f);
-				loaded.motionBlurStrength = clamp(loaded.motionBlurStrength, 0f, 2f);
-				loaded.motionBlurAlgorithm = normalizeMotionBlurAlgorithm(loaded.motionBlurAlgorithm);
-				boolean legacyTheme = loaded.themePreset == null || loaded.themePreset.isBlank();
-				if (legacyTheme) {
-					loaded.themeAccentRgb = 0x2FB5FF;
-					loaded.themePaneRgb = 0x0B0E14;
-					loaded.themePreset = "cyan";
-					loaded.uiAnimations = false;
-				} else {
-					loaded.themeAccentRgb = loaded.themeAccentRgb & 0xFFFFFF;
-					if (loaded.themeAccentRgb == 0) {
-						loaded.themeAccentRgb = 0x2FB5FF;
-					}
-					loaded.themePaneRgb = loaded.themePaneRgb & 0xFFFFFF;
-					if (loaded.themePaneRgb == 0) {
-						loaded.themePaneRgb = 0x0B0E14;
-					}
-				}
-				if (loaded.capeUrl == null) {
-					loaded.capeUrl = "";
-				}
-				if (loaded.nick == null) {
-					loaded.nick = "";
-				}
-				if (loaded.nickStealTarget == null) {
-					loaded.nickStealTarget = "";
-				}
-				if (loaded.changelogSeen == null) {
-					loaded.changelogSeen = "";
-				}
-				loaded.nametagRange = clamp(loaded.nametagRange <= 0 ? 128 : loaded.nametagRange, 64, 256);
-				if (loaded.healthBarSide == null) {
-					loaded.healthBarSide = "right";
-				}
-				loaded.healthBarSide = normalizeHealthBarSide(loaded.healthBarSide);
-				loaded.healthBarStyle = normalizeHealthBarStyle(loaded.healthBarStyle);
-				loaded.healthBarFullRgb = loaded.healthBarFullRgb & 0xFFFFFF;
-				if (!json.has("healthBarFullRgb") || loaded.healthBarFullRgb == 0) {
-					loaded.healthBarFullRgb = 0x17EB17;
-				}
-				loaded.healthBarEmptyRgb = loaded.healthBarEmptyRgb & 0xFFFFFF;
-				if (!json.has("healthBarEmptyRgb") || loaded.healthBarEmptyRgb == 0) {
-					loaded.healthBarEmptyRgb = 0xEB1717;
-				}
-				loaded.healthBarRange = clamp(loaded.healthBarRange <= 0 ? 48 : loaded.healthBarRange, 16, 96);
-				loaded.healthBarWidth = clamp(loaded.healthBarWidth <= 0f ? 3f : loaded.healthBarWidth, 1f, 6f);
-				if (!json.has("boxEspEnabled")) {
-					loaded.boxEspEnabled = false;
-				}
-				if (!json.has("boxEspPlayers")) {
-					loaded.boxEspPlayers = false;
-				}
-				if (!json.has("boxEspThroughWalls")) {
-					loaded.boxEspThroughWalls = false;
-				}
-				loaded.boxEspRange = clamp(loaded.boxEspRange <= 0 ? 48 : loaded.boxEspRange, 16, 96);
-				loaded.boxEspRgb = loaded.boxEspRgb & 0xFFFFFF;
-				if (!json.has("boxEspRgb") || loaded.boxEspRgb == 0) {
-					loaded.boxEspRgb = 0x2FB5FF;
-				}
-				loaded.boxEspOpacity = clamp(loaded.boxEspOpacity <= 0f ? 0.90f : loaded.boxEspOpacity, 0.15f, 1f);
-				loaded.boxEspFill = clamp(loaded.boxEspFill < 0f ? 0.12f : loaded.boxEspFill, 0f, 0.55f);
-				loaded.boxEspWidth = clamp(loaded.boxEspWidth <= 0f ? 2f : loaded.boxEspWidth, 1f, 6f);
-				if (!json.has("healthBarEnabled")) {
-					loaded.healthBarEnabled = false;
-				}
-				if (!json.has("healthBarPlayers")) {
-					loaded.healthBarPlayers = false;
-				}
-				if (!json.has("healthBarThroughWalls")) {
-					loaded.healthBarThroughWalls = false;
-				}
-				loaded.nametagScale = clampHudScale(loaded.nametagScale);
-				loaded.nametagOpacity = loaded.nametagOpacity <= 0f ? 1.0f : clamp(loaded.nametagOpacity, 0.15f, 1f);
-				loaded.nametagStyle = normalizeNametagStyle(loaded.nametagStyle);
-				if (!loaded.guiScaleV2) {
-					if (json.has("guiScale") && loaded.guiScale >= 2) {
-						loaded.guiScale += 2;
-					} else if (!json.has("guiScale")) {
-						loaded.guiScale = 2;
-					}
-					loaded.guiScaleV2 = true;
-					resave[0] = true;
-				}
-				if (!json.has("controlPaletteV2")) {
-					loaded.controlPaneRgb = 0x181818;
-					loaded.controlPillRgb = 0x808080;
-					loaded.controlPaneOpacity = 0.64f;
-					loaded.controlPillOpacity = 0.17f;
-					loaded.controlPaletteV2 = true;
-				} else {
-					if (loaded.controlPaneRgb == 0) {
-						loaded.controlPaneRgb = 0x181818;
-					}
-					if (loaded.controlPillRgb == 0) {
-						loaded.controlPillRgb = 0x808080;
-					}
-					loaded.controlPaneOpacity = clamp(loaded.controlPaneOpacity, 0.12f, 0.78f);
-					loaded.controlPillOpacity = clamp(loaded.controlPillOpacity, 0.12f, 0.78f);
-				}
-				loaded.controlFrost = json.has("controlFrost")
-					? clamp(loaded.controlFrost, 0f, 1f)
-					: 0.62f;
-				loaded.chatBar = clamp(loaded.chatBar, 0, 2);
-				loaded.chatSlideMs = clamp(loaded.chatSlideMs, 0, 1000);
-				loaded.strayGlass = Math.max(0, Math.min(100, loaded.strayGlass));
-				loaded.strayLayout = Math.max(0, Math.min(1, loaded.strayLayout));
-				if (loaded.strayListPanels == null) {
-					loaded.strayListPanels = new java.util.HashMap<>();
-				}
-				loaded.strayTheme = Math.max(0, Math.min(5, loaded.strayTheme));
-				loaded.strayCorners = Math.max(0, Math.min(2, loaded.strayCorners));
-				loaded.strayDensity = Math.max(0, Math.min(2, loaded.strayDensity));
-				loaded.uiFont = "Minecraft";
-				if (!json.has("featureTogglesOffV1")) {
-					loaded.boxOutline = false;
-					loaded.throughWalls = false;
-					loaded.matchSkyToWorld = false;
-					loaded.uiAnimations = false;
-					loaded.spotifyEnabled = false;
-					loaded.titaniumEspThroughWalls = false;
-					loaded.chestEspTracers = false;
-					loaded.chestEspThroughWalls = false;
-					loaded.loadoutsOpenAnim = false;
-					loaded.profileViewerEnabled = false;
-					loaded.autoClickerBlockBreaker = false;
-					loaded.autoClickerTerminatorOnly = false;
-					loaded.autoClickerEnableLeftClick = false;
-					loaded.autoClickerEnableRightClick = false;
-					loaded.autoExperimentsAutoClose = false;
-					loaded.playerFillThroughWalls = false;
-					loaded.playerFillMobs = false;
-					loaded.inventoryHudHotbar = false;
-					loaded.inventoryHudArmor = false;
-					loaded.inventoryHudCount = false;
-					loaded.hudScoreboard = false;
-					loaded.starMobBats = false;
-					loaded.starMobThroughWalls = false;
-					loaded.mobGlowThroughWalls = false;
-					loaded.featureTogglesOffV1 = true;
-				}
-				if (loaded.mobGlowName == null) {
-					loaded.mobGlowName = "";
-				}
-				if (loaded.mobGlowNames == null) {
-					loaded.mobGlowNames = new java.util.ArrayList<>();
-				}
-				loaded.normalizeNametagEsp();
-				if (loaded.mobGlowIds == null) {
-					loaded.mobGlowIds = new java.util.ArrayList<>();
-				}
-				if (loaded.mobGlowIds.isEmpty() && loaded.mobGlowId != null && !loaded.mobGlowId.isBlank()) {
-					loaded.mobGlowIds.add(loaded.mobGlowId);
-				}
-				loaded.normalizeMobGlowIds();
-				loaded.mobGlowRadius = clamp(loaded.mobGlowRadius <= 0f ? GlowBlurRadius.DEFAULT : loaded.mobGlowRadius, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
-				loaded.mobGlowOpacity = clamp(loaded.mobGlowOpacity <= 0f ? 0.58f : loaded.mobGlowOpacity, 0.15f, 0.90f);
-				loaded.mobGlowRgb = loaded.mobGlowRgb & 0xFFFFFF;
-				if (loaded.mobGlowRgb == 0) {
-					loaded.mobGlowRgb = 0x2FB5FF;
-				}
-				loaded.starMobRadius = clamp(loaded.starMobRadius <= 0f ? GlowBlurRadius.DEFAULT : loaded.starMobRadius, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
-				loaded.starMobOpacity = clamp(loaded.starMobOpacity <= 0f ? 0.58f : loaded.starMobOpacity, 0.15f, 0.90f);
-				loaded.starMobRgb = loaded.starMobRgb & 0xFFFFFF;
-				if (loaded.starMobRgb == 0) {
-					loaded.starMobRgb = 0xFFD84A;
-				}
-				loaded.blockOutlineOpacity = clamp(loaded.blockOutlineOpacity <= 0f ? 0.58f : loaded.blockOutlineOpacity, 0.15f, 0.90f);
-				loaded.blockOutlineRgb = loaded.blockOutlineRgb & 0xFFFFFF;
-				if (loaded.blockOutlineRgb == 0) {
-					loaded.blockOutlineRgb = 0x2FB5FF;
-				}
-				loaded.gemstoneEspRange = clamp(loaded.gemstoneEspRange <= 0 ? 32 : loaded.gemstoneEspRange, 8, 64);
-				loaded.gemstoneEspGems &= 0xFFF;
-				if (!json.has("miningEspHaze")) {
-					// The old default look; a style that was picked stays.
-					loaded.gemstoneEspStyle = loaded.gemstoneEspStyle == 0 ? 3 : loaded.gemstoneEspStyle;
-					loaded.titaniumEspStyle = loaded.titaniumEspStyle == 0 ? 3 : loaded.titaniumEspStyle;
-				}
-				loaded.gemstoneEspOpacity = json.has("gemstoneEspOpacity") ? clamp(loaded.gemstoneEspOpacity, 0.05f, 0.9f) : 0.32f;
-				loaded.titaniumEspRange = clamp(loaded.titaniumEspRange <= 0 ? 48 : loaded.titaniumEspRange, 24, 80);
-				loaded.titaniumEspRgb = loaded.titaniumEspRgb & 0xFFFFFF;
-				if (loaded.titaniumEspRgb == 0) {
-					loaded.titaniumEspRgb = 0xE8ECF2;
-				}
-				loaded.titaniumEspOpacity = json.has("titaniumEspOpacity")
-					? clamp(loaded.titaniumEspOpacity, 0.08f, 0.85f)
-					: 0.38f;
-				if (!json.has("chestEspEnabled")) {
-					loaded.chestEspEnabled = false;
-				}
-				if (!json.has("chestEspTracers")) {
-					loaded.chestEspTracers = false;
-				}
-				if (!json.has("chestEspThroughWalls")) {
-					loaded.chestEspThroughWalls = false;
-				}
-				if (!json.has("commandRingsEnabled")) {
-					loaded.commandRingsEnabled = false;
-				}
-				if (!json.has("commandRingsRender")) {
-					loaded.commandRingsRender = true;
-				}
-				if (!json.has("commandRingsRgb") || (loaded.commandRingsRgb & 0xFFFFFF) == 0) {
-					loaded.commandRingsRgb = 0x2FB5FF;
-				}
-				if (!json.has("commandShortcutsEnabled")) {
-					loaded.commandShortcutsEnabled = false;
-				}
-				if (!json.has("commandShortcutsPassArgs")) {
-					loaded.commandShortcutsPassArgs = true;
-				}
-				if (loaded.commandKeys == null) {
-					loaded.commandKeys = new java.util.ArrayList<>();
-				}
-				loaded.freecamSpeed = json.has("freecamSpeed") ? clamp(loaded.freecamSpeed <= 0f ? 1.0f : loaded.freecamSpeed, 0.05f, 8.0f) : 1.0f;
-				loaded.freecamKey = blankKey(loaded.freecamKey, "key.keyboard.unknown");
-				loaded.editorKey = blankKey(loaded.editorKey, "key.keyboard.unknown");
-				if (!json.has("editorShowEdits")) {
-					loaded.editorShowEdits = true;
-				}
-				if (loaded.editorPalette == null) {
-					loaded.editorPalette = new java.util.ArrayList<>();
-				}
-				loaded.editorBrush = json.has("editorBrush") ? Math.max(0, Math.min(8, loaded.editorBrush)) : 2;
-				if (loaded.commandShortcuts == null) {
-					loaded.commandShortcuts = new java.util.ArrayList<>();
-				}
-				CommandShortcuts.normalize(loaded);
-				dev.stray.client.visual.VisualWords.normalize(loaded);
-				if (!json.has("nucleusAlertParts")) {
-					loaded.nucleusAlertParts = false;
-				}
-				if (!json.has("nucleusAlertTools")) {
-					loaded.nucleusAlertTools = false;
-				}
-				loaded.chestEspRgb = loaded.chestEspRgb & 0xFFFFFF;
-				if (loaded.chestEspRgb == 0) {
-					loaded.chestEspRgb = 0xF4C14E;
-				}
-				loaded.chestEspOpacity = json.has("chestEspOpacity")
-					? clamp(loaded.chestEspOpacity, 0.08f, 0.85f)
-					: 0.34f;
-				if (loaded.itemSkins == null) {
-					loaded.itemSkins = new java.util.ArrayList<>();
-				}
-				if (loaded.rawmatsItemId == null) {
-					loaded.rawmatsItemId = "";
-				}
-				loaded.rawmatsCount = clampRawmatsCount(loaded.rawmatsCount);
-				loaded.rawmatsMade = Math.clamp(loaded.rawmatsMade, 0L, loaded.rawmatsCount);
-				loaded.musicHudLayout = normalizeMusicLayout(loaded.musicHudLayout);
-				loaded.watermarkStyle = normalizeWatermarkStyle(loaded.watermarkStyle);
-				if (loaded.musicApiToken == null) {
-					loaded.musicApiToken = "";
-				}
-				if (!json.has("musicChatOffDefault")) {
-					loaded.musicChatAnnounce = false;
-					loaded.musicChatOffDefault = true;
-				}
-				if (!json.has("spotifyEnabled")) {
-					loaded.spotifyEnabled = false;
-				}
-				if (loaded.spotifyRefreshToken == null) {
-					loaded.spotifyRefreshToken = "";
-				}
-				if (loaded.spotifyAccessToken == null) {
-					loaded.spotifyAccessToken = "";
-				}
-				loaded.uiFont = "Minecraft";
-				if (!json.has("autoClickerEnabled")) {
-					loaded.autoClickerEnabled = false;
-				}
-				if (!json.has("autoExperimentsEnabled")) {
-					loaded.autoExperimentsEnabled = false;
-				}
-				if (!json.has("autoExperimentsSuperpairs")) {
-					loaded.autoExperimentsSuperpairs = false;
-				}
-				if (!json.has("superpairsSkipBooks")) {
-					loaded.superpairsSkipBooks = false;
-					loaded.superpairsSkipTitanic = false;
-					loaded.superpairsSkipXp = false;
-					loaded.superpairsSkipBottles = false;
-				}
-				if (!json.has("superpairsSkipPets")) {
-					loaded.superpairsSkipPets = false;
-				}
-				loaded.autoClickerCps = json.has("autoClickerCps")
-					? clamp(loaded.autoClickerCps, 3.0f, 15.0f)
-					: 5.0f;
-				loaded.autoClickerLeftCps = json.has("autoClickerLeftCps")
-					? clamp(loaded.autoClickerLeftCps, 3.0f, 15.0f)
-					: 5.0f;
-				loaded.autoClickerRightCps = json.has("autoClickerRightCps")
-					? clamp(loaded.autoClickerRightCps, 3.0f, 15.0f)
-					: 5.0f;
-				if (loaded.autoClickerLeftKey == null || loaded.autoClickerLeftKey.isBlank()) {
-					loaded.autoClickerLeftKey = "key.keyboard.unknown";
-				}
-				if (loaded.autoClickerRightKey == null || loaded.autoClickerRightKey.isBlank()) {
-					loaded.autoClickerRightKey = "key.keyboard.unknown";
-				}
-				loaded.openGuiKey = blankKey(loaded.openGuiKey, "key.keyboard.right.shift");
-				loaded.openLoadoutsKey = blankKey(loaded.openLoadoutsKey, "key.keyboard.unknown");
-				loaded.loadoutSwapKey = blankKey(loaded.loadoutSwapKey, "key.keyboard.unknown");
-				// Custom GUI became a setting: the module is on for anyone who used the menu or the swap key.
-				if (!json.has("loadoutsEnabled")) {
-					loaded.loadoutsEnabled = json.has("loadoutsMenuEnabled") && loaded.loadoutsMenuEnabled
-						|| !"key.keyboard.unknown".equals(loaded.loadoutSwapKey);
-					if (!json.has("loadoutsMenuEnabled")) {
-						loaded.loadoutsMenuEnabled = true;
-					}
-				}
-				if (!json.has("wardrobeEnabled")) {
-					loaded.wardrobeEnabled = json.has("wardrobeMenuEnabled") && loaded.wardrobeMenuEnabled;
-					if (!json.has("wardrobeMenuEnabled")) {
-						loaded.wardrobeMenuEnabled = true;
-					}
-				}
-				loaded.emptyVacuumKey = blankKey(loaded.emptyVacuumKey, "key.keyboard.unknown");
-				loaded.pestPlotKey = blankKey(loaded.pestPlotKey, "key.keyboard.unknown");
-				loaded.dianaWarpKey = blankKey(loaded.dianaWarpKey, "key.keyboard.unknown");
-				if (loaded.dianaWarps == null) {
-					loaded.dianaWarps = new java.util.ArrayList<>(java.util.List.of("wizard", "da", "castle"));
-				}
-				if (!json.has("emptyVacuumDelay")) {
-					loaded.emptyVacuumDelay = 4;
-				}
-				loaded.emptyVacuumDelay = clamp(loaded.emptyVacuumDelay, 1, 10);
-				loaded.loadoutSwapSlotA = clampLoadoutSwapSlot(loaded.loadoutSwapSlotA);
-				loaded.loadoutSwapSlotB = clampLoadoutSwapSlot(loaded.loadoutSwapSlotB);
-				if (!json.has("loadoutSwapSlotC")) {
-					loaded.loadoutSwapSlotC = 3;
-				}
-				loaded.loadoutSwapSlotC = clampLoadoutSwapSlot(loaded.loadoutSwapSlotC);
-				// Space roof's first default (95%) let the brick edges show through the sky.
-				if (loaded.spaceRoofOpacity == 0.95f) {
-					loaded.spaceRoofOpacity = 1f;
-				}
-				if (!json.has("loadoutSwapTri")) {
-					loaded.loadoutSwapTri = false;
-				}
-				if (!json.has("loadoutSwapCursor")) {
-					loaded.loadoutSwapCursor = 0;
-				}
-				loaded.loadoutSwapCursor = Math.max(0, loaded.loadoutSwapCursor);
-				if (!json.has("loadoutHideDefault")) {
-					loaded.loadoutHideDefault = true;
-				}
-				loaded.openWardrobeKey = blankKey(loaded.openWardrobeKey, "key.keyboard.unknown");
-				loaded.openProfileKey = blankKey(loaded.openProfileKey, "key.keyboard.unknown");
-				loaded.pastSalesKey = blankKey(loaded.pastSalesKey, "key.keyboard.h");
-				loaded.chatPeekKey = blankKey(loaded.chatPeekKey, "key.keyboard.unknown");
-				loaded.menuSlotKeys = normalizeMenuSlotKeys(loaded.menuSlotKeys);
-				if (!json.has("profileViewerEnabled")) {
-					loaded.profileViewerEnabled = false;
-				}
-				if (!json.has("storagePreviewEnabled")) {
-					loaded.storagePreviewEnabled = false;
-				}
-				if (!json.has("storagePreviewHoldShift")) {
-					loaded.storagePreviewHoldShift = false;
-				}
-				// The Stray menu is gone: the click GUI is the menu.
-				loaded.clickGui = true;
-				if (!json.has("themeChosen")) {
-					loaded.themeChosen = false;
-				}
-				loaded.theme = normalizeTheme(json.has("theme") ? loaded.theme : loaded.clickGuiStyle);
-				loaded.clickGuiStyle = loaded.theme;
-				loaded.watermarkStyle = loaded.theme;
-				loaded.uidDpi = Math.max(0, Math.min(5, loaded.uidDpi));
-				if (loaded.pinnedFeatures == null) {
-					loaded.pinnedFeatures = new java.util.ArrayList<>();
-				}
-				loaded.noCursorResetTimeout = json.has("noCursorResetTimeout")
-					? Math.round(clamp(loaded.noCursorResetTimeout, 0, 1000) / 10f) * 10
-					: 150;
-				if (!json.has("themedChatEnabled")) {
-					loaded.themedChatEnabled = false;
-				}
-				if (!json.has("pipEnabled")) {
-					loaded.pipEnabled = false;
-				}
-				if (!json.has("pipFps") || loaded.pipFps < 30) {
-					loaded.pipFps = 60;
-				}
-				loaded.pipFps = clamp(loaded.pipFps, 15, 60);
-				loaded.pipOpacity = clamp(loaded.pipOpacity, 0.25f, 1f);
-				if (loaded.pipWindowId == null) {
-					loaded.pipWindowId = "";
-				}
-				if (loaded.pipWindowTitle == null) {
-					loaded.pipWindowTitle = "";
-				}
-				if (!json.has("stashChatCompact")) {
-					loaded.stashChatCompact = false;
-				}
-				if (!json.has("npcChatClean")) {
-					loaded.npcChatClean = false;
-				}
-				if (!json.has("crystalHollowsScan")) {
-					loaded.crystalHollowsScan = true;
-				}
-				if (!json.has("powderMiningEnabled")) {
-					loaded.powderMiningEnabled = loaded.chestEspEnabled;
-				}
-				if (loaded.autoClickerLeftWhitelist == null) {
-					loaded.autoClickerLeftWhitelist = new java.util.ArrayList<>();
-				}
-				if (loaded.autoClickerRightWhitelist == null) {
-					loaded.autoClickerRightWhitelist = new java.util.ArrayList<>();
-				}
-				loaded.autoExperimentsClickDelay = json.has("autoExperimentsClickDelay")
-					? Math.round(clamp(loaded.autoExperimentsClickDelay, 100, 1000))
-					: 200;
-				loaded.autoExperimentsDelayVariety = json.has("autoExperimentsDelayVariety")
-					? Math.round(clamp(loaded.autoExperimentsDelayVariety, 0, 1000))
-					: 50;
-				loaded.autoExperimentsSerumCount = json.has("autoExperimentsSerumCount")
-					? Math.round(clamp(loaded.autoExperimentsSerumCount, 0, 3))
-					: 0;
-				if (!json.has("legacySkullHold")) {
-					loaded.legacySkullHold = false;
-				}
-				if (!json.has("legacyBackwardsWalk")) {
-					loaded.legacyBackwardsWalk = false;
-				}
-				if (!json.has("signatureAccent") || (loaded.signatureAccent & 0xFFFFFF) == 0) {
-					loaded.signatureAccent = 0xFF6A3D;
-				}
-				if (!json.has("waypoints")) {
-					loaded.waypoints = false;
-				}
-				if (!json.has("monochrome")) {
-					loaded.monochrome = false;
-				}
-				if (loaded.monochromeBlocks == null) {
-					loaded.monochromeBlocks = new java.util.ArrayList<>();
-				}
-				if (!json.has("handOnlyBobbing")) {
-					loaded.handOnlyBobbing = false;
-				}
-				if (!json.has("accentOutlines")) {
-					loaded.accentOutlines = false;
-				}
-				if (!json.has("heldItemShaderEnabled")) {
-					loaded.heldItemShaderEnabled = false;
-				}
-				if (!json.has("playerFillEsp")) {
-					loaded.playerFillEsp = false;
-				}
-				if (!json.has("playerFillThroughWalls")) {
-					loaded.playerFillThroughWalls = false;
-				}
-				if (!json.has("playerFillMobs")) {
-					loaded.playerFillMobs = false;
-				}
-				if (!json.has("playerFillStarMobs")) {
-					loaded.playerFillStarMobs = false;
-				}
-				if (!json.has("heldItemShaderSilhouette")) {
-					loaded.heldItemShaderSilhouette = true;
-				}
-				if (!json.has("playerFillSilhouette")) {
-					loaded.playerFillSilhouette = true;
-				}
-				loaded.heldItemShaderFill = json.has("heldItemShaderFill")
-					? clamp(loaded.heldItemShaderFill, 0.08f, 0.85f)
-					: 0.32f;
-				loaded.heldItemShaderOutline = json.has("heldItemShaderOutline")
-					? clamp(loaded.heldItemShaderOutline, 0.15f, 1.50f)
-					: 0.90f;
-				loaded.heldItemShaderSmoke = json.has("heldItemShaderSmoke")
-					? clamp(loaded.heldItemShaderSmoke, 0.10f, 1.50f)
-					: 0.55f;
-				loaded.heldItemShaderStyle = normalizeHeldItemShaderStyle(loaded.heldItemShaderStyle);
-				loaded.heldItemShaderRgb = loaded.heldItemShaderRgb & 0xFFFFFF;
-				if (loaded.heldItemShaderRgb == 0) {
-					loaded.heldItemShaderRgb = 0x4FD6EA;
-				}
-				loaded.heldItemShaderOutlineRgb = loaded.heldItemShaderOutlineRgb & 0xFFFFFF;
-				if (!json.has("heldItemShaderOutlineRgb") || loaded.heldItemShaderOutlineRgb == 0) {
-					loaded.heldItemShaderOutlineRgb = liftedOutlineRgb(loaded.heldItemShaderRgb);
-				}
-				loaded.playerFillRgb = loaded.playerFillRgb & 0xFFFFFF;
-				if (!json.has("playerFillRgb") || loaded.playerFillRgb == 0) {
-					loaded.playerFillRgb = loaded.heldItemShaderRgb == 0 ? 0x4FD6EA : loaded.heldItemShaderRgb & 0xFFFFFF;
-				}
-				loaded.playerFillOutlineRgb = loaded.playerFillOutlineRgb & 0xFFFFFF;
-				if (!json.has("playerFillOutlineRgb") || loaded.playerFillOutlineRgb == 0) {
-					loaded.playerFillOutlineRgb = liftedOutlineRgb(loaded.playerFillRgb);
-				}
-				loaded.playerFillFill = json.has("playerFillFill")
-					? clamp(loaded.playerFillFill, 0.08f, 0.85f)
-					: loaded.heldItemShaderFill;
-				loaded.playerFillOutline = json.has("playerFillOutline")
-					? clamp(loaded.playerFillOutline, 0.15f, 1.50f)
-					: loaded.heldItemShaderOutline;
-				loaded.playerFillSmoke = json.has("playerFillSmoke")
-					? clamp(loaded.playerFillSmoke, 0.10f, 1.50f)
-					: loaded.heldItemShaderSmoke;
-				loaded.playerFillStyle = json.has("playerFillStyle")
-					? normalizeHeldItemShaderStyle(loaded.playerFillStyle)
-					: loaded.heldItemShaderStyle;
-				loaded.musicApiPort = loaded.musicApiPort < 0 || loaded.musicApiPort > 65535
-					? 0
-					: loaded.musicApiPort;
-				loaded.menuTab = normalizeMenuTab(loaded.menuTab);
-				loaded.inventoryHudAnchor = normalizeInventoryHudAnchor(loaded.inventoryHudAnchor);
-				loaded.inventoryHudScale = clampHudScale(loaded.inventoryHudScale);
-				if (!json.has("inventoryHudBlur")) {
-					loaded.inventoryHudBlur = true;
-				}
-				loaded.hudWatermarkScale = clampHudScale(loaded.hudWatermarkScale);
-				loaded.hudMusicScale = clampHudScale(loaded.hudMusicScale);
-				loaded.hudPipScale = clampHudScale(loaded.hudPipScale);
-				loaded.hudRawmatsScale = clampHudScale(loaded.hudRawmatsScale);
-				loaded.hudMiningScale = clampHudScale(loaded.hudMiningScale);
-				loaded.hudComposterScale = json.has("hudComposterScale")
-					? clampHudScale(loaded.hudComposterScale)
-					: 1.00f;
-				loaded.hudCrystalMapScale = json.has("hudCrystalMapScale")
-					? clampHudScale(loaded.hudCrystalMapScale)
-					: 1.00f;
-				loaded.composterSpeed = clamp(loaded.composterSpeed, 0, 25);
-				loaded.composterMultiDrop = clamp(loaded.composterMultiDrop, 0, 25);
-				loaded.composterFuelCap = clamp(loaded.composterFuelCap, 0, 25);
-				loaded.composterOrganicMatterCap = clamp(loaded.composterOrganicMatterCap, 0, 25);
-				loaded.composterCostReduction = clamp(loaded.composterCostReduction, 0, 25);
-				loaded.composterMaxOrganic = Math.max(0L, loaded.composterMaxOrganic);
-				loaded.composterMaxFuel = Math.max(0L, loaded.composterMaxFuel);
-				if (!json.has("farmingYawPitch")) {
-					loaded.farmingYawPitch = false;
-				}
-				loaded.farmingYawPitchScale = json.has("farmingYawPitchScale")
-					? clampHudScale(loaded.farmingYawPitchScale)
-					: 1.00f;
-				if (!json.has("autoDnaEnabled")) {
-					loaded.autoDnaEnabled = false;
-				}
-				loaded.autoDnaClickDelay = json.has("autoDnaClickDelay")
-					? Math.round(clamp(loaded.autoDnaClickDelay, 100, 1000))
-					: 200;
-				loaded.autoDnaDelayVariety = json.has("autoDnaDelayVariety")
-					? Math.round(clamp(loaded.autoDnaDelayVariety, 0, 1000))
-					: 50;
-				loaded.autoExcavatorDelay = Math.round(clamp(loaded.autoExcavatorDelay, 100, 1000));
-				loaded.autoExcavatorVariety = Math.round(clamp(loaded.autoExcavatorVariety, 0, 1000));
-				loaded.autoExcavatorReopen = Math.round(clamp(loaded.autoExcavatorReopen, 300, 3000));
-				if (!json.has("autoDnaAllowEnds")) {
-					loaded.autoDnaAllowEnds = true;
-				}
-				if (!json.has("autoDnaBlockClose")) {
-					loaded.autoDnaBlockClose = true;
-				}
-				if (!json.has("gardenPlotsWidget")) {
-					loaded.gardenPlotsWidget = false;
-				}
-				if (!json.has("gardenPlotsCloseOnClick")) {
-					loaded.gardenPlotsCloseOnClick = false;
-				}
-				if (!json.has("pestEspEnabled")) {
-					loaded.pestEspEnabled = false;
-				}
-				if (!json.has("pestEspNametag")) {
-					loaded.pestEspNametag = true;
-				}
-				if (!json.has("pestCooldownHudEnabled")) {
-					loaded.pestCooldownHudEnabled = false;
-				}
-				if (!json.has("pestCooldownTitle")) {
-					loaded.pestCooldownTitle = true;
-				}
-				if (!json.has("pestLoadoutSwap")) {
-					loaded.pestLoadoutSwap = false;
-				}
-				if (!json.has("pestLoadoutLead")) {
-					loaded.pestLoadoutLead = 3;
-				}
-				loaded.pestLoadoutLead = clamp(loaded.pestLoadoutLead, 0, 30);
-				if (!json.has("pestLoadoutAt") || loaded.pestLoadoutAt == null || loaded.pestLoadoutAt.isBlank()) {
-					loaded.pestLoadoutAtSeconds = loaded.pestLoadoutLead;
-					loaded.pestLoadoutAt = formatPestClock(loaded.pestLoadoutLead);
-				} else {
-					int parsed = parsePestClock(loaded.pestLoadoutAt);
-					if (parsed < 0) {
-						loaded.pestLoadoutAtSeconds = 3;
-						loaded.pestLoadoutAt = "0:03";
-					} else {
-						loaded.pestLoadoutAtSeconds = clamp(parsed, 0, 600);
-						loaded.pestLoadoutAt = formatPestClock(loaded.pestLoadoutAtSeconds);
-					}
-				}
-				if (loaded.customTitleTrigger == null) {
-					loaded.customTitleTrigger = "";
-				}
-				if (loaded.customTitleText == null) {
-					loaded.customTitleText = "";
-				}
-				if (loaded.customTitles == null) {
-					loaded.customTitles = new java.util.ArrayList<>();
-				}
-				if (loaded.customTitles.isEmpty() && !loaded.customTitleTrigger.isBlank() && !loaded.customTitleText.isBlank()) {
-					CustomTitleRule migrated = new CustomTitleRule();
-					migrated.trigger = loaded.customTitleTrigger;
-					migrated.title = loaded.customTitleText;
-					loaded.customTitles.add(migrated);
-				}
-				loaded.customTitleTrigger = "";
-				loaded.customTitleText = "";
-				CustomTitle.normalize(loaded);
-				boolean oldAlert = loaded.pestCooldownAlert == null || loaded.pestCooldownAlert.isBlank() || "Pest cooldown".equals(loaded.pestCooldownAlert);
-				boolean oldAlertSub = loaded.pestCooldownAlertSub == null || loaded.pestCooldownAlertSub.isBlank() || "2:00 left".equals(loaded.pestCooldownAlertSub);
-				if (!json.has("pestCooldownAlert") || loaded.pestCooldownAlert == null || loaded.pestCooldownAlert.isBlank() || (oldAlert && oldAlertSub)) {
-					loaded.pestCooldownAlert = "Swap armor";
-				}
-				if (!json.has("pestCooldownAlertSub") || loaded.pestCooldownAlertSub == null || loaded.pestCooldownAlertSub.isBlank() || "2:00 left".equals(loaded.pestCooldownAlertSub)) {
-					loaded.pestCooldownAlertSub = "5s left";
-				}
-				loaded.pestEspRgb = loaded.pestEspRgb & 0xFFFFFF;
-				if (loaded.pestEspRgb == 0) {
-					loaded.pestEspRgb = 0xB62F00;
-				}
-				loaded.pestEspOpacity = json.has("pestEspOpacity")
-					? clamp(loaded.pestEspOpacity, 0.08f, 0.85f)
-					: 0.38f;
-				loaded.slotHotbar = hudSlot(loaded.slotHotbar);
-				loaded.slotHealth = hudSlot(loaded.slotHealth);
-				loaded.slotHunger = hudSlot(loaded.slotHunger);
-				loaded.slotArmor = hudSlot(loaded.slotArmor);
-				loaded.slotAir = hudSlot(loaded.slotAir);
-				loaded.slotExperience = hudSlot(loaded.slotExperience);
-				loaded.slotMount = hudSlot(loaded.slotMount);
-				loaded.slotScoreboard = hudSlot(loaded.slotScoreboard);
-				loaded.slotScoreboardStrip = hudSlot(loaded.slotScoreboardStrip);
-				loaded.hudFont = clamp(loaded.hudFont, 0, 1);
-				loaded.trajectoriesHazeBlur = clamp(loaded.trajectoriesHazeBlur, 0f, 1f);
-				loaded.trajectoriesHazeAmount = clamp(loaded.trajectoriesHazeAmount, 0f, 1f);
-				loaded.trajectoriesWidth = clamp(loaded.trajectoriesWidth, 0f, 8f);
-				loaded.doorEspBlur = clamp(loaded.doorEspBlur, 0f, 1f);
-				loaded.doorEspTint = clamp(loaded.doorEspTint, 0f, 1f);
-				loaded.doorEspHaze = clamp(loaded.doorEspHaze, 0f, 1f);
-				loaded.secretWaypointHaze = clamp(loaded.secretWaypointHaze, 0f, 1f);
-				loaded.doorEspWidth = clamp(loaded.doorEspWidth, 0f, 8f);
-				loaded.secretWaypointBlur = clamp(loaded.secretWaypointBlur, 0f, 1f);
-				loaded.secretWaypointTint = clamp(loaded.secretWaypointTint, 0f, 1f);
-				loaded.secretWaypointWidth = clamp(loaded.secretWaypointWidth, 0f, 8f);
-				if (loaded.hudNoGlow == null) {
-					loaded.hudNoGlow = new java.util.ArrayList<>();
-				}
-				loaded.hudGlowMode = clamp(loaded.hudGlowMode, 0, dev.stray.client.render.HudGlow.COLORS.length - 1);
-				loaded.hudGlowSize = clamp(loaded.hudGlowSize, dev.stray.client.render.HudGlow.MIN_SIZE, dev.stray.client.render.HudGlow.MAX_SIZE);
-				loaded.hudGlowStrength = clamp(loaded.hudGlowStrength, 0.05f, 1f);
-				loaded.hudGlowSpeed = clamp(loaded.hudGlowSpeed, 0.25f, 3f);
-				if (loaded.crosshairDesign == null) {
-					loaded.crosshairDesign = "";
-				}
-				loaded.crosshairScale = clamp(loaded.crosshairScale, 1, dev.stray.client.visual.Crosshair.MAX_SCALE);
-				loaded.crosshairOutline = clamp(loaded.crosshairOutline, 0, dev.stray.client.visual.Crosshair.MAX_OUTLINE);
-				loaded.crosshairOpacity = clamp(loaded.crosshairOpacity, 0.05f, 1f);
-				if (loaded.playerHudSlots == null) {
-					loaded.playerHudSlots = new java.util.HashMap<>();
-				}
-				loaded.playerHudSlots.replaceAll((stat, slot) -> hudSlot(slot));
-				loaded.scoreboardStyle = Math.max(0, Math.min(1, loaded.scoreboardStyle));
-				loaded.scoreboardStripTeam = Math.max(0, Math.min(2, loaded.scoreboardStripTeam));
-				loaded.slotGardenPest = hudSlot(loaded.slotGardenPest);
-				loaded.slotGardenFever = hudSlot(loaded.slotGardenFever);
-				loaded.slotScatha = hudSlot(loaded.slotScatha);
-				loaded.slotDungeonMap = hudSlot(loaded.slotDungeonMap);
-				loaded.slotF7Title = hudSlot(loaded.slotF7Title);
-				loaded.slotF7Lightning = hudSlot(loaded.slotF7Lightning);
-				loaded.slotF7Terminal = hudSlot(loaded.slotF7Terminal);
-				loaded.slotF7Leaped = hudSlot(loaded.slotF7Leaped);
-				loaded.slotRunSplits = hudSlot(loaded.slotRunSplits);
-				loaded.slotP3Start = hudSlot(loaded.slotP3Start);
-				if (loaded.p3StartLabel == null) {
-					loaded.p3StartLabel = "";
-				}
-				loaded.slotForgeCraft = hudSlot(loaded.slotForgeCraft);
-				loaded.slotFuel = hudSlot(loaded.slotFuel);
-				loaded.slotCrystals = hudSlot(loaded.slotCrystals);
-				loaded.slotPowders = hudSlot(loaded.slotPowders);
-				loaded.slotPowderMining = hudSlot(loaded.slotPowderMining);
-				loaded.slotProcTracker = hudSlot(loaded.slotProcTracker);
-				loaded.slotCollection = hudSlot(loaded.slotCollection);
-				loaded.slotCorpseProfit = hudSlot(loaded.slotCorpseProfit);
-				if (loaded.corpseProfitData == null) {
-					loaded.corpseProfitData = new java.util.HashMap<>();
-				}
-				loaded.corpseProfitData.values().removeIf(totals -> totals == null || totals.items == null);
-				loaded.collectionTracked = loaded.collectionTracked == null ? "" : loaded.collectionTracked;
-				if (loaded.marketRecentAuction == null) {
-					loaded.marketRecentAuction = new java.util.ArrayList<>();
-				}
-				if (loaded.marketRecentBazaar == null) {
-					loaded.marketRecentBazaar = new java.util.ArrayList<>();
-				}
-				if (loaded.collectionTotals == null) {
-					loaded.collectionTotals = new java.util.HashMap<>();
-				}
-				loaded.slotPickaxeAbility = hudSlot(loaded.slotPickaxeAbility);
-				if (loaded.hotmPresets == null) {
-					loaded.hotmPresets = new java.util.LinkedHashMap<>();
-				}
-				loaded.hotmPresets.values().removeIf(java.util.Objects::isNull);
-				if (loaded.hotmStats == null || loaded.hotmStats.length != 7) {
-					loaded.hotmStats = new double[] {-1, -1, -1, -1, -1, -1, -1};
-				}
-				if (!json.has("hotmHelper") && json.has("autoHotm")) {
-					loaded.hotmHelper = json.get("autoHotm").getAsBoolean();
-				}
-				if (loaded.storageNames == null) {
-					loaded.storageNames = new java.util.LinkedHashMap<>();
-				}
-				if (loaded.pickaxeAbilityDurations == null) {
-					loaded.pickaxeAbilityDurations = new java.util.LinkedHashMap<>();
-				}
-				if (loaded.pickaxeAbilityTicks == null) {
-					loaded.pickaxeAbilityTicks = new java.util.LinkedHashMap<>();
-				}
-				if (loaded.positionAreas == null) {
-					loaded.positionAreas = new java.util.ArrayList<>();
-				}
-				loaded.positionAreas.removeIf(java.util.Objects::isNull);
-				for (dev.stray.client.dungeon.PositionAlerts.Area area : loaded.positionAreas) {
-					area.name = area.name == null ? "" : area.name;
-					area.from = area.from == null ? "" : area.from;
-					area.to = area.to == null ? "" : area.to;
-					area.message = area.message == null ? "" : area.message;
-				}
-				loaded.pinnedFeatures.replaceAll(name -> "Position alerts".equals(name) ? "Positions" : name);
-				if (!json.has("miningHuds")) {
-					// Mining HUDs became one module: on if any of them was on.
-					loaded.miningHuds = loaded.miningHudEnabled || loaded.scathaHudEnabled || loaded.forgeCraftHud || loaded.crystalHollowsMap;
-				}
-				if (!json.has("diana")) {
-					// The Sphinx solver moved into the Diana module.
-					loaded.diana = loaded.sphinxSolver;
-					loaded.sphinxSolver = true;
-				}
-				if (loaded.forgeCraftGoals == null) {
-					loaded.forgeCraftGoals = new java.util.LinkedHashMap<>();
-				}
-				loaded.slotAutoHotbar = hudSlot(loaded.slotAutoHotbar);
-				loaded.slotM4Timer = hudSlot(loaded.slotM4Timer);
-				loaded.slotM4Bear = hudSlot(loaded.slotM4Bear);
-				loaded.slotM4Splits = hudSlot(loaded.slotM4Splits);
-				loaded.slotM4Stun = hudSlot(loaded.slotM4Stun);
-				loaded.slotM4Tac = hudSlot(loaded.slotM4Tac);
-				loaded.slotM4Rabbits = hudSlot(loaded.slotM4Rabbits);
-				loaded.slotM4Overkill = hudSlot(loaded.slotM4Overkill);
-				loaded.slotM4Mobs = hudSlot(loaded.slotM4Mobs);
-				if (loaded.forgeReadyAt == null) {
-					loaded.forgeReadyAt = new java.util.TreeMap<>();
-				}
-				if (loaded.miningFx == null) {
-					loaded.miningFx = new dev.stray.client.mining.fx.FxConfig();
-				}
-				loaded.miningFx.clamp();
-				if (loaded.m4 == null) {
-					loaded.m4 = new dev.stray.client.dungeon.m4.M4Config();
-				}
-				if (!loaded.m4.enabledMigrated) {
-					// Before "M4 Features" each M4 feature was its own module: keep them running if any was on.
-					dev.stray.client.dungeon.m4.M4Config m = loaded.m4;
-					m.enabled = m.spiritBear || m.highlight || m.waypoints || m.timer || m.stun || m.overkill || m.titles || m.mobCounter
-						|| m.decoy || m.tac || m.hideMessages || m.extraStats || m.sounds || m.renderOptimizer || m.trajectories || m.rabbits;
-					m.enabledMigrated = true;
-				}
-				// Hand-edited values outside what the sliders allow would stall the clicks.
-				loaded.terminalFirstClickDelay = Math.max(0, Math.min(8, loaded.terminalFirstClickDelay));
-				loaded.terminalScale = Math.max(50, Math.min(200, loaded.terminalScale));
-				loaded.leapMenuWait = Math.max(0, Math.min(20, loaded.leapMenuWait));
-				loaded.terminalHighlightStyle = Math.max(0, Math.min(1, loaded.terminalHighlightStyle));
-				loaded.secretHitboxMode = Math.max(0, Math.min(2, loaded.secretHitboxMode));
-				loaded.secretHitboxLeverSize = Math.max(0.5f, Math.min(1f, loaded.secretHitboxLeverSize));
-				loaded.secretHitboxButtonSize = Math.max(0.375f, Math.min(1f, loaded.secretHitboxButtonSize));
-				loaded.etherwarpAimSpeed = Math.max(1, Math.min(100, loaded.etherwarpAimSpeed));
-				loaded.etherwarpAimRange = Math.max(0.5f, Math.min(180f, loaded.etherwarpAimRange));
-				loaded.etherwarpAimDelay = Math.max(0, Math.min(300, loaded.etherwarpAimDelay));
-				if ((loaded.etherwarpAimRgb & 0xFFFFFF) == 0) {
-					loaded.etherwarpAimRgb = 0xB57CFF;
-				}
-				loaded.etherwarpAimAlpha = Math.max(0, Math.min(255, loaded.etherwarpAimAlpha));
-				loaded.etherwarpAimSwapBackTicks = Math.max(1, Math.min(20, loaded.etherwarpAimSwapBackTicks));
-				loaded.etherwarpAimStyle = Math.max(0, Math.min(3, loaded.etherwarpAimStyle));
-				loaded.etherwarpAimNextAlpha = Math.max(0, Math.min(255, loaded.etherwarpAimNextAlpha));
-				if ((loaded.etherwarpAimNextRgb & 0xFFFFFF) == 0) {
-					loaded.etherwarpAimNextRgb = 0x52E08A;
-				}
-				loaded.alignTriggerbotDelay = Math.max(10, Math.min(400, loaded.alignTriggerbotDelay));
-				loaded.autoI4AttackSpeed = Math.max(0, Math.min(150, loaded.autoI4AttackSpeed));
-				loaded.autoI4AimSpeed = Math.max(50, Math.min(200, loaded.autoI4AimSpeed));
-				loaded.autoI4Overaim = Math.max(0, Math.min(100, loaded.autoI4Overaim));
-				loaded.autoI4ReactionMs = Math.max(0, Math.min(400, loaded.autoI4ReactionMs));
-				loaded.dungeonMapRoomInfo = Math.floorMod(loaded.dungeonMapRoomInfo, 5);
-				loaded.dungeonMapStyle = Math.floorMod(loaded.dungeonMapStyle, 2);
-				loaded.uidAnimMs = clamp(loaded.uidAnimMs, 0, 600);
-				loaded.dungeonMapPlayerNames = Math.floorMod(loaded.dungeonMapPlayerNames, 3);
-				loaded.dungeonMapTextScale = clamp(loaded.dungeonMapTextScale, 40, 150);
-				loaded.dungeonMapCheckmarkScale = clamp(loaded.dungeonMapCheckmarkScale, 30, 150);
-				loaded.dungeonMapDoorWidth = clamp(loaded.dungeonMapDoorWidth, 6, 10);
-				loaded.dungeonMapBorderWidth = clamp(loaded.dungeonMapBorderWidth, 0, 5);
-				loaded.dungeonMapUndiscoveredTint = clamp(loaded.dungeonMapUndiscoveredTint, 0, 100);
-				loaded.dungeonMapHeadScale = clamp(loaded.dungeonMapHeadScale, 30, 150);
-				loaded.dungeonMapNameScale = clamp(loaded.dungeonMapNameScale, 30, 150);
-				loaded.slotSlayer = hudSlot(loaded.slotSlayer);
-				loaded.slotSlayerProfit = hudSlot(loaded.slotSlayerProfit);
-				loaded.slotSlayerRng = hudSlot(loaded.slotSlayerRng);
-				loaded.slotSlayerKills = hudSlot(loaded.slotSlayerKills);
-				loaded.slotSlayerDagger = hudSlot(loaded.slotSlayerDagger);
-				loaded.slotSlayerPillar = hudSlot(loaded.slotSlayerPillar);
-				loaded.slotSlayerFrenzy = hudSlot(loaded.slotSlayerFrenzy);
-				loaded.slotSlayerLevel = hudSlot(loaded.slotSlayerLevel);
-				loaded.slotPartyStats = hudSlot(loaded.slotPartyStats);
-				loaded.partyStatsMode = Math.clamp(loaded.partyStatsMode, 0, 2);
-				loaded.partyStatsSeconds = Math.clamp(loaded.partyStatsSeconds, 3, 30);
-				if (loaded.slayer == null) {
-					loaded.slayer = new SlayerSettings();
-				}
-				loaded.shadowOpacity = json.has("shadowOpacity") ? clamp(loaded.shadowOpacity, 0.20f, 1f) : 0.78f;
-				loaded.themePaneOpacity = loaded.themePaneOpacity <= 0f
-					? 0.90f
-					: clamp(loaded.themePaneOpacity, 0.20f, 1f);
-				loaded.hudOpacity = loaded.hudOpacity <= 0f
-					? 0.90f
-					: clamp(loaded.hudOpacity, 0.20f, 1f);
-				if (loaded.playerVisuals == null) {
-					loaded.playerVisuals = new EntityVisuals();
-				}
-				if (loaded.mobVisuals == null) {
-					loaded.mobVisuals = new EntityVisuals();
-				}
-				if (loaded.starVisuals == null) {
-					loaded.starVisuals = starProfile();
-				}
-				if (!json.has("playerVisuals")) {
-					loaded.migrateLegacyVisuals();
-				} else if (!json.getAsJsonObject("playerVisuals").has("shaderEnabled")) {
-					loaded.migrateShaderVisuals();
-				}
-				if (loaded.witherVisuals == null) {
-					loaded.witherVisuals = witherProfile();
-				}
-				if (!json.has("starVisuals") || !json.get("starVisuals").isJsonObject() || !json.getAsJsonObject("starVisuals").has("hazeEnabled")) {
-					loaded.migrateStarHaze(json);
-				}
-				loaded.playerVisuals.clamp();
-				loaded.witherVisuals.clamp();
-				loaded.mobVisuals.clamp();
-				loaded.starVisuals.clamp();
-				loaded.syncLegacyVisuals();
-				resave[0] |= dropCapeServerUrl;
+		if (loaded != null) {
+			loaded.sanitize(json, resave);
 		}
 		return loaded;
+	}
+
+	private void sanitize(JsonObject json, boolean[] resave) {
+		fillOpacity = clamp(fillOpacity, 0.08f, 0.85f);
+		worldTintStrength = clamp(worldTintStrength, 0f, 1f);
+		worldTintMode = normalizeWorldTintMode(worldTintMode);
+		skyTintStrength = clamp(skyTintStrength, 0f, 1f);
+		// Was tooltipStyleFrom with "common" as the default, which left out every menu button.
+		if (!json.has("tooltipStyleMin") && json.has("tooltipStyleFrom") && json.get("tooltipStyleFrom").getAsInt() > 1) {
+			tooltipStyleMin = json.get("tooltipStyleFrom").getAsInt();
+		}
+		fogStart = clamp(fogStart, 0f, 0.95f);
+		fogEnd = clamp(fogEnd, 0.05f, 1f);
+		if (!fogDensityInitialized && fogDensity <= 0f) {
+			fogDensity = 1f;
+		}
+		fogDensity = clamp(fogDensity, 0f, 1f);
+		fogDensityInitialized = true;
+		aspectRatio = clamp(aspectRatio, 0.50f, 1.20f);
+		motionBlurStrength = clamp(motionBlurStrength, 0f, 2f);
+		motionBlurAlgorithm = normalizeMotionBlurAlgorithm(motionBlurAlgorithm);
+		if (blank(themePreset)) {
+			themeAccentRgb = 0x2FB5FF;
+			themePaneRgb = 0x0B0E14;
+			themePreset = "cyan";
+			uiAnimations = false;
+		} else {
+			themeAccentRgb = rgb(themeAccentRgb, 0x2FB5FF);
+			themePaneRgb = rgb(themePaneRgb, 0x0B0E14);
+		}
+		capeUrl = requireNonNullElse(capeUrl, "");
+		nick = requireNonNullElse(nick, "");
+		nickStealTarget = requireNonNullElse(nickStealTarget, "");
+		changelogSeen = requireNonNullElse(changelogSeen, "");
+		nametagRange = positive(nametagRange, 128, 64, 256);
+		healthBarSide = normalizeHealthBarSide(healthBarSide);
+		healthBarStyle = normalizeHealthBarStyle(healthBarStyle);
+		healthBarFullRgb = rgb(healthBarFullRgb, 0x17EB17);
+		healthBarEmptyRgb = rgb(healthBarEmptyRgb, 0xEB1717);
+		healthBarRange = positive(healthBarRange, 48, 16, 96);
+		healthBarWidth = positive(healthBarWidth, 3f, 1f, 6f);
+		boxEspRange = positive(boxEspRange, 48, 16, 96);
+		boxEspRgb = rgb(boxEspRgb, 0x2FB5FF);
+		boxEspOpacity = positive(boxEspOpacity, 0.90f, 0.15f, 1f);
+		boxEspFill = clamp(boxEspFill < 0f ? 0.12f : boxEspFill, 0f, 0.55f);
+		boxEspWidth = positive(boxEspWidth, 2f, 1f, 6f);
+		nametagScale = clampHudScale(nametagScale);
+		nametagOpacity = positive(nametagOpacity, 1.0f, 0.15f, 1f);
+		nametagStyle = normalizeNametagStyle(nametagStyle);
+		if (!guiScaleV2) {
+			if (json.has("guiScale") && guiScale >= 2) {
+				guiScale += 2;
+			}
+			guiScaleV2 = true;
+			resave[0] = true;
+		}
+		if (!json.has("controlPaletteV2")) {
+			controlPaneRgb = 0x181818;
+			controlPillRgb = 0x808080;
+			controlPaneOpacity = 0.64f;
+			controlPillOpacity = 0.17f;
+			controlPaletteV2 = true;
+		}
+		if (controlPaneRgb == 0) {
+			controlPaneRgb = 0x181818;
+		}
+		if (controlPillRgb == 0) {
+			controlPillRgb = 0x808080;
+		}
+		controlPaneOpacity = clamp(controlPaneOpacity, 0.12f, 0.78f);
+		controlPillOpacity = clamp(controlPillOpacity, 0.12f, 0.78f);
+		controlFrost = clamp(controlFrost, 0f, 1f);
+		chatBar = clamp(chatBar, 0, 2);
+		chatSlideMs = clamp(chatSlideMs, 0, 1000);
+		strayGlass = clamp(strayGlass, 0, 100);
+		strayLayout = clamp(strayLayout, 0, 1);
+		strayListPanels = requireNonNullElse(strayListPanels, new HashMap<>());
+		strayTheme = clamp(strayTheme, 0, 5);
+		strayCorners = clamp(strayCorners, 0, 2);
+		strayDensity = clamp(strayDensity, 0, 2);
+		if (!json.has("featureTogglesOffV1")) {
+			boxOutline = false;
+			throughWalls = false;
+			matchSkyToWorld = false;
+			uiAnimations = false;
+			spotifyEnabled = false;
+			titaniumEspThroughWalls = false;
+			chestEspTracers = false;
+			chestEspThroughWalls = false;
+			loadoutsOpenAnim = false;
+			profileViewerEnabled = false;
+			autoClickerBlockBreaker = false;
+			autoClickerTerminatorOnly = false;
+			autoClickerEnableLeftClick = false;
+			autoClickerEnableRightClick = false;
+			autoExperimentsAutoClose = false;
+			playerFillThroughWalls = false;
+			playerFillMobs = false;
+			inventoryHudHotbar = false;
+			inventoryHudArmor = false;
+			inventoryHudCount = false;
+			hudScoreboard = false;
+			starMobBats = false;
+			starMobThroughWalls = false;
+			mobGlowThroughWalls = false;
+			featureTogglesOffV1 = true;
+		}
+
+		normalizeNametagEsp();
+		mobGlowIds = requireNonNullElse(mobGlowIds, new ArrayList<>());
+		if (mobGlowIds.isEmpty() && !blank(mobGlowId)) {
+			mobGlowIds.add(mobGlowId);
+		}
+		normalizeMobGlowIds();
+		mobGlowRadius = positive(mobGlowRadius, GlowBlurRadius.DEFAULT, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
+		mobGlowOpacity = positive(mobGlowOpacity, 0.58f, 0.15f, 0.90f);
+		mobGlowRgb = rgb(mobGlowRgb, 0x2FB5FF);
+		starMobRadius = positive(starMobRadius, GlowBlurRadius.DEFAULT, GlowBlurRadius.MIN, GlowBlurRadius.MAX);
+		starMobOpacity = positive(starMobOpacity, 0.58f, 0.15f, 0.90f);
+		starMobRgb = rgb(starMobRgb, 0xFFD84A);
+		blockOutlineOpacity = positive(blockOutlineOpacity, 0.58f, 0.15f, 0.90f);
+		blockOutlineRgb = rgb(blockOutlineRgb, 0x2FB5FF);
+		gemstoneEspRange = positive(gemstoneEspRange, 32, 8, 64);
+		gemstoneEspGems &= 0xFFF;
+		if (!json.has("miningEspHaze")) {
+			// The old default look; a style that was picked stays.
+			gemstoneEspStyle = gemstoneEspStyle == 0 ? 3 : gemstoneEspStyle;
+			titaniumEspStyle = titaniumEspStyle == 0 ? 3 : titaniumEspStyle;
+		}
+		gemstoneEspOpacity = clamp(gemstoneEspOpacity, 0.05f, 0.9f);
+		titaniumEspRange = positive(titaniumEspRange, 48, 24, 80);
+		titaniumEspRgb = rgb(titaniumEspRgb, 0xE8ECF2);
+		titaniumEspOpacity = clamp(titaniumEspOpacity, 0.08f, 0.85f);
+		commandRingsRgb = notBlack(commandRingsRgb, 0x2FB5FF);
+		commandKeys = requireNonNullElse(commandKeys, new ArrayList<>());
+		freecamSpeed = positive(freecamSpeed, 1.0f, 0.05f, 8.0f);
+		freecamKey = orUnbound(freecamKey);
+		editorKey = orUnbound(editorKey);
+		editorPalette = requireNonNullElse(editorPalette, new ArrayList<>());
+		editorBrush = clamp(editorBrush, 0, 8);
+		CommandShortcuts.normalize(this);
+		VisualWords.normalize(this);
+		chestEspRgb = rgb(chestEspRgb, 0xF4C14E);
+		chestEspOpacity = clamp(chestEspOpacity, 0.08f, 0.85f);
+		itemSkins = requireNonNullElse(itemSkins, new ArrayList<>());
+		rawmatsItemId = requireNonNullElse(rawmatsItemId, "");
+		rawmatsCount = clampRawmatsCount(rawmatsCount);
+		rawmatsMade = Math.clamp(rawmatsMade, 0L, rawmatsCount);
+		musicHudLayout = normalizeMusicLayout(musicHudLayout);
+		musicApiToken = requireNonNullElse(musicApiToken, "");
+		if (!json.has("musicChatOffDefault")) {
+			musicChatAnnounce = false;
+			musicChatOffDefault = true;
+		}
+		spotifyRefreshToken = requireNonNullElse(spotifyRefreshToken, "");
+		spotifyAccessToken = requireNonNullElse(spotifyAccessToken, "");
+		uiFont = "Minecraft";
+		if (!json.has("superpairsSkipBooks")) {
+			superpairsSkipBooks = false;
+			superpairsSkipTitanic = false;
+			superpairsSkipXp = false;
+			superpairsSkipBottles = false;
+		}
+		autoClickerCps = clamp(autoClickerCps, 3.0f, 15.0f);
+		autoClickerLeftCps = clamp(autoClickerLeftCps, 3.0f, 15.0f);
+		autoClickerRightCps = clamp(autoClickerRightCps, 3.0f, 15.0f);
+		autoClickerLeftKey = orUnbound(autoClickerLeftKey);
+		autoClickerRightKey = orUnbound(autoClickerRightKey);
+		openGuiKey = blank(openGuiKey) ? "key.keyboard.right.shift" : openGuiKey;
+		openLoadoutsKey = orUnbound(openLoadoutsKey);
+		loadoutSwapKey = orUnbound(loadoutSwapKey);
+		// Custom GUI became a setting: the module is on for anyone who used the menu or the swap key.
+		if (!json.has("loadoutsEnabled")) {
+			loadoutsEnabled = json.has("loadoutsMenuEnabled") && loadoutsMenuEnabled
+				|| !"key.keyboard.unknown".equals(loadoutSwapKey);
+		}
+		if (!json.has("wardrobeEnabled")) {
+			wardrobeEnabled = json.has("wardrobeMenuEnabled") && wardrobeMenuEnabled;
+		}
+		emptyVacuumKey = orUnbound(emptyVacuumKey);
+		pestPlotKey = orUnbound(pestPlotKey);
+		dianaWarpKey = orUnbound(dianaWarpKey);
+		dianaWarps = requireNonNullElse(dianaWarps, new ArrayList<>(List.of("wizard", "da", "castle")));
+		emptyVacuumDelay = clamp(emptyVacuumDelay, 1, 10);
+		loadoutSwapSlotA = clampLoadoutSwapSlot(loadoutSwapSlotA);
+		loadoutSwapSlotB = clampLoadoutSwapSlot(loadoutSwapSlotB);
+		loadoutSwapSlotC = clampLoadoutSwapSlot(loadoutSwapSlotC);
+		// Space roof's first default (95%) let the brick edges show through the sky.
+		if (spaceRoofOpacity == 0.95f) {
+			spaceRoofOpacity = 1f;
+		}
+		loadoutSwapCursor = Math.max(0, loadoutSwapCursor);
+		openWardrobeKey = orUnbound(openWardrobeKey);
+		openProfileKey = orUnbound(openProfileKey);
+		pastSalesKey = pastSalesKey == null || pastSalesKey.isBlank() ? "key.keyboard.h" : pastSalesKey;
+		chatPeekKey = orUnbound(chatPeekKey);
+		menuSlotKeys = normalizeMenuSlotKeys(menuSlotKeys);
+		// The Stray menu is gone: the click GUI is the menu.
+		clickGui = true;
+		theme = "signature";
+		clickGuiStyle = theme;
+		watermarkStyle = theme;
+		uidDpi = clamp(uidDpi, 0, 5);
+		pinnedFeatures = requireNonNullElse(pinnedFeatures, new ArrayList<>());
+		noCursorResetTimeout = Math.round(clamp(noCursorResetTimeout, 0, 1000) / 10f) * 10;
+		pipFps = pipFps < 30 ? 60 : Math.min(60, pipFps);
+		pipOpacity = clamp(pipOpacity, 0.25f, 1f);
+		pipWindowId = requireNonNullElse(pipWindowId, "");
+		pipWindowTitle = requireNonNullElse(pipWindowTitle, "");
+		if (!json.has("powderMiningEnabled")) {
+			powderMiningEnabled = chestEspEnabled;
+		}
+		autoClickerLeftWhitelist = requireNonNullElse(autoClickerLeftWhitelist, new ArrayList<>());
+		autoClickerRightWhitelist = requireNonNullElse(autoClickerRightWhitelist, new ArrayList<>());
+		autoExperimentsClickDelay = clamp(autoExperimentsClickDelay, 100, 1000);
+		autoExperimentsDelayVariety = clamp(autoExperimentsDelayVariety, 0, 1000);
+		autoExperimentsSerumCount = clamp(autoExperimentsSerumCount, 0, 3);
+		signatureAccent = notBlack(signatureAccent, 0xFF6A3D);
+		monochromeBlocks = requireNonNullElse(monochromeBlocks, new ArrayList<>());
+		heldItemShaderFill = clamp(heldItemShaderFill, 0.08f, 0.85f);
+		heldItemShaderOutline = clamp(heldItemShaderOutline, 0.15f, 1.50f);
+		heldItemShaderSmoke = clamp(heldItemShaderSmoke, 0.10f, 1.50f);
+		heldItemShaderStyle = normalizeHeldItemShaderStyle(heldItemShaderStyle);
+		heldItemShaderRgb = rgb(heldItemShaderRgb, 0x4FD6EA);
+		heldItemShaderOutlineRgb = rgb(json.has("heldItemShaderOutlineRgb") ? heldItemShaderOutlineRgb : 0, liftedOutlineRgb(heldItemShaderRgb));
+		playerFillRgb = rgb(json.has("playerFillRgb") ? playerFillRgb : 0, heldItemShaderRgb);
+		playerFillOutlineRgb = rgb(json.has("playerFillOutlineRgb") ? playerFillOutlineRgb : 0, liftedOutlineRgb(playerFillRgb));
+		playerFillFill = json.has("playerFillFill")
+			? clamp(playerFillFill, 0.08f, 0.85f)
+			: heldItemShaderFill;
+		playerFillOutline = json.has("playerFillOutline")
+			? clamp(playerFillOutline, 0.15f, 1.50f)
+			: heldItemShaderOutline;
+		playerFillSmoke = json.has("playerFillSmoke")
+			? clamp(playerFillSmoke, 0.10f, 1.50f)
+			: heldItemShaderSmoke;
+		playerFillStyle = json.has("playerFillStyle")
+			? normalizeHeldItemShaderStyle(playerFillStyle)
+			: heldItemShaderStyle;
+		musicApiPort = musicApiPort < 0 || musicApiPort > 65535
+			? 0
+			: musicApiPort;
+		menuTab = normalizeMenuTab(menuTab);
+		inventoryHudAnchor = normalizeInventoryHudAnchor(inventoryHudAnchor);
+		inventoryHudScale = clampHudScale(inventoryHudScale);
+		hudWatermarkScale = clampHudScale(hudWatermarkScale);
+		hudMusicScale = clampHudScale(hudMusicScale);
+		hudPipScale = clampHudScale(hudPipScale);
+		hudRawmatsScale = clampHudScale(hudRawmatsScale);
+		hudMiningScale = clampHudScale(hudMiningScale);
+		hudComposterScale = clampHudScale(hudComposterScale);
+		hudCrystalMapScale = clampHudScale(hudCrystalMapScale);
+		composterSpeed = clamp(composterSpeed, 0, 25);
+		composterMultiDrop = clamp(composterMultiDrop, 0, 25);
+		composterFuelCap = clamp(composterFuelCap, 0, 25);
+		composterOrganicMatterCap = clamp(composterOrganicMatterCap, 0, 25);
+		composterCostReduction = clamp(composterCostReduction, 0, 25);
+		composterMaxOrganic = Math.max(0L, composterMaxOrganic);
+		composterMaxFuel = Math.max(0L, composterMaxFuel);
+		farmingYawPitchScale = clampHudScale(farmingYawPitchScale);
+		autoDnaClickDelay = clamp(autoDnaClickDelay, 100, 1000);
+		autoDnaDelayVariety = clamp(autoDnaDelayVariety, 0, 1000);
+		autoExcavatorDelay = clamp(autoExcavatorDelay, 100, 1000);
+		autoExcavatorVariety = clamp(autoExcavatorVariety, 0, 1000);
+		autoExcavatorReopen = clamp(autoExcavatorReopen, 300, 3000);
+		pestLoadoutLead = clamp(pestLoadoutLead, 0, 30);
+		int spawnSwap = !json.has("pestLoadoutAt") || blank(pestLoadoutAt) ? pestLoadoutLead : parsePestClock(pestLoadoutAt);
+		pestLoadoutAtSeconds = spawnSwap < 0 ? 3 : clamp(spawnSwap, 0, 600);
+		pestLoadoutAt = formatPestClock(pestLoadoutAtSeconds);
+		customTitles = requireNonNullElse(customTitles, new ArrayList<>());
+		if (customTitles.isEmpty() && !blank(customTitleTrigger) && !blank(customTitleText)) {
+			CustomTitleRule migrated = new CustomTitleRule();
+			migrated.trigger = customTitleTrigger;
+			migrated.title = customTitleText;
+			customTitles.add(migrated);
+		}
+		customTitleTrigger = "";
+		customTitleText = "";
+		CustomTitle.normalize(this);
+		boolean oldAlertSub = blank(pestCooldownAlertSub) || "2:00 left".equals(pestCooldownAlertSub);
+		if (blank(pestCooldownAlert) || oldAlertSub && "Pest cooldown".equals(pestCooldownAlert)) {
+			pestCooldownAlert = "Swap armor";
+		}
+		if (oldAlertSub) {
+			pestCooldownAlertSub = "5s left";
+		}
+		pestEspRgb = rgb(pestEspRgb, 0xB62F00);
+		pestEspOpacity = clamp(pestEspOpacity, 0.08f, 0.85f);
+		for (Field field : StrayConfig.class.getFields()) {
+			if (field.getType() == HudSlot.class) {
+				try {
+					field.set(this, hudSlot((HudSlot) field.get(this)));
+				} catch (IllegalAccessException exception) {
+					throw new IllegalStateException(exception);
+				}
+			}
+		}
+		hudFont = clamp(hudFont, 0, 1);
+		trajectoriesHazeBlur = clamp(trajectoriesHazeBlur, 0f, 1f);
+		trajectoriesHazeAmount = clamp(trajectoriesHazeAmount, 0f, 1f);
+		trajectoriesWidth = clamp(trajectoriesWidth, 0f, 8f);
+		doorEspBlur = clamp(doorEspBlur, 0f, 1f);
+		doorEspTint = clamp(doorEspTint, 0f, 1f);
+		doorEspHaze = clamp(doorEspHaze, 0f, 1f);
+		secretWaypointHaze = clamp(secretWaypointHaze, 0f, 1f);
+		doorEspWidth = clamp(doorEspWidth, 0f, 8f);
+		secretWaypointBlur = clamp(secretWaypointBlur, 0f, 1f);
+		secretWaypointTint = clamp(secretWaypointTint, 0f, 1f);
+		secretWaypointWidth = clamp(secretWaypointWidth, 0f, 8f);
+		hudNoGlow = requireNonNullElse(hudNoGlow, new ArrayList<>());
+		hudGlowMode = clamp(hudGlowMode, 0, HudGlow.COLORS.length - 1);
+		hudGlowSize = clamp(hudGlowSize, HudGlow.MIN_SIZE, HudGlow.MAX_SIZE);
+		hudGlowStrength = clamp(hudGlowStrength, 0.05f, 1f);
+		hudGlowSpeed = clamp(hudGlowSpeed, 0.25f, 3f);
+		crosshairDesign = requireNonNullElse(crosshairDesign, "");
+		crosshairScale = clamp(crosshairScale, 1, Crosshair.MAX_SCALE);
+		crosshairOutline = clamp(crosshairOutline, 0, Crosshair.MAX_OUTLINE);
+		crosshairOpacity = clamp(crosshairOpacity, 0.05f, 1f);
+		playerHudSlots = requireNonNullElse(playerHudSlots, new HashMap<>());
+		playerHudSlots.replaceAll((stat, slot) -> hudSlot(slot));
+		scoreboardStyle = clamp(scoreboardStyle, 0, 1);
+		scoreboardStripTeam = clamp(scoreboardStripTeam, 0, 2);
+		collectionTracked = requireNonNullElse(collectionTracked, "");
+		corpseProfitData = requireNonNullElse(corpseProfitData, new HashMap<>());
+		corpseProfitData.values().removeIf(totals -> totals == null || totals.items == null);
+		marketRecentAuction = requireNonNullElse(marketRecentAuction, new ArrayList<>());
+		marketRecentBazaar = requireNonNullElse(marketRecentBazaar, new ArrayList<>());
+		collectionTotals = requireNonNullElse(collectionTotals, new HashMap<>());
+		hotmPresets = requireNonNullElse(hotmPresets, new LinkedHashMap<>());
+		hotmPresets.values().removeIf(Objects::isNull);
+		if (hotmStats == null || hotmStats.length != 7) {
+			hotmStats = new double[] {-1, -1, -1, -1, -1, -1, -1};
+		}
+		if (!json.has("hotmHelper") && json.has("autoHotm")) {
+			hotmHelper = json.get("autoHotm").getAsBoolean();
+		}
+		storageNames = requireNonNullElse(storageNames, new LinkedHashMap<>());
+		pickaxeAbilityDurations = requireNonNullElse(pickaxeAbilityDurations, new LinkedHashMap<>());
+		pickaxeAbilityTicks = requireNonNullElse(pickaxeAbilityTicks, new LinkedHashMap<>());
+		positionAreas = requireNonNullElse(positionAreas, new ArrayList<>());
+		positionAreas.removeIf(Objects::isNull);
+		for (PositionAlerts.Area area : positionAreas) {
+			area.name = requireNonNullElse(area.name, "");
+			area.from = requireNonNullElse(area.from, "");
+			area.to = requireNonNullElse(area.to, "");
+			area.message = requireNonNullElse(area.message, "");
+		}
+		pinnedFeatures.replaceAll(name -> "Position alerts".equals(name) ? "Positions" : name);
+		p3StartLabel = requireNonNullElse(p3StartLabel, "");
+		if (!json.has("miningHuds")) {
+			// Mining HUDs became one module: on if any of them was on.
+			miningHuds = miningHudEnabled || scathaHudEnabled || forgeCraftHud || crystalHollowsMap;
+		}
+		if (!json.has("diana")) {
+			// The Sphinx solver moved into the Diana module.
+			diana = sphinxSolver;
+			sphinxSolver = true;
+		}
+		forgeCraftGoals = requireNonNullElse(forgeCraftGoals, new LinkedHashMap<>());
+		forgeReadyAt = requireNonNullElse(forgeReadyAt, new TreeMap<>());
+		miningFx = requireNonNullElse(miningFx, new FxConfig());
+		miningFx.clamp();
+		m4 = requireNonNullElse(m4, new M4Config());
+		if (!m4.enabledMigrated) {
+			// Before "M4 Features" each M4 feature was its own module: keep them running if any was on.
+			M4Config m = m4;
+			m.enabled = m.spiritBear || m.highlight || m.waypoints || m.timer || m.stun || m.overkill || m.titles || m.mobCounter
+				|| m.decoy || m.tac || m.hideMessages || m.extraStats || m.sounds || m.renderOptimizer || m.trajectories || m.rabbits;
+			m.enabledMigrated = true;
+		}
+		// Hand-edited values outside what the sliders allow would stall the clicks.
+		terminalFirstClickDelay = clamp(terminalFirstClickDelay, 0, 8);
+		terminalScale = clamp(terminalScale, 50, 200);
+		leapMenuWait = clamp(leapMenuWait, 0, 20);
+		terminalHighlightStyle = clamp(terminalHighlightStyle, 0, 1);
+		secretHitboxMode = clamp(secretHitboxMode, 0, 2);
+		secretHitboxLeverSize = clamp(secretHitboxLeverSize, 0.5f, 1f);
+		secretHitboxButtonSize = clamp(secretHitboxButtonSize, 0.375f, 1f);
+		etherwarpAimSpeed = clamp(etherwarpAimSpeed, 1, 100);
+		etherwarpAimRange = clamp(etherwarpAimRange, 0.5f, 180f);
+		etherwarpAimDelay = clamp(etherwarpAimDelay, 0, 300);
+		etherwarpAimRgb = notBlack(etherwarpAimRgb, 0xB57CFF);
+		etherwarpAimAlpha = clamp(etherwarpAimAlpha, 0, 255);
+		etherwarpAimSwapBackTicks = clamp(etherwarpAimSwapBackTicks, 1, 20);
+		etherwarpAimStyle = clamp(etherwarpAimStyle, 0, 3);
+		etherwarpAimNextAlpha = clamp(etherwarpAimNextAlpha, 0, 255);
+		etherwarpAimNextRgb = notBlack(etherwarpAimNextRgb, 0x52E08A);
+		alignTriggerbotDelay = clamp(alignTriggerbotDelay, 10, 400);
+		autoI4AttackSpeed = clamp(autoI4AttackSpeed, 0, 150);
+		autoI4AimSpeed = clamp(autoI4AimSpeed, 50, 200);
+		autoI4Overaim = clamp(autoI4Overaim, 0, 100);
+		autoI4ReactionMs = clamp(autoI4ReactionMs, 0, 400);
+		dungeonMapRoomInfo = Math.floorMod(dungeonMapRoomInfo, 5);
+		dungeonMapStyle = Math.floorMod(dungeonMapStyle, 2);
+		uidAnimMs = clamp(uidAnimMs, 0, 600);
+		dungeonMapPlayerNames = Math.floorMod(dungeonMapPlayerNames, 3);
+		dungeonMapTextScale = clamp(dungeonMapTextScale, 40, 150);
+		dungeonMapCheckmarkScale = clamp(dungeonMapCheckmarkScale, 30, 150);
+		dungeonMapDoorWidth = clamp(dungeonMapDoorWidth, 6, 10);
+		dungeonMapBorderWidth = clamp(dungeonMapBorderWidth, 0, 5);
+		dungeonMapUndiscoveredTint = clamp(dungeonMapUndiscoveredTint, 0, 100);
+		dungeonMapHeadScale = clamp(dungeonMapHeadScale, 30, 150);
+		dungeonMapNameScale = clamp(dungeonMapNameScale, 30, 150);
+		partyStatsMode = Math.clamp(partyStatsMode, 0, 2);
+		partyStatsSeconds = Math.clamp(partyStatsSeconds, 3, 30);
+		slayer = requireNonNullElse(slayer, new SlayerSettings());
+		shadowOpacity = clamp(shadowOpacity, 0.20f, 1f);
+		themePaneOpacity = positive(themePaneOpacity, 0.90f, 0.20f, 1f);
+		hudOpacity = positive(hudOpacity, 0.90f, 0.20f, 1f);
+		playerVisuals = requireNonNullElse(playerVisuals, new EntityVisuals());
+		mobVisuals = requireNonNullElse(mobVisuals, new EntityVisuals());
+		starVisuals = requireNonNullElse(starVisuals, starProfile());
+		if (!json.has("playerVisuals")) {
+			migrateLegacyVisuals();
+		} else if (!json.getAsJsonObject("playerVisuals").has("shaderEnabled")) {
+			migrateShaderVisuals();
+		}
+		witherVisuals = requireNonNullElse(witherVisuals, witherProfile());
+		JsonObject star = Json.object(json, "starVisuals");
+		if (star == null || !star.has("hazeEnabled")) {
+			migrateStarHaze(json);
+		}
+		clampVisuals();
+		syncLegacyVisuals();
 	}
 
 	/** Swaps in another config (a saved one being loaded) and writes it to stray.json. */
@@ -2664,7 +2206,7 @@ public final class StrayConfig {
 	 * off even in a config copied from the full build.
 	 */
 	void applyEdition() {
-		if (!dev.stray.Edition.LEGIT) {
+		if (!Edition.LEGIT) {
 			return;
 		}
 		throughWalls = false;
@@ -2710,13 +2252,13 @@ public final class StrayConfig {
 	public void save() {
 		if (SAVE_QUEUED.compareAndSet(false, true)) {
 			SAVER.schedule(() -> {
-				net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
+				Minecraft client = Minecraft.getInstance();
 				if (client == null) {
 					flushSave();
 				} else {
 					client.execute(StrayConfig::flushSave);
 				}
-			}, SAVE_DELAY_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+			}, SAVE_DELAY_MS, TimeUnit.MILLISECONDS);
 		}
 	}
 
@@ -2727,24 +2269,21 @@ public final class StrayConfig {
 		}
 	}
 
+	private void clampVisuals() {
+		for (EntityVisuals visuals : new EntityVisuals[] {playerVisuals, mobVisuals, starVisuals, witherVisuals}) {
+			if (visuals != null) {
+				visuals.clamp();
+			}
+		}
+	}
+
 	/** Writes the config file immediately on the calling thread. */
 	public void saveNow() {
 		SAVE_QUEUED.set(false);
 		try {
-			if (playerVisuals != null) {
-				playerVisuals.clamp();
-			}
-			if (mobVisuals != null) {
-				mobVisuals.clamp();
-			}
-			if (witherVisuals != null) {
-				witherVisuals.clamp();
-			}
-			if (starVisuals != null) {
-				starVisuals.clamp();
-			}
+			clampVisuals();
 			syncLegacyVisuals();
-			dev.stray.client.util.SafeFiles.write(PATH, GSON.toJson(this));
+			SafeFiles.write(PATH, GSON.toJson(this));
 		} catch (IOException exception) {
 			Stray.LOGGER.warn("Could not write stray.json", exception);
 		}
@@ -2779,17 +2318,9 @@ public final class StrayConfig {
 	}
 
 	public static long clampRawmatsCount(long count) {
-		if (count < 1L) {
-			return 1L;
-		}
-		return Math.min(count, 999_999L);
+		return Math.clamp(count, 1L, 999_999L);
 	}
 
-	private static String normalizeWatermarkStyle(String style) {
-		return normalizeTheme(style);
-	}
-
-	/** One of the looks (Minecraft, Modern = "panels", Skeet = "uid"); anything else, the removed Shadow and Expressive included, is Minecraft. */
 	public boolean fuelOn() {
 		return miningHuds && miningFuel;
 	}
@@ -2826,22 +2357,14 @@ public final class StrayConfig {
 		return miningHuds && crystalHollowsMap;
 	}
 
-	public static String normalizeTheme(String style) {
-		return "signature";
-	}
-
 	public static final String[] MUSIC_LAYOUTS = {"card", "compact", "poster", "dock", "bar"};
 	public static final String[] MUSIC_LAYOUT_LABELS = {"Card", "Compact", "Poster", "Dock", "Bar"};
-
-	public int musicLayoutIndexOf() {
-		return musicLayoutIndex();
-	}
 
 	public void setMusicLayout(String layout) {
 		musicHudLayout = normalizeMusicLayout(layout);
 	}
 
-	private int musicLayoutIndex() {
+	public int musicLayoutIndexOf() {
 		String current = normalizeMusicLayout(musicHudLayout);
 		for (int i = 0; i < MUSIC_LAYOUTS.length; i++) {
 			if (MUSIC_LAYOUTS[i].equals(current)) {
@@ -2852,25 +2375,13 @@ public final class StrayConfig {
 	}
 
 	public static String normalizeMusicLayout(String value) {
-		if (value == null) {
-			return "card";
-		}
-		String key = value.trim().toLowerCase(java.util.Locale.ROOT);
-		for (String layout : MUSIC_LAYOUTS) {
-			if (layout.equals(key)) {
-				return layout;
-			}
-		}
-		if ("stacked".equals(key) || "cover".equals(key)) {
-			return "poster";
-		}
-		if ("thin".equals(key) || "banner".equals(key)) {
-			return "dock";
-		}
-		if ("mini".equals(key) || "small".equals(key)) {
-			return "compact";
-		}
-		return "card";
+		return switch (value == null ? "" : value.trim().toLowerCase(Locale.ROOT)) {
+			case "compact", "mini", "small" -> "compact";
+			case "poster", "stacked", "cover" -> "poster";
+			case "dock", "thin", "banner" -> "dock";
+			case "bar" -> "bar";
+			default -> "card";
+		};
 	}
 
 	public EntityVisuals visuals(EntityKind kind) {
@@ -2909,7 +2420,6 @@ public final class StrayConfig {
 			|| witherVisuals.shaderEnabled && witherVisuals.shaderSilhouette;
 	}
 
-
 	public static String normalizeHealthBarSide(String side) {
 		return "left".equalsIgnoreCase(side) ? "left" : "right";
 	}
@@ -2919,10 +2429,7 @@ public final class StrayConfig {
 			return "stray";
 		}
 		String key = style.trim().toLowerCase();
-		if (key.equals("csgo") || key.equals("cs") || key.equals("source")) {
-			return "csgo";
-		}
-		return "stray";
+		return key.equals("csgo") || key.equals("cs") || key.equals("source") ? "csgo" : "stray";
 	}
 
 	public enum MotionBlurAlgorithm {
@@ -2933,6 +2440,7 @@ public final class StrayConfig {
 		ACCUMULATION_MIX
 	}
 
+	/** In the order of {@link MotionBlurAlgorithm}. */
 	private static final String[] MOTION_BLUR_IDS = {
 		"velocity", "blend", "hybrid", "accum_max", "accum_mix"
 	};
@@ -2960,25 +2468,11 @@ public final class StrayConfig {
 	}
 
 	public void cycleMotionBlurAlgorithm() {
-		int index = 0;
-		String current = normalizeMotionBlurAlgorithm(motionBlurAlgorithm);
-		for (int i = 0; i < MOTION_BLUR_IDS.length; i++) {
-			if (MOTION_BLUR_IDS[i].equals(current)) {
-				index = i;
-				break;
-			}
-		}
-		motionBlurAlgorithm = MOTION_BLUR_IDS[(index + 1) % MOTION_BLUR_IDS.length];
+		motionBlurAlgorithm = MOTION_BLUR_IDS[(motionBlurAlgorithm().ordinal() + 1) % MOTION_BLUR_IDS.length];
 	}
 
 	public String motionBlurAlgorithmLabel() {
-		String current = normalizeMotionBlurAlgorithm(motionBlurAlgorithm);
-		for (int i = 0; i < MOTION_BLUR_IDS.length; i++) {
-			if (MOTION_BLUR_IDS[i].equals(current)) {
-				return MOTION_BLUR_LABELS[i];
-			}
-		}
-		return MOTION_BLUR_LABELS[0];
+		return MOTION_BLUR_LABELS[motionBlurAlgorithm().ordinal()];
 	}
 
 	public static String normalizeMotionBlurAlgorithm(String value) {
@@ -2994,6 +2488,9 @@ public final class StrayConfig {
 		};
 	}
 
+	private static final String[] SHADER_STYLES = {"smoke", "stars", "portal", "galaxy"};
+	private static final String[] SHADER_STYLE_LABELS = {"Smoke", "Stars", "Portal", "Galaxy"};
+
 	public void cycleHeldItemShaderStyle() {
 		heldItemShaderStyle = nextShaderStyle(heldItemShaderStyle);
 	}
@@ -3007,21 +2504,11 @@ public final class StrayConfig {
 	}
 
 	public static String nextShaderStyle(String style) {
-		return switch (normalizeHeldItemShaderStyle(style)) {
-			case "stars" -> "portal";
-			case "portal" -> "galaxy";
-			case "galaxy" -> "smoke";
-			default -> "stars";
-		};
+		return SHADER_STYLES[((int) shaderStyleIndex(style) + 1) % SHADER_STYLES.length];
 	}
 
 	public static String shaderStyleLabel(String style) {
-		return switch (normalizeHeldItemShaderStyle(style)) {
-			case "stars" -> "Stars";
-			case "portal" -> "Portal";
-			case "galaxy" -> "Galaxy";
-			default -> "Smoke";
-		};
+		return SHADER_STYLE_LABELS[(int) shaderStyleIndex(style)];
 	}
 
 	public static float shaderStyleIndex(String style) {
@@ -3037,7 +2524,7 @@ public final class StrayConfig {
 		if (style == null) {
 			return "smoke";
 		}
-		return switch (style.toLowerCase(java.util.Locale.ROOT)) {
+		return switch (style.toLowerCase(Locale.ROOT)) {
 			case "stars", "star", "starry", "sky" -> "stars";
 			case "portal", "end", "end_portal", "endportal", "end portal" -> "portal";
 			case "galaxy", "milky", "milkyway", "milky way", "blackhole", "black hole" -> "galaxy";
@@ -3089,10 +2576,7 @@ public final class StrayConfig {
 	/** Seconds left on the pest cooldown when Auto loadout equips the spawn set. */
 	public int spawnSwapSeconds() {
 		int parsed = parsePestClock(pestLoadoutAt);
-		if (parsed >= 0) {
-			return clamp(parsed, 0, 600);
-		}
-		return clamp(pestLoadoutAtSeconds, 0, 600);
+		return clamp(parsed >= 0 ? parsed : pestLoadoutAtSeconds, 0, 600);
 	}
 
 	/** {@code 2:48} or a plain number of seconds. {@code -1} when the text is incomplete. */
@@ -3101,37 +2585,18 @@ public final class StrayConfig {
 			return -1;
 		}
 		String trimmed = text.trim();
-		if (trimmed.isEmpty()) {
-			return -1;
-		}
 		int colon = trimmed.indexOf(':');
-		try {
-			if (colon < 0) {
-				int seconds = pestNumber(trimmed);
-				return seconds < 0 ? -1 : seconds;
-			}
-			if (trimmed.indexOf(':', colon + 1) >= 0) {
-				return -1;
-			}
-			String minutesText = trimmed.substring(0, colon);
-			String secondsText = trimmed.substring(colon + 1);
-			if (minutesText.isEmpty() || secondsText.isEmpty()) {
-				return -1;
-			}
-			int minutes = pestNumber(minutesText);
-			int seconds = pestNumber(secondsText);
-			if (minutes < 0 || seconds < 0 || seconds >= 60) {
-				return -1;
-			}
-			return minutes * 60 + seconds;
-		} catch (NumberFormatException ignored) {
-			return -1;
+		if (colon < 0) {
+			return pestNumber(trimmed);
 		}
+		int minutes = pestNumber(trimmed.substring(0, colon));
+		int seconds = pestNumber(trimmed.substring(colon + 1));
+		return minutes < 0 || seconds < 0 || seconds >= 60 ? -1 : minutes * 60 + seconds;
 	}
 
 	/** A number of the clock, which can be a sum; -1 when it isn't complete. */
 	private static int pestNumber(String text) {
-		return (int) Math.max(-1, Math.min(6000, dev.stray.client.util.MathText.whole(text, false, -1)));
+		return (int) Math.max(-1, Math.min(6000, MathText.whole(text, false, -1)));
 	}
 
 	public static String formatPestClock(int totalSeconds) {
@@ -3141,11 +2606,9 @@ public final class StrayConfig {
 
 	public void commitPestLoadoutAt() {
 		int parsed = parsePestClock(pestLoadoutAt);
-		if (parsed < 0) {
-			pestLoadoutAt = formatPestClock(pestLoadoutAtSeconds);
-			return;
+		if (parsed >= 0) {
+			pestLoadoutAtSeconds = clamp(parsed, 0, 600);
 		}
-		pestLoadoutAtSeconds = clamp(parsed, 0, 600);
 		pestLoadoutAt = formatPestClock(pestLoadoutAtSeconds);
 	}
 
@@ -3174,7 +2637,7 @@ public final class StrayConfig {
 			return keys;
 		}
 		for (int i = 0; i < keys.length && i < raw.length; i++) {
-			if (raw[i] != null && !raw[i].isBlank()) {
+			if (!blank(raw[i])) {
 				keys[i] = raw[i].trim();
 			}
 		}
@@ -3183,18 +2646,14 @@ public final class StrayConfig {
 
 	public String menuSlotKey(int index) {
 		String[] keys = normalizeMenuSlotKeys(menuSlotKeys);
-		if (index < 0 || index >= keys.length) {
-			return "key.keyboard.unknown";
-		}
-		return keys[index];
+		return index < 0 || index >= keys.length ? "key.keyboard.unknown" : keys[index];
 	}
 
 	public void setMenuSlotKey(int index, String name) {
 		menuSlotKeys = normalizeMenuSlotKeys(menuSlotKeys);
-		if (index < 0 || index >= menuSlotKeys.length) {
-			return;
+		if (index >= 0 && index < menuSlotKeys.length) {
+			menuSlotKeys[index] = orUnbound(name);
 		}
-		menuSlotKeys[index] = name == null || name.isBlank() ? "key.keyboard.unknown" : name;
 	}
 
 	public static String normalizeWorldTintMode(String mode) {
@@ -3202,12 +2661,7 @@ public final class StrayConfig {
 	}
 
 	public static String normalizeMenuTab(String tab) {
-		if (tab == null || tab.isBlank()) {
-			return "WORLD";
-		}
-		String name = tab.trim().toUpperCase(java.util.Locale.ROOT);
-		return switch (name) {
-			case "WORLD", "ATMOSPHERE", "SKY", "TINT" -> "WORLD";
+		return switch (tab == null ? "" : tab.trim().toUpperCase(Locale.ROOT)) {
 			case "CAMERA", "VIEW", "FOG", "MOTION" -> "CAMERA";
 			case "AMBIENCE", "WEATHER", "TIME", "RAIN", "SNOW", "THUNDER", "PRECIPITATION" -> "AMBIENCE";
 			case "COMBAT", "HITSOUND", "ASSIST", "TRIGGERBOT", "AUTOCLICKER" -> "COMBAT";
@@ -3235,21 +2689,16 @@ public final class StrayConfig {
 	}
 
 	public static int liftedOutlineRgb(int fillRgb) {
-		int rgb = fillRgb & 0xFFFFFF;
-		int r = (rgb >> 16) & 0xFF;
-		int g = (rgb >> 8) & 0xFF;
-		int b = rgb & 0xFF;
-		r = Math.min(255, r + Math.round((255 - r) * 0.62f));
-		g = Math.min(255, g + Math.round((255 - g) * 0.62f));
-		b = Math.min(255, b + Math.round((255 - b) * 0.62f));
-		return (r << 16) | (g << 8) | b;
+		int lifted = 0;
+		for (int shift = 16; shift >= 0; shift -= 8) {
+			int channel = (fillRgb >> shift) & 0xFF;
+			lifted |= (channel + Math.round((255 - channel) * 0.62f)) << shift;
+		}
+		return lifted;
 	}
 
 	public static float clampHudScale(float value) {
-		if (value <= 0f) {
-			return 1.0f;
-		}
-		return clamp(value, 0.50f, 2.00f);
+		return positive(value, 1.0f, 0.50f, 2.00f);
 	}
 
 	public static HudSlot hudSlot(HudSlot slot) {
@@ -3289,14 +2738,35 @@ public final class StrayConfig {
 		return Math.max(min, Math.min(max, value));
 	}
 
-	private static String blankKey(String value, String fallback) {
-		return value == null || value.isBlank() ? fallback : value;
+	private static boolean blank(String value) {
+		return value == null || value.isBlank();
+	}
+
+	private static String orUnbound(String key) {
+		return blank(key) ? "key.keyboard.unknown" : key;
+	}
+
+	/** The colour without alpha; black, which stands for "never set", becomes {@code fallback}. */
+	static int rgb(int color, int fallback) {
+		return notBlack(color & 0xFFFFFF, fallback);
+	}
+
+	private static int notBlack(int color, int fallback) {
+		return (color & 0xFFFFFF) == 0 ? fallback : color;
+	}
+
+	/** The clamped value; one that isn't above 0 becomes {@code fallback}. */
+	static int positive(int value, int fallback, int min, int max) {
+		return clamp(value <= 0 ? fallback : value, min, max);
+	}
+
+	static float positive(float value, float fallback, float min, float max) {
+		return clamp(value <= 0f ? fallback : value, min, max);
 	}
 
 	public static float clamp(float value, float min, float max) {
 		return Math.max(min, Math.min(max, value));
 	}
-
 
 	public static final class HudSlot {
 		public float x = -1f;

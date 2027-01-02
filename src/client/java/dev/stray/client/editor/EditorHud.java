@@ -9,6 +9,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -27,14 +28,13 @@ public final class EditorHud {
 			return;
 		}
 		Font font = client.font;
-		int width = graphics.guiWidth();
-		int height = graphics.guiHeight();
 		if (!WorldEditor.active()) {
 			if (Freecam.active()) {
-				String text = "Freecam · " + String.format(Locale.ROOT, "%.2f", Freecam.speed()) + " · scroll changes speed";
+				String text = String.format(Locale.ROOT, "Freecam · %.2f · scroll changes speed", Freecam.speed());
 				float w = GuiDraw.smallWidth(font, text) + 14;
-				ClickLook.outside(graphics, (width - w) / 2f, 6, w, 14, 6, Theme.HUD_WINDOW, Theme.HUD_LINE);
-				EditorScreen.line(graphics, font, MenuFont.shadowSmall(text), (width - w) / 2f + 7, 6, 14, Theme.MUTED);
+				float x = (graphics.guiWidth() - w) / 2f;
+				ClickLook.outside(graphics, x, 6, w, 14, 6, Theme.HUD_WINDOW, Theme.HUD_LINE);
+				EditorScreen.line(graphics, font, MenuFont.shadowSmall(text), x + 7, 6, 14, Theme.MUTED);
 			}
 			return;
 		}
@@ -47,23 +47,11 @@ public final class EditorHud {
 
 	/** Item shown for a block (buckets for fluids, a barrier for "air"). */
 	public static ItemStack icon(BlockState state) {
-		if (state == null || state.isAir()) {
-			return new ItemStack(Items.BARRIER);
-		}
-		if (state.is(Blocks.WATER)) {
-			return new ItemStack(Items.WATER_BUCKET);
-		}
-		if (state.is(Blocks.LAVA)) {
-			return new ItemStack(Items.LAVA_BUCKET);
-		}
-		var item = state.getBlock().asItem();
-		return item == Items.AIR ? new ItemStack(Items.BARRIER) : new ItemStack(item);
+		Item item = state.is(Blocks.WATER) ? Items.WATER_BUCKET : state.is(Blocks.LAVA) ? Items.LAVA_BUCKET : state.getBlock().asItem();
+		return new ItemStack(item == Items.AIR ? Items.BARRIER : item);
 	}
 
 	public static String label(BlockState state) {
-		if (state == null || state.isAir()) {
-			return "Air (eraser)";
-		}
-		return WorldEditor.name(state);
+		return state.isAir() ? "Air (eraser)" : WorldEditor.name(state);
 	}
 }

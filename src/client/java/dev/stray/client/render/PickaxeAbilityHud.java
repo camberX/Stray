@@ -2,7 +2,7 @@ package dev.stray.client.render;
 
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.mining.MiningTracker;
-import dev.stray.client.ui.Theme;
+import dev.stray.client.ui.MenuFont;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -24,7 +24,7 @@ public final class PickaxeAbilityHud {
 	/** Always room for {@code 00,00}, so the box stays put when the number drops below 10. */
 	public static float width() {
 		// Without the gap after the last digit, plus the background's margins.
-		return Minecraft.getInstance().font.width(dev.stray.client.ui.MenuFont.hudText("00,00")) - 1 + height() - HEIGHT;
+		return Minecraft.getInstance().font.width(MenuFont.hudText("00,00")) - 1 + height() - HEIGHT;
 	}
 
 	public static float height() {
@@ -32,9 +32,8 @@ public final class PickaxeAbilityHud {
 	}
 
 	public static void extract(GuiGraphicsExtractor graphics) {
-		Minecraft client = Minecraft.getInstance();
 		StrayConfig config = StrayConfig.get();
-		if (client.player == null || client.gui.hud.isHidden() || !config.pickaxeAbilityOn()) {
+		if (HudLayout.hudOff() || !config.pickaxeAbilityOn()) {
 			return;
 		}
 		MiningTracker.Active active = MiningTracker.active();
@@ -46,17 +45,13 @@ public final class PickaxeAbilityHud {
 			}
 			left = 257;
 		}
-		String text = format(left);
-		Font font = client.font;
+		String text = String.format(Locale.ROOT, "%d,%02d", left / 20, left % 20 * 5);
+		Font font = Minecraft.getInstance().font;
 		HudLayout.apply(graphics, font, HudLayout.Id.PICKAXE_ABILITY, () -> {
-			HudChrome.panel(graphics, 0, 0, width(), height(), 4, Theme.WINDOW, Theme.LINE);
+			HudChrome.panel(graphics, 0, 0, width(), height());
 			// Measured with every digit as 0, so a font with uneven digits doesn't make it wobble.
-			float x = (width() - font.width(dev.stray.client.ui.MenuFont.hudText(Text.zeroDigits(text))) + 1) / 2f;
-			GuiDraw.text(graphics, font, dev.stray.client.ui.MenuFont.hudText(text), x, (height() - HEIGHT) / 2f, config.mineColorWorking, false);
+			float x = (width() - font.width(MenuFont.hudText(Text.zeroDigits(text))) + 1) / 2f;
+			GuiDraw.text(graphics, font, MenuFont.hudText(text), x, (height() - HEIGHT) / 2f, config.mineColorWorking, false);
 		});
-	}
-
-	private static String format(int ticks) {
-		return String.format(Locale.ROOT, "%d,%02d", ticks / 20, ticks % 20 * 5);
 	}
 }

@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Commissions and HOTM XP per hour for the mining HUD, laid out like SBO's tracker (count, rate,
@@ -85,11 +87,9 @@ public final class CommissionRates {
 		}
 		// Progress moving on the HUD (tab list or titanium) is activity.
 		if (client.player.tickCount % 10 == 0 && MiningTracker.inMiningIsland()) {
-			StringBuilder key = new StringBuilder();
-			for (MiningTracker.Commission commission : MiningTracker.snapshot().commissions()) {
-				key.append(commission.name()).append('=').append(commission.progress()).append(';');
-			}
-			String progress = key.toString();
+			String progress = MiningTracker.snapshot().commissions().stream()
+				.map(commission -> commission.name() + "=" + commission.progress() + ";")
+				.collect(Collectors.joining());
 			if (!progress.equals(lastProgress)) {
 				if (!lastProgress.isEmpty() && !progress.isEmpty()) {
 					active();
@@ -98,7 +98,7 @@ public final class CommissionRates {
 			}
 		}
 		// Claims: a completed commission in the menu that isn't completed any more.
-		AbstractContainerScreen<?> screen = client.gui.screen() instanceof AbstractContainerScreen<?> s && Commissions.isMenu(s) ? s : null;
+		AbstractContainerScreen<?> screen = Commissions.openMenu(client);
 		if (screen == null) {
 			ready.clear();
 			readyMenu = null;
@@ -130,11 +130,7 @@ public final class CommissionRates {
 		for (String line : lore) {
 			Matcher m = XP.matcher(line);
 			if (m.find()) {
-				try {
-					return Long.parseLong(m.group(1).replace(",", ""));
-				} catch (NumberFormatException ignored) {
-					return 0L;
-				}
+				return Text.count(m.group(1));
 			}
 		}
 		return 0L;

@@ -1,11 +1,11 @@
 package dev.stray.client.mining.fx;
 
+import dev.stray.Stray;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,7 +29,7 @@ public final class CustomTextures {
 	private CustomTextures() {}
 
 	public static final Path DIR = FabricLoader.getInstance().getConfigDir().resolve("stray").resolve("mining-fx").resolve("texturepacks");
-	public static final String[] EXTENSIONS = {"png", "jpg", "jpeg", "gif", "bmp"};
+	private static final List<String> EXTENSIONS = List.of("png", "jpg", "jpeg", "gif", "bmp");
 
 	/** Every picture name a pack can use, with what it's for. */
 	public static final String[][] NAMES = buildNames();
@@ -45,7 +45,7 @@ public final class CustomTextures {
 		return n.toArray(String[][]::new);
 	}
 
-	public record Pack(String name, Map<String, Path> files, List<String> unknown) {}
+	public record Pack(String name, Map<String, Path> files) {}
 
 	/** A picture as rows of same-colored pixel runs: {x0, x1 (exclusive), y, argb} each. */
 	public static final class Sprite {
@@ -82,30 +82,14 @@ public final class CustomTextures {
 	// ---------------------------------------------------------------- packs
 
 	public static void reload() {
-		try {
-			Files.createDirectories(DIR);
-			Path readme = DIR.resolve("README.txt");
-			if (!Files.exists(readme)) Files.writeString(readme, readme());
-		} catch (IOException e) {
-			dev.stray.Stray.LOGGER.warn("Could not create {}", DIR, e);
-		}
-		List<Pack> found = new ArrayList<>();
-		try (Stream<Path> dirs = Files.list(DIR)) {
-			for (Path d : dirs.filter(Files::isDirectory).sorted(Comparator.comparing(p -> p.getFileName().toString().toLowerCase(Locale.ROOT))).toList()) {
-				Pack p = scan(d);
-				if (!p.files().isEmpty() || !p.unknown().isEmpty()) found.add(p);
-			}
-		} catch (IOException e) {
-			dev.stray.Stray.LOGGER.warn("Could not read {}", DIR, e);
-		}
-		packs = List.copyOf(found);
+		packs = CustomSounds.readPacks(DIR, readme(), CustomTextures::scan);
 		CACHE.clear();
 		ERRORS.clear();
 	}
 
 	private static Pack scan(Path dir) throws IOException {
 		Map<String, Path> files = new LinkedHashMap<>();
-		List<String> unknown = new ArrayList<>();
+		boolean unknown = false;
 		try (Stream<Path> list = Files.list(dir)) {
 			for (Path f : list.filter(Files::isRegularFile).sorted().toList()) {
 				String file = f.getFileName().toString();
@@ -113,23 +97,17 @@ public final class CustomTextures {
 				if (dot <= 0) continue;
 				String base = file.substring(0, dot).toLowerCase(Locale.ROOT).trim();
 				String ext = file.substring(dot + 1).toLowerCase(Locale.ROOT);
-				boolean known = false;
-				if (List.of(EXTENSIONS).contains(ext)) {
-					for (String[] n : NAMES) {
-						if (n[0].equals(base)) {
-							files.putIfAbsent(base, f);
-							known = true;
-						}
-					}
+				if (EXTENSIONS.contains(ext) && Stream.of(NAMES).anyMatch(n -> n[0].equals(base))) {
+					files.putIfAbsent(base, f);
+				} else {
+					unknown |= !file.equalsIgnoreCase("readme.txt");
 				}
-				if (!known && !file.equalsIgnoreCase("readme.txt")) unknown.add(file);
 			}
 		}
-		return new Pack(dir.getFileName().toString(), files, unknown);
+		return files.isEmpty() && !unknown ? null : new Pack(dir.getFileName().toString(), files);
 	}
 
 	public static Pack find(String name) {
-		if (name == null || name.isEmpty()) return null;
 		for (Pack p : packs) if (p.name().equals(name)) return p;
 		return null;
 	}
@@ -147,12 +125,12 @@ public final class CustomTextures {
 
 	/** Gem sprite for a gemstone type: [0] = sprite, tinted = whether to tint it in the gem color. */
 	public static Sprite gem(String type) {
-		Sprite s = type == null ? null : sprite("gem_" + type.toLowerCase(Locale.ROOT));
+		Sprite s = sprite("gem_" + type.toLowerCase(Locale.ROOT));
 		return s != null ? s : sprite("gem");
 	}
 
 	public static boolean gemTinted(String type) {
-		return type == null || sprite("gem_" + type.toLowerCase(Locale.ROOT)) == null;
+		return sprite("gem_" + type.toLowerCase(Locale.ROOT)) == null;
 	}
 
 	private static Sprite sprite(String name) {
@@ -169,7 +147,7 @@ public final class CustomTextures {
 				CACHE.put(key, s);
 			} catch (Exception e) {
 				ERRORS.put(f, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-				dev.stray.Stray.LOGGER.warn("Mining effects: could not read picture {}: {}", f, e.toString());
+				Stray.LOGGER.warn("Mining effects: could not read picture {}: {}", f, e.toString());
 				return null;
 			}
 		}
@@ -291,19 +269,31 @@ public final class CustomTextures {
 		return (r << 16) | (g << 8) | bl;
 	}
 
-	public static String readme() {
-		StringBuilder sb = new StringBuilder();
-		sb.append("Stray mining effects - custom coin / gem pictures\n");
-		sb.append("=========================================\n\n");
-		sb.append("Make a folder in here (its name is the pack's name), put pictures in it, then pick the pack in\n");
-		sb.append("the Stray menu (Mining, Pristine procs). Press \"Reload packs\" after adding or changing files.\n\n");
-		sb.append("Supported: .png (best, keeps transparency), .jpg, .gif, .bmp.\n");
-		sb.append("Pictures are shrunk to small pixel art (Detail setting, 8-32 pixels), so simple, bold pictures\n");
-		sb.append("with a transparent background look best. Empty borders are cut off automatically.\n\n");
-		sb.append("File names:\n");
+	private static String readme() {
+		StringBuilder sb = new StringBuilder("""
+				Stray mining effects - custom coin / gem pictures
+				=========================================
+
+				Make a folder in here (its name is the pack's name), put pictures in it, then pick the pack in
+				the Stray menu (Mining, Pristine procs). Press "Reload packs" after adding or changing files.
+
+				Supported: .png (best, keeps transparency), .jpg, .gif, .bmp.
+				Pictures are shrunk to small pixel art (Detail setting, 8-32 pixels), so simple, bold pictures
+				with a transparent background look best. Empty borders are cut off automatically.
+
+				File names:
+				""");
 		for (String[] n : NAMES) sb.append(String.format(Locale.ROOT, "  %-16s %s%n", n[0], n[1]));
-		sb.append("\nAnything missing keeps the normal 3D coin / gem.\n\n");
-		sb.append("Example:\n  texturepacks/\n    Emerald Coins/\n      coin.png\n      gem.png\n      gem_ruby.png\n");
-		return sb.toString();
+		return sb.append("""
+
+				Anything missing keeps the normal 3D coin / gem.
+
+				Example:
+				  texturepacks/
+				    Emerald Coins/
+				      coin.png
+				      gem.png
+				      gem_ruby.png
+				""").toString();
 	}
 }

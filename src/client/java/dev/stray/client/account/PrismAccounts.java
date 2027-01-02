@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.stray.client.util.Json;
+import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 
 import java.io.Reader;
@@ -23,37 +25,34 @@ final class PrismAccounts {
 	}
 
 	static Path file(Minecraft client) {
-		List<Path> seen = new ArrayList<>();
-		if (client != null && client.gameDirectory != null) {
-			Path dir = client.gameDirectory.toPath().toAbsolutePath().normalize();
-			for (int i = 0; i < 8 && dir != null; i++) {
-				add(seen, dir.resolve("accounts.json"));
-				dir = dir.getParent();
-			}
+		List<Path> dirs = new ArrayList<>();
+		Path dir = client.gameDirectory.toPath().toAbsolutePath().normalize();
+		for (int i = 0; i < 8 && dir != null; i++) {
+			dirs.add(dir);
+			dir = dir.getParent();
 		}
+		List<Path> roots = new ArrayList<>();
 		String home = System.getProperty("user.home");
-		String appdata = System.getenv("APPDATA");
-		String local = System.getenv("LOCALAPPDATA");
-		String xdg = System.getenv("XDG_DATA_HOME");
-		for (String launcher : List.of("PrismLauncher", "prismlauncher", "PolyMC", "polymc", "MultiMC", "multimc")) {
-			if (home != null) {
-				add(seen, Path.of(home, ".local", "share", launcher, "accounts.json"));
-				add(seen, Path.of(home, "Library", "Application Support", launcher, "accounts.json"));
-				add(seen, Path.of(home, launcher, "accounts.json"));
-			}
-			if (xdg != null && !xdg.isBlank()) {
-				add(seen, Path.of(xdg, launcher, "accounts.json"));
-			}
-			if (appdata != null && !appdata.isBlank()) {
-				add(seen, Path.of(appdata, launcher, "accounts.json"));
-			}
-			if (local != null && !local.isBlank()) {
-				add(seen, Path.of(local, launcher, "accounts.json"));
+		if (home != null) {
+			roots.add(Path.of(home, ".local", "share"));
+			roots.add(Path.of(home, "Library", "Application Support"));
+			roots.add(Path.of(home));
+		}
+		for (String variable : List.of("XDG_DATA_HOME", "APPDATA", "LOCALAPPDATA")) {
+			String root = System.getenv(variable);
+			if (root != null && !root.isBlank()) {
+				roots.add(Path.of(root));
 			}
 		}
-		for (Path path : seen) {
-			if (Files.isRegularFile(path)) {
-				return path;
+		for (String launcher : List.of("PrismLauncher", "prismlauncher", "PolyMC", "polymc", "MultiMC", "multimc")) {
+			for (Path root : roots) {
+				dirs.add(root.resolve(launcher));
+			}
+		}
+		for (Path path : dirs) {
+			Path file = path.resolve("accounts.json").toAbsolutePath().normalize();
+			if (Files.isRegularFile(file)) {
+				return file;
 			}
 		}
 		return null;
@@ -61,17 +60,13 @@ final class PrismAccounts {
 
 	static List<Candidate> load(Path file) throws Exception {
 		try (Reader reader = Files.newBufferedReader(file)) {
-			JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
-			JsonArray list = root.getAsJsonArray("accounts");
-			if (list == null) {
-				return List.of();
-			}
+			JsonArray list = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("accounts");
 			List<Candidate> found = new ArrayList<>();
+			if (list == null) {
+				return found;
+			}
 			for (JsonElement element : list) {
-				if (!element.isJsonObject()) {
-					continue;
-				}
-				Candidate candidate = parse(element.getAsJsonObject());
+				Candidate candidate = element.isJsonObject() ? parse(element.getAsJsonObject()) : null;
 				if (candidate != null) {
 					found.add(candidate);
 				}
@@ -85,23 +80,15 @@ final class PrismAccounts {
 		if (type != null && !"MSA".equalsIgnoreCase(type)) {
 			return null;
 		}
-		JsonObject profile = json.has("profile") && json.get("profile").isJsonObject()
-			? json.getAsJsonObject("profile")
-			: null;
+		JsonObject profile = Json.object(json, "profile");
 		String name = profile == null ? "" : text(profile, "name");
 		UUID uuid = profile == null ? null : uuid(text(profile, "id"));
-		JsonObject msa = object(json, "msa");
-		String refresh = token(msa, "refresh_token");
-		if (refresh.isBlank() && msa != null) {
-			JsonObject extra = object(msa, "extra");
-			refresh = token(extra, "refresh_token");
-			if (refresh.isBlank()) {
-				refresh = token(extra, "refreshToken");
-			}
-		}
+		JsonObject msa = Json.object(json, "msa");
+		JsonObject extra = Json.object(msa, "extra");
+		String refresh = Text.firstNonBlank(text(msa, "refresh_token"), text(extra, "refresh_token"), text(extra, "refreshToken"));
 		String msaAccess = token(msa, "token");
 		long msaExp = millis(msa, "exp");
-		String access = token(object(json, "ygg"), "token");
+		String access = token(Json.object(json, "ygg"), "token");
 		if ("0".equals(access) || "offline".equalsIgnoreCase(access)) {
 			access = "";
 		}
@@ -114,28 +101,8 @@ final class PrismAccounts {
 		if (name == null || name.isBlank()) {
 			name = "Microsoft";
 		}
-		String clientId = text(json, "msa-client-id");
-		if (clientId == null || clientId.isBlank()) {
-			clientId = text(object(msa, "extra"), "client_id");
-		}
-		if (clientId == null) {
-			clientId = "";
-		}
+		String clientId = Text.firstNonBlank(text(json, "msa-client-id"), text(extra, "client_id"));
 		return new Candidate(name, uuid, refresh, access, msaAccess, msaExp, clientId, json.has("active") && json.get("active").getAsBoolean());
-	}
-
-	private static void add(List<Path> seen, Path path) {
-		Path normalized = path.toAbsolutePath().normalize();
-		if (!seen.contains(normalized)) {
-			seen.add(normalized);
-		}
-	}
-
-	private static JsonObject object(JsonObject parent, String key) {
-		if (parent == null || !parent.has(key) || !parent.get(key).isJsonObject()) {
-			return null;
-		}
-		return parent.getAsJsonObject(key);
 	}
 
 	private static String token(JsonObject object, String key) {
@@ -159,13 +126,10 @@ final class PrismAccounts {
 			return null;
 		}
 		String value = raw.trim();
+		if (value.length() == 32) {
+			value = value.replaceFirst("(.{8})(.{4})(.{4})(.{4})", "$1-$2-$3-$4-");
+		}
 		try {
-			if (value.length() == 32) {
-				return UUID.fromString(
-					value.substring(0, 8) + "-" + value.substring(8, 12) + "-" + value.substring(12, 16)
-						+ "-" + value.substring(16, 20) + "-" + value.substring(20)
-				);
-			}
 			return UUID.fromString(value);
 		} catch (Exception ignored) {
 			return null;
@@ -194,8 +158,5 @@ final class PrismAccounts {
 		String clientId,
 		boolean active
 	) {
-		boolean microsoft() {
-			return refreshToken != null && !refreshToken.isBlank();
-		}
 	}
 }

@@ -7,6 +7,9 @@ import java.util.Locale;
 
 /** Small helpers needed in more than one place that fit no narrower class in this package. */
 public final class Utils {
+	/** By {@link #petTierIndex}. */
+	private static final String[] PET_TIER_CODES = {"§f", "§a", "§9", "§5", "§6", "§d"};
+
 	private Utils() {
 	}
 
@@ -37,14 +40,7 @@ public final class Utils {
 
 	/** The legacy colour code of a pet rarity name ("epic" gives the purple code), white for common or unknown. */
 	public static String petTierCode(String tier) {
-		return switch (tier == null ? "" : tier.toLowerCase(Locale.ROOT)) {
-			case "uncommon" -> "§a";
-			case "rare" -> "§9";
-			case "epic" -> "§5";
-			case "legendary" -> "§6";
-			case "mythic" -> "§d";
-			default -> "§f";
-		};
+		return PET_TIER_CODES[petTierIndex(tier)];
 	}
 
 	/** A pet rarity name as a number, common or unknown 0 up to mythic 5. */

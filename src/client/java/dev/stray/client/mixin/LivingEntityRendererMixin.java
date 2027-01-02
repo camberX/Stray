@@ -3,6 +3,7 @@ package dev.stray.client.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.stray.client.item.ItemAppearance;
 import dev.stray.client.visual.HeldItemShader;
+import dev.stray.client.visual.Schizophrenia;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
@@ -34,10 +35,7 @@ public abstract class LivingEntityRendererMixin {
 	)
 	private ItemStack stray$visualEquip(LivingEntity entity, EquipmentSlot slot) {
 		ItemStack stack = entity.getItemBySlot(slot);
-		if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) {
-			return stack;
-		}
-		return ItemAppearance.visual(stack);
+		return slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR ? stack : ItemAppearance.visual(stack);
 	}
 
 	@Inject(
@@ -77,7 +75,7 @@ public abstract class LivingEntityRendererMixin {
 		at = @At("RETURN")
 	)
 	private void stray$mobsStare(LivingEntity entity, LivingEntityRenderState state, float partial, CallbackInfo ci) {
-		dev.stray.client.visual.Schizophrenia.applyMob(entity, state, partial);
+		Schizophrenia.applyMob(entity, state, partial);
 	}
 
 	@Inject(method = "getRenderType", at = @At("RETURN"), cancellable = true)
@@ -92,9 +90,8 @@ public abstract class LivingEntityRendererMixin {
 			return;
 		}
 		RenderType original = cir.getReturnValue();
-		if (original == null || original.isOutline()) {
-			return;
+		if (original != null && !original.isOutline()) {
+			cir.setReturnValue(HeldItemShader.wrapFill(original, getTextureLocation(state)));
 		}
-		cir.setReturnValue(HeldItemShader.wrapFill(original, getTextureLocation(state)));
 	}
 }

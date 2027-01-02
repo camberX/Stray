@@ -2,6 +2,7 @@ package dev.stray.client.render.overlay;
 
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuFont;
+import dev.stray.client.ui.ShadowLook;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
@@ -80,7 +81,7 @@ public final class GuiCanvas implements Canvas {
 
 	@Override
 	public void panel(float x, float y, float w, float h, float radius, int fill, int edge) {
-		dev.stray.client.ui.ShadowLook.panel(graphics, x, y, w, h, radius, fill);
+		ShadowLook.panel(graphics, x, y, w, h, radius, fill);
 	}
 
 	@Override

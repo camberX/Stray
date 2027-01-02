@@ -3,6 +3,7 @@ package dev.stray.client.mining;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.IntSummaryStatistics;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -52,38 +53,24 @@ public final class FossilSolver {
 			this.size = tiles.size();
 			for (int turn = 0; turn < 4; turn++) {
 				if (quarterTurns || turn % 2 == 0) {
-					place(tiles, false);
+					place(tiles);
 					if (mirrored) {
-						place(tiles, true);
+						place(tiles.stream().map(tile -> new int[] {-tile[0], tile[1]}).toList());
 					}
 				}
-				List<int[]> turned = new ArrayList<>();
-				for (int[] tile : tiles) {
-					turned.add(new int[] {-tile[1], tile[0]});
-				}
-				tiles = turned;
+				tiles = tiles.stream().map(tile -> new int[] {-tile[1], tile[0]}).toList();
 			}
 		}
 
 		/** Every spot on the board this way round fits. */
-		private void place(List<int[]> tiles, boolean mirror) {
-			int minX = Integer.MAX_VALUE;
-			int minY = Integer.MAX_VALUE;
-			int maxX = Integer.MIN_VALUE;
-			int maxY = Integer.MIN_VALUE;
-			for (int[] tile : tiles) {
-				int x = mirror ? -tile[0] : tile[0];
-				minX = Math.min(minX, x);
-				maxX = Math.max(maxX, x);
-				minY = Math.min(minY, tile[1]);
-				maxY = Math.max(maxY, tile[1]);
-			}
-			for (int left = 0; left + maxX - minX < WIDTH; left++) {
-				for (int top = 0; top + maxY - minY < HEIGHT; top++) {
+		private void place(List<int[]> tiles) {
+			IntSummaryStatistics xs = tiles.stream().mapToInt(tile -> tile[0]).summaryStatistics();
+			IntSummaryStatistics ys = tiles.stream().mapToInt(tile -> tile[1]).summaryStatistics();
+			for (int left = 0; left + xs.getMax() - xs.getMin() < WIDTH; left++) {
+				for (int top = 0; top + ys.getMax() - ys.getMin() < HEIGHT; top++) {
 					long mask = 0;
 					for (int[] tile : tiles) {
-						int x = (mirror ? -tile[0] : tile[0]) - minX + left;
-						mask |= 1L << ((tile[1] - minY + top) * WIDTH + x);
+						mask |= 1L << ((tile[1] - ys.getMin() + top) * WIDTH + tile[0] - xs.getMin() + left);
 					}
 					placements.add(mask);
 				}
@@ -148,5 +135,4 @@ public final class FossilSolver {
 		}
 		return -1;
 	}
-
 }

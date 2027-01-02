@@ -3,20 +3,25 @@ package dev.stray.client.dungeon.autoleap;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.DungeonParty;
 import dev.stray.client.dungeon.LeapMenu;
+import dev.stray.client.dungeon.LeapMenuView;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
-import dev.stray.client.util.Chat;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.Set;
 
 /**
  * Instant leap menu, after Noamm's leap-menu change for NoammAddons (CC0): using a Spirit Leap
@@ -44,7 +49,7 @@ public final class InstantLeap {
 	}
 
 	/** The stand-in leap menu: Stray's leap menu, drawn and clicked with no container behind it. */
-	public static final class MenuScreen extends net.minecraft.client.gui.screens.Screen {
+	public static final class MenuScreen extends Screen {
 		private int ticks;
 
 		MenuScreen() {
@@ -70,9 +75,9 @@ public final class InstantLeap {
 		}
 
 		@Override
-		public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+		public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
 			LeapMenu.updateLeapMenu();
-			dev.stray.client.dungeon.LeapMenuView.render(graphics, width, height);
+			LeapMenuView.render(graphics, width, height);
 		}
 
 		@Override
@@ -83,10 +88,7 @@ public final class InstantLeap {
 
 		@Override
 		public boolean keyPressed(KeyEvent event) {
-			if (LeapMenu.keyPressed(event.key())) {
-				return true;
-			}
-			return super.keyPressed(event);
+			return LeapMenu.keyPressed(event.key()) || super.keyPressed(event);
 		}
 	}
 
@@ -100,7 +102,7 @@ public final class InstantLeap {
 		return awaiting != null;
 	}
 
-	public static boolean isScreen(net.minecraft.client.gui.screens.Screen screen) {
+	public static boolean isScreen(Screen screen) {
 		return screen instanceof MenuScreen;
 	}
 
@@ -116,7 +118,7 @@ public final class InstantLeap {
 			if (menuId >= 0 && player != null && player.containerMenu.containerId == menuId) {
 				player.closeContainer();
 			}
-			message("§cLeap to §f" + awaiting + " §cdidn't go through.");
+			LeapRunner.tell("§cLeap to §f" + awaiting + " §cdidn't go through.");
 			reset();
 		}
 	}
@@ -135,75 +137,54 @@ public final class InstantLeap {
 			|| LeapRunner.busy() || awaiting != null || DungeonParty.others().isEmpty()) {
 			return;
 		}
-		ItemStack stack = player.getMainHandItem();
-		String id = ItemIds.skyblockId(stack);
-		int cooldown;
-		if ("SPIRIT_LEAP".equals(id)) {
-			cooldown = 100;
-		} else if ("INFINITE_SPIRIT_LEAP".equals(id)) {
-			cooldown = 40;
-		} else {
-			return;
+		String id = ItemIds.skyblockId(player.getMainHandItem());
+		boolean spiritLeap = "SPIRIT_LEAP".equals(id);
+		if ((spiritLeap || "INFINITE_SPIRIT_LEAP".equals(id)) && now - lastLeap >= (spiritLeap ? 100 : 40)) {
+			client.gui.setScreen(new MenuScreen());
 		}
-		if (now - lastLeap < cooldown) {
-			return;
-		}
-		client.gui.setScreen(new MenuScreen());
 	}
 
 	/** Blocks a right click opens or flips instead of using the leap (NoammAddons' list). */
-	private static final java.util.Set<net.minecraft.world.level.block.Block> INTERACTABLE = java.util.Set.of(
-		net.minecraft.world.level.block.Blocks.CHEST, net.minecraft.world.level.block.Blocks.TRAPPED_CHEST,
-		net.minecraft.world.level.block.Blocks.ENDER_CHEST, net.minecraft.world.level.block.Blocks.HOPPER,
-		net.minecraft.world.level.block.Blocks.CAULDRON, net.minecraft.world.level.block.Blocks.LEVER,
-		net.minecraft.world.level.block.Blocks.STONE_BUTTON, net.minecraft.world.level.block.Blocks.OAK_BUTTON,
-		net.minecraft.world.level.block.Blocks.OAK_TRAPDOOR, net.minecraft.world.level.block.Blocks.IRON_TRAPDOOR);
+	private static final Set<Block> INTERACTABLE = Set.of(
+		Blocks.CHEST, Blocks.TRAPPED_CHEST,
+		Blocks.ENDER_CHEST, Blocks.HOPPER,
+		Blocks.CAULDRON, Blocks.LEVER,
+		Blocks.STONE_BUTTON, Blocks.OAK_BUTTON,
+		Blocks.OAK_TRAPDOOR, Blocks.IRON_TRAPDOOR);
 
 	/**
 	 * A right click on a block on its way to the server: the game sends only this (no plain use)
 	 * when the held item counts as usable on the block, so the leap is used here too, unless the
 	 * block is one you open or flip.
 	 */
-	public static void onUseItemOn(net.minecraft.core.BlockPos pos) {
+	public static void onUseItemOn(BlockPos pos) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.level == null || INTERACTABLE.contains(client.level.getBlockState(pos).getBlock())) {
-			return;
+		if (client.level != null && !INTERACTABLE.contains(client.level.getBlockState(pos).getBlock())) {
+			onUseItem();
 		}
-		onUseItem();
 	}
 
 	/**
 	 * A placeholder was clicked (the heads aren't there yet): remember the teammate and get the
-	 * screen out of the way. Returns false when this isn't one.
+	 * screen out of the way.
 	 */
-	public static boolean queue(LeapMenu.Entry entry) {
-		if (entry.slotIndex() >= 0) {
-			return false;
-		}
+	public static void queue(LeapMenu.Entry entry) {
 		Minecraft client = Minecraft.getInstance();
-		LocalPlayer player = client.player;
-		if (player == null) {
-			return true;
-		}
 		awaiting = entry.player().name;
 		awaitingTicks = 0;
-		AbstractContainerMenu open = player.containerMenu;
-		if (open != player.inventoryMenu) {
+		AbstractContainerMenu open = client.player.containerMenu;
+		if (open != client.player.inventoryMenu) {
 			// The server's menu is already open but still empty: keep it, without the screen.
 			menuId = open.containerId;
 		}
 		// Closing the screen this way sends nothing; the container (if any) stays open.
 		client.gui.setScreen(null);
-		return true;
 	}
 
 	/** The server opening a menu: the leap menu is taken without a screen while a leap is queued. */
 	public static boolean onOpenScreen(ClientboundOpenScreenPacket packet) {
-		if (awaiting == null || !packet.getTitle().getString().contains("Spirit Leap")) {
-			return false;
-		}
 		LocalPlayer player = Minecraft.getInstance().player;
-		if (player == null) {
+		if (player == null || awaiting == null || !packet.getTitle().getString().contains("Spirit Leap")) {
 			return false;
 		}
 		player.containerMenu = packet.getType().create(packet.getContainerId(), player.getInventory());
@@ -222,33 +203,17 @@ public final class InstantLeap {
 			return;
 		}
 		AbstractContainerMenu menu = player.containerMenu;
-		int size = menu.slots.size() - 36;
-		for (int i = 0; i < size; i++) {
-			ItemStack stack = menu.slots.get(i).getItem();
-			if (!stack.isEmpty() && stack.is(Items.PLAYER_HEAD) && stack.getHoverName().getString().contains(awaiting)) {
-				client.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.PICKUP, player);
-				player.closeContainer();
-				lastLeap = now;
-				reset();
-				return;
-			}
+		int slot = LeapRunner.headSlot(menu, awaiting);
+		if (slot >= 0) {
+			client.gameMode.handleContainerInput(menu.containerId, slot, 0, ContainerInput.PICKUP, player);
+			player.closeContainer();
+			lastLeap = now;
+			reset();
 		}
 	}
 
-	/** A leap went through ("You have teleported to ..."), for the cooldown. */
+	/** A leap went through ("You have teleported to ..."), or a head was clicked the normal way: for the cooldown. */
 	public static void onLeap() {
 		lastLeap = now;
-	}
-
-	/** A head clicked in the leap menu the normal way, for the cooldown. */
-	public static void onHeadClicked() {
-		lastLeap = now;
-	}
-
-	private static void message(String text) {
-		LocalPlayer player = Minecraft.getInstance().player;
-		if (player != null) {
-			player.sendSystemMessage(Chat.line(text));
-		}
 	}
 }

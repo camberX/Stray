@@ -13,6 +13,8 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
+import java.util.List;
+
 /** Crop a photo onto the 10×16 cape face. Drag pans the window; scroll zooms. */
 public class CapeCreatorScreen extends SubScreen {
 	private static final Identifier SOURCE_ID = Stray.id("cape_edit");
@@ -70,16 +72,14 @@ public class CapeCreatorScreen extends SubScreen {
 		super.onClose();
 	}
 
-
 	@Override
 	protected float body(float x, float y, float w) {
-		if (!ready || crop == null) {
+		if (!ready) {
 			return y;
 		}
 		float gap = 14f;
 		float stageW = w - PREVIEW_W - gap;
-		GuiDraw.roundedFine(graphics, x, y, stageW, STAGE_H, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, x, y, stageW, STAGE_H, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		panel(x, y, stageW, STAGE_H);
 		layoutImage(x, y, stageW);
 		GuiDraw.blit(graphics, SOURCE_ID, imgX, imgY, imgW, imgH, 0f, 0f, srcW, srcH, srcW, srcH);
 		float cx = imgX + crop.x * imgW;
@@ -97,8 +97,7 @@ public class CapeCreatorScreen extends SubScreen {
 		float px = x + w - PREVIEW_W;
 		section("Face", px, y);
 		float py = y + 16f;
-		GuiDraw.roundedFine(graphics, px, py, PREVIEW_W, PREVIEW_H, SignatureLook.CONTROL_R, SignatureLook.RAISED);
-		GuiDraw.hairline(graphics, px, py, PREVIEW_W, PREVIEW_H, SignatureLook.CONTROL_R, SignatureLook.LINE);
+		panel(px, py, PREVIEW_W, PREVIEW_H);
 		int ru = Mth.clamp(Math.round(crop.x * srcW), 0, srcW - 1);
 		int rv = Mth.clamp(Math.round(crop.y * srcH), 0, srcH - 1);
 		int rw = Math.min(Math.max(1, Math.round(crop.w * srcW)), srcW - ru);
@@ -106,9 +105,8 @@ public class CapeCreatorScreen extends SubScreen {
 		GuiDraw.blit(graphics, SOURCE_ID, px + 4f, py + 4f, PREVIEW_W - 8f, PREVIEW_H - 8f, ru, rv, rw, rh, srcW, srcH);
 
 		y += STAGE_H + GAP + 6f;
-		return buttons(x, y, w,
-			new Object[][] {{"Reset", Style.SECONDARY, (Runnable) () -> crop = CapeCrop.cover(srcW, srcH)}},
-			new Object[][] {{"Cancel", Style.SECONDARY, (Runnable) this::onClose}, {"Apply cape", Style.PRIMARY, (Runnable) this::submit}});
+		return buttons(x, y, w, List.of(secondary("Reset", () -> crop = CapeCrop.cover(srcW, srcH))),
+			secondary("Cancel", this::onClose), primary("Apply cape", this::submit));
 	}
 
 	private void layoutImage(float x, float y, float stageW) {
@@ -121,11 +119,10 @@ public class CapeCreatorScreen extends SubScreen {
 
 	@Override
 	protected void submit() {
-		if (crop == null) {
-			return;
+		if (crop != null) {
+			CustomCape.applyCrop(imageBytes, new CapeCrop(crop.x, crop.y, crop.w, crop.h), gif);
+			onClose();
 		}
-		CustomCape.applyCrop(imageBytes, new CapeCrop(crop.x, crop.y, crop.w, crop.h), gif);
-		onClose();
 	}
 
 	@Override
@@ -142,7 +139,7 @@ public class CapeCreatorScreen extends SubScreen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-		if (MouseButtons.left(event) && panning && crop != null && imgW > 1f && imgH > 1f) {
+		if (MouseButtons.left(event) && panning && imgW > 1f && imgH > 1f) {
 			crop.pan((float) (dx / imgW), (float) (dy / imgH), srcW, srcH);
 			return true;
 		}
@@ -157,7 +154,7 @@ public class CapeCreatorScreen extends SubScreen {
 
 	@Override
 	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-		if (!ready || crop == null || scrollY == 0 || !GuiDraw.hovered(mouseX, mouseY, imgX, imgY, imgW, imgH)) {
+		if (!ready || scrollY == 0 || !GuiDraw.hovered(mouseX, mouseY, imgX, imgY, imgW, imgH)) {
 			return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 		}
 		float px = Mth.clamp((float) ((mouseX - imgX) / imgW), 0f, 1f);

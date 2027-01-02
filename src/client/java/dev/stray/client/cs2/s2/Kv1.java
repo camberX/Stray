@@ -18,8 +18,7 @@ public final class Kv1 {
 	}
 
 	public static Map<String, Object> parse(String text) {
-		Kv1 k = new Kv1(text);
-		return k.object(false);
+		return new Kv1(text).object();
 	}
 
 	private void skip() {
@@ -80,7 +79,7 @@ public final class Kv1 {
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<String, Object> object(boolean braced) {
+	private Map<String, Object> object() {
 		Map<String, Object> map = new LinkedHashMap<>();
 		while (true) {
 			String key = token();
@@ -95,34 +94,17 @@ public final class Kv1 {
 			if (val == null) {
 				return map;
 			}
-			Object v = val.equals("{") ? object(true) : val.substring(1);
+			Object v = val.equals("{") ? object() : val.substring(1);
 			Object prev = map.get(key);
 			if (prev == null) {
 				map.put(key, v);
 			} else if (prev instanceof Map<?, ?> pm && v instanceof Map<?, ?> vm) {
 				((Map<String, Object>) pm).putAll((Map<String, Object>) vm);
+			} else if (prev instanceof List<?> list) {
+				((List<Object>) list).add(v);
 			} else {
-				List<Object> list;
-				if (prev instanceof Multi m) {
-					list = m.values;
-				} else {
-					Multi m = new Multi();
-					m.values.add(prev);
-					map.put(key, m);
-					list = m.values;
-				}
-				list.add(v);
+				map.put(key, new ArrayList<>(List.of(prev, v)));
 			}
-		}
-	}
-
-	/** Repeated scalar keys. */
-	public static final class Multi {
-		public final List<Object> values = new ArrayList<>();
-
-		@Override
-		public String toString() {
-			return values.toString();
 		}
 	}
 }

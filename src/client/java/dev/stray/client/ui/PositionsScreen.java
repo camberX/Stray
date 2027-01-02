@@ -67,8 +67,8 @@ public class PositionsScreen extends SubScreen {
 		});
 		y += GAP;
 		y = buttons(x, y, w,
-			new Object[][] {{"Place in world", Style.PRIMARY, (Runnable) () -> place(null)}, {"Add where I stand", Style.SECONDARY, (Runnable) this::addHere}},
-			new Object[][] {{"Done", Style.SECONDARY, (Runnable) this::onClose}});
+			List.of(primary("Place in world", () -> place(null)), secondary("Add where I stand", this::addHere)),
+			secondary("Done", this::onClose));
 		return hint(problem, x, y + 5f, w, true);
 	}
 

@@ -6,6 +6,8 @@ import com.mojang.authlib.services.MinecraftServicesDiscoveryService;
 //?} else {
 /*import com.mojang.authlib.yggdrasil.YggdrasilAuthenticationService;
 import com.mojang.authlib.yggdrasil.YggdrasilEnvironment;*///?}
+import dev.stray.client.admin.OwnerApi;
+import dev.stray.client.casino.CasinoApi;
 import dev.stray.client.mixin.MinecraftAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
@@ -28,13 +30,7 @@ public final class SessionApplier {
 		if (client == null || name == null || name.isBlank() || uuid == null || accessToken == null || accessToken.isBlank()) {
 			throw new IllegalArgumentException("Missing session fields");
 		}
-		User user = new User(
-			name,
-			uuid,
-			accessToken,
-			Optional.empty(),
-			Optional.of(UUID.randomUUID().toString())
-		);
+		User user = new User(name, uuid, accessToken, Optional.empty(), Optional.of(UUID.randomUUID().toString()));
 		//? if >=26.3 {
 		MinecraftServicesDiscoveryService auth = MinecraftServicesDiscoveryService.create(Proxy.NO_PROXY);
 		//?} else {
@@ -57,23 +53,12 @@ public final class SessionApplier {
 			previous.nameToIdCache(),
 			previous.profileResolver()
 		);
-		MinecraftAccessor access = (MinecraftAccessor) client;
-		access.stray$user(user);
-		access.stray$services(next);
-		access.stray$userApiService(userApi);
-		access.stray$profileKeys(keys);
-		// The stray.gay login belongs to the old account: log in again as the new one.
-		dev.stray.client.casino.CasinoApi.dropToken();
-		dev.stray.client.admin.OwnerApi.lock();
+		restore(client, new Snapshot(user, next, keys, userApi));
 	}
 
 	public static Snapshot snapshot(Minecraft client) {
-		return new Snapshot(
-			client.getUser(),
-			client.services(),
-			((MinecraftAccessor) client).stray$profileKeys(),
-			userApi(client)
-		);
+		MinecraftAccessor access = (MinecraftAccessor) client;
+		return new Snapshot(client.getUser(), client.services(), access.stray$profileKeys(), access.stray$userApi());
 	}
 
 	public static void restore(Minecraft client, Snapshot snapshot) {
@@ -89,12 +74,9 @@ public final class SessionApplier {
 			access.stray$userApiService(snapshot.userApi);
 		}
 		access.stray$profileKeys(snapshot.keys == null ? ProfileKeyPairManager.EMPTY_KEY_MANAGER : snapshot.keys);
-		dev.stray.client.casino.CasinoApi.dropToken();
-		dev.stray.client.admin.OwnerApi.lock();
-	}
-
-	private static UserApiService userApi(Minecraft client) {
-		return ((MinecraftAccessor) client).stray$userApi();
+		// The stray.gay login belongs to the old account: log in again as the new one.
+		CasinoApi.dropToken();
+		OwnerApi.lock();
 	}
 
 	public record Snapshot(User user, Services services, ProfileKeyPairManager keys, UserApiService userApi) {

@@ -1,5 +1,7 @@
 package dev.stray.client.dungeon;
 
+import dev.stray.client.location.SkyblockLocation;
+
 /**
  * /stray debug dev: lets the F7 extras run outside a real Hypixel dungeon, so they can
  * be tried in singleplayer or on a private server. With it on, the custom terminal GUI
@@ -13,6 +15,11 @@ public final class DevMode {
 
 	public static boolean on() {
 		return on;
+	}
+
+	/** In the boss room of a floor; with dev mode on anywhere counts. */
+	public static boolean inBoss(int floor) {
+		return on || SkyblockLocation.inDungeon && SkyblockLocation.inBoss && SkyblockLocation.dungeonFloor == floor;
 	}
 
 	public static void set(boolean value) {

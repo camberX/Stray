@@ -11,12 +11,8 @@ public final class Lz4 {
 		while (sp < end) {
 			int token = src[sp++] & 0xFF;
 			int lit = token >>> 4;
-			if (lit == 15) {
-				int b;
-				do {
-					b = src[sp++] & 0xFF;
-					lit += b;
-				} while (b == 255);
+			for (int b = lit == 15 ? 255 : 0; b == 255; lit += b) {
+				b = src[sp++] & 0xFF;
 			}
 			System.arraycopy(src, sp, dst, dp, lit);
 			sp += lit;
@@ -27,12 +23,8 @@ public final class Lz4 {
 			int offset = (src[sp] & 0xFF) | ((src[sp + 1] & 0xFF) << 8);
 			sp += 2;
 			int match = token & 15;
-			if (match == 15) {
-				int b;
-				do {
-					b = src[sp++] & 0xFF;
-					match += b;
-				} while (b == 255);
+			for (int b = match == 15 ? 255 : 0; b == 255; match += b) {
+				b = src[sp++] & 0xFF;
 			}
 			match += 4;
 			int from = dp - offset;

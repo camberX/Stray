@@ -76,21 +76,7 @@ public final class KnifeGpu {
 	}
 
 	/** One knife's buffers on the GPU. */
-	public static final class Mesh {
-		final GpuBuffer vertices;
-		final GpuBuffer indices;
-		final int indexCount;
-		final GpuBuffer bladeIndices;
-		final int bladeCount;
-
-		Mesh(GpuBuffer vertices, GpuBuffer indices, int indexCount, GpuBuffer bladeIndices, int bladeCount) {
-			this.vertices = vertices;
-			this.indices = indices;
-			this.indexCount = indexCount;
-			this.bladeIndices = bladeIndices;
-			this.bladeCount = bladeCount;
-		}
-
+	public record Mesh(GpuBuffer vertices, GpuBuffer indices, int indexCount, GpuBuffer bladeIndices, int bladeCount) {
 		void close() {
 			vertices.close();
 			indices.close();
@@ -149,7 +135,7 @@ public final class KnifeGpu {
 		int[][] bladeTris = knife.bladeTriangles();
 		int bladeTotal = 0;
 		for (int[] list : bladeTris) {
-			bladeTotal += list == null ? 0 : list.length * 3;
+			bladeTotal += list.length * 3;
 		}
 		ByteBuffer bladeIdx = ByteBuffer.allocateDirect(Math.max(1, bladeTotal) * 4).order(ByteOrder.nativeOrder());
 		int base = 0;
@@ -171,24 +157,18 @@ public final class KnifeGpu {
 				v.putShort(at + oUv1 + 2, (short) 10);
 				v.putShort(at + oUv2, (short) 0);
 				v.putShort(at + oUv2 + 2, (short) 0);
-				float nx = part.normal == null ? 0f : part.normal[i * 3];
-				float ny = part.normal == null ? 1f : part.normal[i * 3 + 1];
-				float nz = part.normal == null ? 0f : part.normal[i * 3 + 2];
-				v.put(at + oNormal, normalByte(nx));
-				v.put(at + oNormal + 1, normalByte(ny));
-				v.put(at + oNormal + 2, normalByte(nz));
+				for (int k = 0; k < 3; k++) {
+					v.put(at + oNormal + k, normalByte(part.normal != null ? part.normal[i * 3 + k] : k == 1 ? 1f : 0f));
+				}
 			}
 			int end = part.indices.length - part.indices.length % 3;
 			for (int t = 0; t < end; t++) {
 				idx.putInt(base + part.indices[t]);
 			}
-			int[] list = pi < bladeTris.length ? bladeTris[pi] : null;
-			if (list != null) {
-				for (int t : list) {
-					bladeIdx.putInt(base + part.indices[t]);
-					bladeIdx.putInt(base + part.indices[t + 1]);
-					bladeIdx.putInt(base + part.indices[t + 2]);
-				}
+			for (int t : bladeTris[pi]) {
+				bladeIdx.putInt(base + part.indices[t]);
+				bladeIdx.putInt(base + part.indices[t + 1]);
+				bladeIdx.putInt(base + part.indices[t + 2]);
 			}
 			base += part.vertexCount;
 		}
@@ -216,7 +196,7 @@ public final class KnifeGpu {
 	 * Records a knife draw for the batch being built (called from the knife's custom geometry, right
 	 * after Minecraft prepared its batch). Bone matrices are written now, before the render pass.
 	 */
-	public static void queue(RenderType type, Mesh mesh, boolean blade, Matrix4f pose, Matrix4f toView, Matrix4f[] skin, int light, RenderType bladeType, Identifier albedo) {
+	public static void queue(Mesh mesh, Matrix4f pose, Matrix4f toView, Matrix4f[] skin, int light, RenderType bladeType, Identifier albedo) {
 		PreparedRenderType batch = lastPrepared;
 		if (batch == null) {
 			return;
@@ -286,15 +266,11 @@ public final class KnifeGpu {
 			slotSize = (BLOCK_SIZE + align - 1) / align * align;
 			bones = device.createBuffer(() -> "Stray CS2 knife bones", GpuBuffer.USAGE_UNIFORM | GpuBuffer.USAGE_COPY_DST, (long) slotSize * SLOTS);
 		}
-		int n = skin == null ? 1 : Math.min(MAX_BONES, skin.length);
 		ByteBuffer data = STAGING;
 		data.clear();
 		Matrix4f m = new Matrix4f();
 		for (int b = 0; b < MAX_BONES; b++) {
-			m.set(pose).mul(toView);
-			if (skin != null) {
-				m.mul(skin[b < n ? b : 0]);
-			}
+			m.set(pose).mul(toView).mul(skin[b < skin.length ? b : 0]);
 			m.get(b * 64, data);
 		}
 		data.putInt(MAX_BONES * 64, light & 0xFFFF);
@@ -340,11 +316,10 @@ public final class KnifeGpu {
 				drawMesh(pass, req, false);
 			}
 			for (Request req : pending.requests) {
-				if (req.blade == null) {
-					continue;
+				if (req.blade != null) {
+					bind(req.blade, pass);
+					drawMesh(pass, req, true);
 				}
-				bind(req.blade, pass);
-				drawMesh(pass, req, true);
 			}
 		} catch (RuntimeException e) {
 			warn(e);

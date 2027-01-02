@@ -1,27 +1,53 @@
 package dev.stray.client.cs2;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.stray.Stray;
+import dev.stray.client.StrayClient;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.cs2.anim.NmClip;
 import dev.stray.client.cs2.anim.NmSkeleton;
 import dev.stray.client.cs2.anim.Pose;
+import dev.stray.client.cs2.pack.Cs2Pack;
+import dev.stray.client.cs2.render.KnifeGpu;
 import dev.stray.client.cs2.s2.Resource;
 import dev.stray.client.cs2.s2.S2Model;
 import dev.stray.client.cs2.skin.Composer;
 import dev.stray.client.cs2.skin.KnifeMaterial;
-import dev.stray.client.cs2.skin.PaintKit;
+import dev.stray.client.item.ItemIds;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Matrix4f;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,7 +73,8 @@ public final class Cs2Knives {
 		public final String key;
 		public final S2Model model;
 		public final Pose pose;
-		public final Map<String, NmClip> clips;
+		/** By name, in name order. */
+		public final TreeMap<String, NmClip> clips;
 		final Composer.Result skin;
 		/** This knife's own textures (so several built knives can be drawn without re-uploading). */
 		public final Identifier albedoId;
@@ -56,6 +83,8 @@ public final class Cs2Knives {
 		boolean uploaded;
 
 		private int[][] bladeTriangles;
+		/** The blade mask is checked in this many cells per side. */
+		private static final int CELLS = 64;
 
 		/**
 		 * Per model part, the first index of every triangle that can show the blade shader: its
@@ -66,26 +95,18 @@ public final class Cs2Knives {
 			if (bladeTriangles != null) {
 				return bladeTriangles;
 			}
-			int cells = 64;
-			boolean[] keep = new boolean[cells * cells];
+			boolean[] keep = new boolean[CELLS * CELLS];
 			int n = skin.size;
-			for (int y = 0; y < n; y++) {
-				for (int x = 0; x < n; x++) {
-					int i = y * n + x;
-					int alpha = Math.max(skin.material[i * 4 + 3] & 0xFF, skin.material[i * 4 + 1] & 0xFF);
-					if (alpha >= 16) {
-						int cx = x * cells / n;
-						int cy = y * cells / n;
-						// dilate by one cell for texture filtering at cell edges
-						for (int dy = -1; dy <= 1; dy++) {
-							for (int dx = -1; dx <= 1; dx++) {
-								int ex = cx + dx;
-								int ey = cy + dy;
-								if (ex >= 0 && ey >= 0 && ex < cells && ey < cells) {
-									keep[ey * cells + ex] = true;
-								}
-							}
-						}
+			for (int i = 0; i < n * n; i++) {
+				if (bladeAlpha(skin, i) < 16) {
+					continue;
+				}
+				int cx = i % n * CELLS / n;
+				int cy = i / n * CELLS / n;
+				// dilate by one cell for texture filtering at cell edges
+				for (int ey = Math.max(0, cy - 1); ey <= Math.min(CELLS - 1, cy + 1); ey++) {
+					for (int ex = Math.max(0, cx - 1); ex <= Math.min(CELLS - 1, cx + 1); ex++) {
+						keep[ey * CELLS + ex] = true;
 					}
 				}
 			}
@@ -96,51 +117,48 @@ public final class Cs2Knives {
 				int[] list = new int[idx.length / 3];
 				int count = 0;
 				for (int t = 0; t + 2 < idx.length; t += 3) {
-					if (part.uv == null) {
-						list[count++] = t;
-						continue;
-					}
-					float u0 = Float.MAX_VALUE;
-					float v0 = Float.MAX_VALUE;
-					float u1 = -Float.MAX_VALUE;
-					float v1 = -Float.MAX_VALUE;
-					for (int k = 0; k < 3; k++) {
-						int vi = idx[t + k];
-						float u = part.uv[vi * 2];
-						float v = part.uv[vi * 2 + 1];
-						u0 = Math.min(u0, u);
-						v0 = Math.min(v0, v);
-						u1 = Math.max(u1, u);
-						v1 = Math.max(v1, v);
-					}
-					if (u0 < 0f || v0 < 0f || u1 > 1f || v1 > 1f) {
-						list[count++] = t; // wrapped UVs: keep, to be safe
-						continue;
-					}
-					int cx0 = Math.min(cells - 1, (int) (u0 * cells));
-					int cx1 = Math.min(cells - 1, (int) (u1 * cells));
-					int cy0 = Math.min(cells - 1, (int) (v0 * cells));
-					int cy1 = Math.min(cells - 1, (int) (v1 * cells));
-					boolean hit = false;
-					for (int cy = cy0; cy <= cy1 && !hit; cy++) {
-						for (int cx = cx0; cx <= cx1; cx++) {
-							if (keep[cy * cells + cx]) {
-								hit = true;
-								break;
-							}
-						}
-					}
-					if (hit) {
+					if (part.uv == null || touches(keep, part.uv, idx, t)) {
 						list[count++] = t;
 					}
 				}
-				out[pi] = java.util.Arrays.copyOf(list, count);
+				out[pi] = Arrays.copyOf(list, count);
 			}
 			bladeTriangles = out;
 			return out;
 		}
 
-		Knife(String id, String key, S2Model model, Pose pose, Map<String, NmClip> clips, Composer.Result skin) {
+		/** Whether the UV bounds of the triangle at {@code t} touch a kept cell. */
+		private static boolean touches(boolean[] keep, float[] uv, int[] idx, int t) {
+			float u0 = Float.MAX_VALUE;
+			float v0 = Float.MAX_VALUE;
+			float u1 = -Float.MAX_VALUE;
+			float v1 = -Float.MAX_VALUE;
+			for (int k = 0; k < 3; k++) {
+				float u = uv[idx[t + k] * 2];
+				float v = uv[idx[t + k] * 2 + 1];
+				u0 = Math.min(u0, u);
+				v0 = Math.min(v0, v);
+				u1 = Math.max(u1, u);
+				v1 = Math.max(v1, v);
+			}
+			if (u0 < 0f || v0 < 0f || u1 > 1f || v1 > 1f) {
+				return true; // wrapped UVs: keep, to be safe
+			}
+			for (int cy = cell(v0); cy <= cell(v1); cy++) {
+				for (int cx = cell(u0); cx <= cell(u1); cx++) {
+					if (keep[cy * CELLS + cx]) {
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+
+		private static int cell(float uv) {
+			return Math.min(CELLS - 1, (int) (uv * CELLS));
+		}
+
+		Knife(String id, String key, S2Model model, Pose pose, TreeMap<String, NmClip> clips, Composer.Result skin) {
 			String tag = Integer.toHexString(key.hashCode()) + Integer.toHexString(System.identityHashCode(this));
 			this.albedoId = Stray.id("cs2/k/" + tag + "/albedo");
 			this.materialId = Stray.id("cs2/k/" + tag + "/material");
@@ -153,25 +171,24 @@ public final class Cs2Knives {
 			this.skin = skin;
 		}
 
-		private org.joml.Matrix4f[] rest;
+		private Matrix4f[] rest;
 
 		/** Bone matrices for the knife at rest in its own model space (no viewmodel rig). */
-		public synchronized org.joml.Matrix4f[] restSkin() {
+		public synchronized Matrix4f[] restSkin() {
 			if (rest == null) {
-				rest = new org.joml.Matrix4f[Math.max(1, model.bones.size())];
+				rest = new Matrix4f[Math.max(1, model.bones.size())];
 				for (int i = 0; i < rest.length; i++) {
-					rest[i] = new org.joml.Matrix4f();
+					rest[i] = new Matrix4f();
 				}
 			}
 			return rest;
 		}
 
-		/** The clip whose name starts with the prefix, preferring the plainest (shortest) name. */
+		/** The clip whose name starts with the prefix, preferring the plainest (shortest, then first) name. */
 		public NmClip clip(String prefix) {
 			String best = null;
 			for (String name : clips.keySet()) {
-				if (name.startsWith(prefix) && (best == null || name.length() < best.length()
-					|| name.length() == best.length() && name.compareTo(best) < 0)) {
+				if (name.startsWith(prefix) && (best == null || name.length() < best.length())) {
 					best = name;
 				}
 			}
@@ -179,17 +196,12 @@ public final class Cs2Knives {
 		}
 
 		/** Inspect variants (lookat01, lookat02, ...), skipping the draw-into-inspect ones. */
-		public java.util.List<NmClip> inspects() {
-			java.util.List<String> names = new java.util.ArrayList<>();
-			for (String name : clips.keySet()) {
-				if (name.startsWith("lookat") && !name.contains("_draw")) {
-					names.add(name);
+		public List<NmClip> inspects() {
+			List<NmClip> out = new ArrayList<>();
+			for (Map.Entry<String, NmClip> clip : clips.entrySet()) {
+				if (clip.getKey().startsWith("lookat") && !clip.getKey().contains("_draw")) {
+					out.add(clip.getValue());
 				}
-			}
-			java.util.Collections.sort(names);
-			java.util.List<NmClip> out = new java.util.ArrayList<>();
-			for (String name : names) {
-				out.add(clips.get(name));
 			}
 			return out;
 		}
@@ -220,10 +232,7 @@ public final class Cs2Knives {
 
 	/** True when the held stack should be drawn as the CS2 knife. */
 	public static boolean applies(ItemStack stack) {
-		if (!enabled() || library == null) {
-			return false;
-		}
-		return matches(stack);
+		return enabled() && library != null && matches(stack);
 	}
 
 	/** Whether the Apply-to rule picks this stack (regardless of whether a knife is loaded). */
@@ -235,10 +244,7 @@ public final class Cs2Knives {
 		if (stack == null || stack.isEmpty()) {
 			return false;
 		}
-		if ("held".equals(rule)) {
-			return true;
-		}
-		if (stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES)) {
+		if ("held".equals(rule) || stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES)) {
 			return true;
 		}
 		String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
@@ -251,7 +257,7 @@ public final class Cs2Knives {
 	}
 
 	/** The last few built knives, so switching between swords with different skins is instant. */
-	private static final Map<String, Knife> CACHE = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+	private static final Map<String, Knife> CACHE = new LinkedHashMap<>(16, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, Knife> eldest) {
 			if (size() > 12) {
@@ -273,7 +279,7 @@ public final class Cs2Knives {
 		textures.release(knife.materialId);
 		textures.release(knife.bladeId);
 		knife.uploaded = false;
-		dev.stray.client.cs2.render.KnifeGpu.release(knife);
+		KnifeGpu.release(knife);
 	}
 
 	private static String keyFor(StrayConfig.Cs2Skin s) {
@@ -287,10 +293,10 @@ public final class Cs2Knives {
 			return selection(c);
 		}
 		String sk = matches(stack) && !"empty".equals(c.cs2ApplyTo) ? swordKey(stack) : null;
-		if (java.util.Objects.equals(sk, activeSword)) {
+		if (Objects.equals(sk, activeSword)) {
 			return selection(c);
 		}
-		return sk == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(sk, inherited(c, sk, dev.stray.client.item.ItemIds.idOf(stack)));
+		return sk == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(sk, inherited(c, sk, ItemIds.idOf(stack)));
 	}
 
 	/**
@@ -329,8 +335,8 @@ public final class Cs2Knives {
 			return null;
 		}
 		// Cached per stack (no NBT copy): this runs every frame.
-		String uuid = dev.stray.client.item.ItemIds.uuidOf(stack);
-		return uuid != null ? "uuid:" + uuid : dev.stray.client.item.ItemIds.idOf(stack);
+		String uuid = ItemIds.uuidOf(stack);
+		return uuid != null ? "uuid:" + uuid : ItemIds.idOf(stack);
 	}
 
 	/** What a sword without a skin of its own shows: one picked for its item id (they were kept that way before), else the default. */
@@ -389,14 +395,14 @@ public final class Cs2Knives {
 		if (key != null && "empty".equals(c.cs2ApplyTo)) {
 			key = null;
 		}
-		if (java.util.Objects.equals(key, activeSword)) {
+		if (Objects.equals(key, activeSword)) {
 			if (key != null && activeSwordName == null) {
 				activeSwordName = held.getHoverName().getString();
 			}
 			return;
 		}
 		stash(c, activeSword, activeItem);
-		String item = key == null ? null : dev.stray.client.item.ItemIds.idOf(held);
+		String item = key == null ? null : ItemIds.idOf(held);
 		apply(c, key == null ? c.cs2DefaultSkin : c.cs2SwordSkins.getOrDefault(key, inherited(c, key, item)));
 		activeSword = key;
 		activeItem = item;
@@ -422,7 +428,7 @@ public final class Cs2Knives {
 		if (!c.cs2KnifeEnabled) {
 			return;
 		}
-		boolean inspect = client.gui.screen() == null && dev.stray.client.StrayClient.menuKeyHeld(c.cs2InspectKey);
+		boolean inspect = client.gui.screen() == null && StrayClient.menuKeyHeld(c.cs2InspectKey);
 		if (inspect && !wasInspect) {
 			Cs2Viewmodel.inspect();
 		}
@@ -450,7 +456,7 @@ public final class Cs2Knives {
 			current = ready;
 		}
 		// Wanted: the edited skin, plus every sword in the hotbar (per-sword mode), so switching is instant.
-		java.util.LinkedHashMap<String, StrayConfig.Cs2Skin> wanted = new java.util.LinkedHashMap<>();
+		LinkedHashMap<String, StrayConfig.Cs2Skin> wanted = new LinkedHashMap<>();
 		wanted.put(key, selection(c));
 		if (c.cs2PerSword && client.player != null) {
 			var inv = client.player.getInventory();
@@ -475,17 +481,13 @@ public final class Cs2Knives {
 
 	private static void ensureLibrary() {
 		String path = StrayConfig.get().cs2Path;
-		if (library != null && java.util.Objects.equals(path, libraryPath)) {
-			return;
-		}
-		if (opening) {
+		if (opening || library != null && Objects.equals(path, libraryPath)) {
 			return;
 		}
 		opening = true;
 		status = "Looking for Counter-Strike 2...";
 		CompletableFuture.runAsync(() -> {
 			try {
-				// The local build carries its own CS2 data; the install is only a fallback.
 				// A local build may carry the data in the jar; release builds download it once from
 				// the repository's cs2-data branch. A CS2 install is the last fallback.
 				Cs2Library lib = openBundled();
@@ -521,29 +523,39 @@ public final class Cs2Knives {
 
 	/** The pack bundled in the jar, unpacked once to config/stray/cs2.pack. */
 	private static Cs2Library openBundled() {
-		try (java.io.InputStream in = Cs2Knives.class.getResourceAsStream("/assets/stray/cs2/cs2.pack")) {
+		try (InputStream in = Cs2Knives.class.getResourceAsStream("/assets/stray/cs2/cs2.pack")) {
 			if (in == null) {
 				return null;
 			}
-			java.nio.file.Path out = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("stray/cs2.pack");
-			java.nio.file.Files.createDirectories(out.getParent());
-			java.nio.file.Path stamp = out.resolveSibling("cs2.pack.version");
-			String version = dev.stray.client.cs2.Cs2Knives.class.getPackage().getImplementationVersion() + ":" + packSize();
-			boolean fresh = java.nio.file.Files.isRegularFile(out) && java.nio.file.Files.isRegularFile(stamp)
-				&& version.equals(java.nio.file.Files.readString(stamp));
-			if (!fresh) {
+			Path out = packFile();
+			Files.createDirectories(out.getParent());
+			Path stamp = out.resolveSibling("cs2.pack.version");
+			String version = Cs2Knives.class.getPackage().getImplementationVersion() + ":" + packSize();
+			if (!Files.isRegularFile(out) || !Files.isRegularFile(stamp) || !version.equals(Files.readString(stamp))) {
 				status = "Unpacking CS2 data...";
-				java.nio.file.Path tmp = out.resolveSibling("cs2.pack.tmp");
-				java.nio.file.Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-				java.nio.file.Files.move(tmp, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-				java.nio.file.Files.writeString(stamp, version);
+				Path tmp = out.resolveSibling("cs2.pack.tmp");
+				Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+				Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+				Files.writeString(stamp, version);
 			}
-			dev.stray.client.cs2.pack.Cs2Pack pack = new dev.stray.client.cs2.pack.Cs2Pack(out);
-			return new Cs2Library(null, pack.paths(), pack.assets());
-		} catch (java.io.IOException | RuntimeException e) {
+			return openPack(out);
+		} catch (IOException | RuntimeException e) {
 			Stray.LOGGER.warn("CS2 knives: bundled data could not be opened", e);
 			return null;
 		}
+	}
+
+	private static Path packFile() {
+		return FabricLoader.getInstance().getConfigDir().resolve("stray/cs2.pack");
+	}
+
+	private static Cs2Library openPack(Path file) throws IOException {
+		Cs2Pack pack = new Cs2Pack(file);
+		return new Cs2Library(null, pack.paths(), pack.assets());
+	}
+
+	private static HttpRequest dataRequest(String file, Duration timeout) {
+		return HttpRequest.newBuilder(URI.create(DATA_URL + file)).timeout(timeout).build();
 	}
 
 	private static final String DATA_URL = "https://raw.githubusercontent.com/camberX/Stray/cs2-data/";
@@ -554,69 +566,60 @@ public final class Cs2Knives {
 	 * changes; an existing copy is used as-is when offline.
 	 */
 	private static Cs2Library openDownloaded() {
-		java.nio.file.Path out = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("stray/cs2.pack");
-		java.nio.file.Path stamp = out.resolveSibling("cs2.pack.sha256");
+		Path out = packFile();
+		Path stamp = out.resolveSibling("cs2.pack.sha256");
 		try {
-			java.nio.file.Files.createDirectories(out.getParent());
-			java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder()
-				.followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
-				.connectTimeout(java.time.Duration.ofSeconds(15))
+			Files.createDirectories(out.getParent());
+			HttpClient http = HttpClient.newBuilder()
+				.followRedirects(HttpClient.Redirect.NORMAL)
+				.connectTimeout(Duration.ofSeconds(15))
 				.build();
-			com.google.gson.JsonObject manifest = null;
+			JsonObject manifest = null;
 			try {
-				var res = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(DATA_URL + "cs2.json"))
-					.timeout(java.time.Duration.ofSeconds(20)).build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+				var res = http.send(dataRequest("cs2.json", Duration.ofSeconds(20)), HttpResponse.BodyHandlers.ofString());
 				if (res.statusCode() == 200) {
-					manifest = com.google.gson.JsonParser.parseString(res.body()).getAsJsonObject();
+					manifest = JsonParser.parseString(res.body()).getAsJsonObject();
 				}
-			} catch (java.io.IOException | InterruptedException | RuntimeException e) {
+			} catch (IOException | InterruptedException | RuntimeException e) {
 				Stray.LOGGER.warn("CS2 knives: could not reach the knife data manifest", e);
 			}
-			boolean have = java.nio.file.Files.isRegularFile(out);
+			boolean have = Files.isRegularFile(out);
 			if (manifest != null) {
 				String sha = manifest.get("sha256").getAsString();
-				boolean fresh = have && java.nio.file.Files.isRegularFile(stamp)
-					&& sha.equalsIgnoreCase(java.nio.file.Files.readString(stamp).trim());
-				if (!fresh) {
+				if (!have || !Files.isRegularFile(stamp) || !sha.equalsIgnoreCase(Files.readString(stamp).trim())) {
 					long total = manifest.get("size").getAsLong();
-					java.nio.file.Path tmp = out.resolveSibling("cs2.pack.download");
-					java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+					Path tmp = out.resolveSibling("cs2.pack.download");
+					MessageDigest digest = MessageDigest.getInstance("SHA-256");
 					long done = 0;
-					try (java.io.OutputStream os = java.nio.file.Files.newOutputStream(tmp)) {
+					try (OutputStream os = Files.newOutputStream(tmp)) {
 						for (var part : manifest.getAsJsonArray("parts")) {
-							var res = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(DATA_URL + part.getAsString()))
-								.timeout(java.time.Duration.ofMinutes(10)).build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+							var res = http.send(dataRequest(part.getAsString(), Duration.ofMinutes(10)), HttpResponse.BodyHandlers.ofInputStream());
 							if (res.statusCode() != 200) {
-								throw new java.io.IOException("HTTP " + res.statusCode() + " for " + part.getAsString());
+								throw new IOException("HTTP " + res.statusCode() + " for " + part.getAsString());
 							}
-							try (java.io.InputStream in = res.body()) {
+							try (InputStream in = res.body()) {
 								byte[] buf = new byte[1 << 16];
 								int n;
 								while ((n = in.read(buf)) > 0) {
 									os.write(buf, 0, n);
 									digest.update(buf, 0, n);
 									done += n;
-									status = String.format(java.util.Locale.ROOT, "Downloading knife data... %d / %d MB", done >> 20, total >> 20);
+									status = String.format(Locale.ROOT, "Downloading knife data... %d / %d MB", done >> 20, total >> 20);
 								}
 							}
 						}
 					}
-					String got = java.util.HexFormat.of().formatHex(digest.digest());
-					if (!got.equalsIgnoreCase(sha)) {
-						java.nio.file.Files.deleteIfExists(tmp);
-						throw new java.io.IOException("knife data download is corrupt");
+					if (!HexFormat.of().formatHex(digest.digest()).equalsIgnoreCase(sha)) {
+						Files.deleteIfExists(tmp);
+						throw new IOException("knife data download is corrupt");
 					}
-					java.nio.file.Files.move(tmp, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-					java.nio.file.Files.writeString(stamp, sha);
+					Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+					Files.writeString(stamp, sha);
 					have = true;
 				}
 			}
-			if (!have) {
-				return null;
-			}
-			dev.stray.client.cs2.pack.Cs2Pack pack = new dev.stray.client.cs2.pack.Cs2Pack(out);
-			return new Cs2Library(null, pack.paths(), pack.assets());
-		} catch (java.io.IOException | java.security.NoSuchAlgorithmException | InterruptedException | RuntimeException e) {
+			return have ? openPack(out) : null;
+		} catch (IOException | NoSuchAlgorithmException | InterruptedException | RuntimeException e) {
 			Stray.LOGGER.warn("CS2 knives: knife data could not be downloaded", e);
 			return null;
 		}
@@ -624,13 +627,8 @@ public final class Cs2Knives {
 
 	private static long packSize() {
 		try {
-			var url = Cs2Knives.class.getResource("/assets/stray/cs2/cs2.pack");
-			if (url == null) {
-				return -1;
-			}
-			var c = url.openConnection();
-			return c.getContentLengthLong();
-		} catch (java.io.IOException e) {
+			return Cs2Knives.class.getResource("/assets/stray/cs2/cs2.pack").openConnection().getContentLengthLong();
+		} catch (IOException e) {
 			return -1;
 		}
 	}
@@ -648,8 +646,7 @@ public final class Cs2Knives {
 			}
 			S2Model model = new S2Model(lib.assets().resource(info.model()));
 			KnifeMaterial material = new KnifeMaterial(lib.assets(), model.parts.get(0).material);
-			PaintKit kit = finish == null || finish.isEmpty() ? null : lib.kit(finish);
-			Composer.Result skin = Composer.compose(lib.assets(), material, kit, seed, wear, SKIN_SIZE);
+			Composer.Result skin = Composer.compose(lib.assets(), material, lib.kit(finish), seed, wear, SKIN_SIZE);
 			NmSkeleton knifeSkeleton = null;
 			String knifeSkeletonId = null;
 			for (String ref : lib.assets().resource(info.model()).externalRefs().values()) {
@@ -659,17 +656,17 @@ public final class Cs2Knives {
 					knifeSkeleton = r == null ? null : new NmSkeleton(r);
 				}
 			}
-			Map<String, NmClip> clips = new HashMap<>();
-			String folder = info.model().replaceAll("^.*/(knife_[a-z0-9_]+)/[^/]+$", "$1");
+			TreeMap<String, NmClip> clips = new TreeMap<>();
+			String folder = "animation/anims/viewmodel/knife/" + info.model().replaceAll("^.*/(knife_[a-z0-9_]+)/[^/]+$", "$1") + "/";
 			if (viewmodel != null) {
-				for (String path : lib.list("animation/anims/viewmodel/knife/" + folder + "/")) {
-					String name = path.substring(path.lastIndexOf('/') + 1).replace(".vnmclip_c", "").toLowerCase(Locale.ROOT);
-					if (!path.endsWith(".vnmclip_c") || path.substring(("animation/anims/viewmodel/knife/" + folder + "/").length()).contains("/")) {
+				for (String path : lib.list(folder)) {
+					String name = path.substring(folder.length());
+					if (!name.endsWith(".vnmclip_c") || name.contains("/")) {
 						continue;
 					}
 					Resource r = lib.assets().resource(path);
 					if (r != null) {
-						clips.put(name, new NmClip(r));
+						clips.put(name.replace(".vnmclip_c", "").toLowerCase(Locale.ROOT), new NmClip(r));
 					}
 				}
 			}
@@ -682,26 +679,28 @@ public final class Cs2Knives {
 		}
 	}
 
+	/** Blade mask for the held item shader: metal (paintable) parts are opaque. */
+	private static int bladeAlpha(Composer.Result skin, int i) {
+		return Math.max(skin.material[i * 4 + 3] & 0xFF, skin.material[i * 4 + 1] & 0xFF);
+	}
+
 	private static void upload(Knife knife) {
 		Composer.Result skin = knife.skin;
 		int n = skin.size;
 		NativeImage albedo = new NativeImage(n, n, false);
 		NativeImage material = new NativeImage(n, n, false);
 		NativeImage blade = new NativeImage(n, n, false);
-		for (int y = 0; y < n; y++) {
-			for (int x = 0; x < n; x++) {
-				int i = y * n + x;
-				albedo.setPixel(x, y, skin.albedo[i]);
-				int r = skin.material[i * 4] & 0xFF;
-				int g = skin.material[i * 4 + 1] & 0xFF;
-				int b = skin.material[i * 4 + 2] & 0xFF;
-				int a = skin.material[i * 4 + 3] & 0xFF;
-				// Alpha carries the paint mask so the knife shader can leave the blade to the blade shader.
-				material.setPixel(x, y, (a << 24) | (r << 16) | (g << 8) | b);
-				// Blade mask for the held item shader: metal (paintable) parts are opaque.
-				int bladeAlpha = Math.max(a, g);
-				blade.setPixel(x, y, (bladeAlpha << 24) | 0xFFFFFF);
-			}
+		for (int i = 0; i < n * n; i++) {
+			int x = i % n;
+			int y = i / n;
+			albedo.setPixel(x, y, skin.albedo[i]);
+			int r = skin.material[i * 4] & 0xFF;
+			int g = skin.material[i * 4 + 1] & 0xFF;
+			int b = skin.material[i * 4 + 2] & 0xFF;
+			int a = skin.material[i * 4 + 3] & 0xFF;
+			// Alpha carries the paint mask so the knife shader can leave the blade to the blade shader.
+			material.setPixel(x, y, (a << 24) | (r << 16) | (g << 8) | b);
+			blade.setPixel(x, y, (bladeAlpha(skin, i) << 24) | 0xFFFFFF);
 		}
 		var textures = Minecraft.getInstance().getTextureManager();
 		textures.register(knife.albedoId, new DynamicTexture(() -> "stray-cs2-albedo", albedo));
@@ -709,5 +708,4 @@ public final class Cs2Knives {
 		textures.register(knife.bladeId, new DynamicTexture(() -> "stray-cs2-blade", blade));
 		knife.uploaded = true;
 	}
-
 }

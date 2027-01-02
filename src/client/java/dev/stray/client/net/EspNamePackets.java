@@ -26,8 +26,7 @@ public final class EspNamePackets {
 		if (packet instanceof ClientboundSetEntityDataPacket data) {
 			String label = labels(data);
 			boolean named = !label.isEmpty();
-			boolean stars = StarMobEsp.tracking();
-			if (!named && !stars) {
+			if (!named && !StarMobEsp.tracking()) {
 				return;
 			}
 			int id = data.id();
@@ -66,20 +65,13 @@ public final class EspNamePackets {
 	}
 
 	private static void append(StringBuilder out, Object value) {
-		if (value instanceof Component component) {
-			add(out, component.getString());
-			return;
-		}
 		if (value instanceof Optional<?> optional && optional.isPresent()) {
 			append(out, optional.get());
 		}
-	}
-
-	private static void add(StringBuilder out, String raw) {
-		if (raw == null) {
+		if (!(value instanceof Component component)) {
 			return;
 		}
-		String text = Text.strip(raw).trim();
+		String text = Text.strip(component.getString()).trim();
 		if (text.isEmpty()) {
 			return;
 		}

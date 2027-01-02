@@ -1,5 +1,6 @@
 package dev.stray.client.dungeon.terminal;
 
+import dev.stray.client.dungeon.terminal.Term.Click;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
 
 /**
  * Offline copy of a terminal for /stray debug dev terminal: makes a random board the
@@ -45,24 +47,17 @@ abstract class TerminalSim {
 	}
 
 	static TerminalSim random() {
-		return switch (ThreadLocalRandom.current().nextInt(6)) {
-			case 0 -> new NumbersSim();
-			case 1 -> new RedGreenSim();
-			case 2 -> new ColorsSim();
-			case 3 -> new StartWithSim();
-			case 4 -> new RubixSim();
-			default -> new MelodySim();
-		};
+		return of(NAMES[ThreadLocalRandom.current().nextInt(6)]);
 	}
 
+	/** The six terminals, then "random". */
 	static final String[] NAMES = {"numbers", "redgreen", "colors", "startswith", "rubix", "melody", "random"};
 
 	List<Integer> gridSlots() {
 		List<Integer> slots = new ArrayList<>();
-		int start = (9 - term.gridW) / 2;
 		for (int row = 0; row < term.gridH; row++) {
 			for (int col = 0; col < term.gridW; col++) {
-				slots.add((row + 1) * 9 + start + col);
+				slots.add((row + 1) * 9 + term.startCol() + col);
 			}
 		}
 		return slots;
@@ -79,7 +74,7 @@ abstract class TerminalSim {
 
 	abstract String setup();
 
-	abstract void click(Term.Click click);
+	abstract void click(Click click);
 
 	abstract boolean solved();
 
@@ -88,6 +83,11 @@ abstract class TerminalSim {
 
 	static ItemStack pane(DyeColor color) {
 		return new ItemStack(Items.STAINED_GLASS_PANE.pick(color));
+	}
+
+	/** Whether no slot of the grid holds such an item. */
+	boolean none(Predicate<ItemStack> wanted) {
+		return gridSlots().stream().map(items::get).noneMatch(wanted);
 	}
 
 	static ItemStack lit(ItemStack stack) {
@@ -121,9 +121,9 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			ItemStack stack = items.get(click.slot());
-			if (stack == null || !Term.pane(stack, DyeColor.RED) || stack.getCount() != next) {
+			if (!Term.pane(stack, DyeColor.RED) || stack.getCount() != next) {
 				return;
 			}
 			next++;
@@ -152,7 +152,7 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			if (Term.pane(items.get(click.slot()), DyeColor.RED)) {
 				items.put(click.slot(), pane(DyeColor.LIME));
 			}
@@ -160,12 +160,7 @@ abstract class TerminalSim {
 
 		@Override
 		boolean solved() {
-			for (int slot : gridSlots()) {
-				if (Term.pane(items.get(slot), DyeColor.RED)) {
-					return false;
-				}
-			}
-			return true;
+			return none(stack -> Term.pane(stack, DyeColor.RED));
 		}
 	}
 
@@ -198,12 +193,11 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			ItemStack stack = items.get(click.slot());
-			if (stack == null || colors.get(click.slot()) != target || stack.hasFoil()) {
-				return;
+			if (stack != null && colors.get(click.slot()) == target && !stack.hasFoil()) {
+				items.put(click.slot(), lit(stack));
 			}
-			items.put(click.slot(), lit(stack));
 		}
 
 		@Override
@@ -266,7 +260,7 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			ItemStack stack = items.get(click.slot());
 			if (target(stack)) {
 				items.put(click.slot(), lit(stack));
@@ -275,12 +269,7 @@ abstract class TerminalSim {
 
 		@Override
 		boolean solved() {
-			for (int slot : gridSlots()) {
-				if (target(items.get(slot))) {
-					return false;
-				}
-			}
-			return true;
+			return none(this::target);
 		}
 	}
 
@@ -301,27 +290,17 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			int at = Term.Rubix.index(items.get(click.slot()));
-			if (at == -1) {
-				return;
+			if (at != -1) {
+				items.put(click.slot(), pane(Term.Rubix.ORDER[Math.floorMod(at + (click.btn() == 1 ? -1 : 1), 5)]));
 			}
-			int change = click.btn() == 1 ? -1 : 1;
-			items.put(click.slot(), pane(Term.Rubix.ORDER[Math.floorMod(at + change, 5)]));
 		}
 
 		@Override
 		boolean solved() {
-			int first = -2;
-			for (int slot : gridSlots()) {
-				int at = Term.Rubix.index(items.get(slot));
-				if (first == -2) {
-					first = at;
-				} else if (at != first) {
-					return false;
-				}
-			}
-			return true;
+			int first = Term.Rubix.index(items.get(gridSlots().getFirst()));
+			return none(stack -> Term.Rubix.index(stack) != first);
 		}
 	}
 
@@ -365,7 +344,7 @@ abstract class TerminalSim {
 		}
 
 		@Override
-		void click(Term.Click click) {
+		void click(Click click) {
 			if (click.slot() != row * 9 + BUTTON) {
 				return;
 			}
@@ -406,10 +385,7 @@ abstract class TerminalSim {
 			if (col < 1 || col > 5) {
 				return pane(DyeColor.BLACK);
 			}
-			if (r != row) {
-				return pane(DyeColor.WHITE);
-			}
-			return pane(col == current ? DyeColor.LIME : DyeColor.RED);
+			return pane(r != row ? DyeColor.WHITE : col == current ? DyeColor.LIME : DyeColor.RED);
 		}
 	}
 }

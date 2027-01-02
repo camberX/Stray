@@ -1,9 +1,12 @@
 package dev.stray.client.visual.combat;
 
+import fr.delthas.javamp3.Sound;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.sounds.SoundSource;
 
+import java.util.Arrays;
+import java.util.HashMap;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
@@ -43,8 +46,8 @@ public final class HitSoundFiles {
 	private static volatile List<String> files = List.of();
 	private static final Map<String, Pcm> CACHE = new ConcurrentHashMap<>();
 	/** The open clips per sound, and which one plays next. Only used on the audio thread. */
-	private static final Map<String, Clip[]> CLIPS = new java.util.HashMap<>();
-	private static final Map<String, Integer> NEXT = new java.util.HashMap<>();
+	private static final Map<String, Clip[]> CLIPS = new HashMap<>();
+	private static final Map<String, Integer> NEXT = new HashMap<>();
 	private static final ExecutorService AUDIO = Executors.newSingleThreadExecutor(r -> {
 		Thread t = new Thread(r, "stray-hitsounds");
 		t.setDaemon(true);
@@ -102,7 +105,7 @@ public final class HitSoundFiles {
 			return false;
 		}
 		Minecraft client = Minecraft.getInstance();
-		float gain = Math.max(0f, Math.min(1f, volume));
+		float gain = Math.clamp(volume, 0f, 1f);
 		if (client.options != null) {
 			gain *= client.options.getSoundSourceVolume(SoundSource.MASTER) * client.options.getSoundSourceVolume(SoundSource.PLAYERS);
 		}
@@ -121,12 +124,10 @@ public final class HitSoundFiles {
 	 */
 	private static void start(String name, float gain) {
 		Clip[] clips = CLIPS.computeIfAbsent(name, HitSoundFiles::open);
-		if (clips == null || clips.length == 0) {
-			CLIPS.remove(name);
+		if (clips == null) {
 			return;
 		}
-		int i = NEXT.merge(name, 1, Integer::sum) % clips.length;
-		Clip clip = clips[i];
+		Clip clip = clips[NEXT.merge(name, 1, Integer::sum) % clips.length];
 		try {
 			clip.stop();
 			clip.setFramePosition(0);
@@ -185,15 +186,14 @@ public final class HitSoundFiles {
 		Path path = DIR.resolve(name);
 		try (InputStream raw = new BufferedInputStream(Files.newInputStream(path))) {
 			if (name.toLowerCase(Locale.ROOT).endsWith(".mp3")) {
-				fr.delthas.javamp3.Sound sound = new fr.delthas.javamp3.Sound(raw);
+				Sound sound = new Sound(raw);
 				return new Pcm(sound.getAudioFormat(), readCapped(sound));
 			}
 			AudioInputStream in = AudioSystem.getAudioInputStream(raw);
 			AudioFormat source = in.getFormat();
 			AudioFormat target = new AudioFormat(AudioFormat.Encoding.PCM_SIGNED, source.getSampleRate(), 16,
 				source.getChannels(), source.getChannels() * 2, source.getSampleRate(), false);
-			AudioInputStream pcm = AudioSystem.getAudioInputStream(target, in);
-			return new Pcm(target, readCapped(pcm));
+			return new Pcm(target, readCapped(AudioSystem.getAudioInputStream(target, in)));
 		} catch (Exception e) {
 			return null;
 		}
@@ -208,8 +208,7 @@ public final class HitSoundFiles {
 		}
 		// Whole sample frames only.
 		byte[] data = out.toByteArray();
-		int frame = 4;
-		return data.length % frame == 0 ? data : java.util.Arrays.copyOf(data, data.length - data.length % frame);
+		return Arrays.copyOf(data, data.length - data.length % 4);
 	}
 
 	/** Every sound the dropdown offers: Stray's own, then your files. */

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.commands.RenderPass;
@@ -115,22 +116,21 @@ final class VeinHaze {
 		if (visible.isEmpty()) {
 			return;
 		}
-		EspGpu.prepare(quads, 0);
 		if (outline == null) {
 			prepare();
 		}
 		if (layer == null || layer.width != main.width || layer.height != main.height) {
-			if (layer != null) {
-				layer.destroyBuffers();
-			}
+			RenderCompat.destroy(layer);
 			layer = RenderCompat.colorDepthTarget("stray veins", main.width, main.height);
 		}
 		GpuTextureView noise = HazeNoise.texture();
+		// Made before the passes open: nothing can be uploaded inside one.
+		GpuBuffer indices = EspGpu.quads(quads);
 		CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
 		encoder.clearColorAndDepthTextures(layer.getColorTexture(), RenderCompat.CLEAR_TRANSPARENT, layer.getDepthTexture(), 0.0);
-		fill(encoder, visible, uniforms, noise, main.getDepthTextureView(), false);
+		fill(encoder, visible, uniforms, indices, noise, main.getDepthTextureView(), false);
 		// Through walls the world doesn't count, but the nearest face of the veins still does.
-		fill(encoder, visible, uniforms, noise, layer.getDepthTextureView(), true);
+		fill(encoder, visible, uniforms, indices, noise, layer.getDepthTextureView(), true);
 		try (RenderPass pass = encoder.createRenderPass(() -> "Stray vein outline", main.getColorTextureView(), Optional.empty())) {
 			RenderCompat.setPipeline(pass, outline);
 			bind(pass, "InSampler", layer.getColorTextureView(), FilterMode.NEAREST, false);
@@ -140,7 +140,7 @@ final class VeinHaze {
 		}
 	}
 
-	private static void fill(CommandEncoder encoder, List<Vein> veins, List<GpuBufferSlice> uniforms, GpuTextureView noise, GpuTextureView depth, boolean through) {
+	private static void fill(CommandEncoder encoder, List<Vein> veins, List<GpuBufferSlice> uniforms, GpuBuffer indices, GpuTextureView noise, GpuTextureView depth, boolean through) {
 		if (veins.stream().noneMatch(vein -> vein.through == through)) {
 			return;
 		}
@@ -148,7 +148,7 @@ final class VeinHaze {
 			RenderSystem.bindDefaultUniforms(pass);
 			RenderCompat.setPipeline(pass, FILL[through ? 1 : 0]);
 			bind(pass, "NoiseSampler", noise, FilterMode.LINEAR, true);
-			pass.setIndexBuffer(EspGpu.quads(), IndexType.INT);
+			pass.setIndexBuffer(indices, IndexType.INT);
 			for (int i = 0; i < veins.size(); i++) {
 				Vein vein = veins.get(i);
 				if (vein.through == through) {

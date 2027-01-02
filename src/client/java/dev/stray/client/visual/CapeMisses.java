@@ -1,9 +1,11 @@
 package dev.stray.client.visual;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.stray.Stray;
 import dev.stray.client.config.IslandSaves;
+import net.minecraft.util.Util;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,7 +63,7 @@ final class CapeMisses {
 			}
 			JsonObject json = JsonParser.parseString(Files.readString(FILE, StandardCharsets.UTF_8)).getAsJsonObject();
 			long now = System.currentTimeMillis();
-			for (Map.Entry<String, com.google.gson.JsonElement> entry : json.entrySet()) {
+			for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
 				try {
 					long at = entry.getValue().getAsLong();
 					if (now - at < KEEP_MS) {
@@ -92,7 +94,7 @@ final class CapeMisses {
 			}
 		}
 		String text = json.toString();
-		net.minecraft.util.Util.nonCriticalIoPool().execute(() -> {
+		Util.nonCriticalIoPool().execute(() -> {
 			try {
 				Files.createDirectories(FILE.getParent());
 				Files.writeString(FILE, text, StandardCharsets.UTF_8);

@@ -3,6 +3,7 @@ package dev.stray.client.mixin;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.stray.client.chat.ChatStacker;
 import dev.stray.client.chat.NpcChat;
 import dev.stray.client.hud.CustomTitle;
 import dev.stray.client.dungeon.PartyFinderStats;
@@ -13,6 +14,7 @@ import dev.stray.client.mining.MiningTracker;
 import dev.stray.client.ui.ChatChrome;
 import dev.stray.client.ui.ChatPeek;
 import dev.stray.client.visual.NickHider;
+import dev.stray.client.visual.OtherNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -39,7 +41,7 @@ public class ChatComponentMixin {
 		GuiMessageTag tag,
 		Operation<Void> original
 	) {
-		dev.stray.client.visual.OtherNames.onChat(message);
+		OtherNames.onChat(message);
 		Component rewritten = NickHider.rewriteOwnName(message);
 		CustomTitle.onChat(rewritten);
 		PartyFinderStats.onChat(rewritten);
@@ -48,26 +50,21 @@ public class ChatComponentMixin {
 		CrystalHollows.allowChat(rewritten, false);
 		Component stash = StashChat.filter(NpcChat.rewrite(rewritten));
 		if (stash != null) {
-			net.minecraft.client.gui.components.ChatComponent chat = (net.minecraft.client.gui.components.ChatComponent) (Object) this;
-			Component shown = dev.stray.client.chat.ChatStacker.beforeAdd(chat, stash);
+			ChatComponent chat = (ChatComponent) (Object) this;
+			Component shown = ChatStacker.beforeAdd(chat, stash);
 			try {
 				original.call(shown, signature, source, tag);
 			} finally {
-				dev.stray.client.chat.ChatStacker.afterAdd(chat);
+				ChatStacker.afterAdd(chat);
 			}
 		}
 	}
 
 	@Inject(method = "getHeight()I", at = @At("HEAD"), cancellable = true)
 	private void stray$peekHeight(CallbackInfoReturnable<Integer> cir) {
-		if (!ChatPeek.holding()) {
-			return;
+		if (ChatPeek.holding()) {
+			cir.setReturnValue(ChatComponent.getHeight(Minecraft.getInstance().options.chatHeightFocused().get()));
 		}
-		Minecraft client = Minecraft.getInstance();
-		if (client == null || client.options == null) {
-			return;
-		}
-		cir.setReturnValue(ChatComponent.getHeight(client.options.chatHeightFocused().get()));
 	}
 
 	@Inject(

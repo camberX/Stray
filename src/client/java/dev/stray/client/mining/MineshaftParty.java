@@ -8,6 +8,7 @@ import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 
 import java.util.ArrayDeque;
@@ -466,7 +467,7 @@ public final class MineshaftParty {
 				}
 			}
 			return Optional.empty();
-		}, net.minecraft.network.chat.Style.EMPTY);
+		}, Style.EMPTY);
 		return out;
 	}
 

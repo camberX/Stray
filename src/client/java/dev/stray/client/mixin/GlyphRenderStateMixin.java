@@ -2,6 +2,7 @@ package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import dev.stray.client.ui.MenuFont;
 import net.minecraft.client.gui.font.TextRenderable;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.renderer.state.gui.GlyphRenderState;
@@ -23,7 +24,7 @@ public abstract class GlyphRenderStateMixin {
 
 	@Inject(method = "textureSetup", at = @At("HEAD"), cancellable = true)
 	private void stray$smoothGlyphs(CallbackInfoReturnable<TextureSetup> cir) {
-		if (dev.stray.client.ui.MenuFont.SMOOTH_ATLASES.contains(this.renderable().textureView())) {
+		if (MenuFont.SMOOTH_ATLASES.contains(this.renderable().textureView())) {
 			cir.setReturnValue(TextureSetup.singleTextureWithLightmap(this.renderable().textureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)));
 		}
 	}

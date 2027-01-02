@@ -5,10 +5,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.stray.Stray;
@@ -18,7 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BindGroupLayouts;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -36,9 +32,6 @@ import org.lwjgl.system.MemoryUtil;
  */
 final class EspGpu {
 	private static final float LINE_WIDTH = 2.2f;
-	private static final int[] QUAD = {0, 1, 2, 2, 3, 0};
-	/** A line's four corners are both sides of its start, then both sides of its end. */
-	private static final int[] LINE = {0, 1, 2, 3, 2, 1};
 
 	/** A mesh as vertex bytes, relative to a block near it; can be made on any thread. */
 	record Data(double x, double y, double z, byte[] fill, byte[] lines, int quads, int lineCount, AABB bounds) {
@@ -53,7 +46,7 @@ final class EspGpu {
 		private final GpuBuffer fill;
 		private final GpuBuffer lines;
 
-		private Uploaded(Data data) {
+		Uploaded(Data data) {
 			this.data = data;
 			this.fill = buffer("Stray ESP fill", GpuBuffer.USAGE_VERTEX, data.fill());
 			this.lines = buffer("Stray ESP lines", GpuBuffer.USAGE_VERTEX, data.lines());
@@ -68,22 +61,51 @@ final class EspGpu {
 		}
 
 		void close() {
-			if (fill != null) {
-				fill.close();
+			EspGpu.close(fill);
+			EspGpu.close(lines);
+		}
+	}
+
+	private static void close(GpuBuffer buffer) {
+		if (buffer != null) {
+			buffer.close();
+		}
+	}
+
+	/** Two triangles per quad (or line), for as many as were ever drawn at once. */
+	private static final class Indices {
+		private final int[] pattern;
+		private GpuBuffer buffer;
+		private int capacity;
+
+		Indices(int... pattern) {
+			this.pattern = pattern;
+		}
+
+		GpuBuffer fit(int count) {
+			if (count <= capacity) {
+				return buffer;
 			}
-			if (lines != null) {
-				lines.close();
+			GpuBuffer old = buffer;
+			capacity = Math.max(1024, Integer.highestOneBit(count) * 2);
+			ByteBuffer out = ByteBuffer.allocate(capacity * 6 * 4).order(ByteOrder.nativeOrder());
+			for (int i = 0; i < capacity; i++) {
+				for (int corner : pattern) {
+					out.putInt(i * 4 + corner);
+				}
 			}
+			buffer = EspGpu.buffer("Stray ESP indices", GpuBuffer.USAGE_INDEX, out.array());
+			EspGpu.close(old);
+			return buffer;
 		}
 	}
 
 	private static final List<Draw> DRAWS = new ArrayList<>();
 	private static RenderPipeline fillPipeline;
 	private static RenderPipeline linePipeline;
-	private static GpuBuffer quadIndices;
-	private static GpuBuffer lineIndices;
-	private static int quadCapacity;
-	private static int lineCapacity;
+	private static final Indices QUADS = new Indices(0, 1, 2, 2, 3, 0);
+	/** A line's four corners are both sides of its start, then both sides of its end. */
+	private static final Indices LINES = new Indices(0, 1, 2, 3, 2, 1);
 	private static boolean failed;
 
 	private EspGpu() {
@@ -155,10 +177,6 @@ final class EspGpu {
 		out.putFloat(at + 8, (float) (p.z - oz));
 	}
 
-	static Uploaded upload(Data data) {
-		return new Uploaded(data);
-	}
-
 	/** Forgets what was asked for last frame. */
 	static void begin() {
 		DRAWS.clear();
@@ -181,7 +199,12 @@ final class EspGpu {
 				quads = Math.max(quads, draw.mesh.data.quads());
 				lines = Math.max(lines, draw.mesh.data.lineCount());
 			}
-			prepare(quads, lines);
+			if (fillPipeline == null) {
+				fillPipeline = RenderCompat.worldColor("pipeline/esp_fill", false).withCull(false).build();
+				linePipeline = RenderCompat.worldColor("pipeline/esp_line", true).withCull(false).build();
+			}
+			QUADS.fit(quads);
+			LINES.fit(lines);
 			// Uniforms are written before the pass opens: nothing can be copied inside one.
 			Matrix4f view = RenderSystem.getModelViewMatrixCopy();
 			List<GpuBufferSlice[]> uniforms = new ArrayList<>(DRAWS.size());
@@ -201,8 +224,8 @@ final class EspGpu {
 				RenderSystem.bindDefaultUniforms(pass);
 				for (int i = 0; i < DRAWS.size(); i++) {
 					Uploaded mesh = DRAWS.get(i).mesh;
-					draw(pass, fillPipeline, uniforms.get(i)[0], mesh.fill, quadIndices, mesh.data.quads());
-					draw(pass, linePipeline, uniforms.get(i)[1], mesh.lines, lineIndices, mesh.data.lineCount());
+					draw(pass, fillPipeline, uniforms.get(i)[0], mesh.fill, QUADS.buffer, mesh.data.quads());
+					draw(pass, linePipeline, uniforms.get(i)[1], mesh.lines, LINES.buffer, mesh.data.lineCount());
 				}
 			}
 		} catch (RuntimeException e) {
@@ -224,68 +247,13 @@ final class EspGpu {
 		pass.drawIndexed(count * 6, 1, 0, 0, 0);
 	}
 
+	/** An index buffer for this many quads. */
+	static GpuBuffer quads(int count) {
+		return QUADS.fit(count);
+	}
+
 	static Vector4f color(int argb) {
 		return new Vector4f((argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
-	}
-
-	/** The index buffer for quads, big enough after {@link #prepare}. */
-	static GpuBuffer quads() {
-		return quadIndices;
-	}
-
-	static void prepare(int quads, int lines) {
-		if (fillPipeline == null) {
-			fillPipeline = RenderPipeline.builder()
-				.withLocation(Stray.id("pipeline/esp_fill"))
-				.withVertexShader("core/position_color")
-				.withFragmentShader("core/position_color")
-				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-				.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR)
-				.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-				.withCull(false)
-				.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-				.build();
-			linePipeline = RenderPipeline.builder()
-				.withLocation(Stray.id("pipeline/esp_line"))
-				.withVertexShader(Stray.id("core/esp_line"))
-				.withFragmentShader("core/rendertype_lines")
-				.withBindGroupLayout(BindGroupLayouts.GLOBALS)
-				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-				.withBindGroupLayout(BindGroupLayouts.FOG)
-				.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH)
-				.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-				.withCull(false)
-				.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-				.build();
-		}
-		if (quads > quadCapacity) {
-			GpuBuffer old = quadIndices;
-			quadCapacity = Math.max(1024, Integer.highestOneBit(quads) * 2);
-			quadIndices = indices(QUAD, quadCapacity);
-			if (old != null) {
-				old.close();
-			}
-		}
-		if (lines > lineCapacity) {
-			GpuBuffer old = lineIndices;
-			lineCapacity = Math.max(1024, Integer.highestOneBit(lines) * 2);
-			lineIndices = indices(LINE, lineCapacity);
-			if (old != null) {
-				old.close();
-			}
-		}
-	}
-
-	private static GpuBuffer indices(int[] pattern, int count) {
-		ByteBuffer out = ByteBuffer.allocate(count * 6 * 4).order(ByteOrder.nativeOrder());
-		for (int i = 0; i < count; i++) {
-			for (int corner : pattern) {
-				out.putInt(i * 4 + corner);
-			}
-		}
-		return buffer("Stray ESP indices", GpuBuffer.USAGE_INDEX, out.array());
 	}
 
 	private static GpuBuffer buffer(String name, int usage, byte[] bytes) {

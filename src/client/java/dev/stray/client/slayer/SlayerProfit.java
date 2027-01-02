@@ -5,7 +5,9 @@ import dev.stray.client.config.SlayerSettings;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.item.SkyblockItems;
 import dev.stray.client.profile.ProfileViewer;
+import net.minecraft.client.Minecraft;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -60,7 +62,7 @@ public final class SlayerProfit {
 
 	// ---------------------------------------------------------------- inputs
 
-	public static void onCategoryChange(String old, String now) {
+	public static void onCategoryChange() {
 		lastActiveMs = 0;
 	}
 
@@ -81,9 +83,12 @@ public final class SlayerProfit {
 	}
 
 	public static void addSpawnCost(long coins) {
-		if (coins <= 0 || coins > 1_000_000) {
-			return;
+		if (coins > 0 && coins <= 1_000_000) {
+			charge(coins);
 		}
+	}
+
+	private static void charge(long coins) {
 		pendingCost = 0;
 		for (SlayerSettings.Profit p : targets()) {
 			p.spawnCost += coins;
@@ -92,26 +97,18 @@ public final class SlayerProfit {
 
 	private static void flushCost() {
 		if (pendingCost > 0 && System.currentTimeMillis() - pendingCostAt > 4000) {
-			long cost = pendingCost;
-			pendingCost = 0;
-			for (SlayerSettings.Profit p : targets()) {
-				p.spawnCost += cost;
-			}
+			charge(pendingCost);
 		}
 	}
 
 	/** A purse change from the scoreboard; {@code nearQuestStart} if right after a quest started. */
 	public static void onPurseChange(long delta, boolean nearQuestStart) {
 		if (delta < 0 && nearQuestStart && pendingCost > 0 && -delta <= pendingCost * 2 && -delta <= 1_000_000) {
-			long cost = -delta;
-			pendingCost = 0;
-			for (SlayerSettings.Profit p : targets()) {
-				p.spawnCost += cost;
-			}
+			charge(-delta);
 			return;
 		}
 		flushCost();
-		if (delta > 0 && delta < 100_000 && tracking() && net.minecraft.client.Minecraft.getInstance().gui.screen() == null) {
+		if (delta > 0 && delta < 100_000 && tracking() && Minecraft.getInstance().gui.screen() == null) {
 			for (SlayerSettings.Profit p : targets()) {
 				p.mobCoins += delta;
 			}
@@ -119,13 +116,12 @@ public final class SlayerProfit {
 	}
 
 	public static void onSackGain(String id, long amount) {
-		if (!tracking()) {
-			return;
+		if (tracking()) {
+			add(id, amount);
 		}
-		add(id, amount);
 	}
 
-	private static final java.util.ArrayDeque<String> RECENT = new java.util.ArrayDeque<>();
+	private static final ArrayDeque<String> RECENT = new ArrayDeque<>();
 
 	private static void note(String text) {
 		RECENT.addFirst(text);
@@ -144,9 +140,9 @@ public final class SlayerProfit {
 
 	private static void add(String id, long amount) {
 		SlayerType type = SlayerApi.type();
-		boolean drop = id != null && type != null && SlayerData.isDrop(type, id);
-		note("  gain " + amount + "x " + id + (drop ? " counted" : " not a " + (type == null ? "slayer" : type.displayName) + " drop"));
-		if (id == null || type == null || amount <= 0 || !drop) {
+		boolean drop = id != null && SlayerData.isDrop(type, id);
+		note("  gain " + amount + "x " + id + (drop ? " counted" : " not a " + type.displayName + " drop"));
+		if (amount <= 0 || !drop) {
 			return;
 		}
 		for (SlayerSettings.Profit p : targets()) {
@@ -197,10 +193,9 @@ public final class SlayerProfit {
 			double each = ProfileViewer.price(e.getKey());
 			double value = each * e.getValue();
 			itemValue += value;
-			if (value < min) {
-				continue;
+			if (value >= min) {
+				rows.add(new Row(e.getKey(), nameOf(e.getKey()), e.getValue(), data.drops.getOrDefault(e.getKey(), 0L), value));
 			}
-			rows.add(new Row(e.getKey(), nameOf(e.getKey()), e.getValue(), data.drops.getOrDefault(e.getKey(), 0L), value));
 		}
 		rows.sort(Comparator.comparingDouble(Row::value).reversed());
 		double profit = itemValue + data.mobCoins - data.spawnCost;
@@ -208,20 +203,14 @@ public final class SlayerProfit {
 		return new Snapshot(title, rows, data.mobCoins, data.spawnCost, data.bosses, data.uptimeMs, itemValue, profit, session);
 	}
 
-	public static String nameOf(String id) {
+	private static String nameOf(String id) {
 		SkyblockItems.Entry entry = SkyblockItems.get(id);
 		if (entry != null && entry.name() != null && !entry.name().isEmpty()) {
 			return Text.strip(entry.name());
 		}
-		String base = id;
-		String suffix = "";
-		int semi = id.indexOf(';');
-		if (semi > 0) {
-			base = id.substring(0, semi);
-			suffix = " " + roman(id.substring(semi + 1));
-		}
+		String[] parts = id.split(";", 2);
 		StringBuilder out = new StringBuilder();
-		for (String part : base.toLowerCase().split("_")) {
+		for (String part : parts[0].toLowerCase().split("_")) {
 			if (part.isEmpty()) {
 				continue;
 			}
@@ -230,19 +219,11 @@ public final class SlayerProfit {
 			}
 			out.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
 		}
-		return out + suffix;
-	}
-
-	private static String roman(String n) {
-		return switch (n) {
-			case "1" -> "I";
-			case "2" -> "II";
-			case "3" -> "III";
-			case "4" -> "IV";
-			case "5" -> "V";
-			case "6" -> "VI";
-			case "7" -> "VII";
-			default -> n;
-		};
+		if (parts.length > 1) {
+			String level = parts[1];
+			boolean digit = level.length() == 1 && level.charAt(0) >= '1' && level.charAt(0) <= '7';
+			out.append(' ').append(digit ? SlayerData.ROMAN.get(level.charAt(0) - '1') : level);
+		}
+		return out.toString();
 	}
 }

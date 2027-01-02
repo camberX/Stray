@@ -6,7 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.Map;
 
@@ -36,16 +35,11 @@ public final class RecentLobby {
 			return;
 		}
 		current = server;
-		String key = server.toLowerCase(Locale.ROOT);
 		long now = System.currentTimeMillis();
 		StrayConfig config = StrayConfig.get();
 		long window = Math.max(1, config.recentLobbyMinutes) * 60_000L;
-		for (Iterator<Long> it = JOINED.values().iterator(); it.hasNext(); ) {
-			if (now - it.next() > window) {
-				it.remove();
-			}
-		}
-		Long last = JOINED.put(key, now);
+		JOINED.values().removeIf(joined -> now - joined > window);
+		Long last = JOINED.put(server.toLowerCase(Locale.ROOT), now);
 		if (last != null && config.recentLobby) {
 			Chat.tell(Component.literal("§cRecent Server: §f" + server + "\n§cLast Joined: §f" + ago(now - last) + " ago!"));
 		}

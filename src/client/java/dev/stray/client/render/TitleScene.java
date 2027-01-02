@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.stray.Stray;
 import dev.stray.client.ui.ExMotion;
+import dev.stray.client.ui.MoltenMenu;
 import dev.stray.client.ui.SignatureLook;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BindGroupLayouts;
@@ -93,9 +94,8 @@ public final class TitleScene {
 				.withColorTargetState(RenderCompat.opaqueTarget())
 				.build();
 		}
-		int accent = SignatureLook.accent();
-		float[] haze = dev.stray.client.ui.MoltenMenu.haze();
-		Vector4f color = new Vector4f((accent >> 16 & 0xFF) / 255f, (accent >> 8 & 0xFF) / 255f, (accent & 0xFF) / 255f, 1f);
+		float[] haze = MoltenMenu.haze();
+		Vector4f color = EspGpu.color(SignatureLook.accent());
 		Matrix4f extra = new Matrix4f().m00(ExMotion.reduced() ? 0f : HazeNoise.time()).m01(main.width).m02(main.height).m03(shade)
 			.m10(haze[0]).m11(haze[1]).m12(haze[2]).m13(haze[3]);
 		GpuBufferSlice uniforms = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(), color, new Vector3f(), extra);

@@ -6,9 +6,9 @@ import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.util.Chat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -27,12 +27,12 @@ public final class CrystalHollows {
 	private static final int SNAP_MIN = 8;
 	private static final Map<CrystalStructure, BlockPos> WAYPOINTS = new EnumMap<>(CrystalStructure.class);
 	private static final Set<CrystalStructure> LOCKED = EnumSet.noneOf(CrystalStructure.class);
-	private static final List<StaticMark> NUCLEUS = List.of(
-		new StaticMark(new BlockPos(551, 116, 551), "Precursor Remnants", 0x55FFFF),
-		new StaticMark(new BlockPos(551, 116, 475), "Mithril Deposits", 0x55FF55),
-		new StaticMark(new BlockPos(475, 116, 551), "Goblin Holdout", 0xFFAA00),
-		new StaticMark(new BlockPos(475, 116, 475), "Jungle", 0xAA00AA),
-		new StaticMark(new BlockPos(513, 106, 524), "Nucleus", 0xFF5555)
+	private static final List<Mark> NUCLEUS = List.of(
+		new Mark("Precursor Remnants", new BlockPos(551, 116, 551), 0x55FFFF, true),
+		new Mark("Mithril Deposits", new BlockPos(551, 116, 475), 0x55FF55, true),
+		new Mark("Goblin Holdout", new BlockPos(475, 116, 551), 0xFFAA00, true),
+		new Mark("Jungle", new BlockPos(475, 116, 475), 0xAA00AA, true),
+		new Mark("Nucleus", new BlockPos(513, 106, 524), 0xFF5555, true)
 	);
 	private static boolean inHollows;
 	private static String lastServer = "";
@@ -45,46 +45,53 @@ public final class CrystalHollows {
 	}
 
 	public static boolean tracking() {
+		return enabled() && SkyblockLocation.inCrystalHollows();
+	}
+
+	/** Whether the waypoints or the map need this. */
+	static boolean enabled() {
 		StrayConfig config = StrayConfig.get();
-		return (config.crystalHollowsWaypoints || config.chMapOn()) && SkyblockLocation.inCrystalHollows();
+		return config.crystalHollowsWaypoints || config.chMapOn();
 	}
 
 	public static void tick(Minecraft client) {
-		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().chMapOn()) {
+		if (!enabled()) {
 			if (inHollows) {
-				leave();
+				reset();
 			}
 			return;
 		}
 		boolean here = SkyblockLocation.inCrystalHollows();
-		if (here != inHollows) {
-			if (here) {
-				enter(client);
-			} else {
-				leave();
-			}
+		if (here && !inHollows) {
+			enter(client);
+		} else if (!here && inHollows) {
+			reset();
 		}
 		if (!here || client.player == null) {
 			return;
 		}
 		String server = SkyblockLocation.server;
-		if (!server.isBlank() && !server.equals(lastServer)) {
-			WAYPOINTS.clear();
-			LOCKED.clear();
-			CrystalHollowsScanner.reset();
-			lastServer = server;
-		}
 		if (!server.isBlank()) {
+			if (!server.equals(lastServer)) {
+				forget();
+				lastServer = server;
+			}
 			CrystalHollowsSocket.tick(server);
 		}
-		dropNucleusHits();
+		WAYPOINTS.entrySet().removeIf(entry -> {
+			if (!CrystalHollowsScanner.nucleus(entry.getValue().getX(), entry.getValue().getZ())) {
+				return false;
+			}
+			LOCKED.remove(entry.getKey());
+			return true;
+		});
 		CrystalHollowsScanner.tick(client);
 		CrystalStructure spot = CrystalStructure.fromLabel(SkyblockLocation.poi);
 		if (spot == null) {
 			spot = CrystalStructure.fromLabel(SkyblockLocation.area);
 		}
-		if (spot != null && !locked(spot) && !WAYPOINTS.containsKey(spot)) {
-			add(spot, client.player.blockPosition());
+		if (spot != null) {
+			addNew(spot, client.player.blockPosition());
 		}
 	}
 
@@ -99,7 +106,14 @@ public final class CrystalHollows {
 		if (!tracking()) {
 			return true;
 		}
-		readNpc(text, Minecraft.getInstance());
+		LocalPlayer player = Minecraft.getInstance().player;
+		if (player != null) {
+			for (CrystalStructure structure : CrystalStructure.values()) {
+				if (structure.matchesChat(text)) {
+					refine(structure, player.blockPosition());
+				}
+			}
+		}
 		if (StrayConfig.get().crystalHollowsFindChat) {
 			readCoords(text);
 		}
@@ -107,103 +121,61 @@ public final class CrystalHollows {
 	}
 
 	public static void acceptSocket(List<CrystalHollowsSocket.Incoming> incoming) {
-		if (!StrayConfig.get().crystalHollowsWaypoints && !StrayConfig.get().chMapOn()) {
-			return;
-		}
-		for (CrystalHollowsSocket.Incoming item : incoming) {
-			if (item.structure() == null || item.pos() == null || locked(item.structure()) || WAYPOINTS.containsKey(item.structure())) {
-				continue;
-			}
-			add(item.structure(), item.pos());
+		if (enabled()) {
+			incoming.forEach(item -> addNew(item.structure(), item.pos()));
 		}
 	}
 
 	public static List<Mark> marks() {
-		if (!active()) {
-			return List.of();
-		}
-		return mapMarks();
+		return active() ? mapMarks() : List.of();
 	}
 
 	public static List<Mark> mapMarks() {
 		List<Mark> out = new ArrayList<>();
 		if (StrayConfig.get().crystalHollowsEntrances) {
-			for (StaticMark nucleus : NUCLEUS) {
-				out.add(new Mark(nucleus.label, nucleus.pos, nucleus.rgb, true));
-			}
+			out.addAll(NUCLEUS);
 		}
-		for (var entry : WAYPOINTS.entrySet()) {
+		for (Map.Entry<CrystalStructure, BlockPos> entry : WAYPOINTS.entrySet()) {
 			out.add(new Mark(entry.getKey().label, entry.getValue(), entry.getKey().rgb, false));
 		}
 		return out;
 	}
 
 	public static void dumpChat() {
-		Minecraft client = Minecraft.getInstance();
-		if (client.gui == null) {
-			return;
+		Chat.tell(Chat.line("Crystal Hollows waypoints:"));
+		if (WAYPOINTS.isEmpty()) {
+			Chat.tell(Component.literal("None stored.").withStyle(ChatFormatting.GRAY));
 		}
-		List<Mark> lines = new ArrayList<>();
-		for (var entry : WAYPOINTS.entrySet()) {
-			lines.add(new Mark(entry.getKey().label, entry.getValue(), entry.getKey().rgb, false));
-		}
-		client.gui.hud.getChat().addClientSystemMessage(
-			Chat.line("Crystal Hollows waypoints:")
-		);
-		if (lines.isEmpty()) {
-			client.gui.hud.getChat().addClientSystemMessage(
-				Component.literal("None stored.").withStyle(ChatFormatting.GRAY)
-			);
-			return;
-		}
-		for (Mark mark : lines) {
-			BlockPos pos = mark.pos();
-			client.gui.hud.getChat().addClientSystemMessage(
-				Component.literal(mark.label() + "  " + pos.getX() + " " + pos.getY() + " " + pos.getZ())
-					.withStyle(Style.EMPTY.withColor(mark.rgb() & 0xFFFFFF))
-			);
-		}
+		WAYPOINTS.forEach((structure, pos) -> Chat.tell(Component.literal(
+			structure.label + "  " + pos.getX() + " " + pos.getY() + " " + pos.getZ()).withColor(structure.rgb)));
 	}
 
 	public static void onWorldChange() {
-		leave();
+		reset();
 	}
 
 	public static void reset() {
-		leave();
-	}
-
-	private static void enter(Minecraft client) {
-		WAYPOINTS.clear();
-		LOCKED.clear();
-		CrystalHollowsScanner.reset();
-		lastServer = "";
-		inHollows = true;
-		SkyblockLocation.locrawServer = "";
-		SkyblockLocation.server = "";
-		CrystalHollowsMap.reset();
-		SkyblockLocation.requestLocraw(client);
-	}
-
-	private static void leave() {
-		WAYPOINTS.clear();
-		LOCKED.clear();
-		CrystalHollowsScanner.reset();
+		forget();
 		inHollows = false;
 		lastServer = "";
 		CrystalHollowsSocket.disconnect();
 		CrystalHollowsMap.reset();
 	}
 
-	private static void readNpc(String text, Minecraft client) {
-		if (client == null || client.player == null) {
-			return;
-		}
-		for (CrystalStructure structure : CrystalStructure.values()) {
-			if (structure.matchesChat(text)) {
-				refine(structure, client.player.blockPosition(), true);
-			}
-		}
+	private static void forget() {
+		WAYPOINTS.clear();
+		LOCKED.clear();
+		CrystalHollowsScanner.reset();
+	}
+
+	private static void enter(Minecraft client) {
+		forget();
+		lastServer = "";
+		inHollows = true;
+		SkyblockLocation.locrawServer = "";
+		SkyblockLocation.server = "";
+		CrystalHollowsMap.reset();
+		SkyblockLocation.requestLocraw(client);
 	}
 
 	private static void readCoords(String text) {
@@ -223,65 +195,54 @@ public final class CrystalHollows {
 		if (!inside(pos)) {
 			return;
 		}
-		CrystalStructure named = null;
 		String lower = user.toLowerCase(Locale.ROOT);
+		CrystalStructure named = CrystalStructure.UNKNOWN;
 		for (CrystalStructure structure : CrystalStructure.values()) {
-			if (structure == CrystalStructure.UNKNOWN) {
-				continue;
-			}
-			for (String word : structure.label.toLowerCase(Locale.ROOT).split(" ")) {
-				if (word.length() > 2 && lower.contains(word)) {
-					named = structure;
-					break;
-				}
-			}
-			if (named != null) {
-				break;
+			if (named == CrystalStructure.UNKNOWN && structure != CrystalStructure.UNKNOWN && named(structure, lower)) {
+				named = structure;
 			}
 		}
-		if (named == null) {
-			named = CrystalStructure.UNKNOWN;
-		}
-		if (!locked(named) && !WAYPOINTS.containsKey(named)) {
-			add(named, pos);
-		}
+		addNew(named, pos);
 	}
 
-	static void refine(CrystalStructure structure, BlockPos pos, boolean lock) {
-		if (structure == null || pos == null) {
-			return;
+	/** Whether the text has one of the longer words of the structure's name. */
+	private static boolean named(CrystalStructure structure, String lower) {
+		for (String word : structure.label.toLowerCase(Locale.ROOT).split(" ")) {
+			if (word.length() > 2 && lower.contains(word)) {
+				return true;
+			}
 		}
-		if (structure != CrystalStructure.UNKNOWN && !inside(pos)) {
-			return;
-		}
-		if (CrystalHollowsScanner.nucleus(pos.getX(), pos.getZ())) {
+		return false;
+	}
+
+	/** Puts the waypoint where the structure was really found, for good. */
+	static void refine(CrystalStructure structure, BlockPos pos) {
+		if (!allowed(structure, pos)) {
 			return;
 		}
 		BlockPos current = WAYPOINTS.get(structure);
-		if (current != null && current.distManhattan(pos) < SNAP_MIN) {
-			if (lock) {
-				LOCKED.add(structure);
-			}
-			return;
+		if (current == null || current.distManhattan(pos) >= SNAP_MIN) {
+			add(structure, pos);
 		}
-		add(structure, pos);
-		if (lock) {
-			LOCKED.add(structure);
-		}
+		LOCKED.add(structure);
 	}
 
 	static boolean locked(CrystalStructure structure) {
-		return structure != null && LOCKED.contains(structure);
+		return LOCKED.contains(structure);
+	}
+
+	private static boolean allowed(CrystalStructure structure, BlockPos pos) {
+		return (structure == CrystalStructure.UNKNOWN || inside(pos)) && !CrystalHollowsScanner.nucleus(pos.getX(), pos.getZ());
+	}
+
+	private static void addNew(CrystalStructure structure, BlockPos pos) {
+		if (!locked(structure) && !WAYPOINTS.containsKey(structure)) {
+			add(structure, pos);
+		}
 	}
 
 	private static void add(CrystalStructure structure, BlockPos pos) {
-		if (structure == null || pos == null) {
-			return;
-		}
-		if (structure != CrystalStructure.UNKNOWN && !inside(pos)) {
-			return;
-		}
-		if (CrystalHollowsScanner.nucleus(pos.getX(), pos.getZ())) {
+		if (!allowed(structure, pos)) {
 			return;
 		}
 		if (structure != CrystalStructure.UNKNOWN) {
@@ -293,19 +254,6 @@ public final class CrystalHollows {
 		WAYPOINTS.put(structure, pos);
 	}
 
-	private static void dropNucleusHits() {
-		var it = WAYPOINTS.entrySet().iterator();
-		while (it.hasNext()) {
-			var entry = it.next();
-			BlockPos pos = entry.getValue();
-			if (pos == null || !CrystalHollowsScanner.nucleus(pos.getX(), pos.getZ())) {
-				continue;
-			}
-			LOCKED.remove(entry.getKey());
-			it.remove();
-		}
-	}
-
 	static boolean inside(BlockPos pos) {
 		return pos.getX() >= 202 && pos.getX() <= 823
 			&& pos.getZ() >= 202 && pos.getZ() <= 823
@@ -313,8 +261,5 @@ public final class CrystalHollows {
 	}
 
 	public record Mark(String label, BlockPos pos, int rgb, boolean nucleus) {
-	}
-
-	private record StaticMark(BlockPos pos, String label, int rgb) {
 	}
 }

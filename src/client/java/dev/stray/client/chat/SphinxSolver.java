@@ -1,6 +1,8 @@
 package dev.stray.client.chat;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.util.Chat;
 import dev.stray.client.util.Text;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
@@ -8,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -53,7 +56,7 @@ public final class SphinxSolver {
 	private static String expected;
 	/** Ticks until Auto answer sends; -1 when nothing is waiting. */
 	private static int sendIn = -1;
-	private static int sendIndex = -1;
+	private static int sendIndex;
 	/** When the last answer line was held back, to give up on a set that never completes. */
 	private static long heldAt;
 
@@ -103,7 +106,7 @@ public final class SphinxSolver {
 		}
 		int found = -1;
 		for (int i = 0; i < 3; i++) {
-			if (ANSWERS[i] != null && CORRECT.stream().anyMatch(ANSWERS[i]::equalsIgnoreCase)) {
+			if (CORRECT.stream().anyMatch(ANSWERS[i]::equalsIgnoreCase)) {
 				if (found >= 0) {
 					return -1;
 				}
@@ -117,10 +120,8 @@ public final class SphinxSolver {
 		expected = answer;
 		sessionAt = System.currentTimeMillis();
 		correct = -1;
-		for (int i = 0; i < 3; i++) {
-			LINES[i] = null;
-			ANSWERS[i] = null;
-		}
+		Arrays.fill(LINES, null);
+		Arrays.fill(ANSWERS, null);
 	}
 
 	/** All three answers are in: show them styled (or as they came when none is known). */
@@ -129,23 +130,20 @@ public final class SphinxSolver {
 		heldAt = 0L;
 		for (int i = 0; i < 3; i++) {
 			if (correct < 0) {
-				add(LINES[i]);
+				Chat.tell(LINES[i]);
 				continue;
 			}
 			boolean right = i == correct;
-			Component line = Component.literal("§7   " + (char) ('A' + i) + ") " + (right ? "§a§n" : "§c") + ANSWERS[i])
+			Chat.tell(Component.literal("§7   " + (char) ('A' + i) + ") " + (right ? "§a§n" : "§c") + ANSWERS[i])
 				.withStyle(Style.EMPTY
 					.withClickEvent(new ClickEvent.RunCommand("/sphinxanswer " + correct))
-					.withHoverEvent(new HoverEvent.ShowText(Component.literal("§aClick to answer: §f" + ANSWERS[correct]))));
-			add(line);
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("§aClick to answer: §f" + ANSWERS[correct])))));
 		}
-		for (int i = 0; i < 3; i++) {
-			LINES[i] = null;
-		}
-		if (correct >= 0 && !dev.stray.Edition.LEGIT && StrayConfig.get().sphinxAutoAnswer) {
+		Arrays.fill(LINES, null);
+		if (correct >= 0 && !Edition.LEGIT && StrayConfig.get().sphinxAutoAnswer) {
 			// Answer delay: 0 sends at the next tick, otherwise that long (+0-2 ticks of jitter).
 			sendIndex = correct;
-			int delay = Math.max(0, Math.min(1000, StrayConfig.get().sphinxDelayMs));
+			int delay = Math.clamp(StrayConfig.get().sphinxDelayMs, 0, 1000);
 			sendIn = delay == 0 ? 1 : delay / 50 + ThreadLocalRandom.current().nextInt(3);
 		}
 	}
@@ -155,27 +153,18 @@ public final class SphinxSolver {
 			// Not all three came: show the held ones as they were.
 			heldAt = 0L;
 			sessionAt = 0L;
-			for (int i = 0; i < 3; i++) {
-				add(LINES[i]);
-				LINES[i] = null;
+			for (Component line : LINES) {
+				if (line != null) {
+					Chat.tell(line);
+				}
 			}
+			Arrays.fill(LINES, null);
 		}
-		if (sendIn < 0) {
-			return;
-		}
-		if (--sendIn <= 0) {
+		if (sendIn >= 0 && --sendIn <= 0) {
 			sendIn = -1;
-			if (client.player != null && sendIndex >= 0) {
+			if (client.player != null) {
 				client.player.connection.sendCommand("sphinxanswer " + sendIndex);
 			}
-			sendIndex = -1;
-		}
-	}
-
-	private static void add(Component line) {
-		Minecraft client = Minecraft.getInstance();
-		if (line != null && client.gui != null) {
-			client.gui.hud.getChat().addClientSystemMessage(line);
 		}
 	}
 }

@@ -1,17 +1,25 @@
 package dev.stray.client.combat;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.render.GlowBox;
+import dev.stray.client.visual.combat.CombatColors;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ambient.Bat;
+import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BowItem;
@@ -61,27 +69,19 @@ public final class Trajectories {
 		GlowBox.registerMoving(Trajectories::hazed);
 	}
 
-	private static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config != null && config.trajectories;
-	}
-
 	private static void tick() {
 		TARGETS.clear();
 		SHOTS.clear();
 		beamLength = 0.0;
 		Minecraft client = Minecraft.getInstance();
 		LocalPlayer player = client.player;
-		if (!enabled() || player == null || client.level == null) {
+		if (!StrayConfig.get().trajectories || player == null || client.level == null) {
 			return;
 		}
 		ItemStack held = player.getMainHandItem();
 		if (held.is(Items.BOW)) {
-			boolean shortbow = isShortbow(held);
-			float power = 1f;
-			if (!shortbow && player.isUsingItem() && player.getUseItem() == held) {
-				power = BowItem.getPowerForTime(player.getTicksUsingItem());
-			}
+			boolean drawn = !isShortbow(held) && player.isUsingItem() && player.getUseItem() == held;
+			float power = drawn ? BowItem.getPowerForTime(player.getTicksUsingItem()) : 1f;
 			if (power < 0.1f) {
 				return;
 			}
@@ -92,11 +92,9 @@ public final class Trajectories {
 			}
 			return;
 		}
-		if (StrayConfig.get().trajectoriesMageBeam && mageBeam(player, held)) {
+		if (StrayConfig.get().trajectoriesMageBeam && mageBeam(held)) {
 			traceBeam(client, player);
-			return;
-		}
-		if (StrayConfig.get().trajectoriesMelee && client.hitResult instanceof EntityHitResult hit && valid(hit.getEntity(), player)) {
+		} else if (StrayConfig.get().trajectoriesMelee && client.hitResult instanceof EntityHitResult hit && valid(hit.getEntity(), player)) {
 			TARGETS.add(hit.getEntity());
 		}
 	}
@@ -108,12 +106,9 @@ public final class Trajectories {
 	}
 
 	/** In a dungeon as Mage with a sword: a left click shoots the mage beam. */
-	private static boolean mageBeam(LocalPlayer player, ItemStack held) {
-		if (!dev.stray.client.location.SkyblockLocation.inDungeon || !held.is(net.minecraft.tags.ItemTags.SWORDS)) {
-			return false;
-		}
-		var self = dev.stray.client.dungeon.DungeonParty.self();
-		return self != null && self.clazz == dev.stray.client.dungeon.DungeonParty.DungeonClass.MAGE;
+	private static boolean mageBeam(ItemStack held) {
+		var self = DungeonParty.self();
+		return SkyblockLocation.inDungeon && held.is(ItemTags.SWORDS) && self != null && self.clazz == DungeonParty.DungeonClass.MAGE;
 	}
 
 	/**
@@ -131,7 +126,7 @@ public final class Trajectories {
 		}
 		AABB sweep = new AABB(eye, end).inflate(1.0);
 		// Not the sheep mage abilities leave around (arrows and fireballs aren't mobs, so they never count).
-		for (Entity entity : client.level.getEntities(player, sweep, e -> valid(e, player) && !(e instanceof net.minecraft.world.entity.animal.sheep.Sheep))) {
+		for (Entity entity : client.level.getEntities(player, sweep, e -> valid(e, player) && !(e instanceof Sheep))) {
 			if (entity.getBoundingBox().inflate(0.3).clip(eye, end).isPresent()) {
 				TARGETS.add(entity);
 			}
@@ -148,21 +143,20 @@ public final class Trajectories {
 		for (int tick = 0; tick < MAX_TICKS; tick++) {
 			Vec3 next = pos.add(velocity);
 			BlockHitResult block = client.level.clip(new ClipContext(pos, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-			Vec3 end = block.getType() == HitResult.Type.MISS ? next : block.getLocation();
+			boolean blocked = block.getType() != HitResult.Type.MISS;
+			Vec3 end = blocked ? block.getLocation() : next;
 			Entity hit = firstEntity(client, player, pos, end);
-			if (hit != null) {
-				TARGETS.add(hit);
-				ticks = tick + 1;
-				lastStep = Math.min(1.0, Math.sqrt(pos.distanceToSqr(hit.getBoundingBox().getCenter())) / Math.max(1.0e-6, velocity.length()));
-				break;
-			}
-			if (block.getType() != HitResult.Type.MISS) {
+			if (hit != null || blocked) {
+				if (hit != null) {
+					TARGETS.add(hit);
+					end = hit.getBoundingBox().getCenter();
+				}
 				ticks = tick + 1;
 				lastStep = Math.min(1.0, pos.distanceTo(end) / Math.max(1.0e-6, velocity.length()));
 				break;
 			}
 			pos = next;
-			boolean water = !client.level.getFluidState(net.minecraft.core.BlockPos.containing(pos)).isEmpty();
+			boolean water = !client.level.getFluidState(BlockPos.containing(pos)).isEmpty();
 			velocity = velocity.scale(water ? 0.6 : 0.99).subtract(0.0, 0.05, 0.0);
 			if (pos.y < client.level.getMinY() - 16) {
 				ticks = tick + 1;
@@ -191,7 +185,7 @@ public final class Trajectories {
 	}
 
 	/** Real secret bats have one of these max healths; other bats (the ones a wither door drops) don't. */
-	private static final java.util.Set<Float> BAT_HEALTHS = java.util.Set.of(100f, 200f, 400f, 800f);
+	private static final Set<Float> BAT_HEALTHS = Set.of(100f, 200f, 400f, 800f);
 
 	/**
 	 * Mobs only: not you, real players, armour stands or the dead, and none of the fake ones
@@ -208,23 +202,16 @@ public final class Trajectories {
 		if (entity instanceof Player && (entity.getUUID().version() != 2 || entity.isInvisible())) {
 			return false;
 		}
-		if (entity instanceof net.minecraft.world.entity.boss.wither.WitherBoss wither
+		if (entity instanceof WitherBoss wither
 			&& (wither.isInvisible() || wither.getInvulnerableTicks() == 800 || wither.getBbHeight() < 2.0f)) {
 			return false;
 		}
-		if (entity instanceof net.minecraft.world.entity.ambient.Bat bat && !BAT_HEALTHS.contains(bat.getMaxHealth())) {
-			return false;
-		}
-		return true;
+		return !(entity instanceof Bat bat) || BAT_HEALTHS.contains(bat.getMaxHealth());
 	}
 
 	/** SkyBlock shortbows (Terminator, Juju, ...) say "Shortbow: Instantly shoots!" in their lore. */
 	private static boolean isShortbow(ItemStack stack) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		if (lore == null) {
-			return false;
-		}
-		for (Component line : lore.lines()) {
+		for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
 			if (line.getString().contains("Shortbow: Instantly shoots")) {
 				return true;
 			}
@@ -240,11 +227,11 @@ public final class Trajectories {
 	/** With the haze on the boxes are blurred inside, their outline keeping its own colour. */
 	private static void hazed(List<GlowBox.Box> out) {
 		StrayConfig config = StrayConfig.get();
-		if (TARGETS.isEmpty() || !enabled() || !config.trajectoriesHaze) {
+		if (TARGETS.isEmpty() || !config.trajectories || !config.trajectoriesHaze) {
 			return;
 		}
 		float partial = Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
-		int outline = 0xE6000000 | dev.stray.client.visual.combat.CombatColors.rgb(config.trajectoriesAccent, config.trajectoriesRgb);
+		int outline = 0xE6000000 | CombatColors.rgb(config.trajectoriesAccent, config.trajectoriesRgb);
 		for (Entity entity : TARGETS) {
 			if (!entity.isRemoved()) {
 				out.add(new GlowBox.Box(drawnBox(entity, partial), outline, config.trajectoriesHazeColor, 0,
@@ -257,18 +244,19 @@ public final class Trajectories {
 		if (TARGETS.isEmpty() && SHOTS.isEmpty() && beamLength <= 0.0) {
 			return;
 		}
+		StrayConfig config = StrayConfig.get();
 		Minecraft client = Minecraft.getInstance();
 		float partial = client.getDeltaTracker().getGameTimeDeltaPartialTick(false);
-		int accent = dev.stray.client.visual.combat.CombatColors.rgb(StrayConfig.get().trajectoriesAccent, StrayConfig.get().trajectoriesRgb);
-		float width = StrayConfig.get().trajectoriesWidth;
+		int accent = CombatColors.rgb(config.trajectoriesAccent, config.trajectoriesRgb);
+		float width = config.trajectoriesWidth;
 		GizmoStyle style = width > 0f ? GizmoStyle.strokeAndFill(0xE6000000 | accent, width, 0x26000000 | accent) : GizmoStyle.fill(0x26000000 | accent);
 		for (Entity entity : TARGETS) {
-			if (!entity.isRemoved() && !StrayConfig.get().trajectoriesHaze) {
+			if (!entity.isRemoved() && !config.trajectoriesHaze) {
 				Gizmos.cuboid(drawnBox(entity, partial), style);
 			}
 		}
 		LocalPlayer player = client.player;
-		if (StrayConfig.get().trajectoriesPath && player != null) {
+		if (config.trajectoriesPath && player != null) {
 			// Redrawn every frame from where your eyes and view are this frame, so the lines stay
 			// put on your screen as you turn. How far each flies comes from this tick's trace.
 			Vec3 eye = player.getEyePosition(partial).subtract(0.0, 0.1, 0.0);

@@ -3,7 +3,9 @@ package dev.stray.client.dungeon.m4;
 import dev.stray.client.dungeon.DungeonParty.DungeonClass;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.render.HudChrome;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
+import dev.stray.client.ui.MenuFont;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -23,9 +25,9 @@ public final class M4Hud {
 	private static final int GAP = 4;
 	private static final int WHITE = 0xFFFFFFFF;
 
-	public static final HudLayout.Id[] IDS = {
-		HudLayout.Id.M4_TIMER, HudLayout.Id.M4_BEAR, HudLayout.Id.M4_SPLITS, HudLayout.Id.M4_STUN,
-		HudLayout.Id.M4_TAC, HudLayout.Id.M4_RABBITS, HudLayout.Id.M4_OVERKILL, HudLayout.Id.M4_MOBS
+	public static final Id[] IDS = {
+		Id.M4_TIMER, Id.M4_BEAR, Id.M4_SPLITS, Id.M4_STUN,
+		Id.M4_TAC, Id.M4_RABBITS, Id.M4_OVERKILL, Id.M4_MOBS
 	};
 
 	private record Seg(String text, int color) {
@@ -34,7 +36,7 @@ public final class M4Hud {
 	private M4Hud() {
 	}
 
-	public static boolean enabled(HudLayout.Id id) {
+	public static boolean enabled(Id id) {
 		M4Config c = M4.config();
 		return switch (id) {
 			case M4_BEAR -> c.spiritBear;
@@ -51,7 +53,7 @@ public final class M4Hud {
 
 	// ---------------------------------------------------------------- layout
 
-	public static float width(HudLayout.Id id, Font font) {
+	public static float width(Id id, Font font) {
 		int max = 0;
 		for (List<Seg> row : rows(id, HudLayout.editorOpen())) {
 			max = Math.max(max, rowWidth(row, font));
@@ -59,16 +61,16 @@ public final class M4Hud {
 		return max;
 	}
 
-	public static float height(HudLayout.Id id) {
+	public static float height(Id id) {
 		return rows(id, HudLayout.editorOpen()).size() * LINE;
 	}
 
 	/** Default spots: the timers stacked on the left, the counters on the right. */
-	public static float defaultX(HudLayout.Id id, int guiW, float w) {
-		return id == HudLayout.Id.M4_OVERKILL || id == HudLayout.Id.M4_MOBS ? guiW - w - HudLayout.MARGIN : HudLayout.MARGIN;
+	public static float defaultX(Id id, int guiW, float w) {
+		return id == Id.M4_OVERKILL || id == Id.M4_MOBS ? guiW - w - HudLayout.MARGIN : HudLayout.MARGIN;
 	}
 
-	public static float defaultY(HudLayout.Id id, int guiH) {
+	public static float defaultY(Id id, int guiH) {
 		float top = guiH * 0.18f;
 		return switch (id) {
 			case M4_TIMER -> top;
@@ -86,7 +88,7 @@ public final class M4Hud {
 	private static int rowWidth(List<Seg> row, Font font) {
 		int width = 0;
 		for (int i = 0; i < row.size(); i++) {
-			width += font.width(dev.stray.client.ui.MenuFont.look(Component.literal(row.get(i).text))) + (i > 0 ? GAP : 0);
+			width += font.width(MenuFont.look(Component.literal(row.get(i).text))) + (i > 0 ? GAP : 0);
 		}
 		return width;
 	}
@@ -100,7 +102,7 @@ public final class M4Hud {
 		}
 		boolean example = HudLayout.editorOpen();
 		Font font = client.font;
-		for (HudLayout.Id id : IDS) {
+		for (Id id : IDS) {
 			if (!enabled(id)) {
 				continue;
 			}
@@ -113,8 +115,8 @@ public final class M4Hud {
 				for (List<Seg> row : rows) {
 					int x = 0;
 					for (Seg seg : row) {
-						GuiDraw.text(graphics, font, dev.stray.client.ui.MenuFont.look(Component.literal(seg.text)), x, y, seg.color, true);
-						x += font.width(dev.stray.client.ui.MenuFont.look(Component.literal(seg.text))) + GAP;
+						GuiDraw.text(graphics, font, MenuFont.look(Component.literal(seg.text)), x, y, seg.color, true);
+						x += font.width(MenuFont.look(Component.literal(seg.text))) + GAP;
 					}
 					y += LINE;
 				}
@@ -123,8 +125,8 @@ public final class M4Hud {
 		}
 	}
 
-	private static List<List<Seg>> rows(HudLayout.Id id, boolean example) {
-		if (!example && !M4.inBoss() && !(id == HudLayout.Id.M4_TAC && M4.config().tacOutsideM4)) {
+	private static List<List<Seg>> rows(Id id, boolean example) {
+		if (!example && !M4.inBoss() && !(id == Id.M4_TAC && M4.config().tacOutsideM4)) {
 			return List.of();
 		}
 		return switch (id) {
@@ -148,6 +150,19 @@ public final class M4Hud {
 		List<List<Seg>> out = new ArrayList<>();
 		for (String line : lines) {
 			out.add(List.of(new Seg(line, WHITE)));
+		}
+		return out;
+	}
+
+	/** The counters on one line when compact, else a line each. */
+	private static List<List<Seg>> counterRows(List<Seg> counters, boolean compact) {
+		List<List<Seg>> out = new ArrayList<>();
+		if (compact && !counters.isEmpty()) {
+			out.add(counters);
+		} else {
+			for (Seg counter : counters) {
+				out.add(List.of(counter));
+			}
 		}
 		return out;
 	}
@@ -186,13 +201,12 @@ public final class M4Hud {
 			);
 		}
 		List<String> lines = new ArrayList<>();
-		List<M4Stats.Split> splits = new ArrayList<>(M4Stats.completedSplits);
-		splits.sort((a, b) -> Integer.compare(a.bear(), b.bear()));
-		for (M4Stats.Split split : splits) {
+		// In order: each bear's split is added when it dies.
+		for (M4Stats.Split split : M4Stats.completedSplits) {
 			lines.add(splitTemplate(c.bearSplitText, split.bear(), seconds(split.spawnStart()), seconds(split.spawn()),
 				seconds(split.death()), killTime(split.kill()), seconds(split.death())));
 		}
-		int current = splits.size() + 1;
+		int current = M4Stats.completedSplits.size() + 1;
 		if (!M4.ended && current <= 4) {
 			Integer spawnStart = current - 1 < M4.spawnStartTimes.size() ? M4.spawnStartTimes.get(current - 1) : null;
 			Integer spawn = current - 1 < M4.spawnTimes.size() ? M4.spawnTimes.get(current - 1) : null;
@@ -229,17 +243,11 @@ public final class M4Hud {
 
 	private static String stunText(boolean example) {
 		M4Config c = M4.config();
-		if (example) {
-			return stunTemplate(c.notStunnedText);
-		}
-		if (!M4Features.stunShown()) {
+		if (!example && !M4Features.stunShown()) {
 			return "";
 		}
-		return stunTemplate(M4Features.stunTimer >= 0 ? c.stunnedText : c.notStunnedText);
-	}
-
-	private static String stunTemplate(String template) {
-		return template.replace("$timer", M4Stats.fixed(M4Features.stunTimer / 20.0, M4.config().stunDecimals) + "s");
+		String template = !example && M4Features.stunTimer >= 0 ? c.stunnedText : c.notStunnedText;
+		return template.replace("$timer", M4Stats.fixed(M4Features.stunTimer / 20.0, c.stunDecimals) + "s");
 	}
 
 	// ---------------------------------------------------------------- overkill
@@ -251,27 +259,24 @@ public final class M4Hud {
 		for (int amount : M4.overkill.values()) {
 			total += amount;
 		}
-		counters.add(counter("Overkill", "O", WHITE, total, c.overkillCompact, c.overkillPrefixes));
+		counters.add(counter(OVERKILL, total, c.overkillCompact, c.overkillPrefixes));
 		for (Class<? extends Entity> type : M4.ANIMALS) {
 			int amount = M4.overkill.getOrDefault(type, 0);
-			if (c.overkillHideZero && amount == 0 && !example) {
-				continue;
+			if (!c.overkillHideZero || amount != 0 || example) {
+				counters.add(counter(M4.info(type), amount, c.overkillCompact, c.overkillPrefixes));
 			}
-			counters.add(counter(M4.mobName(type, false), M4.mobName(type, true), M4.mobColor(type), amount, c.overkillCompact, c.overkillPrefixes));
 		}
-		if (c.overkillCompact) {
-			return List.of(counters);
-		}
-		List<List<Seg>> rows = new ArrayList<>();
-		for (Seg seg : counters) {
-			rows.add(List.of(seg));
-		}
-		return rows;
+		return counterRows(counters, c.overkillCompact);
 	}
 
-	private static Seg counter(String name, String shortName, int color, int amount, boolean compact, boolean prefixes) {
-		String text = compact ? shortName + ": " + amount : prefixes ? name + ": " + amount : Integer.toString(amount);
-		return new Seg(text, color);
+	private static final M4.Animal OVERKILL = new M4.Animal("Overkill", "O", WHITE);
+	private static final M4.Animal TOTAL = new M4.Animal("Mobs", "M", WHITE);
+	private static final M4.Animal UNDER_THORN = new M4.Animal("Under Thorn", "UT", M4.THORN_COLOR);
+	private static final M4.Animal RABBITS_IN_MID = new M4.Animal("Rabbits in Mid", "RM", M4.mobColor(Rabbit.class));
+
+	private static Seg counter(M4.Animal of, int amount, boolean compact, boolean prefixes) {
+		String text = compact ? of.shortName() + ": " + amount : prefixes ? of.name() + ": " + amount : Integer.toString(amount);
+		return new Seg(text, of.color());
 	}
 
 	// ---------------------------------------------------------------- mob counter
@@ -298,37 +303,23 @@ public final class M4Hud {
 			}
 		}
 		List<Seg> inline = new ArrayList<>();
-		List<Seg> separate = new ArrayList<>();
-		boolean compact = c.mobCompact;
 		if (c.mobTotal) {
-			inline.add(counter("Mobs", "M", WHITE, example ? 0 : all.size(), compact, c.mobPrefixes));
+			inline.add(counter(TOTAL, example ? 0 : all.size(), c.mobCompact, c.mobPrefixes));
 		}
 		boolean[] shown = {c.mobCows, c.mobSheep, c.mobChickens, c.mobBats, c.mobWolves, c.mobRabbits};
 		for (int i = 0; i < M4.ANIMALS.size(); i++) {
 			if (shown[i]) {
 				Class<? extends Entity> type = M4.ANIMALS.get(i);
-				inline.add(counter(M4.mobName(type, false), M4.mobName(type, true), M4.mobColor(type), example ? 0 : M4.animalsOf(type).size(), compact, c.mobPrefixes));
+				inline.add(counter(M4.info(type), example ? 0 : M4.animalsOf(type).size(), c.mobCompact, c.mobPrefixes));
 			}
 		}
+		List<List<Seg>> rows = counterRows(inline, c.mobCompact);
 		// Under Thorn and Rabbits in Mid get their own lines even in compact mode.
 		if (c.mobUnderThorn) {
-			separate.add(counter("Under Thorn", "UT", M4.THORN_COLOR, example ? 0 : underThorn, false, c.mobPrefixes));
+			rows.add(List.of(counter(UNDER_THORN, example ? 0 : underThorn, false, c.mobPrefixes)));
 		}
 		if (c.mobRabbitsInMid) {
-			separate.add(counter("Rabbits in Mid", "RM", M4.mobColor(Rabbit.class), example ? 0 : rabbitsInMid, false, c.mobPrefixes));
-		}
-		List<List<Seg>> rows = new ArrayList<>();
-		if (compact) {
-			if (!inline.isEmpty()) {
-				rows.add(inline);
-			}
-		} else {
-			for (Seg seg : inline) {
-				rows.add(List.of(seg));
-			}
-		}
-		for (Seg seg : separate) {
-			rows.add(List.of(seg));
+			rows.add(List.of(counter(RABBITS_IN_MID, example ? 0 : rabbitsInMid, false, c.mobPrefixes)));
 		}
 		return rows;
 	}
@@ -340,17 +331,9 @@ public final class M4Hud {
 		if (example) {
 			return List.of("§b" + c.rabbitText + " 31.5s", "§dGround: 3", "§fBats: 1");
 		}
-		if (!M4.master()) {
-			return List.of();
-		}
 		int ticks = M4Features.RABBIT_SPAWN_TIME - M4.timer;
-		if (ticks <= 0) {
-			return List.of();
-		}
-		boolean show = c.rabbitFromStart
-			|| !c.rabbitAfterB1 && ticks <= c.rabbitSecondsBefore * 20
-			|| c.rabbitAfterB1 && !M4.spawnStartTimes.isEmpty();
-		if (!show) {
+		boolean show = c.rabbitFromStart || (c.rabbitAfterB1 ? !M4.spawnStartTimes.isEmpty() : ticks <= c.rabbitSecondsBefore * 20);
+		if (!M4.master() || ticks <= 0 || !show) {
 			return List.of();
 		}
 		List<String> lines = new ArrayList<>();

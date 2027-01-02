@@ -7,7 +7,6 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -19,8 +18,6 @@ import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.stray.Stray;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BindGroupLayouts;
-import net.minecraft.gizmos.GizmoProperties;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.AABB;
@@ -40,6 +37,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -144,14 +142,11 @@ public final class GlowBox {
 					}
 				}
 				ask();
-				if (boxes.isEmpty()) {
-					return;
-				}
 				if (failed) {
 					gizmos();
-					return;
+				} else {
+					wanted = !boxes.isEmpty();
 				}
-				wanted = true;
 			});
 			//? if <26.3 {
 			/*LevelRenderEvents.END_MAIN.register(context -> {
@@ -187,10 +182,7 @@ public final class GlowBox {
 	private static void gizmos() {
 		for (Box box : boxes) {
 			if (box.width > 0f) {
-				GizmoProperties line = Gizmos.cuboid(box.box.inflate(OUTSET), GizmoStyle.stroke(box.outline, box.width));
-				if (box.through) {
-					line.setAlwaysOnTop();
-				}
+				RenderCompat.top(Gizmos.cuboid(box.box.inflate(OUTSET), GizmoStyle.stroke(box.outline, box.width)), box.through);
 			}
 		}
 	}
@@ -261,8 +253,8 @@ public final class GlowBox {
 				RenderCompat.setPipeline(pass, pipeline(batch.part, batch.through));
 				pass.setUniform("DynamicTransforms", batch.part == Part.FROST ? frosted : batch.part == Part.LINES ? lines : faces);
 				if (batch.part == Part.FROST) {
-					GlowBoxBlur.bind(pass, "Sampler0", frost.get(batch.blur), linear);
-					GlowBoxBlur.bind(pass, "NoiseSampler", noise, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
+					RenderCompat.bind(pass, "Sampler0", frost.get(batch.blur), linear);
+					RenderCompat.bind(pass, "NoiseSampler", noise, RenderSystem.getSamplerCache().getRepeat(FilterMode.LINEAR));
 				}
 				pass.setVertexBuffer(0, batch.buffer.slice());
 				pass.draw(batch.count, 1, 0, 0);
@@ -373,28 +365,17 @@ public final class GlowBox {
 			if (box.through != through) {
 				continue;
 			}
-			switch (part) {
-				case FROST -> {
-					if (frosted(box) && blur == box.blur) {
-						out.haze = box.haze;
-						faces(out, box.box, box.tint, false);
-					}
+			if (part == Part.LINES) {
+				if (box.width > 0f && box.outline >>> 24 != 0) {
+					lines(out, box);
 				}
-				case TINT -> {
-					if (!frosted(box) && box.tint >>> 24 != 0) {
-						faces(out, box.box, box.tint, false);
-					}
+			} else if (part == Part.GLOW) {
+				if (box.glow >>> 24 != 0) {
+					faces(out, box.box, box.glow, true);
 				}
-				case GLOW -> {
-					if (box.glow >>> 24 != 0) {
-						faces(out, box.box, box.glow, true);
-					}
-				}
-				case LINES -> {
-					if (box.width > 0f && box.outline >>> 24 != 0) {
-						lines(out, box);
-					}
-				}
+			} else if (part == Part.FROST ? frosted(box) && blur == box.blur : !frosted(box) && box.tint >>> 24 != 0) {
+				out.haze = box.haze;
+				faces(out, box.box, box.tint, false);
 			}
 		}
 		if (out.count > 0) {
@@ -565,33 +546,13 @@ public final class GlowBox {
 		if (known != null) {
 			return known;
 		}
-		RenderPipeline.Builder builder = RenderPipeline.builder()
-			.withLocation(Stray.id("pipeline/box_" + part.name().toLowerCase(java.util.Locale.ROOT) + (through ? "_through" : "")))
-			.withPrimitiveTopology(PrimitiveTopology.TRIANGLES)
-			.withDepthStencilState(new DepthStencilState(through ? CompareOp.ALWAYS_PASS : DepthStencilState.DEFAULT.depthTest(), false))
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+		String location = "pipeline/box_" + part.name().toLowerCase(Locale.ROOT) + (through ? "_through" : "");
+		RenderPipeline.Builder builder = part != Part.FROST ? RenderCompat.worldColor(location, part == Part.LINES)
+			: RenderCompat.guiBlit(Stray.id(location), Stray.id("core/world_frost"), BlendFunction.TRANSLUCENT)
+				.withBindGroupLayout(RenderCompat.sampler("NoiseSampler"))
+				.withPrimitiveTopology(PrimitiveTopology.TRIANGLES);
+		builder.withDepthStencilState(new DepthStencilState(through ? CompareOp.ALWAYS_PASS : DepthStencilState.DEFAULT.depthTest(), false))
 			.withCull(part == Part.FROST || part == Part.TINT);
-		if (part == Part.LINES) {
-			builder.withVertexShader(Stray.id("core/esp_line"))
-				.withFragmentShader("core/rendertype_lines")
-				.withBindGroupLayout(BindGroupLayouts.GLOBALS)
-				.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-				.withBindGroupLayout(BindGroupLayouts.FOG)
-				.withVertexBinding(0, DefaultVertexFormat.POSITION_COLOR_NORMAL_LINE_WIDTH);
-		} else {
-			builder.withBindGroupLayout(BindGroupLayouts.PROJECTION)
-				.withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
-				.withVertexBinding(0, format(part));
-			if (part == Part.FROST) {
-				builder.withVertexShader(Stray.id("core/world_frost"))
-					.withFragmentShader(Stray.id("core/world_frost"))
-					.withBindGroupLayout(BindGroupLayouts.SAMPLER0)
-					.withBindGroupLayout(RenderCompat.sampler("NoiseSampler"));
-			} else {
-				builder.withVertexShader("core/position_color").withFragmentShader("core/position_color");
-			}
-		}
 		return PIPELINES[part.ordinal()][through ? 1 : 0] = builder.build();
 	}
 

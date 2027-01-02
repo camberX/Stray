@@ -1,5 +1,6 @@
 package dev.stray.client.menu;
 
+import dev.stray.Edition;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
 import dev.stray.client.ui.MenuFont;
@@ -97,14 +98,8 @@ public final class ExperimentSolver {
 	 * Superpairs option.
 	 */
 	private static boolean autoPlays(Game game) {
-		if (dev.stray.Edition.LEGIT) {
-			return false;
-		}
 		StrayConfig config = StrayConfig.get();
-		if (!config.autoExperimentsEnabled) {
-			return false;
-		}
-		return game != Game.SUPERPAIRS || config.autoExperimentsSuperpairs;
+		return !Edition.LEGIT && config.autoExperimentsEnabled && (game != Game.SUPERPAIRS || config.autoExperimentsSuperpairs);
 	}
 
 	/** Client tick: follows the open experiment. */
@@ -115,9 +110,6 @@ public final class ExperimentSolver {
 			return;
 		}
 		String title = ChatFormatting.stripFormatting(screen.getTitle().getString());
-		if (title == null) {
-			title = "";
-		}
 		List<Slot> slots = container.getMenu().slots;
 		if (title.endsWith("Stakes")) {
 			readStakes(slots);
@@ -170,21 +162,14 @@ public final class ExperimentSolver {
 	}
 
 	private static String name(ItemStack stack) {
-		String name = ChatFormatting.stripFormatting(stack.getHoverName().getString());
-		return name == null ? "" : name.trim();
+		return ChatFormatting.stripFormatting(stack.getHoverName().getString()).trim();
 	}
 
 	/** Your turn: slot 49 shows the timer (watch phase: "Remember the pattern!"). */
 	private static boolean yourTurn(List<Slot> slots) {
 		ItemStack center = slots.get(49).getItem();
 		String name = name(center).toLowerCase(Locale.ROOT);
-		if (name.contains("timer")) {
-			return true;
-		}
-		if (name.contains("remember")) {
-			return false;
-		}
-		return center.is(Items.GLOWSTONE);
+		return name.contains("timer") || !name.contains("remember") && center.is(Items.GLOWSTONE);
 	}
 
 	// ------------------------------------------------------------------ Chronomatron
@@ -224,17 +209,13 @@ public final class ExperimentSolver {
 				shown.put(stack.getCount(), i);
 			}
 		}
-		if (!shown.isEmpty() && !yourTurn(slots)) {
-			// The numbers are on show: a new round (or the same one) to remember.
-			if (!shown.equals(ultraOrder)) {
-				ultraOrder.clear();
-				ultraOrder.putAll(shown);
-				ultraNumberAt.clear();
-				for (Map.Entry<Integer, Integer> entry : shown.entrySet()) {
-					ultraNumberAt.put(entry.getValue(), entry.getKey());
-				}
-				progress = 0;
-			}
+		// The numbers are on show: a new round (or the same one) to remember.
+		if (!shown.isEmpty() && !yourTurn(slots) && !shown.equals(ultraOrder)) {
+			ultraOrder.clear();
+			ultraOrder.putAll(shown);
+			ultraNumberAt.clear();
+			shown.forEach((number, slot) -> ultraNumberAt.put(slot, number));
+			progress = 0;
 		}
 	}
 
@@ -253,12 +234,11 @@ public final class ExperimentSolver {
 				continue;
 			}
 			String name = name(stack);
-			if (name.isEmpty()) {
-				continue;
+			if (!name.isEmpty()) {
+				pairsSeen.put(i, stack.copy());
+				pairsKey.put(i, BuiltInRegistries.ITEM.getKey(stack.getItem()) + "|" + name);
+				pairsUp.putIfAbsent(i, now);
 			}
-			pairsSeen.put(i, stack.copy());
-			pairsKey.put(i, BuiltInRegistries.ITEM.getKey(stack.getItem()) + "|" + name);
-			pairsUp.putIfAbsent(i, now);
 		}
 	}
 
@@ -271,11 +251,7 @@ public final class ExperimentSolver {
 
 	private static void readStakes(List<Slot> slots) {
 		for (int i = 20; i <= 24 && i < slots.size(); i++) {
-			ItemLore lore = slots.get(i).getItem().get(DataComponents.LORE);
-			if (lore == null) {
-				continue;
-			}
-			for (Component line : lore.lines()) {
+			for (Component line : slots.get(i).getItem().getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
 				Matcher m = MAX_CLICKS.matcher(ChatFormatting.stripFormatting(line.getString()));
 				if (m.find()) {
 					stakes.put(i, Integer.parseInt(m.group(1)));
@@ -316,7 +292,7 @@ public final class ExperimentSolver {
 			return false;
 		}
 		String title = ChatFormatting.stripFormatting(screen.getTitle().getString());
-		if (title != null && title.endsWith("Stakes")) {
+		if (title.endsWith("Stakes")) {
 			Integer max = stakes.get(slot.index);
 			if (max != null) {
 				maxRound = max;
@@ -328,27 +304,18 @@ public final class ExperimentSolver {
 		if (slots.size() < 54 || slot.index < 9 || slot.index > 44 || !yourTurn(slots)) {
 			return false;
 		}
-		boolean prevent = StrayConfig.get().experimentPreventMisclicks;
+		boolean right;
 		if (game == Game.CHRONOMATRON && progress < chronoPattern.size()) {
-			ItemStack want = slots.get(chronoPattern.get(progress)).getItem();
-			if (slot.getItem().getItem() == want.getItem()) {
-				progress++;
-				return false;
-			}
-			return prevent;
+			right = slot.getItem().getItem() == slots.get(chronoPattern.get(progress)).getItem().getItem();
+		} else if (game == Game.ULTRASEQUENCER && ultraOrder.containsKey(progress + 1)) {
+			right = slot.index == ultraOrder.get(progress + 1);
+		} else {
+			return false;
 		}
-		if (game == Game.ULTRASEQUENCER) {
-			Integer want = ultraOrder.get(progress + 1);
-			if (want == null) {
-				return false;
-			}
-			if (slot.index == want) {
-				progress++;
-				return false;
-			}
-			return prevent;
+		if (right) {
+			progress++;
 		}
-		return false;
+		return !right && StrayConfig.get().experimentPreventMisclicks;
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -358,7 +325,6 @@ public final class ExperimentSolver {
 		if (game == Game.NONE || !on() || slot.index < 9 || slot.index > 44 || screen.getMenu().containerId != containerId) {
 			return;
 		}
-		StrayConfig config = StrayConfig.get();
 		int x = slot.x;
 		int y = slot.y;
 		List<Slot> slots = screen.getMenu().slots;
@@ -370,10 +336,12 @@ public final class ExperimentSolver {
 				if (!yourTurn(slots)) {
 					return;
 				}
-				if (progress < chronoPattern.size() && chronoPattern.get(progress) == slot.index) {
-					tile(graphics, x, y, next(config), true);
-				} else if (progress + 1 < chronoPattern.size() && chronoPattern.get(progress + 1) == slot.index) {
-					tile(graphics, x, y, after(config), false);
+				StrayConfig config = StrayConfig.get();
+				for (int ahead = 0; ahead < 2 && progress + ahead < chronoPattern.size(); ahead++) {
+					if (chronoPattern.get(progress + ahead) == slot.index) {
+						tile(graphics, x, y, ahead == 0 ? next(config) : after(config), ahead == 0);
+						return;
+					}
 				}
 			}
 			case ULTRASEQUENCER -> {
@@ -381,18 +349,19 @@ public final class ExperimentSolver {
 				if (number == null || number <= progress || !yourTurn(slots)) {
 					return;
 				}
+				StrayConfig config = StrayConfig.get();
 				tile(graphics, x, y, number == progress + 1 ? next(config) : number == progress + 2 ? after(config) : 0, number == progress + 1);
 				Font font = Minecraft.getInstance().font;
 				Component text = MenuFont.shadow(String.valueOf(number));
 				GuiDraw.text(graphics, font, text, x + (16f - font.width(text)) * 0.5f, y + 4f, 1f, SignatureLook.TEXT, true);
 			}
-			case SUPERPAIRS -> superpairsSlot(graphics, slot, x, y, config);
+			case SUPERPAIRS -> superpairsSlot(graphics, slot, x, y);
 			default -> {
 			}
 		}
 	}
 
-	private static void superpairsSlot(GuiGraphicsExtractor graphics, Slot slot, int x, int y, StrayConfig config) {
+	private static void superpairsSlot(GuiGraphicsExtractor graphics, Slot slot, int x, int y) {
 		String key = pairsKey.get(slot.index);
 		if (key == null) {
 			return;
@@ -407,7 +376,7 @@ public final class ExperimentSolver {
 		}
 		// Hidden but seen before: the card stays shown, and its edge says what it's worth now.
 		boolean pair = pairCount(key) >= 2;
-		tile(graphics, x, y, powerup(key) ? POWERUP : pair ? next(config) : 0, pair);
+		tile(graphics, x, y, powerup(key) ? POWERUP : pair ? next(StrayConfig.get()) : 0, pair);
 		ItemStack seen = pairsSeen.get(slot.index);
 		if (seen != null) {
 			graphics.item(seen, x, y);
@@ -425,8 +394,7 @@ public final class ExperimentSolver {
 
 	/** Hidden slots remembered with this card. */
 	private static int pairCount(String key) {
-		Minecraft client = Minecraft.getInstance();
-		if (!(client.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
+		if (!(Minecraft.getInstance().gui.screen() instanceof AbstractContainerScreen<?> screen)) {
 			return 0;
 		}
 		int count = 0;

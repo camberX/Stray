@@ -13,9 +13,6 @@
  */
 package dev.stray.client.cs2.s2.zstd;
 
-import static dev.stray.client.cs2.s2.zstd.Constants.SIZE_OF_SHORT;
-import static dev.stray.client.cs2.s2.zstd.UnsafeUtil.UNSAFE;
-
 final class Util
 {
     private Util()
@@ -25,11 +22,6 @@ final class Util
     public static int highestBit(int value)
     {
         return 31 - Integer.numberOfLeadingZeros(value);
-    }
-
-    public static boolean isPowerOf2(int value)
-    {
-        return (value & (value - 1)) == 0;
     }
 
     public static int mask(int bits)
@@ -44,22 +36,8 @@ final class Util
         }
     }
 
-    public static void checkState(boolean condition, String reason)
+    public static int get24BitLittleEndian(byte[] input, int address)
     {
-        if (!condition) {
-            throw new IllegalStateException(reason);
-        }
+        return (UnsafeUtil.getShort(input, address) & 0xFFFF) | ((input[address + 2] & 0xFF) << 16);
     }
-
-    public static MalformedInputException fail(long offset, String reason)
-    {
-        throw new MalformedInputException(offset, reason);
-    }
-
-    public static int get24BitLittleEndian(Object inputBase, long inputAddress)
-    {
-        return (UNSAFE.getShort(inputBase, inputAddress) & 0xFFFF)
-                | ((UNSAFE.getByte(inputBase, inputAddress + SIZE_OF_SHORT) & 0xFF) << Short.SIZE);
-    }
-
 }

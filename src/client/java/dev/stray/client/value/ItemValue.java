@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import dev.stray.client.util.Text;
+
+import static dev.stray.client.util.Json.string;
 
 /**
  * What a SkyBlock item is worth with everything on it: base item, enchants, stars, gems, drill and
@@ -40,6 +43,10 @@ public final class ItemValue {
 		public double price(String id) {
 			Double value = id == null ? null : prices.get(id.toUpperCase(Locale.ROOT));
 			return value == null ? 0.0 : value;
+		}
+
+		private JsonObject item(String id) {
+			return items.getOrDefault(id, new JsonObject());
 		}
 	}
 
@@ -187,7 +194,7 @@ public final class ItemValue {
 				return null;
 			}
 		}
-		if (!value.cosmetics && cosmetic(value.data, extra, id, name, lastLore)) {
+		if (!value.cosmetics && cosmetic(value.data, id, name, lastLore)) {
 			return null;
 		}
 		return value.result(value.item(extra, id, lastLore, Math.max(1, count)));
@@ -200,7 +207,7 @@ public final class ItemValue {
 	// ------------------------------------------------------------------ items
 
 	private String item(JsonObject extra, String id, String lastLore, int count) {
-		JsonObject info = data.items().getOrDefault(id, new JsonObject());
+		JsonObject info = data.item(id);
 		JsonObject enchants = object(extra, "enchantments");
 		if ("ENCHANTED_BOOK".equals(id) && !enchants.isEmpty()) {
 			return book(enchants, count);
@@ -246,10 +253,7 @@ public final class ItemValue {
 			if (!skin.isEmpty() && !skinCounted && !id.contains(skin)) {
 				addItem(skin, 1, "skin", "Skin: ");
 			}
-			String dye = string(extra, "dye_item");
-			if (!dye.isEmpty()) {
-				addItem(dye, 1, "dye", "");
-			}
+			addFitted(string(extra, "dye_item"), "dye");
 			JsonObject runes = object(extra, "runes");
 			if (!runes.isEmpty() && !id.startsWith("RUNE") && !id.equals("UNIQUE_RUNE")) {
 				String type = runes.keySet().iterator().next();
@@ -290,10 +294,7 @@ public final class ItemValue {
 			add("Recombobulator 3000", "BONE_BOOMERANG".equals(id) && mode == RESALE ? price * 0.5 : price);
 		}
 		gems(extra, id, info);
-		String scroll = string(extra, "power_ability_scroll");
-		if (!scroll.isEmpty()) {
-			addItem(scroll, 1, "powerScroll", "");
-		}
+		addFitted(string(extra, "power_ability_scroll"), "powerScroll");
 		if (!"ACCESSORY".equals(string(info, "category"))) {
 			String stone = REFORGES.get(string(extra, "modifier"));
 			if (stone != null) {
@@ -305,16 +306,10 @@ public final class ItemValue {
 			addItem(ability.getAsString(), 1, "", "");
 		}
 		for (String part : DRILL_PARTS) {
-			String fitted = string(extra, part);
-			if (!fitted.isEmpty()) {
-				addItem(fitted, 1, "", "");
-			}
+			addFitted(string(extra, part), "");
 		}
 		for (String part : ROD_PARTS) {
-			String fitted = string(object(extra, part), "part");
-			if (!fitted.isEmpty()) {
-				addItem(fitted, 1, "", "");
-			}
+			addFitted(string(object(extra, part), "part"), "");
 		}
 		if (number(extra, "ethermerge") > 0) {
 			addItem("ETHERWARP_CONDUIT", 1, "", "");
@@ -438,20 +433,16 @@ public final class ItemValue {
 
 	/** The reforge stone's reforge at the start of an item's name ("Ancient Necron's Chestplate"), or "". */
 	static String reforgeIn(String itemName, String baseName) {
-		String[] words = itemName.replaceAll("\u00A7.", "").replaceAll("^[^A-Za-z]+", "").toLowerCase(Locale.ROOT).split("[ -]+");
-		String base = baseName.replaceAll("\u00A7.", "").toLowerCase(Locale.ROOT);
+		String[] words = Text.strip(itemName).replaceAll("^[^A-Za-z]+", "").toLowerCase(Locale.ROOT).split("[ -]+");
+		String base = Text.strip(baseName).toLowerCase(Locale.ROOT);
 		String two = words.length > 1 ? words[0] + "_" + words[1] : "";
 		String found = REFORGES.containsKey(two) ? two : REFORGES.containsKey(words[0]) ? words[0] : "";
 		return found.isEmpty() || base.startsWith(words[0]) ? "" : found;
 	}
 
-	private static int starLevel(JsonObject extra) {
-		return (int) Math.max(number(extra, "dungeon_item_level"), number(extra, "upgrade_level"));
-	}
-
 	private void stars(JsonObject extra, JsonObject info) {
 		JsonArray costs = array(info, "upgrade_costs");
-		int level = starLevel(extra);
+		int level = (int) Math.max(number(extra, "dungeon_item_level"), number(extra, "upgrade_level"));
 		if (costs.isEmpty() || level <= 0) {
 			return;
 		}
@@ -493,23 +484,17 @@ public final class ItemValue {
 
 	/** Kuudra armor without a price of its own: the lower tier plus everything put into it. */
 	private boolean prestige(String id) {
-		int tier = -1;
-		for (int i = KUUDRA_TIERS.size() - 1; i > 0; i--) {
-			if (id.startsWith(KUUDRA_TIERS.get(i))) {
-				tier = i;
-				break;
-			}
-		}
-		if (tier < 0) {
-			return false;
+		int tier = KUUDRA_TIERS.size() - 1;
+		while (!id.startsWith(KUUDRA_TIERS.get(tier))) {
+			tier--;
 		}
 		String armor = id.substring(KUUDRA_TIERS.get(tier).length());
-		if (!armor.matches("(CRIMSON|TERROR|FERVOR|HOLLOW|AURORA)_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)")) {
+		if (tier == 0 || !armor.matches("(CRIMSON|TERROR|FERVOR|HOLLOW|AURORA)_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)")) {
 			return false;
 		}
 		for (int i = tier - 1; i >= 0; i--) {
 			String lower = KUUDRA_TIERS.get(i) + armor;
-			JsonObject info = data.items().getOrDefault(lower, new JsonObject());
+			JsonObject info = data.item(lower);
 			double sum = costs(array(info, "upgrade_costs")) + costs(array(object(info, "prestige"), "costs"));
 			if (sum > 0) {
 				add("Upgrading " + title(lower), sum);
@@ -611,9 +596,9 @@ public final class ItemValue {
 		}
 	}
 
-	private static boolean cosmetic(Data data, JsonObject extra, String id, String name, String lastLore) {
+	private static boolean cosmetic(Data data, String id, String name, String lastLore) {
 		String text = (id + name).toUpperCase(Locale.ROOT);
-		String category = string(data.items().getOrDefault(id, new JsonObject()), "category");
+		String category = string(data.item(id), "category");
 		return text.contains("DYE") || text.contains("SKIN") || category.equals("COSMETIC") || category.equals("MEMENTO") || lastLore.contains("COSMETIC")
 			|| COSMETIC_IDS.contains(id) || id.equals("RUNE") || id.equals("UNIQUE_RUNE");
 	}
@@ -659,23 +644,11 @@ public final class ItemValue {
 			base = petPrice(id, skinned, level, xp, to100);
 			skinCounted = data.price("LVL_1_" + id + skinned) > 0 || data.price("LVL_100_" + id + skinned) > 0 || data.price("LVL_200_" + id + skinned) > 0;
 		}
-		String name = "Lvl " + level + (skinCounted ? " pet with skin" : " pet");
-		if (base > 0) {
-			add(name, base);
-		} else {
-			unknown(name);
-		}
+		addPriced("Lvl " + level + (skinCounted ? " pet with skin" : " pet"), base);
 		if (!skin.isEmpty() && !skinCounted) {
-			double price = data.price("PET_SKIN_" + skin);
-			if (price > 0) {
-				add("Skin: " + title(skin), price * worth("skin"));
-			} else {
-				unknown("Skin: " + title(skin));
-			}
+			addPriced("Skin: " + title(skin), data.price("PET_SKIN_" + skin) * worth("skin"));
 		}
-		if (!held.isEmpty()) {
-			addItem(held, 1, "", "");
-		}
+		addFitted(held, "");
 		JsonObject mods = object(pet, "extra");
 		if ("PRECURSOR_DRONE".equals(type)) {
 			for (String mod : mods.keySet()) {
@@ -693,9 +666,9 @@ public final class ItemValue {
 
 	/** Prices exist for level 1, 100 and 200; in between it goes by XP (by level after 100). */
 	private double petPrice(String id, String skin, int level, double xp, double to100) {
-		double lvl1 = Math.max(data.price("LVL_1_" + id + skin), data.price("LVL_1_" + id));
-		double lvl100 = Math.max(data.price("LVL_100_" + id + skin), data.price("LVL_100_" + id));
-		double lvl200 = Math.max(data.price("LVL_200_" + id + skin), data.price("LVL_200_" + id));
+		double lvl1 = levelPrice("LVL_1_" + id, skin);
+		double lvl100 = levelPrice("LVL_100_" + id, skin);
+		double lvl200 = levelPrice("LVL_200_" + id, skin);
 		if (level < 100) {
 			return lvl100 <= 0 ? lvl1 : lvl1 + (lvl100 - lvl1) * Math.min(1.0, xp / to100);
 		}
@@ -705,6 +678,10 @@ public final class ItemValue {
 		return level >= 200 ? lvl200 : lvl100 + (lvl200 - lvl100) * (level - 100) / 100.0;
 	}
 
+	private double levelPrice(String id, String skin) {
+		return Math.max(data.price(id + skin), data.price(id));
+	}
+
 	// ------------------------------------------------------------------ helpers
 
 	private double worth(String key) {
@@ -712,10 +689,19 @@ public final class ItemValue {
 	}
 
 	private void addItem(String id, int amount, String worth, String prefix) {
-		String name = prefix + name(id) + (amount > 1 ? " x" + amount : "");
-		double price = data.price(id);
+		addPriced(prefix + name(id) + (amount > 1 ? " x" + amount : ""), data.price(id) * amount * worth(worth));
+	}
+
+	/** Something put on the item, unless there is none. */
+	private void addFitted(String id, String worth) {
+		if (!id.isEmpty()) {
+			addItem(id, 1, worth, "");
+		}
+	}
+
+	private void addPriced(String name, double price) {
 		if (price > 0) {
-			add(name, price * amount * worth(worth));
+			add(name, price);
 		} else {
 			unknown(name);
 		}
@@ -733,12 +719,13 @@ public final class ItemValue {
 
 	/** The item's real name where Hypixel lists it, else one made from the id. */
 	private String name(String id) {
-		String real = string(data.items().getOrDefault(id.toUpperCase(Locale.ROOT), new JsonObject()), "name")
+		String real = string(data.item(id.toUpperCase(Locale.ROOT)), "name")
 			.replaceAll("\u00A7.", "").replaceAll("%%[^%]+%%", "").trim();
 		return real.isEmpty() ? title(id) : real;
 	}
 
-	static String title(String id) {
+	/** {@code BARBARIAN_DUKE_X} to {@code Barbarian Duke X}. */
+	public static String title(String id) {
 		StringBuilder out = new StringBuilder();
 		for (String word : id.toLowerCase(Locale.ROOT).split("_")) {
 			if (!word.isEmpty()) {
@@ -748,7 +735,8 @@ public final class ItemValue {
 		return out.toString();
 	}
 
-	private static Map<String, String> pairs(String... values) {
+	/** A map from each odd value to the one after it. */
+	public static Map<String, String> pairs(String... values) {
 		Map<String, String> map = new HashMap<>();
 		for (int i = 0; i < values.length; i += 2) {
 			map.put(values[i], values[i + 1]);
@@ -757,12 +745,7 @@ public final class ItemValue {
 	}
 
 	private static boolean truthy(JsonElement value) {
-		return value != null && value.isJsonPrimitive() && !value.getAsString().isEmpty() && !value.getAsString().equals("0") && !value.getAsString().equals("false");
-	}
-
-	private static String string(JsonObject object, String key) {
-		JsonElement value = object.get(key);
-		return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
+		return value.isJsonPrimitive() && !Set.of("", "0", "false").contains(value.getAsString());
 	}
 
 	private static JsonObject object(JsonObject object, String key) {

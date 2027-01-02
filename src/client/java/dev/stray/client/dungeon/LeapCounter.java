@@ -7,12 +7,15 @@ import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.dungeon.DungeonParty.Member;
 import dev.stray.client.location.SkyblockLocation;
 import dev.stray.client.mixin.GuiGraphicsExtractorInvoker;
 import dev.stray.client.render.GuiDraw;
+import dev.stray.client.render.HudLayout.Id;
 import dev.stray.client.render.HudLayout;
 import dev.stray.client.render.RenderCompat;
 import dev.stray.client.render.StrayShaders;
+import dev.stray.client.ui.Theme;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -22,6 +25,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -44,21 +48,21 @@ public final class LeapCounter {
 
 	/** NoammAddons' P3 sections (in order: 1 to 4). */
 	private static final AABB[] P3_SECTIONS = {
-		box(90, 158, 123, 111, 105, 32),
-		box(16, 158, 122, 111, 105, 143),
-		box(19, 158, 48, -3, 106, 142),
-		box(91, 158, 50, -3, 106, 30)
+		new AABB(90, 158, 123, 111, 105, 32),
+		new AABB(16, 158, 122, 111, 105, 143),
+		new AABB(19, 158, 48, -3, 106, 142),
+		new AABB(91, 158, 50, -3, 106, 30)
 	};
-	private static final AABB CORE_AREA = box(68, 106, 54, 42, 155, 119);
+	private static final AABB CORE_AREA = new AABB(68, 106, 54, 42, 155, 119);
 
 	private enum Spot {
-		SS(box(106, 119, 92, 109, 121, 96), 3, 1),
-		EE2(box(57, 108, 130, 59, 110, 132), 4, 2),
-		HIGH_EE2(box(57, 132, 138, 62, 133, 140), 4, 2),
-		EE3(box(1, 108, 101, 3, 110, 107), 3, 3),
-		CORE(box(51, 114, 54, 58, 117, 49), 4, 4),
-		IN_CORE(box(51, 114, 60, 58, 117, 55), 4, 0),
-		RELIC(box(16.5, 3, 38.5, 102.5, 10, 134.5), 4, -1);
+		SS(new AABB(106, 119, 92, 109, 121, 96), 3, 1),
+		EE2(new AABB(57, 108, 130, 59, 110, 132), 4, 2),
+		HIGH_EE2(new AABB(57, 132, 138, 62, 133, 140), 4, 2),
+		EE3(new AABB(1, 108, 101, 3, 110, 107), 3, 3),
+		CORE(new AABB(51, 114, 54, 58, 117, 49), 4, 4),
+		IN_CORE(new AABB(51, 114, 60, 58, 117, 55), 4, 0),
+		RELIC(new AABB(16.5, 3, 38.5, 102.5, 10, 134.5), 4, -1);
 
 		final AABB box;
 		final int max;
@@ -140,10 +144,8 @@ public final class LeapCounter {
 	private static void tickSimulation() {
 		long elapsed = System.currentTimeMillis() - simStart;
 		// One arrives every 1.2 s after a short pause; the HUD stays 3 s after the last.
-		int arrived = (int) Math.max(0, Math.min(SIM_NAMES.size(), (elapsed - 800L) / 1200L + 1));
-		for (int i = 0; i < arrived; i++) {
-			SIM_LEAPED.add(SIM_NAMES.get(i));
-		}
+		int arrived = Math.clamp((elapsed - 800L) / 1200L + 1, 0, SIM_NAMES.size());
+		SIM_LEAPED.addAll(SIM_NAMES.subList(0, arrived));
 		if (arrived == SIM_NAMES.size() && !simDone) {
 			simDone = true;
 			F7Titles.show("LEAPED", "Everyone's here", 0x55FF55, true);
@@ -181,17 +183,11 @@ public final class LeapCounter {
 		if (current == null) {
 			return;
 		}
-		List<DungeonParty.Member> team = teammates(client);
+		List<Member> team = teammates(client);
 		int max = Math.min(team.size(), current.max);
-		if (max <= 0) {
-			return;
-		}
-		for (DungeonParty.Member member : team) {
+		for (Member member : team) {
 			AbstractClientPlayer entity = entity(client, member);
-			if (entity == null || current.leaped.contains(member.name)) {
-				continue;
-			}
-			if (current.counts(entity.getX(), entity.getY(), entity.getZ())) {
+			if (entity != null && !current.leaped.contains(member.name) && current.counts(entity.getX(), entity.getY(), entity.getZ())) {
 				current.leaped.add(member.name);
 				if (current.leaped.size() == max) {
 					current.doneAt = now;
@@ -209,80 +205,63 @@ public final class LeapCounter {
 		}
 		Minecraft client = Minecraft.getInstance();
 		Spot spot = current;
-		List<String> names = new ArrayList<>();
 		List<AbstractClientPlayer> players = new ArrayList<>();
-		Set<String> leaped;
-		int max;
 		if (simulating()) {
 			for (String name : SIM_NAMES) {
-				names.add(name);
-				AbstractClientPlayer real = null;
-				if (client.level != null) {
-					for (AbstractClientPlayer player : client.level.players()) {
-						if (player.getGameProfile().name().equals(name)) {
-							real = player;
-						}
-					}
-				}
+				AbstractClientPlayer real = loaded(client, name);
 				// Made-up teammates wear your skin, so the colour change still shows.
 				players.add(real != null ? real : client.player);
 			}
-			max = names.size();
-			leaped = SIM_LEAPED;
+			draw(graphics, font, SIM_NAMES, players, SIM_LEAPED, SIM_NAMES.size());
 		} else if (spot != null) {
-			for (DungeonParty.Member member : teammates(client)) {
+			List<String> names = new ArrayList<>();
+			for (Member member : teammates(client)) {
 				names.add(member.name);
 				players.add(entity(client, member));
 			}
-			max = Math.min(names.size(), spot.max);
-			leaped = spot.leaped;
+			draw(graphics, font, names, players, spot.leaped, Math.min(names.size(), spot.max));
 		} else if (editor) {
 			String self = client.getUser().getName();
-			names = List.of(self, "Player 2", "Player 3", "Player 4");
-			players = new ArrayList<>(java.util.Collections.nCopies(4, null));
-			players.set(0, client.player);
-			max = 4;
-			leaped = Set.of(self, "Player 3");
-		} else {
-			return;
+			players.add(client.player);
+			players.addAll(Collections.nCopies(3, null));
+			draw(graphics, font, List.of(self, "Player 2", "Player 3", "Player 4"), players, Set.of(self, "Player 3"), 4);
 		}
+	}
+
+	private static void draw(GuiGraphicsExtractor graphics, Font font, List<String> names, List<AbstractClientPlayer> players, Set<String> leaped, int max) {
 		if (names.isEmpty()) {
 			return;
 		}
 		int shownCount = Math.min(names.size(), 4);
-		List<String> finalNames = names;
-		List<AbstractClientPlayer> finalPlayers = players;
-		int finalMax = max;
-		Set<String> finalLeaped = leaped;
 		long now = System.nanoTime();
 		float dt = lastFrame == 0L ? 0f : Math.min(0.1f, (now - lastFrame) / 1.0e9f);
 		lastFrame = now;
-		HudLayout.apply(graphics, font, HudLayout.Id.F7_LEAPED, () -> {
+		HudLayout.apply(graphics, font, Id.F7_LEAPED, () -> {
 			float w = shownCount * SLOT_W + 24f;
 			float x = (WIDTH - w) / 2f;
 			F7Titles.card(graphics, x, 0f, w, HEIGHT, 1f);
 			int count = 0;
 			for (int i = 0; i < shownCount; i++) {
-				if (finalLeaped.contains(finalNames.get(i))) {
+				if (leaped.contains(names.get(i))) {
 					count++;
 				}
 			}
 			F7Titles.text(graphics, font, "LEAPED", x + 12f, 6f, 0.75f, 0x8D8A84, 1f);
-			String total = count + "/" + finalMax;
+			String total = count + "/" + max;
 			F7Titles.text(graphics, font, total, x + w - 12f - F7Titles.textWidth(font, total, 0.75f), 6f, 0.75f,
-				count >= finalMax ? 0x55FF55 : 0x8D8A84, 1f);
+				count >= max ? 0x55FF55 : 0x8D8A84, 1f);
 			for (int i = 0; i < shownCount; i++) {
-				String name = finalNames.get(i);
-				boolean in = finalLeaped.contains(name);
+				String name = names.get(i);
+				boolean in = leaped.contains(name);
 				// The head's colour fades in when they arrive rather than switching.
 				float colour = COLOUR.getOrDefault(name, in ? 1f : 0f);
 				colour += ((in ? 1f : 0f) - colour) * (1f - (float) Math.exp(-12f * dt));
 				COLOUR.put(name, colour);
 				float sx = x + 12f + i * SLOT_W;
-				head(graphics, finalPlayers.get(i), sx + (SLOT_W - HEAD) / 2f, 15f, colour);
+				head(graphics, players.get(i), sx + (SLOT_W - HEAD) / 2f, 15f, colour);
 				String shown = GuiDraw.ellipsize(font, name, SLOT_W - 4f, false);
 				float nw = F7Titles.textWidth(font, shown, 0.75f);
-				int ink = mix(0x5B5954, 0xFFFFFF, colour);
+				int ink = Theme.mix(0x5B5954, 0xFFFFFF, colour);
 				F7Titles.text(graphics, font, shown, sx + (SLOT_W - nw) / 2f, 36f, 0.75f, ink, 1f);
 			}
 		});
@@ -298,14 +277,13 @@ public final class LeapCounter {
 		var texture = Minecraft.getInstance().getTextureManager().getTexture(id);
 		GpuTextureView view = texture == null ? null : texture.getTextureView();
 		if (view == null || !StrayShaders.ready() || !(graphics instanceof GuiGraphicsExtractorInvoker invoker)) {
-			int tint = mix(0x6E6E6E, 0xFFFFFF, colour);
+			int tint = Theme.mix(0x6E6E6E, 0xFFFFFF, colour);
 			GuiDraw.blit(graphics, id, x, y, HEAD, HEAD, 8, 8, 8, 8, 64, 64, 0xFF000000 | tint);
 			GuiDraw.blit(graphics, id, x, y, HEAD, HEAD, 40, 8, 8, 8, 64, 64, 0xFF000000 | tint);
 			return;
 		}
 		ensurePipeline();
-		int keep = Math.max(0, Math.min(255, Math.round(colour * 255f)));
-		int color = 0xFF000000 | (keep << 16);
+		int color = 0xFF000000 | (Math.clamp(Math.round(colour * 255f), 0, 255) << 16);
 		var sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 		graphics.pose().pushMatrix();
 		graphics.pose().translate(x, y);
@@ -323,10 +301,10 @@ public final class LeapCounter {
 
 	// ------------------------------------------------------------------ helpers
 
-	private static List<DungeonParty.Member> teammates(Minecraft client) {
+	private static List<Member> teammates(Minecraft client) {
 		String self = client.getUser().getName();
-		List<DungeonParty.Member> out = new ArrayList<>();
-		for (DungeonParty.Member member : DungeonParty.all()) {
+		List<Member> out = new ArrayList<>();
+		for (Member member : DungeonParty.all()) {
 			if (!member.name.equalsIgnoreCase(self)) {
 				out.add(member);
 			}
@@ -334,37 +312,26 @@ public final class LeapCounter {
 		return out;
 	}
 
-	private static AbstractClientPlayer entity(Minecraft client, DungeonParty.Member member) {
-		if (member.entity != null && !member.entity.isRemoved()) {
-			return member.entity;
-		}
-		if (client.level == null) {
-			return null;
-		}
-		for (AbstractClientPlayer player : client.level.players()) {
-			if (player.getGameProfile().name().equals(member.name)) {
-				return player;
+	private static AbstractClientPlayer entity(Minecraft client, Member member) {
+		return member.entity != null && !member.entity.isRemoved() ? member.entity : loaded(client, member.name);
+	}
+
+	/** The player of that name near you, or null. */
+	private static AbstractClientPlayer loaded(Minecraft client, String name) {
+		if (client.level != null) {
+			for (AbstractClientPlayer player : client.level.players()) {
+				if (player.getGameProfile().name().equals(name)) {
+					return player;
+				}
 			}
 		}
 		return null;
 	}
 
-	/** F7 boss phase by height: 1 Maxor, 2 Storm, 3 Goldor (terminals), 4 Necron, 5 the relics. */
-	private static int phase(double y) {
-		if (y > 210) {
-			return 1;
-		}
-		if (y > 155) {
-			return 2;
-		}
-		if (y > 100) {
-			return 3;
-		}
-		return y > 45 ? 4 : 5;
-	}
-
+	/** The P3 section a position is in, 0 for none or while you are not at the height of P3 yourself. */
 	private static int p3Section(double x, double y, double z) {
-		if (phase(Minecraft.getInstance().player == null ? 0 : Minecraft.getInstance().player.getY()) != 3) {
+		Player self = Minecraft.getInstance().player;
+		if (self == null || self.getY() <= 100 || self.getY() > 155) {
 			return 0;
 		}
 		for (int i = 0; i < P3_SECTIONS.length; i++) {
@@ -373,17 +340,5 @@ public final class LeapCounter {
 			}
 		}
 		return 0;
-	}
-
-	private static int mix(int from, int to, float t) {
-		t = Math.max(0f, Math.min(1f, t));
-		int r = Math.round(((from >> 16) & 0xFF) + (((to >> 16) & 0xFF) - ((from >> 16) & 0xFF)) * t);
-		int g = Math.round(((from >> 8) & 0xFF) + (((to >> 8) & 0xFF) - ((from >> 8) & 0xFF)) * t);
-		int b = Math.round((from & 0xFF) + ((to & 0xFF) - (from & 0xFF)) * t);
-		return (r << 16) | (g << 8) | b;
-	}
-
-	private static AABB box(double x1, double y1, double z1, double x2, double y2, double z2) {
-		return new AABB(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2), Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2));
 	}
 }

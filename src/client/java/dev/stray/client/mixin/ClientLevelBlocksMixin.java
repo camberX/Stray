@@ -1,5 +1,7 @@
 package dev.stray.client.mixin;
 
+import dev.stray.client.mining.fx.MiningFx;
+import dev.stray.client.render.MiningWorldRenderer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
@@ -13,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ClientLevelBlocksMixin {
 	@Inject(method = "setBlocksDirty", at = @At("HEAD"))
 	private void stray$blockChanged(BlockPos pos, BlockState before, BlockState after, CallbackInfo ci) {
-		dev.stray.client.render.MiningWorldRenderer.onBlockChanged(pos);
-		dev.stray.client.mining.fx.MiningFx.onBlockChanged(pos, before, after);
+		MiningWorldRenderer.onBlockChanged(pos);
+		MiningFx.onBlockChanged(pos, before, after);
 	}
 }

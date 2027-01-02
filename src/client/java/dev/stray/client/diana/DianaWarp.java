@@ -1,7 +1,9 @@
 package dev.stray.client.diana;
 
+import dev.stray.Edition;
 import dev.stray.client.StrayClient;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.hud.StrayTitle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -29,7 +31,7 @@ public final class DianaWarp {
 	};
 	private static final double CLOSE = 60.0;
 
-	private static String warp;
+	private static Warp warp;
 	private static boolean keyHeld;
 	private static long lastWarpAt;
 	private static boolean autoPending;
@@ -39,16 +41,16 @@ public final class DianaWarp {
 
 	/** The warp for the current guess, or null. */
 	public static String warpName() {
-		return warp;
+		return warp == null ? null : warp.name();
 	}
 
 	static void onNewGuess() {
 		update();
 		StrayConfig config = StrayConfig.get();
 		if (warp != null && config.dianaWarpTitle) {
-			dev.stray.client.hud.StrayTitle.show("§d" + labelOf(warp), "§7Warp is closer to the burrow", 30 * 50);
+			StrayTitle.show("§d" + warp.label(), "§7Warp is closer to the burrow", 30 * 50);
 		}
-		autoPending = !dev.stray.Edition.LEGIT && config.dianaAutoWarp && warp != null;
+		autoPending = !Edition.LEGIT && config.dianaAutoWarp && warp != null;
 	}
 
 	static void tick(Minecraft client) {
@@ -64,27 +66,25 @@ public final class DianaWarp {
 		boolean held = StrayClient.menuKeyHeld(config.dianaWarpKey);
 		if (held && !keyHeld) {
 			if (warp != null) {
-				send(client, warp);
+				send(client);
 			} else if (DianaGuess.guess() != null) {
 				DianaGuess.tell("§7No warp is closer than flying to the guess.");
 			}
 		}
 		keyHeld = held;
-		if (autoPending) {
-			autoPending = false;
-			if (warp != null) {
-				send(client, warp);
-			}
+		if (autoPending && warp != null) {
+			send(client);
 		}
+		autoPending = false;
 	}
 
-	private static void send(Minecraft client, String name) {
+	private static void send(Minecraft client) {
 		long now = System.currentTimeMillis();
 		if (now - lastWarpAt < 500L || client.player == null || !DianaGuess.inHub()) {
 			return;
 		}
 		lastWarpAt = now;
-		client.player.connection.sendCommand("warp " + name);
+		client.player.connection.sendCommand("warp " + warp.name());
 		warp = null;
 	}
 
@@ -99,18 +99,15 @@ public final class DianaWarp {
 	}
 
 	/** Following the warp chain: after warping, a warp may still be closer; up to 10 steps. */
-	private static String finalWarp(Vec3 target, Vec3 from) {
-		String last = null;
+	private static Warp finalWarp(Vec3 target, Vec3 from) {
+		Warp last = null;
 		Vec3 at = from;
 		for (int i = 0; i < 10; i++) {
 			Warp next = closest(target, at);
-			if (next == null) {
+			if (next == null || next == last) {
 				return last;
 			}
-			if (next.name().equals(last)) {
-				return last;
-			}
-			last = next.name();
+			last = next;
 			at = next.pos();
 		}
 		return last;
@@ -118,41 +115,18 @@ public final class DianaWarp {
 
 	private static Warp closest(Vec3 target, Vec3 player) {
 		StrayConfig config = StrayConfig.get();
-		Warp best = null;
-		double bestDist = Double.MAX_VALUE;
-		for (int i = -1; i < WARPS.length; i++) {
-			Warp w = i < 0 ? HUB : WARPS[i];
-			if (i >= 0 && !allowed(config, w.name())) {
-				continue;
-			}
+		Warp best = HUB;
+		double bestDist = target.distanceTo(HUB.pos());
+		for (Warp w : WARPS) {
 			double d = target.distanceTo(w.pos());
-			if (best == null || d < bestDist || d == bestDist && w.priority() < best.priority()) {
+			if (config.dianaWarps.contains(w.name()) && (d < bestDist || d == bestDist && w.priority() < best.priority())) {
 				best = w;
 				bestDist = d;
 			}
-		}
-		if (best == null) {
-			return null;
 		}
 		double playerDist = target.distanceTo(player);
 		boolean worthIt = playerDist > bestDist + config.dianaWarpDiff + best.extraBlocks();
 		boolean far = !config.dianaWarpNotClose || playerDist > CLOSE && player.distanceTo(best.pos()) > CLOSE;
 		return worthIt && far ? best : null;
-	}
-
-	public static boolean allowed(StrayConfig config, String name) {
-		return config.dianaWarps.contains(name);
-	}
-
-	private static String labelOf(String name) {
-		if (HUB.name().equals(name)) {
-			return HUB.label();
-		}
-		for (Warp w : WARPS) {
-			if (w.name().equals(name)) {
-				return w.label();
-			}
-		}
-		return name;
 	}
 }

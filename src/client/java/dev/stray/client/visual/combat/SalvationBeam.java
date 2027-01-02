@@ -2,6 +2,7 @@ package dev.stray.client.visual.combat;
 
 import dev.stray.client.combat.OdinClicks;
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.StrayShaders;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -12,6 +13,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 
 /**
  * Salvation beam: when the Terminator's Salvation goes off, a beam in the accent (or picked)
@@ -37,7 +39,7 @@ public final class SalvationBeam {
 	private record Seen(long at, double along) {
 	}
 
-	private static final java.util.ArrayDeque<Seen> SEEN = new java.util.ArrayDeque<>();
+	private static final ArrayDeque<Seen> SEEN = new ArrayDeque<>();
 	private static long lastFired;
 	private static Vec3 from;
 	private static Vec3 to;
@@ -48,30 +50,24 @@ public final class SalvationBeam {
 
 	public static void init() {
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
-			if (from == null || context.poseStack() == null || !dev.stray.client.render.StrayShaders.ready()) {
+			if (from == null || context.poseStack() == null || !StrayShaders.ready()) {
 				return;
 			}
 			var camera = Minecraft.getInstance().gameRenderer.mainCamera();
 			if (!camera.isInitialized()) {
 				return;
 			}
-			KillBurst.Draw draw = new KillBurst.Draw(context.levelState().cameraRenderState.pos, camera.leftVector(), camera.upVector());
+			KillBurst.Draw draw = new KillBurst.Draw(context.levelState().cameraRenderState.pos, camera);
 			context.submitNodeCollector().order(2).submitCustomGeometry(context.poseStack(), KillBurst.glowType(), (pose, out) -> {
-				draw.pose = pose;
-				draw.out = out;
+				draw.into(pose, out);
 				emit(draw);
 			});
 		});
 	}
 
-	private static boolean enabled() {
-		StrayConfig config = StrayConfig.get();
-		return config != null && config.salvationBeam;
-	}
-
 	/** A particle from the server, on the render thread. */
 	public static void onParticle(ParticleType<?> type, double x, double y, double z) {
-		if (!enabled() || (type != ParticleTypes.DRIPPING_LAVA && type != ParticleTypes.FALLING_LAVA && type != ParticleTypes.LANDING_LAVA)) {
+		if (!StrayConfig.get().salvationBeam || (type != ParticleTypes.DRIPPING_LAVA && type != ParticleTypes.FALLING_LAVA && type != ParticleTypes.LANDING_LAVA)) {
 			return;
 		}
 		LocalPlayer player = Minecraft.getInstance().player;
@@ -142,9 +138,9 @@ public final class SalvationBeam {
 			return;
 		}
 		StrayConfig config = StrayConfig.get();
-		int rgb = CombatColors.rgb(config == null || config.salvationBeamAccent, config == null ? 0 : config.salvationBeamRgb);
-		int style = config == null ? 0 : Math.floorMod(config.salvationBeamStyle, STYLES.length);
-		double k = config == null ? 1.0 : Math.max(0.25, Math.min(3.0, config.salvationBeamWidth / 100.0));
+		int rgb = CombatColors.rgb(config.salvationBeamAccent, config.salvationBeamRgb);
+		int style = Math.floorMod(config.salvationBeamStyle, STYLES.length);
+		double k = Math.clamp(config.salvationBeamWidth / 100.0, 0.25, 3.0);
 		int hot = KillBurst.mixWhite(rgb, 0.7f);
 		// Snaps on in a blink, holds, then fades.
 		float life = age < 0.04f ? age / 0.04f : age < 0.15f ? 1f : 1f - (age - 0.15f) / (LIFE - 0.15f);
@@ -160,18 +156,18 @@ public final class SalvationBeam {
 		switch (style) {
 			case 1 -> {
 				// Just a clean line in the colour.
-				d.line(from, to, 0.05 * k, rgb, life, life);
+				d.line(from, to, 0.05 * k, rgb, life);
 			}
 			case 2 -> {
 				// Glow round a white-hot core, a flash where it hits.
-				d.line(from, to, 0.42 * k * thin, rgb, 0.3f * life, 0.3f * life);
-				d.line(from, to, 0.18 * k * thin, rgb, 0.75f * life, 0.75f * life);
-				d.line(from, to, 0.06 * k * thin, hot, life, life);
+				d.line(from, to, 0.42 * k * thin, rgb, 0.3f * life);
+				d.line(from, to, 0.18 * k * thin, rgb, 0.75f * life);
+				d.line(from, to, 0.06 * k * thin, hot, life);
 				d.dot(to, 0.8 * k * (0.5 + 0.5 * life), rgb, 0.9f * life);
 			}
 			case 3 -> {
 				// Two strands twisting round a thin core.
-				d.line(from, to, 0.04 * k, hot, 0.9f * life, 0.9f * life);
+				d.line(from, to, 0.04 * k, hot, 0.9f * life);
 				for (int strand = 0; strand < 2; strand++) {
 					spiral(d, dir, side, up, length, 0.28 * Math.sqrt(k), strand * Math.PI, age, 0.05 * k, rgb, life);
 				}
@@ -179,8 +175,8 @@ public final class SalvationBeam {
 			}
 			case 4 -> {
 				// A core with rings pulsing out along it.
-				d.line(from, to, 0.16 * k * thin, rgb, 0.5f * life, 0.5f * life);
-				d.line(from, to, 0.05 * k, hot, life, life);
+				d.line(from, to, 0.16 * k * thin, rgb, 0.5f * life);
+				d.line(from, to, 0.05 * k, hot, life);
 				for (int i = 0; i < 9; i++) {
 					double p = ((age * 2.2) + i / 9.0) % 1.0;
 					d.ring(from.add(dir.scale(p * length)), side, up, (0.2 + 0.3 * Math.sin(p * Math.PI)) * Math.sqrt(k), 0.045 * k, rgb, 0.9f * life);
@@ -193,9 +189,9 @@ public final class SalvationBeam {
 
 	/** The full beam: layered glow, a white-hot core, a spiral, rings, sparks and two flashes. */
 	private static void salvation(KillBurst.Draw d, Vec3 dir, Vec3 side, Vec3 up, double length, float age, float life, float thin, double k, int rgb, int hot) {
-		d.line(from, to, 0.42 * k * thin, rgb, 0.3f * life, 0.3f * life);
-		d.line(from, to, 0.2 * k * thin, rgb, 0.7f * life, 0.7f * life);
-		d.line(from, to, 0.07 * k * thin, hot, life, life);
+		d.line(from, to, 0.42 * k * thin, rgb, 0.3f * life);
+		d.line(from, to, 0.2 * k * thin, rgb, 0.7f * life);
+		d.line(from, to, 0.07 * k * thin, hot, life);
 		spiral(d, dir, side, up, length, 0.3 * Math.sqrt(k), 0.0, age, 0.045 * k, rgb, 0.85f * life);
 		for (int i = 0; i < 5; i++) {
 			double p = ((age * 1.4) + i / 5.0) % 1.0;
@@ -205,7 +201,7 @@ public final class SalvationBeam {
 			double f = ((i * 0.6180339887) % 1.0);
 			double a = i * 2.39996;
 			double out = (0.15 + age * (0.8 + (i % 5) * 0.25)) * Math.sqrt(k);
-			Vec3 p = from.add(dir.scale(f * length)).add(side.scale(Math.cos(a) * out)).add(up.scale(Math.sin(a) * out));
+			Vec3 p = KillBurst.Draw.around(from.add(dir.scale(f * length)), side, up, a, out);
 			d.dot(p, 0.06 * Math.sqrt(k), hot, 0.8f * life);
 		}
 		float flash = Math.max(0f, 1f - age / 0.25f);
@@ -220,9 +216,9 @@ public final class SalvationBeam {
 		for (int i = 0; i <= SPIRAL; i++) {
 			double s = i / (double) SPIRAL * length;
 			double a = s * 1.8 - age * 26.0 + phase;
-			Vec3 p = from.add(dir.scale(s)).add(side.scale(Math.cos(a) * radius)).add(up.scale(Math.sin(a) * radius));
+			Vec3 p = KillBurst.Draw.around(from.add(dir.scale(s)), side, up, a, radius);
 			if (prev != null) {
-				d.line(prev, p, width, rgb, alpha, alpha);
+				d.line(prev, p, width, rgb, alpha);
 			}
 			prev = p;
 		}

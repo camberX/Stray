@@ -1,6 +1,7 @@
 package dev.stray.client.mining;
 
 import dev.stray.client.config.StrayConfig;
+import dev.stray.client.hud.StrayTitle;
 import dev.stray.client.item.ItemIds;
 import dev.stray.client.location.SkyblockLocation;
 import net.minecraft.client.Minecraft;
@@ -38,7 +39,7 @@ public final class NucleusAlerts {
 		TOOLS.put("DWARVEN_GOLD_HAMMER", "Gold Hammer");
 	}
 
-	private static final Map<String, Integer> lastCounts = new HashMap<>();
+	private static Map<String, Integer> lastCounts = Map.of();
 	private static boolean primed;
 	private static boolean allPartsShown;
 	private static boolean allToolsShown;
@@ -49,11 +50,8 @@ public final class NucleusAlerts {
 
 	public static void tick(Minecraft client) {
 		StrayConfig config = StrayConfig.get();
-		if (!config.nucleusAlertParts && !config.nucleusAlertTools) {
-			primed = false;
-			return;
-		}
-		if (client == null || client.player == null || client.level == null || !SkyblockLocation.inSkyblock) {
+		if (!config.nucleusAlertParts && !config.nucleusAlertTools
+			|| client.player == null || client.level == null || !SkyblockLocation.inSkyblock) {
 			primed = false;
 			return;
 		}
@@ -63,67 +61,57 @@ public final class NucleusAlerts {
 		Map<String, Integer> counts = count(client.player);
 		if (!primed) {
 			// First pass after joining: remember what we have, do not alert.
-			lastCounts.clear();
-			lastCounts.putAll(counts);
 			primed = true;
 			settle = 10;
 			allPartsShown = complete(counts, PARTS);
 			allToolsShown = complete(counts, TOOLS);
-			return;
-		}
-		if (settle > 0) {
+		} else if (settle > 0) {
 			settle--;
-			lastCounts.clear();
-			lastCounts.putAll(counts);
-			return;
-		}
-		if (config.nucleusAlertParts) {
-			check(client, counts, PARTS, "ROBOT PART", 0xFF55FFFF);
-			boolean all = complete(counts, PARTS);
-			if (all && !allPartsShown) {
-				title(client, "ALL ROBOT PARTS", "Professor Robot is waiting", 0xFF55FFFF);
-				client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f));
+		} else {
+			if (config.nucleusAlertParts) {
+				allPartsShown = check(client, counts, PARTS, allPartsShown, 0x55FFFF,
+					"ROBOT PART", "ALL ROBOT PARTS", "Professor Robot is waiting");
 			}
-			allPartsShown = all;
-		}
-		if (config.nucleusAlertTools) {
-			check(client, counts, TOOLS, "SCAVENGED", 0xFF55FF55);
-			boolean all = complete(counts, TOOLS);
-			if (all && !allToolsShown) {
-				title(client, "ALL TOOLS", "Take them to the Keepers", 0xFF55FF55);
-				client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f));
+			if (config.nucleusAlertTools) {
+				allToolsShown = check(client, counts, TOOLS, allToolsShown, 0x55FF55,
+					"SCAVENGED", "ALL TOOLS", "Take them to the Keepers");
 			}
-			allToolsShown = all;
 		}
-		lastCounts.clear();
-		lastCounts.putAll(counts);
+		lastCounts = counts;
 	}
 
 	public static void reset() {
 		primed = false;
-		lastCounts.clear();
+		lastCounts = Map.of();
 		allPartsShown = false;
 		allToolsShown = false;
 	}
 
-	private static void check(Minecraft client, Map<String, Integer> counts, Map<String, String> set, String heading, int color) {
+	/** Alerts for each item gained and for a set just completed. Returns whether the set is complete. */
+	private static boolean check(Minecraft client, Map<String, Integer> counts, Map<String, String> set, boolean wasComplete,
+			int color, String heading, String allHeading, String allText) {
 		for (Map.Entry<String, String> entry : set.entrySet()) {
-			int now = counts.getOrDefault(entry.getKey(), 0);
-			int before = lastCounts.getOrDefault(entry.getKey(), 0);
-			if (now > before) {
-				title(client, heading, entry.getValue().toUpperCase(Locale.ROOT), color);
+			if (counts.getOrDefault(entry.getKey(), 0) > lastCounts.getOrDefault(entry.getKey(), 0)) {
+				title(heading, entry.getValue().toUpperCase(Locale.ROOT), color);
 				client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING.value(), 1.4f, 1.0f));
 			}
 		}
+		boolean all = complete(counts, set);
+		if (all && !wasComplete) {
+			title(allHeading, allText, color);
+			client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.PLAYER_LEVELUP, 1.0f, 1.0f));
+		}
+		return all;
 	}
 
 	private static boolean complete(Map<String, Integer> counts, Map<String, String> set) {
-		for (String id : set.keySet()) {
-			if (counts.getOrDefault(id, 0) <= 0) {
-				return false;
-			}
-		}
-		return true;
+		// Counts are never 0
+		return counts.keySet().containsAll(set.keySet());
+	}
+
+	/** Whether all of Divan's scavenged tools are in the inventory. */
+	static boolean hasAllTools(LocalPlayer player) {
+		return complete(count(player), TOOLS);
 	}
 
 	private static Map<String, Integer> count(LocalPlayer player) {
@@ -132,13 +120,7 @@ public final class NucleusAlerts {
 		int size = inventory.getContainerSize();
 		for (int i = 0; i < size; i++) {
 			ItemStack stack = inventory.getItem(i);
-			if (stack == null || stack.isEmpty()) {
-				continue;
-			}
 			String id = ItemIds.skyblockId(stack);
-			if (id == null) {
-				continue;
-			}
 			if (PARTS.containsKey(id) || TOOLS.containsKey(id)) {
 				out.merge(id, stack.getCount(), Integer::sum);
 			}
@@ -146,11 +128,7 @@ public final class NucleusAlerts {
 		return out;
 	}
 
-	private static void title(Minecraft client, String main, String sub, int color) {
-		if (client.gui == null) {
-			return;
-		}
-		dev.stray.client.hud.StrayTitle.show(Component.literal(main).withColor(color & 0xFFFFFF),
-			sub == null || sub.isEmpty() ? Component.empty() : Component.literal(sub), 60 * 50);
+	private static void title(String main, String sub, int color) {
+		StrayTitle.show(Component.literal(main).withColor(color), Component.literal(sub), 60 * 50);
 	}
 }

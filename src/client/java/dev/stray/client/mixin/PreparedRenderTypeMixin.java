@@ -4,6 +4,7 @@ package dev.stray.client.mixin;
 import com.mojang.renderpearl.api.commands.RenderPass;
 //?}
 import dev.stray.client.cs2.render.KnifeGpu;
+import dev.stray.client.visual.SpaceRoofGpu;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,10 +27,10 @@ public class PreparedRenderTypeMixin {
 			//?} else {
 			/*KnifeGpu.draw(self);*///?}
 			ci.cancel();
-		} else if (dev.stray.client.visual.SpaceRoofGpu.handles(self)) {
+		} else if (SpaceRoofGpu.handles(self)) {
 			// Space Roof: its cached meshes instead of the placeholder.
 			//? if >=26.3 {
-			dev.stray.client.visual.SpaceRoofGpu.draw(self, info, renderPass);
+			SpaceRoofGpu.draw(self, info, renderPass);
 			//?} else {
 			/*dev.stray.client.visual.SpaceRoofGpu.draw(self, info);*///?}
 			ci.cancel();

@@ -112,8 +112,8 @@ public final class MoltenMenu {
 	/** The name (or a menu's title): letters rise one after the other, then the dot drops onto the line. */
 	static void wordmark(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, float scale) {
 		if (ExMotion.reduced()) {
-			label(graphics, font, text, x, y, scale, SignatureLook.TEXT, true);
-			label(graphics, font, ".", x + end(font, text, scale, true), y, scale, SignatureLook.accent(), true);
+			MenuLayouts.scaled(graphics, font, text, x, y, scale, SignatureLook.TEXT, true);
+			MenuLayouts.scaled(graphics, font, ".", x + end(font, text, scale, true), y, scale, SignatureLook.accent(), true);
 			return;
 		}
 		int accent = SignatureLook.accent();
@@ -128,7 +128,7 @@ public final class MoltenMenu {
 				continue;
 			}
 			float glow = in < 1f ? 1f - in : (float) Math.exp(-(shine - i) * (shine - i) * 0.55f) * 0.85f;
-			label(graphics, font, text.substring(i, i + 1), x + starts[i], y + (1f - in) * 5f * scale, scale,
+			MenuLayouts.scaled(graphics, font, text.substring(i, i + 1), x + starts[i], y + (1f - in) * 5f * scale, scale,
 				Anim.fade(PanelLook.lerp(SignatureLook.TEXT, accent, glow), in), true);
 		}
 		float t = time() - 0.1f - n * each - 0.12f;
@@ -144,7 +144,7 @@ public final class MoltenMenu {
 		float r = scale * (6.5f + 1.5f * pulse);
 		float dotY = y + DOT * scale;
 		TitleBackdrop.glow(graphics, centre - r, dotY - r, centre + r, dotY + r, Anim.fade(accent, fade * (1f - bounce) * (0.45f + 0.3f * pulse)));
-		label(graphics, font, ".", dotX, y - bounce * 6f * scale, scale, Anim.fade(accent, fade), true);
+		MenuLayouts.scaled(graphics, font, ".", dotX, y - bounce * 6f * scale, scale, Anim.fade(accent, fade), true);
 	}
 
 	/** From the top of the title font's line to the middle of its full stop, in font units. */
@@ -180,11 +180,11 @@ public final class MoltenMenu {
 		}
 		float left = x + spring * slide - (1f - in) * 26f;
 		if (!enabled) {
-			label(graphics, font, text, left, y, scale, Anim.fade(off, in), false);
+			MenuLayouts.scaled(graphics, font, text, left, y, scale, Anim.fade(off, in), false);
 			return;
 		}
 		if (ExMotion.reduced() || on <= 0.001f || on >= 0.999f || !latin(text)) {
-			label(graphics, font, text, left, y, scale, Anim.fade(SignatureLook.TEXT, in * (0.68f + 0.32f * on)), false);
+			MenuLayouts.scaled(graphics, font, text, left, y, scale, Anim.fade(SignatureLook.TEXT, in * (0.68f + 0.32f * on)), false);
 			return;
 		}
 		float[] starts = starts(font, text, scale, false);
@@ -192,7 +192,7 @@ public final class MoltenMenu {
 		for (int i = 0; i < n; i++) {
 			float lit = Mth.clamp(on * 1.7f - 0.7f * i / Math.max(1, n - 1), 0f, 1f);
 			float hot = Mth.sin(lit * Mth.PI);
-			label(graphics, font, text.substring(i, i + 1), left + starts[i], y - hot * 1.3f * scale, scale,
+			MenuLayouts.scaled(graphics, font, text.substring(i, i + 1), left + starts[i], y - hot * 1.3f * scale, scale,
 				Anim.fade(PanelLook.lerp(SignatureLook.TEXT, accent, hot * 0.8f), in * (0.68f + 0.32f * lit)), false);
 		}
 	}
@@ -245,19 +245,7 @@ public final class MoltenMenu {
 		return starts(font, text, scale, title)[text.length()];
 	}
 
-	private static float width(Font font, String text, float scale, boolean title) {
+	static float width(Font font, String text, float scale, boolean title) {
 		return GuiDraw.width(font, title ? MenuFont.shadowTitle(text) : MenuFont.shadow(text)) * scale;
-	}
-
-	private static void label(GuiGraphicsExtractor graphics, Font font, String text, float x, float y, float scale, int color, boolean title) {
-		graphics.pose().pushMatrix();
-		graphics.pose().translate(x, y);
-		graphics.pose().scale(scale, scale);
-		if (title) {
-			GuiDraw.title(graphics, font, text, 0, 0, color);
-		} else {
-			GuiDraw.menu(graphics, font, text, 0, 0, color);
-		}
-		graphics.pose().popMatrix();
 	}
 }

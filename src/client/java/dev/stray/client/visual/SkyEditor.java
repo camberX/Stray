@@ -1,8 +1,6 @@
 package dev.stray.client.visual;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.stray.client.config.StrayConfig;
-import dev.stray.client.dungeon.DungeonRooms;
 import dev.stray.client.editor.WorldEditor;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.movement.Freecam;
@@ -43,20 +41,12 @@ public final class SkyEditor {
 	private static final int MAX_SHIFT = 12;
 	private static final int UNDO_MAX = 64;
 
-	/** An undo step: a layer that was added, or layers that were removed. */
-	private record Step(DungeonRooms.Room room, SpaceRoof.Sheet added, List<SpaceRoof.Sheet> removed, int[] carveAdded, int[] carveRemoved) {
-		Step(DungeonRooms.Room room, SpaceRoof.Sheet added, List<SpaceRoof.Sheet> removed) {
-			this(room, added, removed, null, null);
-		}
-	}
-
 	/** Carving mode (C), its first corner and that corner's room, and what's drawn: the room's carved boxes and the one being marked. */
 	private static boolean carving;
 	private static BlockPos carveStart;
-	private static DungeonRooms.Room carveRoom;
+	private static String carveRoom;
 	private static List<int[]> shownCarves = List.of();
 	private static int[] previewCarve;
-	private static boolean carveKeyWas;
 
 	private static boolean active;
 	/** Freecam was already on when the painter started (then it stays on afterwards). */
@@ -64,11 +54,12 @@ public final class SkyEditor {
 	private static ClientLevel level;
 	/** Blocks added to the aimed height. */
 	private static int shift;
-	private static final Deque<Step> UNDO = new ArrayDeque<>();
-	private static boolean leftWas;
-	private static boolean rightWas;
-	private static boolean middleWas;
-	private static boolean undoWas;
+	private static final Deque<Runnable> UNDO = new ArrayDeque<>();
+	private static final Key LEFT = new Key();
+	private static final Key RIGHT = new Key();
+	private static final Key MIDDLE = new Key();
+	private static final Key UNDO_KEY = new Key();
+	private static final Key CARVE = new Key();
 	private static int hudTicks;
 
 	/** The previewed fill: its start, height and cells, and the edge cells drawn as its outline. */
@@ -77,6 +68,17 @@ public final class SkyEditor {
 	private static int previewY;
 	private static Set<Long> preview = Set.of();
 	private static List<Long> previewEdge = List.of();
+
+	/** A button or key, to notice when it goes down. */
+	private static final class Key {
+		private boolean was;
+
+		boolean pressed(boolean down) {
+			boolean press = down && !was;
+			was = down;
+			return press;
+		}
+	}
 
 	private SkyEditor() {
 	}
@@ -88,12 +90,10 @@ public final class SkyEditor {
 			}
 			GizmoStyle carved = GizmoStyle.strokeAndFill(carving ? 0xFFFF5A6E : 0x80FF5A6E, 1.5f, carving ? 0x24FF5A6E : 0x10FF5A6E);
 			for (int[] b : shownCarves) {
-				Gizmos.cuboid(new AABB(b[0] - 0.02, b[1] - 0.02, b[2] - 0.02, b[3] + 1.02, b[4] + 1.02, b[5] + 1.02), carved);
+				cuboid(b, 0.02, carved);
 			}
 			if (previewCarve != null) {
-				int[] b = previewCarve;
-				Gizmos.cuboid(new AABB(b[0] - 0.03, b[1] - 0.03, b[2] - 0.03, b[3] + 1.03, b[4] + 1.03, b[5] + 1.03),
-					GizmoStyle.strokeAndFill(0xFFFF8A9A, 2f, 0x40FF5A6E));
+				cuboid(previewCarve, 0.03, GizmoStyle.strokeAndFill(0xFFFF8A9A, 2f, 0x40FF5A6E));
 			}
 			if (carving || previewEdge.isEmpty()) {
 				return;
@@ -106,6 +106,12 @@ public final class SkyEditor {
 				Gizmos.cuboid(new AABB(x, y - 0.03, z, x + 1, y - 0.01, z + 1), style);
 			}
 		});
+	}
+
+	/** A box of blocks, drawn {@code grow} bigger all round. */
+	private static void cuboid(int[] b, double grow, GizmoStyle style) {
+		double end = 1 + grow;
+		Gizmos.cuboid(new AABB(b[0] - grow, b[1] - grow, b[2] - grow, b[3] + end, b[4] + end, b[5] + end), style);
 	}
 
 	public static boolean active() {
@@ -124,11 +130,7 @@ public final class SkyEditor {
 		if (WorldEditor.active()) {
 			return "close the World editor first.";
 		}
-		StrayConfig config = StrayConfig.get();
-		if (!config.spaceRoof) {
-			config.spaceRoof = true;
-			config.save();
-		}
+		SpaceRoof.turnOn();
 		hadFreecam = Freecam.active();
 		if (!hadFreecam) {
 			Freecam.enable();
@@ -140,27 +142,28 @@ public final class SkyEditor {
 		level = client.level;
 		shift = 0;
 		carving = false;
-		carveStart = null;
-		previewCarve = null;
-		shownCarves = List.of();
 		UNDO.clear();
-		clearPreview();
+		clearShown();
 		hudTicks = 0;
 		return "sky painter on. Aim at a ceiling: left click places the sky there, right click removes it, scroll moves the height, Z undo, C carves out boxes with no sky. Run it again to stop.";
 	}
 
 	private static void stop(Minecraft client) {
 		active = false;
-		clearPreview();
-		carveStart = null;
-		previewCarve = null;
-		shownCarves = List.of();
+		clearShown();
 		if (!hadFreecam && Freecam.active()) {
 			Freecam.disable();
 		}
 		if (client.gui != null) {
 			client.gui.hud.setOverlayMessage(Component.empty(), false);
 		}
+	}
+
+	private static void clearShown() {
+		clearPreview();
+		carveStart = null;
+		previewCarve = null;
+		shownCarves = List.of();
 	}
 
 	private static void clearPreview() {
@@ -188,21 +191,11 @@ public final class SkyEditor {
 			stop(client);
 			return;
 		}
-		boolean left = MouseButtons.down(InputConstants.MOUSE_BUTTON_LEFT);
-		boolean right = MouseButtons.down(InputConstants.MOUSE_BUTTON_RIGHT);
-		boolean middle = MouseButtons.down(InputConstants.MOUSE_BUTTON_MIDDLE) || picks > 0;
-		boolean undo = InputConstants.isKeyDown(InputConstants.KEY_Z);
-		boolean carveKey = InputConstants.isKeyDown(InputConstants.KEY_C);
-		boolean carvePress = carveKey && !carveKeyWas;
-		carveKeyWas = carveKey;
-		boolean leftPress = left && !leftWas;
-		boolean rightPress = right && !rightWas;
-		boolean middlePress = middle && !middleWas;
-		boolean undoPress = undo && !undoWas;
-		leftWas = left;
-		rightWas = right;
-		middleWas = middle;
-		undoWas = undo;
+		boolean leftPress = LEFT.pressed(MouseButtons.down(InputConstants.MOUSE_BUTTON_LEFT));
+		boolean rightPress = RIGHT.pressed(MouseButtons.down(InputConstants.MOUSE_BUTTON_RIGHT));
+		boolean middlePress = MIDDLE.pressed(MouseButtons.down(InputConstants.MOUSE_BUTTON_MIDDLE) || picks > 0);
+		boolean undoPress = UNDO_KEY.pressed(InputConstants.isKeyDown(InputConstants.KEY_Z));
+		boolean carvePress = CARVE.pressed(InputConstants.isKeyDown(InputConstants.KEY_C));
 		if (client.gui.screen() != null) {
 			return;
 		}
@@ -213,7 +206,7 @@ public final class SkyEditor {
 			hudTicks = 0;
 		}
 		BlockHitResult hit = aimed(client);
-		DungeonRooms.Room room = null;
+		String room = null;
 		int x = 0;
 		int z = 0;
 		int y = 0;
@@ -253,15 +246,17 @@ public final class SkyEditor {
 			return;
 		}
 		if (room != null && leftPress && !preview.isEmpty()) {
-			push(new Step(room, SpaceRoof.add(room, y, preview), List.of()));
+			String into = room;
+			SpaceRoof.Sheet added = SpaceRoof.add(room, y, preview);
+			push(() -> SpaceRoof.remove(into, added));
 		}
 		if (room != null && rightPress && hit != null) {
 			// The nearest layer under the crosshair, whichever part it belongs to.
 			SpaceRoof.Owned under = SpaceRoof.layerAt(x, z, y);
 			if (under != null) {
 				SpaceRoof.remove(under.room(), under.sheet());
-				push(new Step(under.room(), null, List.of(under.sheet())));
-				client.gui.hud.setOverlayMessage(Component.literal("§bSky painter §7· removed a layer at height §f" + under.sheet().y() + " §7from §f" + under.room().name()), false);
+				push(() -> SpaceRoof.restore(under.room(), List.of(under.sheet())));
+				client.gui.hud.setOverlayMessage(Component.literal("§bSky painter §7· removed a layer at height §f" + under.sheet().y() + " §7from §f" + under.room()), false);
 				hudTicks = 40;
 			}
 		}
@@ -270,28 +265,16 @@ public final class SkyEditor {
 		}
 		if (hudTicks-- <= 0) {
 			hudTicks = 10;
-			String where = hit == null ? "§7aim at a ceiling" : room == null ? "§cnot in the boss room or Dungeon Hub (/stray debug dev roof boss 7 or hub)" : "§f" + room.name();
+			String where = hit == null ? "§7aim at a ceiling" : room == null ? "§cnot in the boss room or Dungeon Hub (/stray debug dev roof boss 7 or hub)" : "§f" + room;
 			client.gui.hud.setOverlayMessage(Component.literal("§bSky painter §7· " + where + " §7· height §f" + y + (shift != 0 ? " §7(" + (shift > 0 ? "+" : "") + shift + ")" : "")
 				+ " §7· left place · right remove · scroll height · Z undo · C carve"), false);
 		}
 	}
 
 	private static void undo() {
-		Step last = UNDO.poll();
-		if (last == null) {
-			return;
-		}
-		if (last.added != null) {
-			SpaceRoof.remove(last.room, last.added);
-		}
-		if (!last.removed.isEmpty()) {
-			SpaceRoof.restore(last.room, last.removed);
-		}
-		if (last.carveAdded != null) {
-			SpaceRoof.removeCarve(last.room, last.carveAdded);
-		}
-		if (last.carveRemoved != null) {
-			SpaceRoof.restoreCarve(last.room, last.carveRemoved);
+		Runnable last = UNDO.poll();
+		if (last != null) {
+			last.run();
 		}
 	}
 
@@ -299,15 +282,15 @@ public final class SkyEditor {
 	 * Carving: the aimed block is a corner (moved up or down by scroll). First left click fixes
 	 * the first corner, the second carves the box; right click removes the carved box aimed into.
 	 */
-	private static void carve(Minecraft client, BlockHitResult hit, DungeonRooms.Room room, boolean leftPress, boolean rightPress, boolean middlePress) {
+	private static void carve(Minecraft client, BlockHitResult hit, String room, boolean leftPress, boolean rightPress, boolean middlePress) {
 		if (middlePress) {
 			carveStart = null;
 		}
 		if (hit == null) {
-			previewCarve = carveStart == null ? null : box(carveStart, carveStart);
+			previewCarve = carveStart == null ? null : SpaceRoof.box(carveStart, carveStart);
 		} else {
 			BlockPos corner = hit.getBlockPos().offset(0, shift, 0);
-			previewCarve = box(carveStart == null ? corner : carveStart, corner);
+			previewCarve = SpaceRoof.box(carveStart == null ? corner : carveStart, corner);
 			if (leftPress) {
 				if (carveStart == null) {
 					if (room != null) {
@@ -316,41 +299,34 @@ public final class SkyEditor {
 						shift = 0;
 					}
 				} else {
-					int[] added = SpaceRoof.addCarve(carveRoom, carveStart, corner);
-					push(new Step(carveRoom, null, List.of(), added, null));
+					String into = carveRoom;
+					int[] added = SpaceRoof.addCarve(into, carveStart, corner);
+					push(() -> SpaceRoof.removeCarve(into, added));
 					carveStart = null;
 					shift = 0;
 				}
 			}
 			if (rightPress && room != null && carveStart == null) {
 				BlockPos pos = hit.getBlockPos();
-				int[] found = SpaceRoof.carveAt(room, pos.getX(), pos.getY(), pos.getZ());
-				if (found == null) {
-					BlockPos air = pos.relative(hit.getDirection());
-					found = SpaceRoof.carveAt(room, air.getX(), air.getY(), air.getZ());
-				}
+				int[] aimed = SpaceRoof.carveAt(room, pos);
+				int[] found = aimed != null ? aimed : SpaceRoof.carveAt(room, pos.relative(hit.getDirection()));
 				if (found != null) {
 					SpaceRoof.removeCarve(room, found);
-					push(new Step(room, null, List.of(), null, found));
+					push(() -> SpaceRoof.restoreCarve(room, found));
 				}
 			}
 		}
 		if (hudTicks-- <= 0) {
 			hudTicks = 10;
-			String where = room == null ? "§cnot in the boss room or Dungeon Hub" : "§f" + room.name();
+			String where = room == null ? "§cnot in the boss room or Dungeon Hub" : "§f" + room;
 			String step = carveStart == null ? "left first corner" : "left second corner · middle cancel";
 			client.gui.hud.setOverlayMessage(Component.literal("§cCarving §7· " + where + " §7· " + step + " · right remove box · scroll up/down"
 				+ (shift != 0 ? " §f(" + (shift > 0 ? "+" : "") + shift + ")" : "") + " §7· Z undo · C back to sky"), false);
 		}
 	}
 
-	private static int[] box(BlockPos a, BlockPos b) {
-		return new int[] {Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()),
-			Math.max(a.getX(), b.getX()), Math.max(a.getY(), b.getY()), Math.max(a.getZ(), b.getZ())};
-	}
-
-	private static void push(Step step) {
-		UNDO.push(step);
+	private static void push(Runnable undo) {
+		UNDO.push(undo);
 		while (UNDO.size() > UNDO_MAX) {
 			UNDO.removeLast();
 		}
@@ -374,7 +350,7 @@ public final class SkyEditor {
 	public static BlockHitResult aimed(Minecraft client) {
 		Vec3 look = Freecam.look();
 		Vec3 from = Freecam.position(1.0f);
-		Vec3 to = Freecam.position(1.0f).add(look.scale(REACH));
+		Vec3 to = from.add(look.scale(REACH));
 		for (int tries = 0; tries < 64; tries++) {
 			BlockHitResult hit = client.level.clip(new ClipContext(from, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, CollisionContext.empty()));
 			if (hit.getType() != HitResult.Type.BLOCK) {

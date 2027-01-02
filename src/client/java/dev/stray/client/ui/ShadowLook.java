@@ -1,8 +1,17 @@
 package dev.stray.client.ui;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import dev.stray.Stray;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.render.GuiDraw;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
+import org.joml.Matrix3x2f;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * The "Shadow" style, after the profile viewer window: see-through black panels with
@@ -13,14 +22,11 @@ public final class ShadowLook {
 	public static int TEXT = 0xFFEEF1F5;
 	public static int MUTED = 0xFF8A94A0;
 	public static int LINE = 0x1CFFFFFF;
-	public static int CARD = 0x0EFFFFFF;
 	public static int CARD_HOVER = 0x1AFFFFFF;
-	private static final int BLACK = 0x050709;
 
 	/** Corner radii, so every Shadow surface rounds the same way: menus and screens, HUD panels, controls, slots. */
 	public static final float WINDOW_R = 12f;
 	public static final float HUD_R = 8f;
-	public static final float CONTROL_R = 6f;
 
 	private ShadowLook() {
 	}
@@ -38,52 +44,33 @@ public final class ShadowLook {
 		TEXT = SignatureLook.TEXT;
 		MUTED = SignatureLook.MUTED;
 		LINE = SignatureLook.LINE;
-		CARD = SignatureLook.RAISED;
 		CARD_HOVER = SignatureLook.PICKED;
 		FILL = Theme.withAlpha(SignatureLook.BG, Math.round(StrayConfig.clamp(StrayConfig.get().hudOpacity, 0.2f, 1f) * 255f));
 	}
 
-	/** Picks up the opacity setting; {@link Theme#refresh} calls it. */
-	static void refresh() {
-		FILL = Theme.withAlpha(BLACK, Math.round(StrayConfig.clamp(StrayConfig.get().shadowOpacity, 0.2f, 1f) * 255f));
-	}
-
-	/** Panel fill at the given opacity (0..1): black, mostly see-through. */
-	public static int fill(float opacity) {
-		return Theme.withAlpha(BLACK, Math.round(StrayConfig.clamp(opacity, 0f, 1f) * 0.86f * 255f));
-	}
-
-	/** A window or HUD panel: shadow outside the edge, translucent black inside, hairline edge. */
 	/** A panel: frosted behind when the Blur setting is on (menus, screens, HUD and chat alike). */
 	public static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill) {
-		panel(graphics, x, y, w, h, radius, fill, true);
-	}
-
-	private static void panel(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, int fill, boolean frost) {
-		if (w < 2f || h < 2f) {
-			return;
+		if (w >= 2f && h >= 2f) {
+			SignatureLook.panel(graphics, x, y, w, h, fill);
 		}
-		SignatureLook.panel(graphics, x, y, w, h, fill);
-		return;
-
 	}
 
 	/** Texels per GUI unit in the generated shadow textures. */
 	private static final int RES = 4;
 	/** Made shadow textures, most recently used last; the oldest are freed past 48. */
-	private static final java.util.LinkedHashMap<Long, Soft> SOFTS = new java.util.LinkedHashMap<>(64, 0.75f, true) {
+	private static final LinkedHashMap<Long, Soft> SOFTS = new LinkedHashMap<>(64, 0.75f, true) {
 		@Override
-		protected boolean removeEldestEntry(java.util.Map.Entry<Long, Soft> eldest) {
+		protected boolean removeEldestEntry(Map.Entry<Long, Soft> eldest) {
 			if (size() <= 48) {
 				return false;
 			}
-			net.minecraft.client.Minecraft.getInstance().getTextureManager().release(eldest.getValue().id());
+			Minecraft.getInstance().getTextureManager().release(eldest.getValue().id());
 			return true;
 		}
 	};
 
 	/** One generated shadow texture: a blurred rounded rectangle for one (reach, corner radius) pair. */
-	private record Soft(net.minecraft.resources.Identifier id, int corner, int size) {
+	private record Soft(Identifier id, int corner, int size) {
 	}
 
 	/**
@@ -93,47 +80,36 @@ public final class ShadowLook {
 	 * alpha (under the panel), {@code r} the panel's corner radius.
 	 */
 	public static void shadow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int extent, int strength) {
-		if (strength <= 0 || w <= 0f || h <= 0f) {
-			return;
-		}
-		soft(graphics, x, y, w, h, r, extent, Math.min(255, strength) << 24, true, false);
+		soft(graphics, x, y, w, h, r, extent, Math.clamp(strength, 0, 255) << 24, true, false);
 	}
 
 	/** The same soft falloff in a colour (with its alpha), centred on the box: a glow. */
 	public static void glow(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, int extent, int argb) {
-		if ((argb >>> 24) == 0 || w <= 0f || h <= 0f) {
-			return;
-		}
 		soft(graphics, x, y, w, h, r, extent, argb, false, false);
 	}
 
 	/** A glow that only falls outward: what is on the box stays as it is. */
 	public static void halo(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float r, float extent, int argb) {
-		if ((argb >>> 24) == 0 || w <= 0f || h <= 0f) {
-			return;
-		}
 		soft(graphics, x, y, w, h, r, extent, argb, true, true);
 	}
 
 	private static void soft(GuiGraphicsExtractor graphics, float x, float y, float w, float h, float radius, float extent, int color, boolean hollow, boolean exact) {
+		if ((color >>> 24) == 0 || w <= 0f || h <= 0f) {
+			return;
+		}
 		float r = Math.max(0f, Math.min(radius, Math.min(w, h) * 0.5f));
 		float e = Math.max(1f, extent);
 		Soft tex = texture(e, r, hollow, exact);
-		if (tex == null) {
-			return;
-		}
-		// Corner pieces cover the reach plus the corner radius, so the curve is in the texture.
-		float c = tex.corner() / (float) RES;
 		float X = x - e;
 		float Y = y - e;
 		float W = w + e * 2f;
 		float H = h + e * 2f;
-		float cs = Math.min(c, Math.min(W, H) * 0.5f);
+		// Corner pieces cover the reach plus the corner radius, so the curve is in the texture.
+		float cs = Math.min(tex.corner() / (float) RES, Math.min(W, H) * 0.5f);
 		float mw = W - cs * 2f;
 		float mh = H - cs * 2f;
 		int n = tex.corner();
-		int size = tex.size();
-		int far = size - n;
+		int far = tex.size() - n;
 		// All nine pieces as one GUI element: each separate blit was its own overlap search.
 		float[] q = new float[9 * 8];
 		int[] at = {0};
@@ -141,18 +117,12 @@ public final class ShadowLook {
 		piece(q, at, tex, X + W - cs, Y, cs, cs, far, 0, n, n);
 		piece(q, at, tex, X, Y + H - cs, cs, cs, 0, far, n, n);
 		piece(q, at, tex, X + W - cs, Y + H - cs, cs, cs, far, far, n, n);
-		if (mw > 0f) {
-			piece(q, at, tex, X + cs, Y, mw, cs, n, 0, 1, n);
-			piece(q, at, tex, X + cs, Y + H - cs, mw, cs, n, far, 1, n);
-		}
-		if (mh > 0f) {
-			piece(q, at, tex, X, Y + cs, cs, mh, 0, n, n, 1);
-			piece(q, at, tex, X + W - cs, Y + cs, cs, mh, far, n, n, 1);
-		}
-		if (mw > 0f && mh > 0f) {
-			piece(q, at, tex, X + cs, Y + cs, mw, mh, n, n, 1, 1);
-		}
-		GuiDraw.quads(graphics, tex.id(), new org.joml.Matrix3x2f(graphics.pose()), q, at[0] / 8, color);
+		piece(q, at, tex, X + cs, Y, mw, cs, n, 0, 1, n);
+		piece(q, at, tex, X + cs, Y + H - cs, mw, cs, n, far, 1, n);
+		piece(q, at, tex, X, Y + cs, cs, mh, 0, n, n, 1);
+		piece(q, at, tex, X + W - cs, Y + cs, cs, mh, far, n, n, 1);
+		piece(q, at, tex, X + cs, Y + cs, mw, mh, n, n, 1, 1);
+		GuiDraw.quads(graphics, tex.id(), new Matrix3x2f(graphics.pose()), q, at[0] / 8, color);
 	}
 
 	/** The shadow texture for this reach and radius (made once, then reused). */
@@ -176,7 +146,7 @@ public final class ShadowLook {
 		// stretched to the panel's size: alpha falls off with distance from its edge.
 		float half = size / (2f * RES);
 		float inner = half - reach;
-		com.mojang.blaze3d.platform.NativeImage image = new com.mojang.blaze3d.platform.NativeImage(size, size, false);
+		NativeImage image = new NativeImage(size, size, false);
 		for (int py = 0; py < size; py++) {
 			for (int px = 0; px < size; px++) {
 				float qx = Math.abs((px + 0.5f) / RES - half) - (inner - radius);
@@ -196,8 +166,8 @@ public final class ShadowLook {
 				image.setPixel(px, py, (Math.round(a * 255f) << 24) | 0xFFFFFF);
 			}
 		}
-		net.minecraft.resources.Identifier id = dev.stray.Stray.id("dynamic/shadow_" + eq + "_" + rq + (hollow ? "_h" : "") + (exact ? "_x" : ""));
-		net.minecraft.client.Minecraft.getInstance().getTextureManager().register(id, new net.minecraft.client.renderer.texture.DynamicTexture(() -> "stray-shadow", image));
+		Identifier id = Stray.id("dynamic/shadow_" + eq + "_" + rq + (hollow ? "_h" : "") + (exact ? "_x" : ""));
+		Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "stray-shadow", image));
 		Soft made = new Soft(id, n, size);
 		SOFTS.put(key, made);
 		return made;
@@ -223,5 +193,4 @@ public final class ShadowLook {
 		q[i + 7] = (v + rh) / s;
 		at[0] = i + 8;
 	}
-
 }

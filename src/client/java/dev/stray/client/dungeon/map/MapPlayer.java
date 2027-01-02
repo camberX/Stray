@@ -1,15 +1,16 @@
 package dev.stray.client.dungeon.map;
 
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.dungeon.DungeonParty;
+import dev.stray.client.dungeon.DungeonParty.DungeonClass;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.PlayerSkin;
 
 /** A head on the map. */
 public final class MapPlayer {
 	private static final long ANIMATION_MS = 350L;
 	public final String name;
-	public DungeonParty.DungeonClass clazz = DungeonParty.DungeonClass.EMPTY;
+	public DungeonClass clazz = DungeonClass.EMPTY;
 	public PlayerSkin skin;
 	public boolean dead;
 	public boolean self;
@@ -45,7 +46,7 @@ public final class MapPlayer {
 		}
 		fromX = drawX;
 		fromZ = drawZ;
-		fromYaw = net.minecraft.util.Mth.wrapDegrees(drawYaw);
+		fromYaw = Mth.wrapDegrees(drawYaw);
 		moveStart = System.currentTimeMillis();
 		mapX = x;
 		mapZ = z;
@@ -66,7 +67,7 @@ public final class MapPlayer {
 			drawZ = m[1];
 			// The short way between last tick and this one: a teleport (a leap) can reset a yaw that
 			// had wound up to thousands of degrees, and a plain lerp spun the head through every turn.
-			drawYaw = net.minecraft.util.Mth.wrapDegrees(net.minecraft.util.Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot()));
+			drawYaw = Mth.wrapDegrees(Mth.rotLerp(partialTick, entity.yRotO, entity.getYRot()));
 			return new float[]{drawX, drawZ, drawYaw};
 		}
 		if (!StrayConfig.get().dungeonMapAnimateHeads) {

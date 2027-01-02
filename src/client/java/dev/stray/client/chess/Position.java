@@ -1,5 +1,6 @@
 package dev.stray.client.chess;
 
+import java.util.Arrays;
 import java.util.Random;
 
 /**
@@ -36,7 +37,7 @@ public final class Position {
 			FILE_KEYS[i] = random.nextLong();
 		}
 		SIDE_KEY = random.nextLong();
-		java.util.Arrays.fill(KEEP, 15);
+		Arrays.fill(KEEP, 15);
 		KEEP[0x04] = 12;
 		KEEP[0x74] = 3;
 		KEEP[0x07] = 14;
@@ -376,7 +377,7 @@ public final class Position {
 			}
 			undo(all[i]);
 		}
-		return java.util.Arrays.copyOf(all, kept);
+		return Arrays.copyOf(all, kept);
 	}
 
 	/** How often this position has been on the board, this time included. */
@@ -393,8 +394,8 @@ public final class Position {
 	/** Not enough pieces left for either side to ever mate. */
 	public boolean dead() {
 		int knights = 0;
-		int light = 0;
-		int dark = 0;
+		// Bit 0 for bishops on dark squares, bit 1 for light ones.
+		int bishops = 0;
 		for (int at = 0; at < 120; at++) {
 			if ((at & 0x88) != 0) {
 				continue;
@@ -404,18 +405,12 @@ public final class Position {
 					return false;
 				}
 				case KNIGHT -> knights++;
-				case BISHOP -> {
-					if (((at >> 4) + at & 1) == 0) {
-						dark++;
-					} else {
-						light++;
-					}
-				}
+				case BISHOP -> bishops |= 1 << ((at >> 4) + at & 1);
 				default -> {
 				}
 			}
 		}
-		return knights > 0 ? knights == 1 && light + dark == 0 : light == 0 || dark == 0;
+		return knights > 0 ? knights == 1 && bishops == 0 : bishops != 3;
 	}
 
 	public static int square(String text, int at) {
@@ -446,14 +441,11 @@ public final class Position {
 			out.append(to > from ? "O-O" : "O-O-O");
 		} else {
 			boolean takes = board[to] != 0 || kind == PAWN && (from & 7) != (to & 7);
-			if (kind == PAWN) {
-				if (takes) {
-					out.append((char) ('a' + (from & 7)));
-				}
-			} else {
+			boolean file = takes;
+			boolean sameFile = false;
+			if (kind != PAWN) {
 				out.append(" PNBRQK".charAt(kind));
 				boolean twin = false;
-				boolean sameFile = false;
 				boolean sameRank = false;
 				for (int other : legal()) {
 					int at = from(other);
@@ -463,12 +455,13 @@ public final class Position {
 						sameRank |= at >> 4 == from >> 4;
 					}
 				}
-				if (twin && (!sameFile || sameRank)) {
-					out.append((char) ('a' + (from & 7)));
-				}
-				if (twin && sameFile) {
-					out.append((char) ('1' + (from >> 4)));
-				}
+				file = twin && (!sameFile || sameRank);
+			}
+			if (file) {
+				out.append((char) ('a' + (from & 7)));
+			}
+			if (sameFile) {
+				out.append((char) ('1' + (from >> 4)));
 			}
 			if (takes) {
 				out.append('x');

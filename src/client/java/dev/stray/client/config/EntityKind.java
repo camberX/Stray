@@ -16,28 +16,17 @@ public enum EntityKind {
 	WITHER;
 
 	public static EntityKind of(Entity entity) {
-		if (entity == null) {
-			return MOB;
-		}
-		if (StarMobEsp.marked(entity)) {
+		if (entity != null && StarMobEsp.marked(entity)) {
 			return STAR;
 		}
-		if (WitherEsp.marked(entity)) {
+		if (entity != null && WitherEsp.marked(entity)) {
 			return WITHER;
 		}
-		if (entity instanceof Player && NametagRenderer.realAccount(entity)) {
-			return PLAYER;
-		}
-		return MOB;
+		return entity instanceof Player && NametagRenderer.realAccount(entity) ? PLAYER : MOB;
 	}
 
 	public static boolean overlay(Entity entity) {
-		if (!(entity instanceof LivingEntity) || entity instanceof ArmorStand) {
-			return false;
-		}
-		if (of(entity) != MOB) {
-			return true;
-		}
-		return MobGlowRenderer.catalogOrNametag(entity);
+		return entity instanceof LivingEntity && !(entity instanceof ArmorStand)
+			&& (of(entity) != MOB || MobGlowRenderer.catalogOrNametag(entity));
 	}
 }

@@ -1,7 +1,6 @@
 package dev.stray.client.ui;
 
 import dev.stray.client.config.StrayConfig;
-import dev.stray.client.config.UnloadState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 
@@ -26,7 +25,6 @@ public final class MenuScale {
 
 	public static void set(int index) {
 		StrayConfig.get().guiScale = Mth.clamp(index, 0, STEPS.length - 1);
-		UnloadState.markDirty();
 	}
 
 	/** The GUI scale option: 1 at 100 %. */
@@ -65,7 +63,10 @@ public final class MenuScale {
 		return (float) (wholePixels() / gui());
 	}
 
-	/** {@link #view(float, float, float, float)} at {@code size} of the menu scale instead of 75 %. */
+	/**
+	 * The view scale of a menu drawn at {@code size} of the menu scale: that size at 1440p GUI
+	 * scale 3, kept on every screen, but never bigger than the screen.
+	 */
 	public static float view(float windowW, float windowH, float screenW, float screenH, float size) {
 		float want = size * unit();
 		float fit = Math.min((screenW - 8f) / Math.max(1f, windowW), (screenH - 8f) / Math.max(1f, windowH));

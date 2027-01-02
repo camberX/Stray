@@ -6,15 +6,16 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
 import net.minecraft.world.item.equipment.Equippable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -103,17 +104,10 @@ public final class LoadoutsMenus {
 		}
 
 		public Snapshot withSelectedSlot(int slot) {
-			if (loadouts == null || loadouts.isEmpty()) {
-				return this;
-			}
-			List<Piece> nextLoadouts = new ArrayList<>(loadouts.size());
-			for (Piece piece : loadouts) {
-				nextLoadouts.add(new Piece(piece.slot(), piece.stack(), piece.kind(), piece.name(), piece.slot() == slot));
-			}
 			return new Snapshot(
 				title,
 				page,
-				List.copyOf(nextLoadouts),
+				loadouts.stream().map(piece -> new Piece(piece.slot, piece.stack, piece.kind, piece.name, piece.slot == slot)).toList(),
 				contents,
 				next,
 				prev,
@@ -128,15 +122,13 @@ public final class LoadoutsMenus {
 		}
 
 		public boolean hasLoadouts() {
-			return loadouts != null && !loadouts.isEmpty();
+			return !loadouts.isEmpty();
 		}
 
 		/** True when the snapshot has real items, not just empty loadout wells. */
 		public boolean hasItems() {
-			if (hasStack(helmet) || hasStack(chest) || hasStack(legs) || hasStack(boots) || hasStack(pet)) {
-				return true;
-			}
-			return hasFilled(loadouts) || hasFilled(contents);
+			return !helmet.isEmpty() || !chest.isEmpty() || !legs.isEmpty() || !boots.isEmpty() || !pet.isEmpty()
+				|| hasFilled(loadouts) || hasFilled(contents);
 		}
 	}
 
@@ -161,61 +153,42 @@ public final class LoadoutsMenus {
 	}
 
 	public static boolean matches(Component title) {
-		return matches(plain(title));
+		return title != null && matches(title.getString());
 	}
 
 	public static boolean matches(String title) {
-		String plain = strip(title);
-		if (plain.isEmpty()) {
-			return false;
-		}
-		return TITLE.matcher(plain).find();
+		return TITLE.matcher(strip(title)).find();
 	}
 
 	public static boolean matches(AbstractContainerMenu menu, Component title) {
 		return menu != null && matches(title);
 	}
 
-	private static String plain(Component title) {
-		if (title == null) {
-			return "";
-		}
-		return strip(title.getString());
-	}
-
 	public static Snapshot read(AbstractContainerMenu menu, Component title) {
 		if (!matches(menu, title)) {
 			return Snapshot.empty();
 		}
-		String raw = title == null ? "" : title.getString();
-		String page = pageLabel(raw);
 		int chest = Math.max(0, menu.slots.size() - 36);
 		List<Piece> loadouts = new ArrayList<>();
 		List<Piece> contents = new ArrayList<>();
 		Piece next = null;
 		Piece prev = null;
 		Piece close = null;
-		ItemStack helmet = ItemStack.EMPTY;
-		ItemStack chestPiece = ItemStack.EMPTY;
-		ItemStack legs = ItemStack.EMPTY;
-		ItemStack boots = ItemStack.EMPTY;
-		ItemStack pet = ItemStack.EMPTY;
+		Map<Kind, ItemStack> first = new EnumMap<>(Kind.class);
 		for (int i = 0; i < chest; i++) {
-			Slot slot = menu.slots.get(i);
-			ItemStack stack = slot.getItem();
-			if (stack == null || stack.isEmpty()) {
-				if (loadoutIndex(i, chest)) {
-					loadouts.add(new Piece(i, ItemStack.EMPTY, Kind.LOADOUT, emptyName(loadouts.size() + 1), false));
-				}
+			ItemStack stack = menu.slots.get(i).getItem();
+			boolean inGrid = loadoutIndex(i);
+			if (inGrid && stack.isEmpty()) {
+				loadouts.add(new Piece(i, ItemStack.EMPTY, Kind.LOADOUT, "Loadout " + (loadouts.size() + 2), false));
 				continue;
 			}
-			if (!loadoutIndex(i, chest) && isFiller(stack)) {
+			if (!inGrid && isFiller(stack)) {
 				continue;
 			}
-			Kind kind = classify(stack, i, chest);
+			String blob = blob(stack);
 			String name = nameOf(stack);
-			boolean selected = selected(stack, name);
-			Piece piece = new Piece(i, stack, kind, name, selected);
+			Kind kind = classify(stack, blob, inGrid);
+			Piece piece = new Piece(i, stack, kind, name, selected(blob, name));
 			switch (kind) {
 				case LOADOUT -> loadouts.add(piece);
 				case NEXT -> next = piece;
@@ -223,110 +196,65 @@ public final class LoadoutsMenus {
 				case CLOSE -> close = piece;
 				default -> {
 					contents.add(piece);
-					if (kind == Kind.HELMET && helmet.isEmpty()) {
-						helmet = stack;
-					} else if (kind == Kind.CHEST && chestPiece.isEmpty()) {
-						chestPiece = stack;
-					} else if (kind == Kind.LEGS && legs.isEmpty()) {
-						legs = stack;
-					} else if (kind == Kind.BOOTS && boots.isEmpty()) {
-						boots = stack;
-					} else if (kind == Kind.PET && pet.isEmpty()) {
-						pet = stack;
-					}
+					first.putIfAbsent(kind, stack);
 				}
 			}
 		}
+		ItemStack pet = first.getOrDefault(Kind.PET, ItemStack.EMPTY);
 		if (pet.isEmpty()) {
-			for (Piece piece : contents) {
-				if (looksLikePet(piece.name(), piece.stack())) {
-					pet = piece.stack();
-					break;
-				}
-			}
+			pet = firstPet(contents, false);
 		}
 		if (pet.isEmpty()) {
-			for (Piece piece : loadouts) {
-				if (piece.selected() && looksLikePet(piece.name(), piece.stack())) {
-					pet = piece.stack();
-					break;
-				}
-			}
+			pet = firstPet(loadouts, true);
 		}
 		if (pet.isEmpty()) {
-			for (Piece piece : loadouts) {
-				if (looksLikePet(piece.name(), piece.stack())) {
-					pet = piece.stack();
-					break;
-				}
-			}
+			pet = firstPet(loadouts, false);
 		}
 		return new Snapshot(
-			raw.isBlank() ? "Loadouts" : strip(raw),
-			page,
+			strip(title.getString()),
+			pageLabel(title.getString()),
 			List.copyOf(loadouts),
 			List.copyOf(contents),
 			next,
 			prev,
 			close,
-			helmet,
-			chestPiece,
-			legs,
-			boots,
+			first.getOrDefault(Kind.HELMET, ItemStack.EMPTY),
+			first.getOrDefault(Kind.CHEST, ItemStack.EMPTY),
+			first.getOrDefault(Kind.LEGS, ItemStack.EMPTY),
+			first.getOrDefault(Kind.BOOTS, ItemStack.EMPTY),
 			pet,
 			petName(pet)
 		);
 	}
 
-	private static Kind classify(ItemStack stack, int slot, int chest) {
-		String blob = blob(stack);
-		if (isClose(stack, blob)) {
-			return Kind.CLOSE;
+	private static ItemStack firstPet(List<Piece> pieces, boolean selected) {
+		for (Piece piece : pieces) {
+			if ((piece.selected || !selected) && looksLikePet(piece.name, piece.stack)) {
+				return piece.stack;
+			}
 		}
-		if (isNext(stack, blob)) {
-			return Kind.NEXT;
-		}
-		if (isPrev(stack, blob)) {
-			return Kind.PREV;
-		}
-		if (loadoutIndex(slot, chest)) {
-			return Kind.LOADOUT;
-		}
-		if (looksLikePet(blob, stack)) {
-			return Kind.PET;
-		}
-		if (contains(blob, "heart of the mountain", "hotm tree", "hotm slot")) {
-			return Kind.HOTM;
-		}
-		if (contains(blob, "heart of the forest", "hotf tree", "hotf slot")) {
-			return Kind.HOTF;
-		}
-		if (contains(blob, "tuning point", "magical power tuning", "tuning template")) {
-			return Kind.TUNING;
-		}
-		if (contains(blob, "accessory power", "power stone", "selected power")) {
-			return Kind.POWER;
-		}
-		if (contains(blob, "necklace", "pendant", "talisman")) {
-			return Kind.NECKLACE;
-		}
-		if (contains(blob, "cloak") && !contains(blob, "power")) {
-			return Kind.CLOAK;
-		}
-		if (contains(blob, "belt")) {
-			return Kind.BELT;
-		}
-		if (contains(blob, "glove", "gauntlet", "bracelet")) {
-			return Kind.GLOVES;
-		}
-		Kind armor = armorSlot(stack, blob);
-		if (armor != null) {
-			return armor;
-		}
-		return Kind.OTHER;
+		return ItemStack.EMPTY;
 	}
 
-	private static Kind armorSlot(ItemStack stack, String blob) {
+	private static Kind classify(ItemStack stack, String blob, boolean inGrid) {
+		return isClose(stack, blob) ? Kind.CLOSE
+			: isNext(blob) ? Kind.NEXT
+			: isPrev(blob) ? Kind.PREV
+			: inGrid ? Kind.LOADOUT
+			: looksLikePet(blob, stack) ? Kind.PET
+			: contains(blob, "heart of the mountain", "hotm tree", "hotm slot") ? Kind.HOTM
+			: contains(blob, "heart of the forest", "hotf tree", "hotf slot") ? Kind.HOTF
+			: contains(blob, "tuning point", "magical power tuning", "tuning template") ? Kind.TUNING
+			: contains(blob, "accessory power", "power stone", "selected power") ? Kind.POWER
+			: contains(blob, "necklace", "pendant", "talisman") ? Kind.NECKLACE
+			: blob.contains("cloak") && !blob.contains("power") ? Kind.CLOAK
+			: blob.contains("belt") ? Kind.BELT
+			: contains(blob, "glove", "gauntlet", "bracelet") ? Kind.GLOVES
+			: armorSlot(stack, blob);
+	}
+
+	/** Which armour piece the item is, {@link Kind#OTHER} when it isn't one. */
+	static Kind armorSlot(ItemStack stack, String blob) {
 		Equippable equippable = stack.get(DataComponents.EQUIPPABLE);
 		if (equippable != null) {
 			return switch (equippable.slot()) {
@@ -334,28 +262,17 @@ public final class LoadoutsMenus {
 				case CHEST -> Kind.CHEST;
 				case LEGS -> Kind.LEGS;
 				case FEET -> Kind.BOOTS;
-				default -> null;
+				default -> Kind.OTHER;
 			};
 		}
-		if (contains(blob, "helmet", " circlet", "crown", "hood", "mask", "hat")) {
-			return Kind.HELMET;
-		}
-		if (contains(blob, "chestplate", "tunic", "chestplate")) {
-			return Kind.CHEST;
-		}
-		if (contains(blob, "leggings", "pants")) {
-			return Kind.LEGS;
-		}
-		if (contains(blob, "boots")) {
-			return Kind.BOOTS;
-		}
-		return null;
+		return contains(blob, "helmet", " circlet", "crown", "hood", "mask", "hat") ? Kind.HELMET
+			: contains(blob, "chestplate", "tunic") ? Kind.CHEST
+			: contains(blob, "leggings", "pants") ? Kind.LEGS
+			: blob.contains("boots") ? Kind.BOOTS
+			: Kind.OTHER;
 	}
 
-	private static boolean loadoutIndex(int slot, int chest) {
-		if (slot < 0 || slot >= chest) {
-			return false;
-		}
+	private static boolean loadoutIndex(int slot) {
 		int col = slot % COLS;
 		int row = slot / COLS;
 		return col >= LOADOUT_COL0
@@ -365,54 +282,36 @@ public final class LoadoutsMenus {
 	}
 
 	private static boolean isClose(ItemStack stack, String blob) {
-		if (stack.is(Items.BARRIER) || stack.is(Items.ARROW) && contains(blob, "close", "go back", "back")) {
-			return contains(blob, "close", "go back", "exit") || stack.is(Items.BARRIER);
+		if (stack.is(Items.ARROW) && contains(blob, "close", "back")) {
+			return contains(blob, "close", "go back", "exit");
 		}
 		return stack.is(Items.BARRIER) || contains(blob, "close menu", "go back", "click to close");
 	}
 
-	private static boolean isNext(ItemStack stack, String blob) {
-		return contains(blob, "next page", "next →", "→") && !contains(blob, "previous");
+	static boolean isNext(String blob) {
+		return contains(blob, "next page", "→") && !blob.contains("previous");
 	}
 
-	private static boolean isPrev(ItemStack stack, String blob) {
-		return contains(blob, "previous page", "prev page", "←") && !contains(blob, "next page");
+	static boolean isPrev(String blob) {
+		return contains(blob, "previous page", "prev page", "←") && !blob.contains("next page");
 	}
 
-	private static boolean selected(ItemStack stack, String name) {
-		String blob = blob(stack);
-		if (contains(blob, "click to select", "left-click to select", "click to equip this", "left-click to equip")) {
-			return contains(blob, "currently selected", "currently equipped", "currently active", "already selected");
+	private static boolean selected(String blob, String name) {
+		if (contains(blob, "currently selected", "currently equipped", "currently active", "already selected")) {
+			return true;
 		}
-		return contains(
-			blob,
-			"currently selected",
-			"currently equipped",
-			"currently active",
-			"this loadout is selected",
-			"this loadout is equipped",
-			"this loadout is active",
-			"already selected",
-			"click to deselect",
-			"equipped!"
-		)
-			|| name.contains("✔")
-			|| name.contains("✓");
+		return !contains(blob, "click to select", "click to equip this", "left-click to equip")
+			&& (contains(blob, "this loadout is selected", "this loadout is equipped", "this loadout is active", "click to deselect", "equipped!")
+				|| contains(name, "✔", "✓"));
 	}
 
 	public static boolean isFiller(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
-			return true;
-		}
-		if (glassPane(stack)) {
+		if (stack == null || stack.isEmpty() || glassPane(stack)) {
 			return true;
 		}
 		String id = ItemIds.skyblockId(stack);
-		if (id != null && (id.contains("STAINED_GLASS") || id.endsWith("_GLASS_PANE") || id.equals("GLASS_PANE"))) {
-			return true;
-		}
-		String blob = blob(stack);
-		if (contains(blob, "empty slot", "no item", "not equipped", "no accessory", "empty equipment")) {
+		if (id != null && (id.contains("STAINED_GLASS") || id.endsWith("_GLASS_PANE") || id.equals("GLASS_PANE"))
+			|| contains(blob(stack), "empty slot", "no item", "not equipped", "no accessory", "empty equipment")) {
 			return true;
 		}
 		String name = nameOf(stack).toLowerCase(Locale.ROOT);
@@ -424,42 +323,34 @@ public final class LoadoutsMenus {
 		return path.contains("glass_pane") || path.endsWith("stained_glass");
 	}
 
-	public static boolean looksLikePet(String blob, ItemStack stack) {
-		if (blob != null && PET_NAME.matcher(blob).find()) {
-			return true;
-		}
-		if (contains(blob, "[lvl", " summoned pet", "left-click to summon", "click to summon")) {
+	private static boolean looksLikePet(String blob, ItemStack stack) {
+		if (PET_NAME.matcher(blob).find() || contains(blob, "[lvl", " summoned pet", "click to summon")) {
 			return true;
 		}
 		String id = ItemIds.skyblockId(stack);
 		return id != null && (id.equals("PET") || id.endsWith("_PET"));
 	}
 
-	public static Component petName(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
+	private static Component petName(ItemStack stack) {
+		if (stack.isEmpty()) {
 			return Component.empty();
 		}
 		boolean prior = ItemAppearance.suppress();
 		try {
 			Component custom = stack.get(DataComponents.CUSTOM_NAME);
-			if (custom != null && !custom.getString().isBlank()) {
-				return custom;
-			}
-			return stack.getHoverName();
+			return custom != null && !custom.getString().isBlank() ? custom : stack.getHoverName();
 		} finally {
 			ItemAppearance.resume(prior);
 		}
 	}
 
-	private static String blob(ItemStack stack) {
+	/** The item's name and lore, plain and in lower case. */
+	static String blob(ItemStack stack) {
 		boolean prior = ItemAppearance.suppress();
 		try {
 			StringBuilder out = new StringBuilder(nameOf(stack));
-			ItemLore lore = stack.get(DataComponents.LORE);
-			if (lore != null) {
-				for (Component line : lore.lines()) {
-					out.append(' ').append(line.getString());
-				}
+			for (Component line : stack.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
+				out.append(' ').append(line.getString());
 			}
 			return strip(out.toString()).toLowerCase(Locale.ROOT);
 		} finally {
@@ -467,8 +358,8 @@ public final class LoadoutsMenus {
 		}
 	}
 
-	private static String nameOf(ItemStack stack) {
-		if (stack == null || stack.isEmpty()) {
+	static String nameOf(ItemStack stack) {
+		if (stack.isEmpty()) {
 			return "";
 		}
 		boolean prior = ItemAppearance.suppress();
@@ -479,22 +370,12 @@ public final class LoadoutsMenus {
 		}
 	}
 
-	private static String pageLabel(String title) {
+	static String pageLabel(String title) {
 		Matcher match = PAGE.matcher(strip(title));
-		if (match.find()) {
-			return match.group(1) + "/" + match.group(2);
-		}
-		return "";
+		return match.find() ? match.group(1) + "/" + match.group(2) : "";
 	}
 
-	private static String emptyName(int index) {
-		return "Loadout " + (index + 1);
-	}
-
-	private static boolean contains(String blob, String... needles) {
-		if (blob == null || blob.isEmpty()) {
-			return false;
-		}
+	static boolean contains(String blob, String... needles) {
 		for (String needle : needles) {
 			if (blob.contains(needle)) {
 				return true;
@@ -503,38 +384,21 @@ public final class LoadoutsMenus {
 		return false;
 	}
 
-	private static String strip(String value) {
-		if (value == null || value.isEmpty()) {
-			return "";
-		}
+	static String strip(String value) {
 		return Text.strip(value).replace('\u00A0', ' ').trim();
 	}
 
 	private static List<Piece> copyPieces(List<Piece> pieces) {
-		if (pieces == null || pieces.isEmpty()) {
-			return List.of();
-		}
-		List<Piece> out = new ArrayList<>(pieces.size());
-		for (Piece piece : pieces) {
-			out.add(piece.copy());
-		}
-		return List.copyOf(out);
+		return pieces.stream().map(Piece::copy).toList();
 	}
 
-	private static ItemStack copyStack(ItemStack stack) {
-		return stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
-	}
-
-	private static boolean hasStack(ItemStack stack) {
-		return stack != null && !stack.isEmpty();
+	static ItemStack copyStack(ItemStack stack) {
+		return stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
 	}
 
 	private static boolean hasFilled(List<Piece> pieces) {
-		if (pieces == null) {
-			return false;
-		}
 		for (Piece piece : pieces) {
-			if (piece != null && hasStack(piece.stack())) {
+			if (!piece.stack.isEmpty()) {
 				return true;
 			}
 		}

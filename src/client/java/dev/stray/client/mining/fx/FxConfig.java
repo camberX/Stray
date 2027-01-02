@@ -3,6 +3,8 @@ package dev.stray.client.mining.fx;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.location.SkyblockLocation;
 
+import java.util.Objects;
+
 /**
  * Settings of the mining effects (pristine procs, proc tracker), kept inside
  * {@link StrayConfig}. Counts and learned values are in {@link FxStats}.
@@ -91,12 +93,8 @@ public final class FxConfig {
 		funRainbow = Math.clamp(funRainbow, 0, PristineFx.RAINBOW_MODES.length - 1);
 		funRainbowSpeed = Math.clamp(funRainbowSpeed, 10, 400);
 		funRainbowSpread = Math.clamp(funRainbowSpread, 0, 300);
-		funSoundPack = text(funSoundPack);
-		texturePack = text(texturePack);
+		funSoundPack = Objects.requireNonNullElse(funSoundPack, "");
+		texturePack = Objects.requireNonNullElse(texturePack, "");
 		textureDetail = Math.clamp(textureDetail, 8, 32);
-	}
-
-	private static String text(String value) {
-		return value == null ? "" : value;
 	}
 }

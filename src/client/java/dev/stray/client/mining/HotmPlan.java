@@ -5,6 +5,9 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.farming.PestCooldown;
 import dev.stray.client.input.MouseButtons;
 import dev.stray.client.location.SkyblockLocation;
+import dev.stray.client.menu.ContainerValue;
+import dev.stray.client.menu.DungeonStatsPanel;
+import dev.stray.client.menu.DungeonStatsPanel.Hit;
 import dev.stray.client.mining.HotmOptimizer.Activity;
 import dev.stray.client.mining.HotmOptimizer.Gem;
 import dev.stray.client.mining.HotmOptimizer.Perk;
@@ -21,13 +24,10 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.ItemLore;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -111,34 +111,7 @@ public final class HotmPlan {
 	private static long drawnAt;
 
 	static {
-		forget();
-	}
-
-	private static void forget() {
 		Arrays.fill(levels, -1);
-		Arrays.fill(off, false);
-		Arrays.fill(tiers, 0);
-		onPage.clear();
-		core = -1;
-		tokensLeft = -1;
-		refund = null;
-		accepted = null;
-		reread = false;
-		wrongSince = 0L;
-		plan = null;
-		started = null;
-		job++;
-	}
-
-	private static List<String> lore(ItemStack stack) {
-		ItemLore lore = stack.get(DataComponents.LORE);
-		List<String> lines = new ArrayList<>();
-		if (lore != null) {
-			for (Component line : lore.lines()) {
-				lines.add(Text.strip(line.getString()).trim());
-			}
-		}
-		return lines;
 	}
 
 	private static long number(String text) {
@@ -168,14 +141,14 @@ public final class HotmPlan {
 			if (tier.find()) {
 				int at = Integer.parseInt(tier.group(1));
 				if (at >= 1 && at < tiers.length) {
-					tiers[at] = lore(stack).stream().anyMatch(line -> line.startsWith("You have unlocked this tier") || line.equals("UNLOCKED")) ? 1 : 2;
+					tiers[at] = Commissions.lore(stack).stream().anyMatch(line -> line.startsWith("You have unlocked this tier") || line.equals("UNLOCKED")) ? 1 : 2;
 				}
 			} else if (name.equals("Core of the Mountain")) {
-				core = locked(stack, lore(stack)) ? 0 : Math.clamp(level(lore(stack)), 0, 10);
+				core = locked(stack, Commissions.lore(stack)) ? 0 : Math.clamp(level(Commissions.lore(stack)), 0, 10);
 			} else if (name.equals(TITLE)) {
-				readTotals(lore(stack));
+				readTotals(Commissions.lore(stack));
 			} else if (name.equals("Reset Heart of the Mountain")) {
-				readRefund(lore(stack));
+				readRefund(Commissions.lore(stack));
 			}
 		}
 	}
@@ -196,7 +169,7 @@ public final class HotmPlan {
 	}
 
 	private static void readPerk(Perk perk, Slot slot, ItemStack stack) {
-		List<String> lore = lore(stack);
+		List<String> lore = Commissions.lore(stack);
 		if (lore.isEmpty()) {
 			return;
 		}
@@ -345,7 +318,7 @@ public final class HotmPlan {
 					ItemStack stack = screen.getMenu().slots.get(i).getItem();
 					if (!stack.isEmpty()) {
 						readStat(Text.strip(stack.getHoverName().getString()).trim());
-						lore(stack).forEach(HotmPlan::readStat);
+						Commissions.lore(stack).forEach(HotmPlan::readStat);
 					}
 				}
 			}
@@ -353,9 +326,8 @@ public final class HotmPlan {
 	}
 
 	private static boolean miningTool(ItemStack stack) {
-		List<String> lore = stack.isEmpty() ? List.of() : lore(stack);
 		// The rarity line: "LEGENDARY DRILL".
-		return lore.stream().anyMatch(line -> line.equals(line.toUpperCase(Locale.ROOT)) && TOOL.matcher(line).find());
+		return Commissions.lore(stack).stream().anyMatch(line -> line.equals(line.toUpperCase(Locale.ROOT)) && TOOL.matcher(line).find());
 	}
 
 	private static void readStat(String line) {
@@ -515,12 +487,6 @@ public final class HotmPlan {
 
 	// ------------------------------------------------------------------ drawing
 
-	private record Hit(float x, float y, float w, float h, Runnable run) {
-		private boolean at(double mx, double my) {
-			return mx >= x && mx < x + w && my >= y && my < y + h;
-		}
-	}
-
 	private record Line(String text, String right, int color) {
 		private Line(String text, int color) {
 			this(text, null, color);
@@ -568,7 +534,7 @@ public final class HotmPlan {
 	/** The perk to level now: the first step that isn't done. */
 	private static Perk next(Result result) {
 		for (Step step : result.plan.steps()) {
-			if (Math.max(0, levels[step.perk().ordinal()]) < step.to()) {
+			if (levels[step.perk().ordinal()] < step.to()) {
 				return step.perk();
 			}
 		}
@@ -591,10 +557,7 @@ public final class HotmPlan {
 			if (perk == next) {
 				GuiDraw.fill(graphics, sx, sy, 16, 16, (color & 0xFFFFFF) | 0x50000000);
 			}
-			GuiDraw.fill(graphics, sx - 1, sy - 1, 18, 1, color);
-			GuiDraw.fill(graphics, sx - 1, sy + 16, 18, 1, color);
-			GuiDraw.fill(graphics, sx - 1, sy, 1, 16, color);
-			GuiDraw.fill(graphics, sx + 16, sy, 1, 16, color);
+			GuiDraw.border(graphics, sx - 1, sy - 1, 18, 18, color, 1);
 			String text = String.valueOf(to);
 			float scale = text.length() > 2 ? 0.85f : 1f;
 			GuiDraw.text(graphics, font, text, sx + 8.5f - font.width(text) * scale / 2f, sy + 8.5f - 4f * scale, scale, done ? DONE : 0xFFFFFFFF, true);
@@ -610,20 +573,17 @@ public final class HotmPlan {
 	}
 
 	private static List<Line> lines(Result result, boolean ready) {
-		List<Line> out = new ArrayList<>();
 		if (!ready) {
-			out.add(new Line("Scroll through the whole tree once", Theme.TEXT));
-			out.add(new Line(Arrays.stream(levels).filter(level -> level >= 0).count() + " perks read so far", Theme.MUTED));
-			return out;
+			return List.of(new Line("Scroll through the whole tree once", Theme.TEXT),
+				new Line(Arrays.stream(levels).filter(level -> level >= 0).count() + " perks read so far", Theme.MUTED));
 		}
 		if (failed) {
-			out.add(new Line("Couldn't work this one out", Theme.WARN));
-			return out;
+			return List.of(new Line("Couldn't work this one out", Theme.WARN));
 		}
 		if (result == null) {
-			out.add(new Line("Calculating...", Theme.MUTED));
-			return out;
+			return List.of(new Line("Calculating...", Theme.MUTED));
 		}
+		List<Line> out = new ArrayList<>();
 		Plan best = result.plan;
 		boolean reset = false;
 		for (int i = 0; i < levels.length; i++) {
@@ -640,18 +600,16 @@ public final class HotmPlan {
 				out.add(new Line("Better first: Core " + best.core() + " (no refund)", percent(best.coreGain()), Theme.WARN));
 			}
 			Perk next = next(result);
-			int row = 0;
+			int todo = 0;
 			for (Step step : best.steps()) {
-				if (Math.max(0, levels[step.perk().ordinal()]) >= step.to()) {
-					continue;
+				if (levels[step.perk().ordinal()] < step.to() && todo++ < STEPS) {
+					out.add(new Line(step.perk().title, step.perk().max == 1 ? "unlock" : "to " + step.to(), step.perk() == next ? Theme.ACCENT : Theme.TEXT));
 				}
-				if (row++ == STEPS) {
-					out.add(new Line("+" + best.steps().stream().filter(left -> Math.max(0, levels[left.perk().ordinal()]) < left.to()).skip(STEPS).count() + " more, see the tree", Theme.MUTED));
-					break;
-				}
-				out.add(new Line(step.perk().title, step.perk().max == 1 ? "unlock" : "to " + step.to(), step.perk() == next ? Theme.ACCENT : Theme.TEXT));
 			}
-			if (row == 0 && !(result.start.rebuild && reset)) {
+			if (todo > STEPS) {
+				out.add(new Line("+" + (todo - STEPS) + " more, see the tree", Theme.MUTED));
+			}
+			if (todo == 0 && !(result.start.rebuild && reset)) {
 				out.add(new Line("All done", DONE));
 			}
 		}
@@ -701,25 +659,21 @@ public final class HotmPlan {
 		h = 18 + (gems ? 3 : 2) * 16 + 3 + lines.size() * 10 + 4;
 		y = Math.max(4, Math.min(box.stray$topPos(), screen.height - h - 4));
 		hits.clear();
-		GuiDraw.panel(graphics, x, y, w, h, 5, Theme.HUD_WINDOW, Theme.HUD_LINE, Theme.ACCENT);
+		GuiDraw.roundedFine(graphics, x, y, w, h, 5, Theme.HUD_WINDOW);
 		GuiDraw.small(graphics, font, "HotM optimizer", x + PAD, y + 5, Theme.ACCENT);
 		int inner = w - PAD * 2;
-		int at = y + 18;
-		int first = at;
-		field(graphics, font, at, inner, activity().title, 1, mouseX, mouseY);
-		at += 16;
-		int second = at;
+		int first = y + 18;
+		int last = first + (gems ? 32 : 16);
+		field(graphics, font, first, inner, activity().title, 1, mouseX, mouseY);
 		if (gems) {
-			field(graphics, font, at, inner, gem().title, 2, mouseX, mouseY);
-			at += 16;
+			field(graphics, font, first + 16, inner, gem().title, 2, mouseX, mouseY);
 		}
-		int third = at;
 		StrayConfig config = StrayConfig.get();
-		field(graphics, font, at, inner, MODES[config.hotmPlanRebuild ? 1 : 0], 3, mouseX, mouseY);
-		at += 19;
+		field(graphics, font, last, inner, MODES[config.hotmPlanRebuild ? 1 : 0], 3, mouseX, mouseY);
+		int at = last + 19;
 		for (Line line : lines) {
 			int end = line.right == null ? 0 : GuiDraw.smallWidth(font, line.right) + 4;
-			GuiDraw.small(graphics, font, dev.stray.client.menu.ContainerValue.fit(font, line.text, inner - end), x + PAD, at, line.color);
+			GuiDraw.small(graphics, font, ContainerValue.fit(font, line.text, inner - end), x + PAD, at, line.color);
 			if (line.right != null) {
 				GuiDraw.small(graphics, font, line.right, x + PAD + inner - end + 4, at, line.color);
 			}
@@ -729,42 +683,20 @@ public final class HotmPlan {
 			menu(graphics, font, first + 14, inner, Arrays.stream(Activity.values()).map(a -> a.title).toArray(String[]::new), activity().ordinal(), mouseX, mouseY,
 				i -> config.hotmPlanActivity = Activity.values()[i].name());
 		} else if (open == 2 && gems) {
-			menu(graphics, font, second + 14, inner, Arrays.stream(Gem.values()).map(g -> g.title).toArray(String[]::new), gem().ordinal(), mouseX, mouseY,
+			menu(graphics, font, first + 30, inner, Arrays.stream(Gem.values()).map(g -> g.title).toArray(String[]::new), gem().ordinal(), mouseX, mouseY,
 				i -> config.hotmPlanGem = Gem.values()[i].name());
 		} else if (open == 3) {
-			menu(graphics, font, third + 14, inner, MODES, config.hotmPlanRebuild ? 1 : 0, mouseX, mouseY, i -> config.hotmPlanRebuild = i == 1);
+			menu(graphics, font, last + 14, inner, MODES, config.hotmPlanRebuild ? 1 : 0, mouseX, mouseY, i -> config.hotmPlanRebuild = i == 1);
 		}
 	}
 
 	private static void field(GuiGraphicsExtractor graphics, Font font, int fieldY, int width, String text, int id, int mouseX, int mouseY) {
-		int fieldX = x + PAD;
-		boolean over = GuiDraw.hovered(mouseX, mouseY, fieldX, fieldY, width, 13);
-		GuiDraw.panel(graphics, fieldX, fieldY, width, 13, 3, over ? Theme.HUD_CARD_HOVER : Theme.HUD_CARD, open == id ? Theme.ACCENT : Theme.HUD_LINE);
-		GuiDraw.small(graphics, font, dev.stray.client.menu.ContainerValue.fit(font, text, width - 18), fieldX + 5, fieldY + 3, Theme.TEXT);
-		float cx = fieldX + width - 8;
-		float cy = fieldY + 6;
-		GuiDraw.polyline(graphics, new float[]{cx - 2.5f, cy - 1, cx, cy + 1.5f, cx + 2.5f, cy - 1}, 3, 1, Theme.MUTED);
-		hits.add(new Hit(fieldX, fieldY, width, 13, () -> open = open == id ? 0 : id));
+		DungeonStatsPanel.field(graphics, font, hits, x + PAD, fieldY, width, text, open == id, mouseX, mouseY, () -> open = open == id ? 0 : id);
 	}
 
 	private static void menu(GuiGraphicsExtractor graphics, Font font, int menuY, int width, String[] names, int selected, int mouseX, int mouseY, IntConsumer pick) {
-		int menuX = x + PAD;
-		int height = names.length * 12 + 4;
-		h = Math.max(h, menuY + height - y); // clicks on it belong to the panel
-		GuiDraw.panel(graphics, menuX, menuY, width, height, 3, Theme.WINDOW_SOLID | 0xFF000000, Theme.ACCENT);
-		List<Hit> items = new ArrayList<>();
-		for (int i = 0; i < names.length; i++) {
-			int index = i;
-			int itemY = menuY + 2 + i * 12;
-			boolean over = GuiDraw.hovered(mouseX, mouseY, menuX, itemY, width, 12);
-			GuiDraw.small(graphics, font, dev.stray.client.menu.ContainerValue.fit(font, names[i], width - 10), menuX + 5, itemY + 3, i == selected ? Theme.ACCENT : over ? Theme.TEXT : Theme.MUTED);
-			items.add(new Hit(menuX, itemY, width, 12, () -> {
-				pick.accept(index);
-				StrayConfig.get().save();
-				open = 0;
-			}));
-		}
-		hits.addAll(0, items); // on top of what it covers
+		h = Math.max(h, menuY + names.length * 12 + 4 - y); // clicks on it belong to the panel
+		DungeonStatsPanel.menu(graphics, font, hits, x + PAD, menuY, width, names, selected, mouseX, mouseY, pick, () -> open = 0);
 	}
 
 	// ------------------------------------------------------------------ mouse
@@ -773,13 +705,9 @@ public final class HotmPlan {
 	public static boolean mouseClicked(AbstractContainerScreen<?> screen, MouseButtonEvent event) {
 		pressed = w > 0 && handles(screen) && event.x() >= x && event.x() < x + w && event.y() >= y && event.y() < y + h;
 		if (pressed && MouseButtons.left(event)) {
-			for (Hit hit : List.copyOf(hits)) {
-				if (hit.at(event.x(), event.y())) {
-					hit.run.run();
-					return true;
-				}
+			if (!DungeonStatsPanel.click(hits, event)) {
+				open = 0;
 			}
-			open = 0;
 		}
 		return pressed;
 	}

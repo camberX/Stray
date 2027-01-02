@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,7 +29,7 @@ public interface CameraAccessor {
 	float stray$depthFar();
 
 	@Accessor("projection")
-	net.minecraft.client.renderer.Projection stray$projection();
+	Projection stray$projection();
 
 	@Accessor("detached")
 	void stray$detached(boolean detached);

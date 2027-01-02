@@ -54,19 +54,11 @@ public final class DungeonTree {
 			return false;
 		}
 		bloodRush();
-		if (fairyRoom == null || beforeFairy == null || nextAfterFairy == null) {
-			return false;
-		}
-		if (beforeFairy != currentRoom && beforeFairy != lastRoom) {
+		if (fairyRoom == null || beforeFairy != currentRoom && beforeFairy != lastRoom) {
 			return false;
 		}
 		List<UniqueRoom> rooms = rooms(door);
-		if (rooms.size() != 2) {
-			return false;
-		}
-		UniqueRoom a = rooms.get(0);
-		UniqueRoom b = rooms.get(1);
-		return (a == fairyRoom && b == nextAfterFairy) || (a == nextAfterFairy && b == fairyRoom);
+		return rooms.contains(fairyRoom) && rooms.contains(nextAfterFairy);
 	}
 
 	private static List<UniqueRoom> rooms(DoorTile door) {
@@ -121,13 +113,12 @@ public final class DungeonTree {
 		}
 		Collections.reverse(path);
 		bloodRush = path;
-		for (int i = 0; i < path.size(); i++) {
+		// The first room is the entrance and the last one blood.
+		for (int i = 1; i < path.size() - 1; i++) {
 			if (path.get(i).data.type() == RoomType.FAIRY) {
-				if (i > 0 && i < path.size() - 1) {
-					beforeFairy = path.get(i - 1);
-					fairyRoom = path.get(i);
-					nextAfterFairy = path.get(i + 1);
-				}
+				beforeFairy = path.get(i - 1);
+				fairyRoom = path.get(i);
+				nextAfterFairy = path.get(i + 1);
 				break;
 			}
 		}

@@ -15,11 +15,8 @@ public final class Json {
 
 	/** The number under {@code key}, 0 when missing or not a number. */
 	public static double num(JsonObject object, String key) {
-		if (object == null || key == null || !object.has(key) || !object.get(key).isJsonPrimitive()) {
-			return 0d;
-		}
 		try {
-			return object.get(key).getAsDouble();
+			return get(object, key) instanceof JsonPrimitive value ? value.getAsDouble() : 0d;
 		} catch (Exception ignored) {
 			return 0d;
 		}
@@ -27,63 +24,39 @@ public final class Json {
 
 	/** The string under {@code key}, "" when missing or not a primitive. */
 	public static String string(JsonObject object, String key) {
-		if (object == null || key == null || !object.has(key) || !object.get(key).isJsonPrimitive()) {
-			return "";
-		}
-		try {
-			return object.get(key).getAsString();
-		} catch (Exception ignored) {
-			return "";
-		}
+		return get(object, key) instanceof JsonPrimitive value ? value.getAsString() : "";
 	}
 
 	/** The object under {@code key}, null when missing or not an object. */
 	public static JsonObject object(JsonObject parent, String key) {
-		if (parent == null || key == null || !parent.has(key)) {
-			return null;
-		}
-		JsonElement value = parent.get(key);
-		return value != null && value.isJsonObject() ? value.getAsJsonObject() : null;
+		return get(parent, key) instanceof JsonObject value ? value : null;
 	}
 
 	/** The array under {@code key}, null when missing or not an array. */
 	public static JsonArray array(JsonObject parent, String key) {
-		if (parent == null || key == null || !parent.has(key)) {
-			return null;
-		}
-		JsonElement value = parent.get(key);
-		return value != null && value.isJsonArray() ? value.getAsJsonArray() : null;
+		return get(parent, key) instanceof JsonArray value ? value : null;
 	}
 
 	/** The boolean under {@code key}, false when missing. */
 	public static boolean bool(JsonObject object, String key) {
-		if (object == null || !object.has(key)) {
-			return false;
-		}
-		JsonElement value = object.get(key);
-		return value != null && value.isJsonPrimitive() && value.getAsBoolean();
+		return get(object, key) instanceof JsonPrimitive value && value.getAsBoolean();
+	}
+
+	private static JsonElement get(JsonObject object, String key) {
+		return object == null || key == null ? null : object.get(key);
 	}
 
 	/** The encoded item data of a Hypixel API inventory field, which comes as a string or as an object holding it under one of several keys. */
 	public static String data(JsonElement element) {
-		if (element == null || element.isJsonNull()) {
-			return "";
-		}
-		if (element.isJsonPrimitive()) {
-			JsonPrimitive primitive = element.getAsJsonPrimitive();
+		if (element instanceof JsonPrimitive primitive) {
 			return primitive.isString() ? primitive.getAsString() : "";
 		}
-		if (!element.isJsonObject()) {
+		if (!(element instanceof JsonObject object)) {
 			return "";
 		}
-		JsonObject object = element.getAsJsonObject();
 		for (String key : new String[]{"data", "value", "contents", "nbt", "bytes", "item_bytes"}) {
-			JsonElement value = object.get(key);
-			if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
-				String text = value.getAsString();
-				if (!text.isBlank()) {
-					return text;
-				}
+			if (object.get(key) instanceof JsonPrimitive value && value.isString() && !value.getAsString().isBlank()) {
+				return value.getAsString();
 			}
 		}
 		return "";

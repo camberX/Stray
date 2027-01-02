@@ -4,6 +4,7 @@ import dev.stray.client.config.StrayConfig;
 import dev.stray.client.dungeon.PositionAlerts;
 import dev.stray.client.dungeon.PositionPlacer;
 import net.minecraft.client.gui.screens.Screen;
+import java.util.List;
 
 /** One position: its name, what happens there, its floor and its corners. */
 public class PositionEditScreen extends SubScreen {
@@ -66,11 +67,11 @@ public class PositionEditScreen extends SubScreen {
 		String error = PositionAlerts.valid(area) ? problem : "Both corners need three numbers, or click Place again.";
 		y = hint(error.isEmpty() ? "Blocks, both corners included." : error, x, y, w, !error.isEmpty()) + 4f;
 		return buttons(x, y, w,
-			new Object[][] {
-				{"Place again", Style.SECONDARY, (Runnable) this::placeAgain},
-				{"Test", Style.SECONDARY, (Runnable) () -> PositionAlerts.test(area)},
-				{"Delete", Style.DANGER, (Runnable) this::delete}},
-			new Object[][] {{"Done", Style.PRIMARY, (Runnable) this::onClose}});
+			List.of(
+				secondary("Place again", this::placeAgain),
+				secondary("Test", () -> PositionAlerts.test(area)),
+				danger("Delete", this::delete)),
+			primary("Done", this::onClose));
 	}
 
 	private void placeAgain() {

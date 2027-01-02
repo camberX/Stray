@@ -1,6 +1,7 @@
 package dev.stray.client.mixin;
 
 import dev.stray.client.ui.MenuChrome;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.StringWidget;
@@ -26,7 +27,7 @@ public abstract class StringWidgetMixin {
 		StringWidget self = (StringWidget) (Object) this;
 		Component message = MenuChrome.titleLabel(self.getMessage());
 		self.setMessage(message);
-		Font font = net.minecraft.client.Minecraft.getInstance().font;
+		Font font = Minecraft.getInstance().font;
 		int vanilla = font.width(message.copy().withStyle(style -> style.withFont(FontDescription.DEFAULT)));
 		int inter = font.width(message);
 		// Only widgets sized to their vanilla text (titles); fixed-width labels stay left-aligned.

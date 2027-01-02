@@ -3,7 +3,6 @@ package dev.stray.client.render;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import dev.stray.client.config.UnloadState;
 import dev.stray.client.config.StrayConfig;
 import dev.stray.client.ui.Theme;
 import dev.stray.client.util.Chat;
@@ -11,7 +10,6 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.network.chat.Style;
 
 import java.util.List;
 import java.util.Locale;
@@ -35,8 +33,8 @@ public final class EspCommands {
 			return Command.SINGLE_SUCCESS;
 		}
 		Chat.tell(Chat.tag("ESP")
-			.append(Component.literal("glowing nametags containing ").withStyle(style(Theme.MUTED)))
-			.append(Component.literal(String.join(", ", labels)).withStyle(style(Theme.TEXT))));
+			.append(muted("glowing nametags containing "))
+			.append(bright(String.join(", ", labels))));
 		int learned = 0;
 		for (String label : labels) {
 			learned += EspMobPrint.learned(label.toLowerCase(Locale.ROOT));
@@ -54,9 +52,8 @@ public final class EspCommands {
 			config.clearNametagEsp();
 			EspMobPrint.clear();
 			config.save();
-			UnloadState.markDirty();
 			Chat.tell(Chat.tag("ESP")
-				.append(Component.literal("nametag filters cleared").withStyle(style(Theme.MUTED))));
+				.append(muted("nametag filters cleared")));
 			return Command.SINGLE_SUCCESS;
 		}
 		if (trimmed.toLowerCase(Locale.ROOT).startsWith("clear ")) {
@@ -64,10 +61,9 @@ public final class EspCommands {
 			if (config.removeNametagEsp(drop)) {
 				EspMobPrint.drop(drop.toLowerCase(Locale.ROOT));
 				config.save();
-				UnloadState.markDirty();
 				Chat.tell(Chat.tag("ESP")
-					.append(Component.literal("removed ").withStyle(style(Theme.MUTED)))
-					.append(Component.literal(drop).withStyle(style(Theme.TEXT))));
+					.append(muted("removed "))
+					.append(bright(drop)));
 			} else {
 				Chat.tell(Chat.line(muted("No nametag ESP named " + drop + ".")));
 			}
@@ -75,37 +71,33 @@ public final class EspCommands {
 		}
 		if (!config.addNametagEsp(trimmed)) {
 			Chat.tell(Chat.tag("ESP")
-				.append(Component.literal("already glowing ").withStyle(style(Theme.MUTED)))
-				.append(Component.literal(trimmed).withStyle(style(Theme.TEXT))));
+				.append(muted("already glowing "))
+				.append(bright(trimmed)));
 			return Command.SINGLE_SUCCESS;
 		}
 		config.save();
-		UnloadState.markDirty();
 		int nearby = MobGlowRenderer.nearbyCount();
-		MutableComponent line = Chat.tag("ESP")
-			.append(Component.literal("added ").withStyle(style(Theme.MUTED)))
-			.append(Component.literal(trimmed).withStyle(style(Theme.TEXT)));
+		MutableComponent line = Chat.tag("ESP").append(muted("added ")).append(bright(trimmed));
 		List<String> labels = config.nametagEspLabels();
 		if (labels.size() > 1) {
-			line.append(Component.literal("  " + labels.size() + " filters").withStyle(style(Theme.MUTED)));
+			line.append(muted("  " + labels.size() + " filters"));
 		}
 		if (nearby > 0) {
-			line.append(Component.literal("  " + nearby + " nearby").withStyle(style(Theme.MUTED)));
+			line.append(muted("  " + nearby + " nearby"));
 		}
 		Chat.tell(line);
-		int learned = EspMobPrint.learned(trimmed.toLowerCase(Locale.ROOT));
-		if (learned == 0) {
+		if (EspMobPrint.learned(trimmed.toLowerCase(Locale.ROOT)) == 0) {
 			Chat.tell(Chat.line(muted("Walk up to one named mob in this world. Stray copies its type and armor, then forgets the look when you change worlds.")));
 		}
 		return Command.SINGLE_SUCCESS;
 	}
 
 	private static MutableComponent muted(String value) {
-		return Component.literal(value).withStyle(style(Theme.MUTED));
+		return Component.literal(value).withColor(Theme.MUTED & 0xFFFFFF);
 	}
 
-	private static Style style(int color) {
-		return Style.EMPTY.withColor(color & 0xFFFFFF);
+	private static MutableComponent bright(String value) {
+		return Component.literal(value).withColor(Theme.TEXT & 0xFFFFFF);
 	}
 
 }

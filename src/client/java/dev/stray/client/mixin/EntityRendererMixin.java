@@ -1,7 +1,10 @@
 package dev.stray.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.stray.Edition;
 import dev.stray.client.config.EntityKind;
+import dev.stray.client.config.StrayConfig;
+import dev.stray.client.render.GlowBoxModels;
 import dev.stray.client.render.MobGlowRenderer;
 import dev.stray.client.render.NametagRenderer;
 import dev.stray.client.visual.FillEspMarker;
@@ -11,6 +14,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.world.entity.Avatar;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -26,14 +30,8 @@ public class EntityRendererMixin {
 	 */
 	@Inject(method = "affectedByCulling", at = @At("HEAD"), cancellable = true)
 	private void stray$disableCulling(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-		if (!HeldItemShader.playerFillActive() && !MobGlowRenderer.glowEnabled()) {
-			return;
-		}
-		if (HeldItemShader.shouldFillThroughWalls(entity)) {
-			cir.setReturnValue(false);
-			return;
-		}
-		if (MobGlowRenderer.shouldBypassCulling(entity)) {
+		if ((HeldItemShader.playerFillActive() || MobGlowRenderer.glowEnabled())
+			&& (HeldItemShader.shouldFillThroughWalls(entity) || MobGlowRenderer.shouldBypassCulling(entity))) {
 			cir.setReturnValue(false);
 		}
 	}
@@ -52,21 +50,19 @@ public class EntityRendererMixin {
 		}
 		if (MobGlowRenderer.glowEnabled()) {
 			int glow = MobGlowRenderer.outlineColor(entity);
-			if (glow != 0 && (!MobGlowRenderer.hasVanillaGlow(entity) || dev.stray.client.config.StrayConfig.get().hideVanillaGlow)) {
+			if (glow != 0 && (!MobGlowRenderer.hasVanillaGlow(entity) || StrayConfig.get().hideVanillaGlow)) {
 				state.outlineColor = glow;
-				if (!dev.stray.Edition.LEGIT && MobGlowRenderer.hazed(glow)) {
-					dev.stray.client.render.GlowBoxModels.add(entity, tickDelta, glow);
+				if (!Edition.LEGIT && MobGlowRenderer.hazed(glow)) {
+					GlowBoxModels.add(entity, tickDelta, glow);
 				}
 			}
 		}
 		MobGlowRenderer.outlined(state.outlineColor);
 		if (NametagRenderer.hidingVanilla(entity)) {
 			// A player's name goes on to other mods, then AvatarNameTagMixin takes it.
-			state.nameTag = entity instanceof net.minecraft.world.entity.Avatar ? entity.getDisplayName() : null;
+			state.nameTag = entity instanceof Avatar ? entity.getDisplayName() : null;
 			state.scoreText = null;
-			return;
-		}
-		if (state.nameTag != null) {
+		} else if (state.nameTag != null) {
 			state.nameTag = NickHider.rewrite(state.nameTag);
 		}
 	}

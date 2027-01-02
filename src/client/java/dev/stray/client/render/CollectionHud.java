@@ -41,10 +41,7 @@ public final class CollectionHud {
 
 	public static void extract(GuiGraphicsExtractor graphics) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || client.gui.hud.isHidden() || !StrayConfig.get().collectionHud) {
-			return;
-		}
-		if (!CollectionTracker.active() && !HudLayout.editorOpen()) {
+		if (HudLayout.hudOff() || !StrayConfig.get().collectionHud || !CollectionTracker.active() && !HudLayout.editorOpen()) {
 			return;
 		}
 		CollectionTracker.View view = shown();
@@ -65,17 +62,16 @@ public final class CollectionHud {
 			return;
 		}
 		float bar = width - PAD * 2f;
-		HudChrome.rounded(graphics, PAD, y + 1f, bar, BAR, 1.5f, 0x40FFFFFF);
+		GuiDraw.rounded(graphics, PAD, y + 1f, bar, BAR, 1.5f, 0x40FFFFFF);
 		float part = (float) Math.min(1d, view.total() / (double) view.goal());
 		if (part > 0.005f) {
-			HudChrome.rounded(graphics, PAD, y + 1f, Math.max(BAR, bar * part), BAR, 1.5f, accent);
+			GuiDraw.rounded(graphics, PAD, y + 1f, Math.max(BAR, bar * part), BAR, 1.5f, accent);
 		}
 		y += BAR + 4f;
 		long eta = view.etaMs();
 		row(graphics, font, width, y, view.reached() ? "Goal reached" : CommissionRates.number(view.left()) + " left", view.reached() ? accent : Theme.TEXT,
 			eta < 0 ? "" : time(eta), Theme.TEXT);
-		boolean rated = !Double.isNaN(view.perHour());
-		String rate = !rated ? "" : CommissionRates.rate(view.perHour()) + (view.paused() ? ", paused" : "");
+		String rate = Double.isNaN(view.perHour()) ? "" : CommissionRates.rate(view.perHour()) + (view.paused() ? ", paused" : "");
 		row(graphics, font, width, y + LINE, "Goal " + CommissionRates.number(view.goal()), Theme.MUTED, rate, view.paused() ? Theme.MUTED : Theme.TEXT);
 	}
 

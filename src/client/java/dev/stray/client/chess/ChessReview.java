@@ -10,21 +10,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class ChessReview {
 	/** Best to worst; book moves are not counted. */
 	public enum Kind {
-		BRILLIANT("Brilliant", "!!", 0xFF26C2A3),
-		GREAT("Great", "!", 0xFF5B8BB0),
-		BEST("Best", "*", 0xFF81B64C),
-		GOOD("Good", "+", 0xFF95AF8A),
-		INACCURACY("Inaccuracy", "?!", 0xFFF7C045),
-		MISTAKE("Mistake", "?", 0xFFFFA459),
-		BLUNDER("Blunder", "??", 0xFFFA412D),
-		BOOK("Book", "", 0xFFB59A80);
+		BRILLIANT("Brilliant", " is brilliant", "!!", 0xFF26C2A3),
+		GREAT("Great", " is a great move", "!", 0xFF5B8BB0),
+		BEST("Best", " is best", "\uE838", 0xFF81B64C),
+		GOOD("Good", " is good", "\uE5CA", 0xFF95AF8A),
+		INACCURACY("Inaccuracy", " is an inaccuracy", "?!", 0xFFF7C045),
+		MISTAKE("Mistake", " is a mistake", "?", 0xFFFFA459),
+		BLUNDER("Blunder", " is a blunder", "??", 0xFFFA412D),
+		BOOK("Book", " is a book move", "\uE865", 0xFFB59A80);
 
 		public final String label;
+		/** Said after the move. */
+		public final String says;
+		/** On the badge: text, or an icon for best, good and book moves. */
 		public final String mark;
 		public final int color;
 
-		Kind(String label, String mark, int color) {
+		Kind(String label, String says, String mark, int color) {
 			this.label = label;
+			this.says = says;
 			this.mark = mark;
 			this.color = color;
 		}
@@ -232,13 +236,12 @@ public final class ChessReview {
 		double sum = 0;
 		int n = 0;
 		for (int i = white ? 0 : 1; i < plies; i += 2) {
-			if (kind(i) == null) {
-				continue;
+			if (kind(i) != null) {
+				int color = white ? 1 : -1;
+				double lost = Math.max(0, chance(score(i) * color) - chance(score(i + 1) * color));
+				sum += Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lost) - 3.1669));
+				n++;
 			}
-			int color = white ? 1 : -1;
-			double lost = Math.max(0, chance(score(i) * color) - chance(score(i + 1) * color));
-			sum += Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * lost) - 3.1669));
-			n++;
 		}
 		return n == 0 ? -1 : sum / n;
 	}
@@ -252,5 +255,4 @@ public final class ChessReview {
 		}
 		return n;
 	}
-
 }
